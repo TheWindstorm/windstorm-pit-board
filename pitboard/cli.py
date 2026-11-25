@@ -198,7 +198,10 @@ def _session_id():
 def _lane_name(key):
     sid = _session_id()
     if sid:
-        row = lane.read_map().get(sid)
+        try:
+            row = lane.read_map().get(sid)
+        except lane.MapUnread:                            # P103: the name then comes from the lane's own state
+            row = None
         if isinstance(row, dict) and row.get("lane") == key and row.get("lane_name"):
             return row["lane_name"]
     st = store.read_json(store.state_path(key))
@@ -692,7 +695,10 @@ def cmd_status(args, stdin=None):
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
         key, mapped = None, False
         if sid and not args.lane:
-            row = lane.read_map().get(sid)
+            try:
+                row = lane.read_map().get(sid)
+            except lane.MapUnread:                        # P103: never written over; no segment (P66 gives it words)
+                return out
             if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
                 key, mapped, name_due = row["lane"], True, None
                 try:

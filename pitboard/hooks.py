@@ -100,8 +100,21 @@ def _context(event, lines):
 
 # ---------------------------------------------------------------- G7.1 SessionStart
 
+def _map_unread(event, e, more):
+    """P103: the lane map is there and could not be read. Logged, and said to the model; nothing is written to it."""
+    log(event, None, f"map-unread {type(e).__name__}")
+    return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
+                    [f"Pit Board: {e}. The file is left as it is: it holds which session is which lane, and a new "
+                     f"one written over it would lose that. {more}"])
+
+
 def session_start(inp, cfg):
-    key, name = _lane(inp, refresh=True)
+    try:
+        key, name = _lane(inp, refresh=True)
+    except lane.MapUnread as e:
+        return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
+                           "lane and shows no reminder. Tell the operator this once, in your next message. "
+                           "Until then ask in the chat as usual.")
     if key is None:
         log("session-start", None, "no session id")
         return None
@@ -147,11 +160,17 @@ def _close_stale(ctx, sid):
 
 def user_prompt_submit(inp, cfg):
     from . import cli
-    key, name = _lane(inp)
+    prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+    try:
+        key, name = _lane(inp)
+    except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
+        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or prompt.strip().lower() in BOARD_PROMPTS):
+            raise
+        return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
+                           "no board was shown. Tell the operator so, and take the message as it reads.")
     if key is None:
         log("user-prompt-submit", None, "no session id")
         return None
-    prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     sid = inp.get("session_id")
 
     every = BOARD_PROMPTS.get(prompt.strip().lower())

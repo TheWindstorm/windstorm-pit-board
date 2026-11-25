@@ -88,9 +88,31 @@ def lane_name(session_title=None, transcript_path=None):
 
 # ---------------------------------------------------------------- G3.3 to G3.5
 
+class MapUnread(Exception):
+    """P103: the lane map is there and could not be read. Never an empty map: a write over it would lose every
+    session's row, and a session's key is promised never to change."""
+
+
 def read_map():
-    m = store.read_json(map_path(), {})
-    return m if isinstance(m, dict) else {}
+    """The lane map; {} when the file is not there. P103: MapUnread when it is there and is not a JSON object that
+    can be read. Whoever would write the map reads it first, so an unread map is never written over."""
+    path = map_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        why = "not JSON" if isinstance(e, ValueError) else type(e).__name__
+        raise MapUnread(f"the lane map could not be read ({why}): {_short(path)}")
+    if not isinstance(m, dict):
+        raise MapUnread(f"the lane map could not be read (not an object): {_short(path)}")
+    return m
+
+
+def _short(path):
+    from . import leave
+    return leave._short(path)
 
 
 def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND):
@@ -126,9 +148,13 @@ def find(flag=None, environ=None):
                 raise NoLane(f"pitboard: not a lane key: {value}")
             return value
     sid = env.get("CLAUDE_CODE_SESSION_ID")
+    keys = ", ".join(store.lane_keys()) or "none yet"
     if sid:
-        row = read_map().get(sid)
+        try:
+            row = read_map().get(sid)
+        except MapUnread as e:                            # P103: said in the command's own line; short lines
+            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n"
+                         f"Pass --lane KEY. Lanes on this machine: {keys}")
         if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
             return row["lane"]
-    keys = ", ".join(store.lane_keys()) or "none yet"
     raise NoLane(f"pitboard: which lane? Pass --lane KEY. Lanes on this machine: {keys}")
