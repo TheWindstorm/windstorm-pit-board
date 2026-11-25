@@ -96,6 +96,19 @@ def write_json_atomic(path, obj):
     leave.write_atomic(path, json.dumps(obj, ensure_ascii=False, separators=(",", ":")), 0o600)
 
 
+def config_fault(path=None):
+    """P107: why a config file that is there cannot be used, in a word or two; None when it is read, or not there.
+    config() goes on with the defaults either way (an ask is never lost to a config fault); this is what says so."""
+    try:
+        with open(path or os.path.join(home(), "config.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        return type(e).__name__
+    return None if isinstance(d, dict) else "not a JSON object"
+
+
 def config():
     cfg = dict(DEFAULTS)
     user = read_json(os.path.join(home(), "config.json"), {})

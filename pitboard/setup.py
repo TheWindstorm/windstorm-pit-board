@@ -416,7 +416,11 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     word = wrapper_word(home)
 
     cfg_path = os.path.join(home, "config.json")
-    if os.path.exists(cfg_path):
+    fault = store.config_fault(cfg_path)
+    if fault:                                                 # P107: said in place of "keep"; never written over
+        items.append(Item("config file", cfg_path, f"could not be read ({fault}): left as it is; the defaults are in use",
+                          name_only=True))
+    elif os.path.exists(cfg_path):
         items.append(Item("config file", cfg_path, "keep (already there)"))
     else:
         body = (json.dumps(store.DEFAULTS, indent=2) + "\n").encode("utf-8")

@@ -896,8 +896,20 @@ def cmd_version(args):
         copy = None
     status = _status_line(store.home())
     return Out(f"{__version__} ({', '.join(parts)})" + (f"\n{copy}" if copy else "")
-               + "".join(f"\n{ln}" for ln in _open_lines(store.home()) + _setting_lines(store.home()))
+               + "".join(f"\n{ln}" for ln in _config_lines(store.home()) + _open_lines(store.home())
+                         + _setting_lines(store.home()))
                + f"\n{status}", data=data)                                               # P15: status last
+
+
+def _config_lines(home):
+    """P107: a config file that is there and cannot be read is said, with what is in use instead; else nothing."""
+    try:
+        from . import leave
+        path = os.path.join(home, "config.json")
+        fault = store.config_fault(path)
+        return [f"config file: {leave._short(path)} could not be read ({fault}); the defaults are in use"] if fault else []
+    except Exception:  # noqa: BLE001                  # never fails `version`
+        return []
 
 
 def _setting_lines(home):
