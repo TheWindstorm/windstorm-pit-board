@@ -32,30 +32,64 @@ def _paths(folder):
     return d, os.path.join(d, "settings.local.json"), os.path.join(d, RECORD)
 
 
-def _ps_lines():
-    """`pid args` for this user's processes (Linux and macOS both have ps -U -o)."""
+class Uncounted(Exception):
+    """P60: the sessions in a folder could not be counted: the program that would tell did not answer. That is never
+    "no sessions" (an exit code, or an empty list, can say "no" for "could not ask")."""
+
+
+def _asked(argv, name):
+    """Run `ps` or `lsof` (20 seconds at most); Uncounted when it could not be started or did not answer in time."""
     try:
-        r = subprocess.run(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], capture_output=True,
-                           text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return []
+        return subprocess.run(argv, capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        raise Uncounted(f"`{name}` did not answer in 20 seconds")
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Uncounted(f"`{name}` could not be started ({type(e).__name__})")
+
+
+def _ps_lines():
+    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read."""
+    r = _asked(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], "ps")
+    if r.returncode != 0:
+        raise Uncounted(f"`ps` ended with exit {r.returncode}")
     return r.stdout.split("\n")            # P75: a line ends at a line feed only (args can hold U+2028)
 
 
-def _cwd_of(pid):
+def _proc():
+    return os.path.isdir("/proc/self")     # Linux; a Mac has no /proc
+
+
+def _lives(pid):
     try:
-        return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
     except OSError:
-        pass
-    try:   # macOS: no /proc
-        r = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True,
-                           text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+        pass                               # it is there, and not ours to signal
+    return True
+
+
+def _cwd_of(pid):
+    """The folder process `pid` runs in; None when the process has ended since `ps` listed it. P60: Uncounted when
+    it lives and its folder could not be read. On a Mac `lsof` says it; seen on macOS 13 and 27 (2026-11-25): exit 0
+    and a line n<folder> for a live process of this account (its warnings on stderr say nothing about this); exit 1
+    and nothing for a process that ended, and the same for one it may not read, so that answer says "ended" only
+    when the process is really gone."""
+    if _proc():
+        try:
+            return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+        except OSError as e:
+            if not _lives(pid):
+                return None
+            raise Uncounted(f"the folder of process {pid} could not be read ({type(e).__name__})")
+    r = _asked(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], "lsof")
+    if r.returncode == 0:
+        for line in r.stdout.split("\n"):    # P75: a folder's name can hold U+2028
+            if line.startswith("n/"):
+                return os.path.realpath(line[1:])
+    if not _lives(pid):
         return None
-    for line in r.stdout.split("\n"):    # P75: a folder's name can hold U+2028
-        if line.startswith("n"):
-            return os.path.realpath(line[1:])
-    return None
+    raise Uncounted(f"`lsof` did not give the folder of process {pid} (exit {r.returncode})")
 
 
 def sessions_in(folder, ps_lines=None, cwd_of=None):
@@ -140,7 +174,12 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     if folder == os.path.realpath(os.path.expanduser("~")):
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
                       "Give the lane its own folder first.")
-    n = len(sessions if sessions is not None else sessions_in(folder))
+    try:
+        n = len(sessions if sessions is not None else sessions_in(folder))
+    except Uncounted as e:                                # P60: said, and a stop; short lines, none is cut
+        raise Refused(f"the Claude Code sessions in this folder could not be counted.\n  why: {e}\n"
+                      "That is never taken for \"no sessions\": local scope reaches every session in the folder.\n"
+                      "Nothing changed.")
     if n > 1:
         raise Refused(f"{n} Claude Code sessions run in {folder}.\nLocal scope would reach all of them. "
                       "Give this lane its own folder first.")
