@@ -1025,12 +1025,13 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     assert json.loads(st.read_text())["statusLine"]["command"].endswith("statusline.sh") and before != st.read_bytes()
 
 
-@pytest.mark.parametrize("umask", [0o022, 0o027, 0o077])
-@pytest.mark.parametrize("mode", [0o600, 0o644])
+@pytest.mark.parametrize("umask", [0o002, 0o022, 0o027, 0o077])
+@pytest.mark.parametrize("mode", [0o600, 0o644, 0o664])
 def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_umask(tmp_path, monkeypatch, mode, umask):
     """P117 (seen 2026-11-25 on the 0.1.3 release head): the by-hand line opened its temporary file at the settings
     file's mode, and the umask of the shell that ran the line took its own bits from it: a file of mode 644 came back
-    600 under umask 077 and 640 under 027. Run exactly as printed, the line leaves the mode as it was under each."""
+    600 under umask 077 and 640 under 027, and one of mode 664 came back 644 under the plain 022. Run exactly as
+    printed, the line leaves the mode as it was under each."""
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     st = home / ".claude" / "settings.json"
@@ -1047,6 +1048,38 @@ def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
     assert json.loads(st.read_text()) == mine
     assert stat.S_IMODE(os.stat(st).st_mode) == mode, (oct(umask), oct(os.stat(st).st_mode))
+
+
+def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_file(tmp_path, monkeypatch):
+    """P118 (seen 2026-11-25 on the 0.1.3 release head): the README said the by-hand line "touches nothing else in the
+    file". The line writes the file anew: every other setting keeps its value, the layout does not stay (four spaces
+    came back two, the last line break went, a letter outside ASCII came back as an escape). The sentence beside the
+    line says both halves, and the values are read here after the line ran exactly as printed."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    st = home / ".claude" / "settings.json"
+    mine = {"model": "opus", "name": "Zo\u00eb", "statusLine": {"type": "command", "command": "echo mine"},
+            "env": {"MY_SETTING": "1"}}
+    st.write_text(json.dumps(mine) + "\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    assert run_cli("setup", "--minimal", "--apply")[0] == 0
+    planted = json.dumps(json.loads(st.read_text(encoding="utf-8")), indent=4, ensure_ascii=False) + "\n"
+    st.write_text(planted, encoding="utf-8")                   # the person's own layout, with Pit Board's setting in it
+    assert '\n    "name": "Zo\u00eb"' in planted
+    line, = _by_hand_lines()
+    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+                       cwd=str(home), stdin=subprocess.DEVNULL)
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
+    assert json.loads(st.read_text(encoding="utf-8")) == mine              # every value, the status line back
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        text = f.read()
+    part = text[text.index("**A home set up before 0.1.3**"):]
+    said = " ".join(part[:part.index("```\n")].split())
+    assert "touches nothing else" not in said, said
+    for half in ("keeps the value of every other setting", "writes the file anew", "layout may change"):
+        assert half in said, (half, said)
 
 
 def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world):
