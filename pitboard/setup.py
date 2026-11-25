@@ -185,7 +185,8 @@ def _file_item(name, path, content, mode):
 
 
 def mode_text(path):
-    """P25: what setup does to the settings file's mode and its backup, said before it is done (setup writes it 600).
+    """P25, P26: what setup does to the settings file's mode and its backup, said before it is done: the file keeps the
+    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is private.
     Returns (words for the action line, more lines): short lines, so the CLI's width cut never hides them."""
     try:
         now = os.stat(path).st_mode & 0o777
@@ -193,8 +194,7 @@ def mode_text(path):
         return "no settings file before", ["the file is made private (600); there is nothing to back up"]
     if now == 0o600:
         return "backup kept", []
-    return "backup kept", [f"the file is {now:o} now and is written private (600); the backup keeps {now:o}",
-                           f"uninstall puts {now:o} back only when it puts the file back byte for byte"]
+    return "backup kept", [f"the file keeps its mode ({now:o}); the backup has it too"]
 
 
 def _open_mode(path):
@@ -564,7 +564,7 @@ def apply(items, home=None):
             os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
         if it.json_obj is not None:
             content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-            mode = 0o600
+            mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
         else:
             content, mode = it.content, it.mode
         leave.write_atomic(it.path, content, mode)       # P41: opened new at its mode, never narrowed after

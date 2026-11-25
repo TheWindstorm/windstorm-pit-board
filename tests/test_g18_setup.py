@@ -195,16 +195,15 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
 
 @pytest.mark.parametrize("before, words", [
     (0o664, ["set statusLine.command to the wrapper (no status line before; backup kept)",
-             "the file is 664 now and is written private (600); the backup keeps 664",
-             "uninstall puts 664 back only when it puts the file back byte for byte"]),
+             "the file keeps its mode (664); the backup has it too"]),
     (0o600, ["set statusLine.command to the wrapper (no status line before; backup kept)"]),
     (None, ["set statusLine.command to the wrapper (no status line before; no settings file before)",
             "the file is made private (600); there is nothing to back up"]),
 ])
 def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, before, words):
     """P25: seen on two machines and a stock virtual machine, a settings file went from 664 to 600 and the plan said only
-    that statusLine.command would be set. Now the plan says it first, whole (no line cut at the width), and a missing
-    file is not said to be backed up."""
+    that statusLine.command would be set. The plan says what happens to the mode first, whole (no line cut at the
+    width), and a missing file is not said to be backed up. From P26 on the file keeps the mode it had."""
     home, pb = world
     p = home / ".claude" / "settings.json"
     if before is not None:
@@ -215,9 +214,9 @@ def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, befo
     at = lines.index(words[0])
     assert code == 0 and lines[at:at + len(words)] == words, out     # whole lines: none cut at the width
     nxt = lines[at + len(words)] if at + len(words) < len(lines) else ""
-    assert not nxt.startswith(("the file is", "uninstall puts")), out   # nothing more said for this item
+    assert not nxt.startswith(("the file is", "the file keeps", "uninstall puts")), out   # nothing more for this item
     run("setup", "--minimal", "--apply")
-    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is private
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
     assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [before])
 
@@ -284,7 +283,8 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     left = home / ".claude" / f"settings.json.{os.getpid()}.tmp"
     left.write_text("old"); os.chmod(left, 0o666)
     code, _, _ = run("setup", "--minimal", "--apply")
-    assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o600 and not left.exists()
+    assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o664 and not left.exists()   # P26: its own mode, not
+                                                                                          # the leftover's 666
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
     assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o664] and json.loads(baks[0].read_text()) == {"model": "x"}
     earlier, stamp = baks[0].read_bytes(), baks[0].name.split(".bak-")[1]

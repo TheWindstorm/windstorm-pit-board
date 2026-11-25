@@ -671,10 +671,18 @@ def settings_back(path, home, entry, census, apply):
             new.pop("statusLine", None)
         else:
             new["statusLine"] = old
+        now, was, mode_said = os.stat(path).st_mode & 0o777, (entry or {}).get("before_mode"), ""
+        mode = now
+        if isinstance(was, int) and was != now:                # P26: an earlier setup made the file private (600)
+            if now == 0o600:
+                mode, mode_said = was, f"; its mode is back to {was:o}, as it was before setup"
+            else:
+                mode_said = (f"; its mode ({now:o}) is neither the {was:o} it had before setup nor the 600 setup gave "
+                             "it: you changed it, left as it is")
         if apply:
-            write_atomic(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", os.stat(path).st_mode & 0o777)
+            write_atomic(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
-                    + ("; your own status line is back" if old else ""))
+                    + ("; your own status line is back" if old else "") + mode_said)
         return True
     except Unread as e:
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
