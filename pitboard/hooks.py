@@ -40,16 +40,32 @@ def log(hook, key, what):
         pass
 
 
-def _lane(inp, refresh=False):
-    """(key, lane_name) for the hook's session: lanes.json, else first sight (G3.4)."""
+def _row(inp, refresh=False, reminded=None):
+    """The lane map's row for the hook's session: lanes.json, else first sight (G3.4). None with no session id."""
     sid = inp.get("session_id")
     if not isinstance(sid, str) or not sid:
-        return None, None
+        return None
     row = lane.read_map().get(sid)
     if refresh or not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
         name = lane.lane_name(inp.get("session_title"), inp.get("transcript_path"))
-        row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK)
-    return row["lane"], row.get("lane_name") or row["lane"]
+        row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK, reminded=reminded)
+    return row
+
+
+def _lane(inp, refresh=False, reminded=None):
+    """(key, lane_name) for the hook's session."""
+    row = _row(inp, refresh, reminded)
+    return (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
+
+
+def _reminder(key, name, cfg):
+    """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
+    try:
+        asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
+    except store.LaneBusy:
+        asks = []
+    return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg),
+            sum(a["status"] == "open" for a in asks))
 
 
 def _doubled_line(e):
@@ -110,7 +126,7 @@ def _map_unread(event, e, more):
 
 def session_start(inp, cfg):
     try:
-        key, name = _lane(inp, refresh=True)
+        key, name = _lane(inp, refresh=True, reminded=True)
     except lane.MapUnread as e:
         return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
                            "lane and shows no reminder. Tell the operator this once, in your next message. "
@@ -119,15 +135,9 @@ def session_start(inp, cfg):
         log("session-start", None, "no session id")
         return None
     env = add_env_line(key)
-    try:
-        st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-        asks = st["asks"]
-    except store.LaneBusy:
-        asks = []
-    text = render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg)
+    text, n_open = _reminder(key, name, cfg)
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
-    log("session-start", key,
-        f"source={inp.get('source')} {env} reminder={sum(a['status'] == 'open' for a in asks)} open sid={sid8}")
+    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}")
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
         what = stablecopy.refresh(store.home(), cfg)
     except Exception as e:  # noqa: BLE001
@@ -162,7 +172,8 @@ def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     try:
-        key, name = _lane(inp)
+        row = _row(inp)
+        key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
     except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
         if not (APPROVE.match(prompt) or DECLINE.match(prompt) or prompt.strip().lower() in BOARD_PROMPTS):
             raise
@@ -180,7 +191,16 @@ def user_prompt_submit(inp, cfg):
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
     ctx = _ctx(key, name, sid, cfg)
-    lines, did = [], []
+    lines, did, by_prompt = [], [], ""
+    if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
+        text, n_open = _reminder(key, name, cfg)
+        lines.append(text)                  # said in this prompt's one log line
+        by_prompt = f"reminder={n_open} open by the prompt hook (the start hook never ran in this session)"
+        did.append(by_prompt)
+        try:
+            lane.resolve(sid, None, lock_timeout=store.LOCK_WAIT_HOOK, reminded=True)
+        except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
+            pass
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
@@ -232,7 +252,7 @@ def user_prompt_submit(inp, cfg):
         if closed:
             did.append("closed " + ",".join(closed))
     except store.LaneBusy:
-        log("user-prompt-submit", key, f"lane-busy user-prompt-submit {key}")
+        log("user-prompt-submit", key, f"lane-busy user-prompt-submit {key} {by_prompt}".rstrip())
         mark_activity(key, "busy")
         return _context("UserPromptSubmit", lines)
     mark_activity(key, "busy")                                              # step 6

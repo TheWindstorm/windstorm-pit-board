@@ -93,7 +93,7 @@ def test_G3_2_session_title_first_C3_confirmed(tmp_path, monkeypatch):
 
 def test_G3_3_map_shape_and_atomic_lock(tmp_home):
     row = L.resolve(SID, "Windstorm Pitboard")
-    assert set(row) == {"lane", "lane_name", "first_seen", "last_seen"}
+    assert set(row) == {"lane", "lane_name", "first_seen", "last_seen", "reminded"}      # reminded: P35
     assert c.TS.match(row["first_seen"]) and row["first_seen"] == row["last_seen"]
     m = json.loads((tmp_home / "lanes.json").read_text())
     assert m[SID]["lane"] == "windstorm-pitboard"

@@ -115,10 +115,13 @@ def _short(path):
     return leave._short(path)
 
 
-def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND):
+def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminded=None):
     """G3.4/G3.5: the lane key for a session. First sight computes and stores the key;
     after that the key never changes and a new name updates lane_name only.
-    Returns the map row {"lane", "lane_name", "first_seen", "last_seen"}."""
+    Returns the map row {"lane", "lane_name", "first_seen", "last_seen", "reminded"}.
+    P35: `reminded` says whether the session's model was given the reminder. reminded=True (session-start, or the
+    prompt hook once it gave it) sets it; a row made at first sight by anything else holds False, which the first
+    prompt hook reads; a row an older version wrote has no mark, and its session-start did run."""
     if not session_id:
         raise ValueError("session_id is required")
     store.ensure_home()
@@ -130,8 +133,11 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND):
             row["last_seen"] = now
             if name:
                 row["lane_name"] = name
+            if reminded:
+                row["reminded"] = True
         else:
-            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now}
+            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
+                   "reminded": bool(reminded)}
         m[session_id] = row
         store.write_json_atomic(map_path(), m)
     return dict(row)

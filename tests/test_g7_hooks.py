@@ -309,8 +309,8 @@ def test_G7_2_without_session_start_the_other_hooks_still_work(home, monkeypatch
     """The family's rule 24 (a reload loads too): a session that got Pit Board by /reload-plugins never runs
     session-start. Today: the first prompt hook makes the lane row on first sight, an ask recorded with no --lane
     finds that lane through the session id, stop marks it idle, and cwd-changed writes the env line. What is
-    missing is the reminder: the prompt hook gives the model no rules and no open asks. P35 (due 0.1.4) changes
-    the last assert: the first prompt hook of such a session gives session-start's reminder once."""
+    missing was the reminder; P35: the first prompt hook of such a session gives session-start's reminder once
+    (its own tests are in test_g7_2_p35_reload_reminder.py)."""
     first = hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt="go on", session_title="API Server",
                                                transcript_path=transcript(home, "API Server")))
     assert L.read_map()[SID]["lane"] == "api-server"
@@ -323,8 +323,9 @@ def test_G7_2_without_session_start_the_other_hooks_still_work(home, monkeypatch
     assert hook("cwd-changed", fixture("cwd-changed", "basic")) is None
     assert "export PITBOARD_LANE=api-server" in (home / "env.sh").read_text()
     log = (home / "pb" / "logs" / "pitboard.log").read_text()
-    assert "session-start" not in log and " user-prompt-submit api-server nothing " in log
-    assert first is None                                     # no reminder yet: P35
+    assert "session-start" not in log and (" user-prompt-submit api-server reminder=0 open by the prompt hook "
+                                           "(the start hook never ran in this session) ") in log
+    assert ctx_of(first).startswith('Pit Board: you are lane "API Server" (key api-server) on studio-1.')     # P35
 
 
 def test_G16_4_busy_on_prompt_idle_on_stop(home):
