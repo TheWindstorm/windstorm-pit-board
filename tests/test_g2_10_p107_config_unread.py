@@ -21,7 +21,8 @@ def made(tmp_path, monkeypatch):
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_TZ", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
-    old = os.umask(os.umask(0) | 0o022)                    # as the launcher sets it before any command
+    old = os.umask(0)
+    os.umask(old | 0o022)                    # as the launcher sets it before any command
     assert run("setup", "--minimal", "--apply")[0] == 0
     cfg = home / ".pitboard" / "config.json"
     d = json.loads(cfg.read_text())
