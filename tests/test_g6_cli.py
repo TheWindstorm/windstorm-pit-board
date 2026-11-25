@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -254,7 +255,56 @@ def test_G6_7_tmux_lookup_has_a_1s_limit(monkeypatch):
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert cli._tmux("%1", "#{session_name}") is None
-    assert seen["timeout"] == 1 and seen["cmd"][:5] == ["tmux", "display", "-p", "-t", "%1"]
+    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["tmux", "-u", "display", "-p", "-t", "%1"]
+
+
+TMUX_STAND_IN = r"""#!/bin/sh
+# A stand-in for tmux 3.4 whose client has no UTF-8 language: unless the call carries -u, it prints "_" for each letter
+# outside ASCII and for each tab between a format's fields. The session is named with such a letter; the window a_b.
+u=0; [ "$1" = "-u" ] && { u=1; shift; }
+for a in "$@"; do fmt=$a; done
+case "$u:$fmt" in
+  '1:#{session_name}') printf 't\303\251st\n' ;;
+  '0:#{session_name}') printf 't_st\n' ;;
+  '1:#{window_name}'|'0:#{window_name}') printf 'a_b\n' ;;
+  1:*) printf 't\303\251st\tw\303\257n\n' ;;
+  *) printf 't_st_w_n\n' ;;
+esac
+"""
+
+
+def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_never_kept(tmp_path):
+    """P71 (seen 2026-11-24 with tmux 3.4: a session named with a letter outside ASCII, read with LC_ALL=C and no TMUX,
+    was kept in the ask's `where` with "_" in the letter's place). Every tmux call of Pit Board's own carries -u. One
+    world reads such a session from an environment with LC_ALL=C and no TMUX, in a child of its own: the name is read
+    whole (and `where` then drops it by its pattern), never kept changed; a name with a real "_" is kept; a format of
+    two fields keeps its tab."""
+    import glob
+    root, calls, faults = ROOT, [], []
+    for path in sorted(glob.glob(os.path.join(root, "pitboard", "*.py"))):
+        with open(path, encoding="utf-8") as f:
+            calls += [(os.path.basename(path), m.group(0)) for m in re.finditer(r'\[\s*"tmux"[^\]]*\]', f.read())]
+    assert calls
+    faults += [f"a tmux call without -u: {c}" for c in calls if not re.match(r'\[\s*"tmux",\s*"-u",', c[1])]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "tmux").write_text(TMUX_STAND_IN)
+    os.chmod(bin_ / "tmux", 0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "LANG", "LC_CTYPE")}
+    env.update(LC_ALL="C", TMUX_PANE="%7", PATH=str(bin_) + os.pathsep + os.environ["PATH"], PYTHONPATH=root)
+    code = ("import json; from pitboard import cli; "
+            "print(json.dumps([cli.where(), cli._tmux('%7', '#{session_name}'), "
+            "cli._tmux('%7', '#{session_name}\\t#{window_name}')]))")
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60,
+                       cwd=str(tmp_path), stdin=subprocess.DEVNULL, encoding="utf-8")
+    assert r.returncode == 0, r.stderr[-2000:]
+    w, name, two = json.loads(r.stdout)
+    if name != "tést" or two != "tést\twïn":                       # read whole, the tab kept
+        faults.append(f"read: {name!r} and {two!r}")
+    if "tmux_session" in w:                                                      # never kept changed
+        faults.append(f"kept in where: {w['tmux_session']!r}")
+    assert w["tmux_window"] == "a_b" and w["tmux_pane"] == "%7", w               # a real "_" is a name's own
+    assert not faults, faults
 
 
 def test_G6_8_text_fits_in_100_columns():

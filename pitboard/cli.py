@@ -210,8 +210,8 @@ def _lane_name(key):
 def _tmux(pane, fmt):
     import subprocess
     try:
-        r = subprocess.run(["tmux", "display", "-p", "-t", pane, fmt], capture_output=True, text=True,
-                           timeout=1)
+        r = subprocess.run(["tmux", "-u", "display", "-p", "-t", pane, fmt], capture_output=True, text=True,
+                           timeout=1)                       # -u (P71): a name is read whole, whatever the language
         return r.stdout.strip() if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None

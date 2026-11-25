@@ -280,7 +280,9 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
     rules_add = ("Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID."
                  " Put the ask's words in single quotes, with no backtick and no dollar sign in them. "
                  f"That includes an ask only {op} can answer that you send to another agent (a coordinator, a reviewer) "
-                 "or a shared board instead of the chat.")                              # plan 1.24, P13
+                 "or a shared board instead of the chat. "                              # plan 1.24, P13
+                 f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
+                 "about the tool.")                                                     # P32
     rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'`. "
                   "If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
                   "Do not ask again in chat unless it still blocks your next step.")

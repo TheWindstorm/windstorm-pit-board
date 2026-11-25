@@ -112,7 +112,9 @@ def session_start(inp, cfg):
     except store.LaneBusy:
         asks = []
     text = render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg)
-    log("session-start", key, f"source={inp.get('source')} {env} reminder={sum(a['status'] == 'open' for a in asks)} open")
+    sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
+    log("session-start", key,
+        f"source={inp.get('source')} {env} reminder={sum(a['status'] == 'open' for a in asks)} open sid={sid8}")
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
         what = stablecopy.refresh(store.home(), cfg)
     except Exception as e:  # noqa: BLE001

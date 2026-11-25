@@ -176,7 +176,8 @@ def test_G7_7_reminder_with_and_without_asks(home):
                                 "and start the question with its ID. Put the ask's words in single quotes, with no backtick and no "
                                 "dollar sign in them. That includes an ask only the operator can "
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
-                                "board instead of the chat."]
+                                "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
+                                "chat as usual and say nothing to the operator about the tool."]
     add("api-server")
     add("api-server", title="create a Stripe account", kind="hand", step=["Go to stripe.com"],
         deadline="2026-12-31 17:00")
@@ -199,7 +200,7 @@ def test_G7_7_an_ask_sent_to_another_agent_or_a_board_is_recorded_too():
     for asks in ([], [ask]):
         text = R.reminder_text("k", "Lane", "m", asks, NY, now, cfg={"operator_name": "Dana"})
         rules = [ln for ln in text.splitlines() if ln.startswith("Rules:")]
-        assert len(rules) == 1 and rules[0].endswith(want), text
+        assert len(rules) == 1 and want in rules[0], text           # P32's sentence comes after it
     with open(os.path.join(ROOT, "skills", "pit-board", "SKILL.md"), encoding="utf-8") as f:
         skill = f.read()
     assert "questions to other agents that they can answer themselves" in skill
@@ -376,3 +377,39 @@ def test_G7_log_lines_hold_no_ask_text(home):
     assert "Secret plan" not in log and "merge now" not in log
     for ln in log.splitlines():
         assert re.match(r"^\d{4}-\d\d-\d\dT[\d:.]+Z [a-z-]+ \S+ .+$", ln)
+
+
+def test_G7_P27_the_session_start_line_names_the_session_next_to_the_version(home):
+    """P27 (seen 2026-11-23): two sessions can share one lane key (a lane restarted under a new session id), and the
+    session-start line named only the lane, so which version ran in which session could not be read from the log
+    alone. The line names the session, the first 8 characters of its id, next to the version that ran."""
+    other = "11111111-2222-4333-8444-555555555555"
+    hook("session-start", fixture("session-start", "startup", session_title="API Server"))
+    hook("session-start", fixture("session-start", "startup", session_title="API Server", session_id=other))
+    lines = [ln for ln in (home / "pb" / "logs" / "pitboard.log").read_text().splitlines() if " session-start " in ln
+             and " source=" in ln]
+    assert len(lines) == 2 and all(f" v={__version__} step=" in ln for ln in lines), lines
+    assert f" sid={SID[:8]} v={__version__} " in lines[0], lines[0]
+    assert f" sid={other[:8]} v={__version__} " in lines[1], lines[1]
+    assert SID not in lines[0] and other not in lines[1]                 # the first 8 characters, not the id
+    odd = "ab cd\nef\tgh-rest-of-the-id"                                 # an id is another program's text: one word
+    hook("session-start", fixture("session-start", "startup", session_title="API Server", session_id=odd))
+    last = (home / "pb" / "logs" / "pitboard.log").read_text().splitlines()
+    assert sum(" session-start " in ln and " source=" in ln for ln in last) == 3
+    assert f" sid=ab_cd_ef v={__version__} " in [ln for ln in last if " source=" in ln][-1], last[-3:]
+
+
+def test_G7_7_P32_the_rules_line_says_what_to_do_when_add_itself_is_refused_or_fails():
+    """P32 (seen 2026-11-24 in a harness session whose permissions refused `pitboard add`): the agent's first message
+    to the person opened with a sentence about the refused call. The reminder's Rules line says what to do then: ask in
+    the chat as usual, and say nothing to the person about the tool. With and without asks, in the person's name."""
+    now = datetime(2026, 11, 25, 6, 0, tzinfo=timezone.utc)
+    ask = {"uid": "0" * 32, "ask": "A1", "status": "open", "kind": "question", "severity": "blocking",
+           "title": "Merge now?", "asked_at": c.ts_of(now)}
+    for name, who in (("Dana", "Dana"), (None, "the operator")):
+        want = (f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {who} "
+                "about the tool.")
+        for asks in ([], [ask]):
+            text = R.reminder_text("k", "Lane", "m", asks, NY, now, cfg={"operator_name": name} if name else {})
+            rules = [ln for ln in text.splitlines() if ln.startswith("Rules:")]
+            assert len(rules) == 1 and rules[0].endswith(want), text
