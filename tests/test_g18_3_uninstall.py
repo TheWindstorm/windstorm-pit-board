@@ -142,7 +142,8 @@ def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_t
         "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)"]  # one row
     gone = [r for r in rows if r.startswith("  gone: ~/.pitboard/")]
     assert gone[-1] == "  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"
-    assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."   # P48: no `rm -r`
+    assert out.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them.")   # P48: no `rm -r`
 
 
 def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
@@ -153,7 +154,8 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
     assert code == 0 and out.startswith("nothing of Pit Board is here\ncensus:\n") and tree(home) == before
     assert not [r for r in census(out) if r.startswith("  gone")]
     assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in census(out)
-    assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
+    assert out.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them.")
 
 
 def test_G18_3_changed_since_takes_out_only_pit_boards_entry(world):
@@ -459,7 +461,8 @@ def test_G18_3_the_stable_copy_alone_takes_itself_off(world):
     assert st.read_text() == MINE_TEXT and sorted(os.listdir(pb)) == ["lanes", "logs"]
     assert not (home / "ORPHAN-RAN").exists()                            # no orphaned code ran
     assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in r.stdout
-    assert r.stdout.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
+    assert r.stdout.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them.")
 
 
 def test_G18_3_the_stable_copy_alone_with_no_plugin_folder_and_no_registry_row(world):
@@ -611,7 +614,8 @@ def test_G18_3_an_orphaned_folders_own_launcher_never_runs_its_leave(world):
 def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     home, pb, st = world
     plan = run()[1].splitlines()[-2]
-    assert plan.endswith("They are yours. When you are sure, you can delete them yourself, at your own terminal: "
+    assert plan.endswith("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "
+                         "plain one takes this command away), at your own terminal: "
                          "~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")                         # the copy is there while it is a plan
     r = subprocess.run(["bash", "-c", plan.split("at your own terminal: ", 1)[1]], env=_scrubbed(home),
                        capture_output=True, text=True, timeout=60)         # run exactly as printed, here with no
@@ -619,7 +623,8 @@ def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     assert "--delete-asks-and-log runs only at your own terminal" in r.stderr
     out = run("--apply")[1]
     assert not DELETE.search(out) and (pb / "lanes").exists()   # P48: no line is a recursive delete
-    assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
+    assert out.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them.")
 
 
 def test_G18_3_a_path_with_a_space_is_quoted(tmp_path, monkeypatch):
@@ -826,7 +831,8 @@ def test_G18_3_a_home_of_pit_boards_alone_still_goes_whole_file_by_file(world):
     (pb / "pitboard" / "__pycache__" / "leave.cpython-312.pyc").write_bytes(b"\0")
     code, out, _ = run("--apply")
     assert code == 0 and sorted(os.listdir(pb)) == ["lanes", "logs"], out
-    assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
+    assert out.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them.")
 
 
 def test_G18_3_the_kept_line_names_only_what_is_there_and_an_empty_logs_folder_goes(world):
@@ -1265,4 +1271,29 @@ def test_G18_3_P105_a_plugin_is_said_gone_only_when_the_list_read_after_no_longe
         assert [r for r in rows if r.startswith(f"  kept: {name} (Claude Code's uninstall ended without an error, but its "
                                                 "plugin list could not be read after, so Pit Board cannot say that it is "
                                                 "gone: ")], rows
+
+
+@pytest.mark.parametrize("first", ["the plain line", "the delete line"])
+def test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_apply(world, first):
+    """P104: the plan ends with two lines to act on. The delete line says, in its own words, that it is run in place
+    of the plain --apply, not after it. Taken in either order, no run prints a command that is gone by the time the
+    person reaches it: after the plain one, the closing words say where the asks are and that no Pit Board command
+    is left to delete them."""
+    home, pb, st = world
+    code, plan, _ = run()
+    assert code == 0, plan
+    delete = [ln for ln in plan.splitlines() if "--delete-asks-and-log" in ln]
+    assert len(delete) == 1 and delete[0].endswith(": ~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")
+    assert "in place of the plain --apply, not after it" in delete[0]
+    assert plan.endswith("Nothing changed. Run again with --apply to do it.\n")
+    if first == "the plain line":
+        code, out, _ = run("--apply")
+        assert code == 0 and not (pb / "bin").exists() and sorted(os.listdir(pb)) == ["lanes", "logs"]
+        assert "--delete-asks-and-log" not in out and "pitboard uninstall" not in out    # no command this run removed
+        assert out.splitlines()[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look "
+                                        "at them; no Pit Board command is left that deletes them.")
+    else:
+        code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("2\n"), stdout=Tty())
+        assert code == 0 and not pb.exists(), out
+        assert "pitboard uninstall" not in out.split("census:\n", 1)[1]                  # nor after the delete
 

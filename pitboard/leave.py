@@ -897,9 +897,11 @@ def home_off(home, census, apply, blocked=""):
                 "yours, to keep or delete after you look at it.")
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
     if not apply and os.path.isfile(copy):                    # P48 (rule 23): the one way offered is Pit Board's own
-        return ("They are yours. When you are sure, you can delete them yourself, at your own terminal: "  # flag; no
-                f"{_shell(copy)} uninstall --apply --delete-asks-and-log")                   # line is ever `rm -r`
-    return "They are yours, to keep or delete after you look at them."
+        return ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
+                "plain one takes this command away), at your own terminal: "                 # no line is ever `rm -r`
+                f"{_shell(copy)} uninstall --apply --delete-asks-and-log")                   # P104: in place of
+    return (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "
+            "no Pit Board command is left that deletes them.")
 
 
 def ask_count(homes, stdin, stdout):
