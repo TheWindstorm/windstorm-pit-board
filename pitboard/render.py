@@ -101,8 +101,21 @@ def _second_line(a):
     return None
 
 
+def shared_line(asks, show="pitboard show {}"):
+    """P76: one line for the rows above it when two of them share an ID (only an older copy of Pit Board can have
+    given a number out twice): the ID, and the command that tells the asks apart. None when no ID is shared."""
+    ids = contract.doubled_ids(asks)
+    if not ids:
+        return None
+    if len(ids) > 1:
+        return f"{', '.join(ids)} each name more than one ask: {show.format('<ID>')} tells them apart"
+    n = sum(a["ask"] == ids[0] for a in asks)
+    return f"{ids[0]} names {n} asks (an older copy gave the number twice): {show.format(ids[0])} tells them apart"
+
+
 def _answer_hint(asks):
-    with_suggested = [a["ask"] for a in asks if a.get("suggested")]
+    shared = contract.doubled_ids(asks)                       # P76: an ID two asks share is never offered
+    with_suggested = [a["ask"] for a in asks if a.get("suggested") and a["ask"] not in shared]
     parts = []
     if with_suggested:
         parts.append("ok " + " ".join(with_suggested))
@@ -139,7 +152,9 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             rows.append(_Row(" " * cols(head) + second))
     if more > 0:
         rows.append(_Row(f"(+{more} more: pitboard list)"))
-    rows.append(_Row(_answer_hint(shown)))
+    if shared_line(open_asks):                                # P76: said for every open ask, shown or not
+        rows.append(_Row(shared_line(open_asks)))
+    rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
     return "\n".join(r.out(width, plain) for r in rows)
 
 
@@ -190,6 +205,8 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     if len(ordered) < total:
         head += f" (newest {len(ordered)})"
     rows = [_Row(f"{head} · {clock}")] + history_rows(ordered, tz, now_dt, cfg)
+    if shared_line(ordered):                                  # P76
+        rows.append(_Row(shared_line(ordered)))
     rows.append(_Row("pb = open asks · pitboard show A1 = one ask in full"))
     return "\n".join(r.out(width, plain) for r in rows)
 
@@ -200,7 +217,8 @@ def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="seve
     now_dt = now or datetime.now(timezone.utc)
     ordered = flags.sort_asks(asks, order, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-    return "\n".join(r.out(width, plain) for r in history_rows(ordered, tz, now_dt, cfg))
+    rows = history_rows(ordered, tz, now_dt, cfg)
+    return "\n".join(r.out(width, plain) for r in rows + ([_Row(shared_line(ordered))] if shared_line(ordered) else []))
 
 
 def status_segment(state, now=None, plain=False, cfg=None):
@@ -296,6 +314,9 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
     n = len(open_asks)
     head = f"{first} {n} ask{'s' if n != 1 else ''} wait{'s' if n == 1 else ''} on {op}:" if n else first
     page_lines = [f'Answered on the master list, not done yet: {a["ask"]} → "{a.get("answer")}"' for a in page]
+    shared = shared_line(open_asks, "`pitboard show {}`")     # P76: under the asks, whatever the count shown
+    if shared:
+        page_lines.insert(0, shared + "; in a command, give the ask's uid in place of the ID.")
     shown = min(limit, n)
     while True:
         items = [_reminder_item(a, now_dt, tz, cfg) for a in open_asks[:shown]]
