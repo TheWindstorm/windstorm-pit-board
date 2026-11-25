@@ -141,7 +141,9 @@ def test_G11_board_and_list_commands(home, monkeypatch):
     assert code == 0 and out.splitlines()[0].startswith("PIT BOARD · api · 2 open")
     assert "Answer: ok A1 A3 · no A3" in out and "Second?" not in out
     code, out, _ = run("board", "--lane", "api", "--all", "--plain", "--limit", "0")
-    assert [ln.split()[0] for ln in out.splitlines()[1:-1]] == ["A1", "A2", "A3"]
+    rows = out.splitlines()                                                  # P39: this test's home is not the default,
+    at = next(i for i, ln in enumerate(rows) if ln.startswith("Pit Board's home here: "))    # so the view names it last
+    assert [ln.split()[0] for ln in rows[1:at - 1]] == ["A1", "A2", "A3"]
     code, out, _ = run("list", "--lane", "api")
     assert code == 0 and len(out.splitlines()) == 2 and "\x1b[" in out
     monkeypatch.setenv("NO_COLOR", "1")

@@ -25,7 +25,7 @@ _TICK = itertools.count(1)
 
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb"))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)       # the default home: no view names a home (P39)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     monkeypatch.setenv("PITBOARD_TZ", "America/New_York")

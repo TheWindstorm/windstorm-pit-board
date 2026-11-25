@@ -61,7 +61,7 @@ def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
 
 def test_G6_2_add_text_and_defaults():
     code, out, _ = add()
-    assert code == 0 and out == 'A1 recorded (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
+    assert code == 0 and out == 'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
     a = s.read_state("api")["asks"][0]
     assert (a["kind"], a["severity"], a["source"]) == ("question", "blocking", "agent")
     ev = s.read_log("api")[0][0]

@@ -41,6 +41,18 @@ def cut(text, width):
     return "".join(out) + CUT
 
 
+def wrap_whole(text, width):
+    """P39: `text` over as many lines as it needs at `width` columns, broken anywhere: no line is wider than the
+    board's width and nothing of it is cut (a path that is cut says less than no path)."""
+    out, line = [], ""
+    for ch in text:
+        if line and cols(line + ch) > width:
+            out.append(line)
+            line = ""
+        line += ch
+    return out + ([line] if line else [])
+
+
 def width_of(flag_value=None, environ=None):
     """G11.4: --width, else COLUMNS, else 100."""
     if flag_value:
@@ -286,8 +298,9 @@ def _reminder_item(a, now_dt, tz, cfg):
     return head + text
 
 
-def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
-    """G7.7: the SessionStart reminder for the model. Under 3 000 characters."""
+def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_note=None):
+    """G7.7: the SessionStart reminder for the model. Under 3 000 characters. P39: home_note, when a setting made
+    Pit Board's home another folder than the default, is its second line."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     op = cfg.get("operator_name") or "you"
@@ -309,8 +322,9 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
                                 urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     page = sorted((a for a in asks if a.get("status") == "answered" and a.get("answered_via") == "page"),
                   key=lambda a: contract.ask_number(a["ask"]))
+    note = [home_note] if home_note else []
     if not open_asks and not page:
-        return f"{first}\n{rules_add}"
+        return "\n".join([first] + note + [rules_add])
     n = len(open_asks)
     head = f"{first} {n} ask{'s' if n != 1 else ''} wait{'s' if n == 1 else ''} on {op}:" if n else first
     page_lines = [f'Answered on the master list, not done yet: {a["ask"]} → "{a.get("answer")}"' for a in page]
@@ -321,7 +335,7 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
     while True:
         items = [_reminder_item(a, now_dt, tz, cfg) for a in open_asks[:shown]]
         more = [f"(+{n - shown} more: pitboard list)"] if n > shown else []
-        text = "\n".join([head] + items + more + page_lines + [rules_add, rules_more])
+        text = "\n".join([head] + note + items + more + page_lines + [rules_add, rules_more])
         if len(text) < REMINDER_MAX_CHARS or shown == 0:
             break
         shown -= 1

@@ -51,6 +51,15 @@ def home():
     return os.environ.get("PITBOARD_HOME") or os.path.join(os.path.expanduser("~"), ".pitboard")
 
 
+def home_note():
+    """P39: one line that names Pit Board's home when a setting made it another folder than ~/.pitboard; else None.
+    The board and the reminder say it: asks recorded under another home are on no other board."""
+    h = home()
+    if os.path.abspath(h) == os.path.abspath(os.path.join(os.path.expanduser("~"), ".pitboard")):
+        return None
+    return f"Pit Board's home here: {h} (set by PITBOARD_HOME)"
+
+
 def _mkdir(path):
     """P34: a folder of Pit Board's home, 700, and so is each folder made on the way down from the home, the home
     itself too (os.makedirs gives its mode to the last folder only: the home came out with the process's default

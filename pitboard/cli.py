@@ -379,7 +379,8 @@ def cmd_add(args):
     ask = _asks_by_uid(state, [ev["uid"]])
     f = flags.flag(ask[0], escalate_after_hours=ctx.cfg["escalate_after_hours"],
                    urgent_deadline_hours=ctx.cfg["urgent_deadline_hours"]) if ask else flags.RED
-    msg = f'{ev["ask"]} recorded ({flags.word(f)}). Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"'
+    msg = (f'{ev["ask"]} recorded in lane {ctx.key} ({flags.word(f)}). '            # P39: the lane, always
+           f'Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"')
     return Out(msg, [ev["ask"]], ask)
 
 
@@ -551,6 +552,8 @@ def cmd_board(args):
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg)
+    if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
+        text += "\n" + "\n".join(render.wrap_whole(store.home_note(), width))
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True
     return out
@@ -907,13 +910,25 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    said = _config_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
+    said = _self_update_lines() + _config_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
     return Out(f"{__version__} ({', '.join(parts)})" + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))
                + f"\n{status}", data=data)                                               # P15: status last
 
 
 STEP = " setup --minimal --apply"
+
+
+def _self_update_lines():
+    """P39: said whenever self-update is off, with the setting that turned it off (the environment wins)."""
+    try:
+        if store.config().get("self_update") is not False:
+            return []
+        by = ("set by PITBOARD_SELF_UPDATE" if os.environ.get("PITBOARD_SELF_UPDATE") in ("0", "1")
+              else "set in config.json")
+        return [f"self-update: off ({by})"]
+    except Exception:  # noqa: BLE001                  # never fails `version`
+        return []
 
 
 def _step_lines(home, said):

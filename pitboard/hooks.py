@@ -64,7 +64,8 @@ def _reminder(key, name, cfg):
         asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
     except store.LaneBusy:
         asks = []
-    return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg),
+    return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
+                                 home_note=store.home_note()),
             sum(a["status"] == "open" for a in asks))
 
 
@@ -152,10 +153,12 @@ def session_start(inp, cfg):
 def _board(key, name, every, cfg):
     tz = timefmt.zone(cfg["display_tz"])
     plain = render.plain_wanted()
+    note = store.home_note()                                              # P39: as `pitboard board` says it
+    note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
     if every:
-        return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg)
+        return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg)
+    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg) + note
 
 
 def _close_stale(ctx, sid):

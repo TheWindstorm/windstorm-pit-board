@@ -172,6 +172,7 @@ def test_G7_1_every_source(home, source):
 def test_G7_7_reminder_with_and_without_asks(home):
     out = ctx_of(start(home))
     assert out.splitlines() == ['Pit Board: you are lane "API Server" (key api-server) on studio-1.',
+                                f"Pit Board's home here: {home / 'pb'} (set by PITBOARD_HOME)",       # P39
                                 "Rules: record every new ask with `pitboard add` before you ask it, "
                                 "and start the question with its ID. Put the ask's words in single quotes, with no backtick and no "
                                 "dollar sign in them. That includes an ask only the operator can "
