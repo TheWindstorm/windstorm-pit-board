@@ -207,13 +207,30 @@ def _open_mode(path):
 
 
 def own_open(home):
-    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) that another account can write."""
+    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) with group or other write in their mode."""
     if not os.path.isdir(home) or os.path.islink(home):
         return []
     found = [home] if _open_mode(home) is not None else []
     for top, dirs, files in os.walk(home):
         found += [p for p in (os.path.join(top, n) for n in sorted(dirs) + sorted(files)) if _open_mode(p) is not None]
     return found
+
+
+OWN_OPEN = "Pit Board's own, open to other accounts"
+OWN_MODE = "Pit Board's own, group or everyone may write by mode"
+
+
+def own_read(home):
+    """P113: own_open's entries by what was read of each, the way a folder that is not Pit Board's is judged:
+    (those another account can really reach and write, the rest, those of the rest whose group could not be read).
+    The mode alone never says "other accounts": a group of one, or a closed folder above, lets nobody else in."""
+    memo, really, rest, unread = {}, [], [], []
+    for p in own_open(home):
+        why = who_can_write(p, memo)
+        (really if why and not why.endswith("could not be read") else rest).append(p)
+        if why and why.endswith("could not be read"):
+            unread.append(p)
+    return really, rest, unread
 
 
 def _other_members(gid, owner):
@@ -258,7 +275,16 @@ def _passes(uid, groups, st, bits):
     return st.st_mode & bits == bits
 
 
-def who_can_write(path):
+def _once(memo, key, ask, *args):
+    """One answer for each group and account in a walk over many entries (P113: hundreds of small state files)."""
+    if memo is None:
+        return ask(*args)
+    if key not in memo:
+        memo[key] = ask(*args)
+    return memo[key]
+
+
+def who_can_write(path, memo=None):
     """P41, the family's rule 28 (WHEN A PERSON'S FOLDER IS NAMED): why another account can really reach and write
     the folder at `path`, or None. Write: writable by others, or by its group when the group has a member other than
     the owner. Reach: every folder above lets that account pass. A link is never followed."""
@@ -281,12 +307,12 @@ def who_can_write(path):
     if _passes(None, set(), st, bits) and all(_passes(None, set(), a, 1) for a in above):
         return "any account can reach and write it"
     if st.st_mode & 0o020 and (bits == 2 or st.st_mode & 0o010):
-        members = _other_members(st.st_gid, st.st_uid)
+        members = _once(memo, ("members", st.st_gid, st.st_uid), _other_members, st.st_gid, st.st_uid)
         if members is None:
             return "its group's members could not be read"
         unread = []
         for uid in sorted(members):
-            groups = _groups(uid)
+            groups = _once(memo, ("groups", uid), _groups, uid)
             if groups is None:                            # said for that account; the walk goes on (P44)
                 unread.append(_name(uid))
                 continue
@@ -392,11 +418,11 @@ READ_FROM = "read from its owner, group and mode; access lists (ACLs) are not re
 def closing_items(home, settings_path):
     """P41 (the family's rule 28, a file is only as closed as the folders above it)."""
     items = []
-    own = own_open(home)
-    if own:
-        rel = [f"{os.path.relpath(p, home) if p != home else '.'} ({_open_mode(p):o})" for p in own]
-        items.append(Item("Pit Board's own, open to other accounts", home,
-                          "\n".join(["would close: group and other write taken off"] + rel), close=own))
+    really, rest, _ = own_read(home)
+    for name, own in ((OWN_OPEN, really), (OWN_MODE, rest)):  # P113: named by what was read; closed either way
+        if own:
+            rel = [f"{os.path.relpath(p, home) if p != home else '.'} ({_open_mode(p):o})" for p in own]
+            items.append(Item(name, home, "\n".join(["would close: group and other write taken off"] + rel), close=own))
     for w, m, why, fix in way_open(home, settings_path):
         kind = "a file that decides what runs" if os.path.isfile(w) else "a folder on the way"
         items.append(Item(f"{kind}, not Pit Board's", w,

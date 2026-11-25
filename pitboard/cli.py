@@ -901,10 +901,39 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
+    said = _config_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
     return Out(f"{__version__} ({', '.join(parts)})" + (f"\n{copy}" if copy else "")
-               + "".join(f"\n{ln}" for ln in _config_lines(store.home()) + _open_lines(store.home())
-                         + _setting_lines(store.home()))
+               + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))
                + f"\n{status}", data=data)                                               # P15: status last
+
+
+STEP = " setup --minimal --apply"
+
+
+def _step_lines(home, said):
+    """P114 (a step a line prints changes only what the line says it is for): when a line above prints the setup
+    step, everything else that step changes here is named under it, by the plan's own names; nothing is said when
+    the step changes only what its lines are for. Short lines: none is cut at the CLI's width."""
+    if not any(ln.endswith(STEP) for ln in said):
+        return []
+    from . import setup as setup_mod
+    mine = ({setup_mod.OWN_OPEN, setup_mod.OWN_MODE} if any("to close them: " in ln for ln in said) else set()) \
+        | ({"status line setting"} if any("to write it as one word: " in ln for ln in said) else set())
+    try:
+        also = {}
+        for it in setup_mod.plan_minimal(home):
+            if it.name_only or it.action.startswith("keep") or it.name in mine:
+                continue
+            what = it.action.split("\n", 1)[0]
+            if it.close is not None:
+                what = f"group and other write taken off: {len(it.close)}"
+            elif it.json_obj is not None:                    # never the action's own words: too long for one line
+                what = "set to the wrapper" + (" (backup kept)" if os.path.exists(it.path) else "")
+            also.setdefault((it.name, what), []).append(it)
+    except Exception:  # noqa: BLE001                  # never fails `version`
+        return ["what else that step changes could not be read; its plan form (without --apply) shows it"]
+    return (["that step also changes:"] + [f"  {name}: {what}" + (f", {len(its)} files" if len(its) > 1 else "")
+                                           for (name, what), its in also.items()]) if also else []
 
 
 def _config_lines(home):
@@ -940,7 +969,7 @@ def _setting_lines(home):
         if kind == "ours" and leave.reads_as(cmd, wpath) is not True:
             copy = leave._shell(os.path.join(home, "bin", "pitboard"))
             return ["status line setting: written by an older setup, and not read as one path here",
-                    f"  to write it as one word: {copy} setup --minimal --apply"]
+                    f"  to write it as one word: {copy}{STEP}"]
         if kind == "other":
             rec = leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}
             if any(isinstance(e, dict) and e.get("path") == spath for e in rec.get("files") or []):
@@ -951,18 +980,23 @@ def _setting_lines(home):
 
 
 def _open_lines(home):
-    """P41: said again while it stays open: a folder on the way (with its command), Pit Board's own entries."""
+    """P41: said again while it stays open: a folder on the way (with its command), Pit Board's own entries.
+    P113: the own entries are counted by what was read: "other accounts" only where another account can write."""
     from . import setup as setup_mod
     try:
         lines = [ln for w, m, why, fix in setup_mod.way_open(home, setup_mod.claude_settings_path())
                  for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([f"  to close it: {fix}"] if fix else [])]
-        own = setup_mod.own_open(home)
+        really, rest, unread = setup_mod.own_read(home)
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
     from . import leave                                      # P49 (rule 7): a line run exactly as printed works
     copy = leave._shell(os.path.join(home, "bin", "pitboard"))
-    return lines + ([f"Pit Board's own, open to other accounts: {len(own)}",          # short lines: never cut
-                     f"  to close them: {copy} setup --minimal --apply"] if own else [])
+    own = [f"{setup_mod.OWN_OPEN}: {len(really)}"] if really else []                 # short lines: never cut
+    if rest:
+        own += [f"{setup_mod.OWN_MODE}: {len(rest)}",
+                f"  who else is in their group could not be read: {len(unread)}" if unread else
+                "  read from their group's members and the folders above: only you and root can write them"]
+    return lines + own + ([f"  to close them: {copy}{STEP}"] if own else [])
 
 
 def _status_line(home):

@@ -601,9 +601,9 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
     assert (home / ".pitboard" / "bin" / "pitboard").exists()
     os.chmod(home / ".pitboard" / "pitboard", 0o777)              # what 0.1.2 left under umask 000
     v = sh("pitboard version").stdout.splitlines()
-    at = v.index("Pit Board's own, open to other accounts: 1")
-    assert v[at + 1] == "  to close them: ~/.pitboard/bin/pitboard setup --minimal --apply", v
-    r = sh(v[at + 1].split(": ", 1)[1])                                     # run exactly as printed
+    at = v.index("Pit Board's own, group or everyone may write by mode: 1")    # P113: inside a home of mode 700
+    assert v[at + 2] == "  to close them: ~/.pitboard/bin/pitboard setup --minimal --apply", v
+    r = sh(v[at + 2].split(": ", 1)[1])                                     # run exactly as printed
     assert r.returncode == 0, r.stdout + r.stderr
     assert stat.S_IMODE(os.stat(home / ".pitboard" / "pitboard").st_mode) & 0o022 == 0
     assert not [ln for ln in sh("pitboard version").stdout.splitlines() if ln.startswith("Pit Board's own")]
