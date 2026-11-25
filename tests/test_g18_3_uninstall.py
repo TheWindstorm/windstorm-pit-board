@@ -303,7 +303,8 @@ def test_G18_3_a_lock_held_past_the_wait_names_the_lane_and_changes_nothing_ther
         os.close(fd)
     assert code == L.BUSY and tree(pb) == before
     assert ("  kept: Pit Board's files in ~/.pitboard (a session is writing to lane api now; run uninstall again in "
-            "a moment)") in census(out)
+            "a moment. If this same line comes back, running it again changes nothing: that lane's session must "
+            "finish writing or end first)") in census(out)
     assert run("--apply")[0] == 0 and not (pb / "bin").exists()
 
 
@@ -1354,3 +1355,94 @@ def test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_a
         assert code == 0 and not pb.exists(), out
         assert "pitboard uninstall" not in out.split("census:\n", 1)[1]                  # nor after the delete
 
+
+
+# P70: every text Pit Board prints that holds the word "again", by a few words of it, and what kind it is. "wait": the
+# stop names what the next run waits for. "change first": it names a change the person makes before the next run.
+# "other command": the next run is a different command line. "no stop": the word is there and no rerun is asked.
+AGAIN = {
+    ("cli.py", "the next run waits for it again"): "wait",
+    ("cli.py", "Give the same command again"): "other command",
+    ("cli.py", "take it out of that folder again"): "no stop",
+    ("cli.py", "Run again with --apply"): "other command",
+    ("setup.py", "Run again with --apply"): "other command",
+    ("render.py", "Do not ask again in chat"): "no stop",
+    ("leave.py", "then run the same command again."): "change first",
+    ("leave.py", "then run uninstall again"): "change first",
+    ("leave.py", "uninstall can run again"): "no stop",
+    ("leave.py", "run uninstall again in a moment"): "wait",
+    ("leave.py", "uninstall --apply again"): "change first",
+    ("leave.py", "Run again with --apply"): "other command",
+}
+
+
+def _again_texts():
+    """Every string the code holds with the word in it, docstrings left out: (file, text)."""
+    found = []
+    for name in sorted(os.listdir(os.path.join(ROOT, "pitboard"))):
+        if not name.endswith(".py"):
+            continue
+        with open(os.path.join(ROOT, "pitboard", name), encoding="utf-8") as f:
+            tree_ = ast.parse(f.read())
+        docs = {id(n.body[0].value) for n in ast.walk(tree_)
+                if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)) and n.body
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        found += [(name, n.value) for n in ast.walk(tree_) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and id(n) not in docs and re.search(r"\bagain\b", n.value)]
+    return found
+
+
+def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_next_run(world, monkeypatch):
+    """P70 (the family's rule on a stop that must not come back): "lane busy: X (try again)" did not say what would be
+    different at the next run. Every text with "again" in the code is one of the kinds above, and none is left out.
+    Each stop's step is taken twice in the unchanged world: the same stop comes back, and it is a wait that says what
+    it waits for or it named a change the person makes first. The two waits have a second world: the lock let go
+    between the runs, and the second run goes on."""
+    from pitboard import store
+    home, pb, st = world
+    texts = _again_texts()
+    for name, text in texts:
+        hits = [k for k in AGAIN if k[0] == name and k[1] in text]
+        assert len(hits) == 1, (name, text, hits)
+    assert {k for k in AGAIN if any(n == k[0] and k[1] in t for n, t in texts)} == set(AGAIN)
+
+    add = ("add", "--lane", "web", "--title", "x", "--suggested", "y")           # the lane-busy stop of a command
+    said = ("pitboard: lane busy: web\n"
+            "Another Pit Board command is writing this lane's log now; the next run waits for it again.\n")
+    with store.LaneLock("web", timeout=0.1):
+        first, second = run_cli(*add), run_cli(*add)
+    assert first == second == (7, "", said), (first, second)
+    assert run_cli(*add)[0] == 0                                                  # let go: the next run goes on
+
+    raw = json.loads(st.read_text())                                              # a change the person makes first
+    raw["statusLine"]["command"] += " --mine"
+    st.write_text(json.dumps(raw))
+    first, second = run("--apply"), run("--apply")
+    assert first[0] == second[0] == L.INCOMPLETE and first[1] == second[1]
+    assert "Take the wrapper out of statusLine.command there, then run uninstall again" in " ".join(first[1].split())
+    raw["statusLine"]["command"] = raw["statusLine"]["command"][:-len(" --mine")]
+    st.write_text(json.dumps(raw))                                                # the change made: it goes on
+
+    monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)                              # uninstall's busy line
+    busy = ("  kept: Pit Board's files in ~/.pitboard (a session is writing to lane api now; run uninstall again in a "
+            "moment. If this same line comes back, running it again changes nothing: that lane's session must finish "
+            "writing or end first)")
+    fd = _hold(pb / "lanes" / "api.lock")
+    try:
+        before = tree(pb)
+        first, second = run("--apply"), run("--apply")
+    finally:
+        os.close(fd)
+    assert first[0] == second[0] == L.BUSY and tree(pb) == before
+    assert busy in census(first[1]) and busy in census(second[1]), (first[1], second[1])
+
+    registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])   # a plugin row: claude is needed
+
+    def cut(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        return L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude), out.getvalue()
+    first, second = cut("--apply"), cut("--apply")                                # no claude on the PATH
+    step = "put its claude command on the PATH and run ~/.pitboard/bin/pitboard uninstall --apply again"
+    assert first[0] == second[0] == L.INCOMPLETE
+    assert step in " ".join(first[1].split()) and step in " ".join(second[1].split()), (first[1], second[1])
+    assert run("--apply")[0] == 0 and not (pb / "bin").exists()                   # claude there: the leave is whole

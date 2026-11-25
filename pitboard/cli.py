@@ -242,6 +242,12 @@ def _deadline(text, cfg):
         raise Fail(6, f"pitboard: {e}")
 
 
+def _busy(key):
+    """P70: the lane-busy stop says what the next run does differently: it waits for the other command again."""
+    return Fail(7, f"pitboard: lane busy: {key}\n"                    # two short lines: neither is cut (G6.8)
+                   "Another Pit Board command is writing this lane's log now; the next run waits for it again.")
+
+
 class _Ctx:
     """The lane a command writes to. Hooks pass key, name and session_id from their input."""
 
@@ -314,7 +320,7 @@ def _write(ctx, build, full=False):
     except contract.ContractError as e:
         raise Fail(6, f"pitboard: {e}")
     except store.LaneBusy:
-        raise Fail(7, f"pitboard: lane busy: {ctx.key} (try again)")
+        raise _busy(ctx.key)
 
 
 def _asks_by_uid(state, uids):
@@ -517,7 +523,7 @@ def _lane_asks(ctx, every):
     try:
         st = store.read_state(ctx.key, ctx.cfg)
     except store.LaneBusy:
-        raise Fail(7, f"pitboard: lane busy: {ctx.key} (try again)")
+        raise _busy(ctx.key)
     return [a for a in st["asks"] if a["status"] == "open"]
 
 

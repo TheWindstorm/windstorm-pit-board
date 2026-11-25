@@ -256,6 +256,19 @@ def test_G18_1_folder_shows_claude_codes_whole_error(world, monkeypatch, capture
     assert not (lane / ".claude").exists()   # undone: setup made .claude, so it is gone again
 
 
+def test_G2_3_P70_the_clone_stop_comes_back_until_the_change_it_names_is_made(world, monkeypatch):
+    """P70, the stop of a failed clone ("... or add a GitHub key to this account, then run the same command again."):
+    taken twice in the unchanged world the same stop comes back, word for word, and the folder is as it was; with the
+    change made (here: the clone works), the same command goes through."""
+    home, pb, lane = world
+    monkeypatch.setenv("STAND_IN_REPLAY", os.path.join(ERRS, "2.1.280-ssh-only"))
+    first, second = (run("setup", "--folder", str(lane), "--apply") for _ in range(2))
+    assert first == second and first[0] == 6 and "then run the same command again." in " ".join(first[2].split())
+    assert not (lane / ".claude").exists()
+    monkeypatch.delenv("STAND_IN_REPLAY")
+    assert run("setup", "--folder", str(lane), "--apply")[0] == 0
+
+
 def test_G18_1_folder_undo_shows_claude_codes_whole_error(world, monkeypatch):
     home, pb, lane = world
     assert run("setup", "--folder", str(lane), "--apply")[0] == 0

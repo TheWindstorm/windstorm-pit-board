@@ -794,7 +794,8 @@ def home_off(home, census, apply, blocked=""):
         held = lock_holder(home)
         if held:
             census.kept(f"Pit Board's files in {_short(home)}", f"a session is writing to lane {held} now; "
-                        "run uninstall again in a moment", BUSY)
+                        "run uninstall again in a moment. If this same line comes back, running it again changes "
+                        "nothing: that lane's session must finish writing or end first", BUSY)      # P70: a wait
             return None
     yours_folder = is_home_folder(home)
     found = foreign(home)
