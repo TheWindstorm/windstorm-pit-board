@@ -25,7 +25,8 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)                 # P41: the fixture's own folder, not the runner's umask
-    old = os.umask(os.umask(0) | 0o022)               # what the launcher does first (P41): these tests skip it
+    old = os.umask(0)                                 # P116: put back what was found, not 0
+    os.umask(old | 0o022)                             # what the launcher does first (P41): these tests skip it
     yield home, pb
     os.umask(old)
 
