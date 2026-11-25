@@ -134,20 +134,22 @@ def _cached(claude_dir):
     """Version folders in the plugin cache: {version: folder}, skipping orphaned ones."""
     out = {}
     cache = os.path.join(claude_dir, "plugins", "cache")
-    try:
-        markets = os.listdir(cache)
-    except OSError:
-        return out
-    for m in markets:
+    for m in _ls(cache):
         base = os.path.join(cache, m, PLUGIN)
-        try:
-            names = os.listdir(base)
-        except OSError:
-            continue
-        for v in names:
+        for v in _ls(base):
             if _vkey(v) and not _orphaned(os.path.join(base, v)):
                 out.setdefault(v, os.path.join(base, v))
     return out
+
+
+def _ls(folder):
+    """P108: a folder of Claude Code's plugin cache: [] when not there; not read is said, never by its path (P68)."""
+    try:
+        return os.listdir(folder)
+    except OSError as e:
+        if not isinstance(e, (FileNotFoundError, NotADirectoryError)):
+            UNREAD.append(("Claude Code's plugin cache", type(e).__name__))
+        return []
 
 
 def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
@@ -169,6 +171,8 @@ def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
         return None, 7
     good, bad, pin = set(good), set(bad), (pins or [None])[0]
     cached = _cached(claude_dir)
+    for path, _ in installed:                          # P108: the folder the list names, there and not read
+        _ls(path)
 
     if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin)):      # 1
         return cached[pin], 1
@@ -239,7 +243,7 @@ def main(argv=None):
         if is_hook:
             return 0
         raise
-    unread = "; ".join("{} ({})".format(p, e) for p, e in UNREAD)
+    unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:
         if unread:                                     # P19: nothing run, and say which read failed
             if is_hook:
