@@ -1025,6 +1025,30 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     assert json.loads(st.read_text())["statusLine"]["command"].endswith("statusline.sh") and before != st.read_bytes()
 
 
+@pytest.mark.parametrize("umask", [0o022, 0o027, 0o077])
+@pytest.mark.parametrize("mode", [0o600, 0o644])
+def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_umask(tmp_path, monkeypatch, mode, umask):
+    """P117 (seen 2026-11-25 on the 0.1.3 release head): the by-hand line opened its temporary file at the settings
+    file's mode, and the umask of the shell that ran the line took its own bits from it: a file of mode 644 came back
+    600 under umask 077 and 640 under 027. Run exactly as printed, the line leaves the mode as it was under each."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    st = home / ".claude" / "settings.json"
+    mine = {"model": "opus", "statusLine": {"type": "command", "command": "echo mine", "padding": 0}}
+    st.write_text(json.dumps(mine, indent=2) + "\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    assert run_cli("setup", "--minimal", "--apply")[0] == 0
+    os.chmod(st, mode)                                         # as the person keeps it
+    line, = _by_hand_lines()
+    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+                       cwd=str(home), stdin=subprocess.DEVNULL, preexec_fn=lambda: os.umask(umask))
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
+    assert json.loads(st.read_text()) == mine
+    assert stat.S_IMODE(os.stat(st).st_mode) == mode, (oct(umask), oct(os.stat(st).st_mode))
+
+
 def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world):
     """P58, its 0.1.3 half (seen on a real Mac's test account: the stop said "run yourself: claude plugin uninstall",
     which a person who took Claude Code off first cannot do). With no `claude`, the line says so, says the status line
