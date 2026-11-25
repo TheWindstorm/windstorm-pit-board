@@ -121,9 +121,9 @@ def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_t
     assert "  gone: status line setting in ~/.claude/settings.json (put back byte for byte)" in rows
     assert "  gone: ~/.pitboard/bin" in rows and "  gone: ~/.pitboard/statusline.sh" in rows
     assert f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{backups[0]})" in rows
-    assert "  kept: 2 asks (1 open) in 1 lane log, and the log of what Pit Board did in ~/.pitboard (yours)" in rows
+    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in rows
     assert [r for r in rows if "the log of what Pit Board did" in r] == [
-        "  kept: 2 asks (1 open) in 1 lane log, and the log of what Pit Board did in ~/.pitboard (yours)"]  # one row
+        "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)"]  # one row
     gone = [r for r in rows if r.startswith("  gone: ~/.pitboard/")]
     assert gone[-1] == "  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"
     assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."   # P48: no `rm -r`
@@ -136,7 +136,7 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
     code, out, _ = run("--apply")
     assert code == 0 and out.startswith("nothing of Pit Board is here\ncensus:\n") and tree(home) == before
     assert not [r for r in census(out) if r.startswith("  gone")]
-    assert "  kept: 2 asks (1 open) in 1 lane log, and the log of what Pit Board did in ~/.pitboard (yours)" in census(out)
+    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in census(out)
     assert out.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
 
 
@@ -434,7 +434,7 @@ def test_G18_3_the_stable_copy_alone_takes_itself_off(world):
     assert r.returncode == 0, r.stdout + r.stderr
     assert st.read_text() == MINE_TEXT and sorted(os.listdir(pb)) == ["lanes", "logs"]
     assert not (home / "ORPHAN-RAN").exists()                            # no orphaned code ran
-    assert "  kept: 2 asks (1 open) in 1 lane log, and the log of what Pit Board did in ~/.pitboard (yours)" in r.stdout
+    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in r.stdout
     assert r.stdout.splitlines()[-1] == "They are yours, to keep or delete after you look at them."
 
 
@@ -814,7 +814,7 @@ def test_G18_3_the_kept_line_names_only_what_is_there_and_an_empty_logs_folder_g
     code, out, _ = run("--apply")
     rows = census(out)
     assert code == 0 and not (pb / "logs").exists() and "  gone: ~/.pitboard/logs" in rows
-    assert "  kept: 2 asks (1 open) in 1 lane log in ~/.pitboard (yours)" in rows
+    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/) in ~/.pitboard (yours)" in rows
     assert not [r for r in rows if "the log of what Pit Board did" in r]
 
 
@@ -1140,3 +1140,64 @@ def test_G18_3_P72_no_line_setup_prints_is_run_by_a_shell(world, folder, tmp_pat
     assert any("Done:" in out for _, out, _ in printed) and any(code != 0 for code, _, _ in printed)
     hits = [ln for _, out, err in printed for ln in (out + err).splitlines() if SHELL_RUNS.search(ln)]
     assert hits == [], hits
+
+
+# ---------------------------------------------------------------- the census says what it keeps (P59, P110, P115)
+
+def test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_in_a_kept_line(world):
+    """P110: after an uninstall that kept asks, every entry left in Pit Board's home is named in the kept line by its
+    own name, the lane map too, in the plan and at --apply."""
+    home, pb, st = world
+    (pb / "lanes.json").write_text(json.dumps({"s-1": {"lane": "api"}}))
+    code, plan, _ = run()
+    assert code == 0, plan
+    code, out, _ = run("--apply")
+    assert code == 0, out
+    left = sorted(os.listdir(pb))
+    assert left == ["lanes", "lanes.json", "logs"]
+    for text in (plan, out):
+        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith("in ~/.pitboard (yours)")]
+        assert len(kept) == 1, census(text)
+        for name in left:
+            shown = name + "/" if (pb / name).is_dir() else name
+            assert f"({shown})" in kept[0], (name, kept[0])
+    assert ("  kept: 2 asks (1 open) in 1 lane log (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
+            "(logs/) in ~/.pitboard (yours)") in census(out)
+
+
+def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_asks(world):
+    """P59: a count of asks is printed only when there is an ask. With none, the line names the lane map and the log
+    by what they are; a lane log that holds no ask is called that."""
+    home, pb, st = world
+    (pb / "lanes.json").write_text(json.dumps({"s-1": {"lane": "api"}}))
+    (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "lane-started"}) + "\n")
+    code, plan, _ = run()
+    assert code == 0, plan
+    line = ("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
+            "(logs/) in ~/.pitboard (yours)")
+    assert line in census(plan)
+    os.remove(pb / "lanes" / "api.jsonl")
+    code, out, _ = run("--apply")
+    assert code == 0, out
+    rows = census(out)
+    assert "  kept: the lane map (lanes.json), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in rows
+    assert not [r for r in census(plan) + rows if re.search(r"\b\d+ asks?\b", r)], (census(plan), rows)
+    assert sorted(os.listdir(pb)) == ["lanes.json", "logs"]
+    assert "  gone: ~/.pitboard/lanes" in rows                 # it held only a lock file of Pit Board's: named as gone
+
+
+def test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led_to_it(world, folder):
+    """P115: Pit Board installed for every project and for one folder as well; both installs keep their code in one
+    version folder of Claude Code's plugin cache. After the uninstall no two census lines are alike."""
+    home, pb, st = world
+    lane, log = folder
+    registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
+    ver = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / "0.1.3"
+    (ver / "bin").mkdir(parents=True)
+    code, out, _ = run_cli("uninstall", "--apply")
+    assert code == 0, out
+    rows = census(out)
+    assert log.read_text().count("plugin uninstall windstorm-pit-board@thewindstorm") == 2     # both installs came off
+    assert [r for r in rows if "/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (" in r], rows   # and it is named
+    assert len(rows) == len(set(rows)), [r for r in rows if rows.count(r) > 1]
+

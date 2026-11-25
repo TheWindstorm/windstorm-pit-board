@@ -270,7 +270,7 @@ def claude_left(census, names, before):
         census.kept("Claude Code's own files: " + ", ".join(changed),
                     "changed by Claude Code's own uninstall, which Pit Board ran; they are Claude Code's")
     cats = []
-    for name in names:
+    for name in dict.fromkeys(names):                        # P115: two installs of one plugin keep one folder
         plugin, _, cat = name.partition("@")
         if cat and cat not in cats:
             cats.append(cat)
@@ -316,7 +316,8 @@ class Census:
         self.rows.append(("gone" if self.apply else "would go", what, how))
 
     def kept(self, what, why, code=0):
-        self.rows.append(("kept", what, why))
+        if ("kept", what, why) not in self.rows:              # P115: a kept thing is named once
+            self.rows.append(("kept", what, why))
         self.code = max(self.code, code)
 
     def lines(self):
@@ -758,6 +759,7 @@ def home_off(home, census, apply, blocked=""):
     alone = not yours_folder and not top_foreign              # the home itself is Pit Board's alone
     why_top = "your home folder" if yours_folder else ", ".join(top_foreign[:3]) + (" and more" if len(top_foreign) > 3 else "")
     left = False
+    going = set()
     for name in names:
         path = os.path.join(home, name)
         if name in top_foreign:
@@ -770,9 +772,13 @@ def home_off(home, census, apply, blocked=""):
                     _remove(path, census, apply, _short(path))
                     continue
                 if name == "lanes" and not yours_folder and name not in shared:
-                    for rel in _files_in(home, name):
+                    rels = _files_in(home, name)
+                    for rel in rels:
                         if rel.endswith(".lock"):
                             _remove(os.path.join(home, rel), census, apply)
+                    if all(rel.endswith(".lock") for rel in rels):    # P110: it held only Pit Board's lock files,
+                        _remove(path, census, apply, _short(path))    # so it goes too and is not left unnamed
+                        going.add(name)
                 continue
             mine_only = not yours_folder and name not in shared     # this folder holds only Pit Board's names
             gone_all = True
@@ -816,6 +822,7 @@ def home_off(home, census, apply, blocked=""):
     if record_goes and _remove(rec, census, apply):
         census.gone(_short(rec), "setup's record; last, once every step above was done")
     kept = [n for n in PERSON if os.path.lexists(os.path.join(home, n)) and not (n == SETUP_RECORD and record_goes)
+            and n not in going
             and not (n in ("logs", "lanes") and os.path.isdir(os.path.join(home, n))
                      and not os.listdir(os.path.join(home, n)))]
     if not kept and not left:
@@ -830,10 +837,14 @@ def home_off(home, census, apply, blocked=""):
                 census.kept(_short(home), f"could not be removed ({type(e).__name__}): something is in it now; "
                             "yours to look at")
         return None
-    if kept:                                                  # P43: only what is there is named
-        parts = ([f"{_n(asks, 'ask')} ({open_} open) in {_n(logs, 'lane log')}"]
-                 if "lanes" in kept or "lanes.json" in kept else [])
-        parts += ["the log of what Pit Board did"] if "logs" in kept else []
+    if kept:                                                  # P43: only what is there is named; P110: each by
+        parts = []                                            # its own name; P59: asks are counted only when there
+        if "lanes" in kept:                                   # is one
+            parts.append(f"{_n(asks, 'ask')} ({open_} open) in {_n(logs, 'lane log')} (lanes/)" if asks
+                         else f"{_n(logs, 'lane log')} with no ask in {'it' if logs == 1 else 'them'} (lanes/)" if logs
+                         else "the folder of the lane logs (lanes/)")
+        parts += ["the lane map (lanes.json)"] if "lanes.json" in kept else []
+        parts += ["the log of what Pit Board did (logs/)"] if "logs" in kept else []
         parts += [f"setup's record ({SETUP_RECORD})"] if SETUP_RECORD in kept else []
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
