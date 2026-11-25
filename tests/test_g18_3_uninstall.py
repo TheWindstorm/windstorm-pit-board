@@ -56,16 +56,32 @@ def run_cli(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
+def row_off(args):
+    """What Claude Code's own `plugin uninstall` does to its plugin list: the row of that scope goes (P105)."""
+    p = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")
+    if args[1:3] != ["plugin", "uninstall"] or not os.path.exists(p):
+        return
+    with open(p) as f:
+        d = json.load(f)
+    scope = args[args.index("--scope") + 1] if "--scope" in args else "user"
+    rows = [e for e in d.get("plugins", {}).get(args[3], []) if (e.get("scope") or "user") != scope]
+    d["plugins"].pop(args[3], None)
+    if rows:
+        d["plugins"][args[3]] = rows
+    with open(p, "w") as f:
+        json.dump(d, f)
+
+
 def run(*argv, stdin=None, stdout=None, calls=None, fail=False, effect=None):
     """leave.main with a stand-in for `claude`: records each call; fail=True answers exit 1; effect(args) is what
-    the stand-in does to the home before it answers."""
+    the stand-in does to the home before it answers (by default what Claude Code's own does: the row goes)."""
     out, err = stdout or io.StringIO(), io.StringIO()
 
     def fake(args, **kw):
         if calls is not None:
             calls.append((args, kw.get("cwd")))
-        if effect is not None and not fail:
-            effect(args)
+        if not fail:
+            (effect or row_off)(args)
         return subprocess.CompletedProcess(args, 1 if fail else 0, "", "stand-in: failed on purpose\n" if fail else "")
     code = L.main(list(argv), stdin=stdin or io.StringIO(""), stdout=out, stderr=err, run=fake)
     return code, out.getvalue(), err.getvalue()
@@ -349,6 +365,14 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"), indent=2)
+reg = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")   # and its list: the row goes
+if sys.argv[2] == "uninstall" and os.path.exists(reg):
+    r = json.load(open(reg))
+    scope = sys.argv[sys.argv.index("--scope") + 1] if "--scope" in sys.argv else "user"
+    rows = [e for e in r.get("plugins", {}).get(sys.argv[3], []) if (e.get("scope") or "user") != scope]
+    r["plugins"].pop(sys.argv[3], None)
+    if rows: r["plugins"][sys.argv[3]] = rows
+    json.dump(r, open(reg, "w"))
 '''
 
 
@@ -654,13 +678,16 @@ def test_G18_3_the_census_names_what_claude_codes_own_uninstall_changed_and_kept
 
 
 def test_G18_3_the_census_claims_only_what_it_read(world):
-    """Nothing changed, no mark, the catalog gone: no line says otherwise. The plan, before any call, says none."""
+    """Only the plugin list changed (its row went, P105), no mark, the catalog gone: no line says otherwise. The plan,
+    before any call, says none."""
     home, pb, st = world
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     ver, _ = _as_seen_on_2_1_331(home, catalog_listed=False)
     assert [r for r in census(run()[1]) if "Claude Code's own" in r or "catalog" in r] == []
     rows = census(run("--apply")[1])
-    assert not [r for r in rows if "Claude Code's own files" in r or "catalog" in r], rows
+    assert [r for r in rows if "Claude Code's own files" in r or "catalog" in r] == [
+        "  kept: Claude Code's own files: ~/.claude/plugins/installed_plugins.json (changed by Claude Code's own "
+        "uninstall, which Pit Board ran; they are Claude Code's)"], rows
     assert P30_FOLDER.replace(" (it marked it .orphaned_at)", "") in rows
 
 
@@ -1200,4 +1227,42 @@ def test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led
     assert log.read_text().count("plugin uninstall windstorm-pit-board@thewindstorm") == 2     # both installs came off
     assert [r for r in rows if "/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (" in r], rows   # and it is named
     assert len(rows) == len(set(rows)), [r for r in rows if rows.count(r) > 1]
+
+
+P105_CMD = "claude plugin uninstall windstorm-pit-board@thewindstorm --scope user"
+
+
+@pytest.mark.parametrize("after", ["the row taken off", "the row left", "a list that cannot be read"])
+def test_G18_3_P105_a_plugin_is_said_gone_only_when_the_list_read_after_no_longer_names_it(world, after):
+    """P105: Claude Code's own uninstall ends with exit code 0 in all three. Gone is said only when its plugin list,
+    read after, no longer names the install. Still named: kept, with what Claude Code answered and the one command
+    to run by hand, and the run is not complete. A list that cannot be read after: said so, never gone."""
+    home, pb, st = world
+    reg = registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
+
+    def stand_in(args, **kw):
+        if after == "the row taken off":
+            registry(home, None)
+        elif after == "a list that cannot be read":
+            reg.write_text("{ not json")
+        return subprocess.CompletedProcess(args, 0, "stand-in: done, it says\n", "")
+    out, err = io.StringIO(), io.StringIO()
+    code = L.main(["--apply"], stdin=io.StringIO(""), stdout=out, stderr=err, run=stand_in)
+    text = out.getvalue()
+    rows = census(text)
+    name = "plugin windstorm-pit-board@thewindstorm (user scope)"
+    if after == "the row taken off":
+        assert code == 0 and f"  gone: {name}" in rows, text
+        return
+    assert code == L.INCOMPLETE, text
+    assert not [r for r in rows if r.startswith(f"  gone: {name}")], rows
+    assert (pb / "bin" / "pitboard").exists()                 # the way to run uninstall again stays
+    if after == "the row left":
+        assert (f"  kept: {name} (Claude Code's uninstall ended without an error, and its plugin list still names it; "
+                f"run yourself: {P105_CMD})") in rows
+        assert f"{name}: Claude Code's uninstall ended without an error and said:\nstand-in: done, it says\n" in text
+    else:
+        assert [r for r in rows if r.startswith(f"  kept: {name} (Claude Code's uninstall ended without an error, but its "
+                                                "plugin list could not be read after, so Pit Board cannot say that it is "
+                                                "gone: ")], rows
 

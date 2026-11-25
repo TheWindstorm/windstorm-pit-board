@@ -229,8 +229,9 @@ def error_text(stdout, stderr):
                                                                      break_on_hyphens=False) or [""])
 
 
-def claude(args, cwd, run=None):
-    """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing)."""
+def claude(args, cwd, run=None, said=None):
+    """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing). A list given
+    as `said` receives what it printed when it ended without an error (P105), its last lines."""
     run = run or subprocess.run
     try:
         r = run(["claude"] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -239,7 +240,46 @@ def claude(args, cwd, run=None):
         return False, "the claude command is not on the PATH", True
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e), False
+    if r.returncode == 0 and said is not None:
+        said.append("\n".join((r.stdout or "").strip().splitlines()[-ERROR_LINES:]) or "nothing")
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr)), False
+
+
+def listed_after(name, scope, project=""):
+    """P105: whether Claude Code's plugin list, read now, still names this install: True or False; Unread when the
+    list is there and cannot be read. A list that is not there names nothing."""
+    path = os.path.join(claude_dir(), "plugins", "installed_plugins.json")
+    d = read_object(path)
+    if d is None:
+        return False
+    plugins = d.get("plugins", {})
+    if not isinstance(plugins, dict):
+        raise Unread(f"{path} has no object of plugins")
+    entries = plugins.get(name)
+    for e in entries if isinstance(entries, list) else []:
+        if not isinstance(e, dict) or str(e.get("scope") or "user") != (scope or "user"):
+            continue
+        if scope in ("local", "project") and os.path.realpath(str(e.get("projectPath") or "")) != os.path.realpath(project):
+            continue
+        return True
+    return False
+
+
+def gone_after(census, out, what, cmd, said, name, scope, project=""):
+    """P105: after Claude Code's own uninstall ended without an error, say gone only when its list no longer names
+    the install. Returns True when it is gone; else the kept row is written and the run is not complete."""
+    try:
+        still = listed_after(name, scope, project)
+    except Unread as e:
+        census.kept(what, "Claude Code's uninstall ended without an error, but its plugin list could not be read "
+                          f"after, so Pit Board cannot say that it is gone: {e}", INCOMPLETE)
+        return False
+    if still:
+        out.append(f"{what}: Claude Code's uninstall ended without an error and said:\n{said[-1] if said else 'nothing'}")
+        census.kept(what, "Claude Code's uninstall ended without an error, and its plugin list still names it; "
+                          f"run yourself: {cmd}", INCOMPLETE)
+        return False
+    return True
 
 
 # ------------------------------------------------------------------ what Claude Code's own uninstall did (P30)
@@ -496,14 +536,18 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {plugin} --scope local there, then its "
                     "settings back")
         return [], home
-    out = []
-    ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run)
-    out.append(f"plugin {plugin}: " + ("removed from this folder" if ok else f"uninstall said:\n{tail}"))
-    if ok:
+    out, said = [], []
+    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {plugin} --scope local"
+    ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
+    if ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
+        pass                                                  # P105: the kept row is written; the settings still go back
+    elif ok:
+        out.append(f"plugin {plugin}: removed from this folder")
         census.gone(f"plugin {plugin} in {folder}")
         if went is not None:
             went.append(plugin)
     else:
+        out.append(f"plugin {plugin}: uninstall said:\n{tail}")
         census.kept(f"plugin {plugin} in {folder}", f"run yourself: cd {_shell(folder)} && claude plugin uninstall "
                     f"{plugin} --scope local" if missing else "Claude Code's uninstall failed; its error is above",
                     INCOMPLETE)
@@ -1030,7 +1074,11 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         if not apply:
             census.gone(f"plugin {name} ({scope or 'user'} scope)", cmd)
             continue
-        ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run)
+        said = []
+        ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)
+        if ok and not gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
+                                 scope or "user", project):
+            continue
         if ok:
             user_settings = f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}"
             census.rows = [(st, w, y + "; then Claude Code's own uninstall changed its entries in that file")
