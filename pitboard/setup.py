@@ -415,6 +415,14 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     wpath = wrapper_path(home)
     word = wrapper_word(home)
 
+    try:                                                      # P34: a home that is there with another mode is named,
+        hm = stat.S_IMODE(os.stat(home).st_mode)              # and setup never makes it 700 (it is not setup's to choose)
+    except OSError:
+        hm = 0o700
+    if hm != 0o700:
+        items.append(Item("Pit Board home", home, f"mode {hm:o}, not the 700 of a home Pit Board makes: "
+                          + ("setup does not make it 700" if hm & 0o022 else "left as it is"), name_only=True))
+
     cfg_path = os.path.join(home, "config.json")
     fault = store.config_fault(cfg_path)
     if fault:                                                 # P107: said in place of "keep"; never written over

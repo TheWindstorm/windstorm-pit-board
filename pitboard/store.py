@@ -52,8 +52,24 @@ def home():
 
 
 def _mkdir(path):
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    """P34: a folder of Pit Board's home, 700, and so is each folder made on the way down from the home, the home
+    itself too (os.makedirs gives its mode to the last folder only: the home came out with the process's default
+    when a folder under it was made first). A folder that is there is left as it is."""
+    top, todo, p = os.path.abspath(home()), [], os.path.abspath(path)
+    while not os.path.isdir(p) and (p == top or p.startswith(top + os.sep)):
+        todo.append(p)
+        p = os.path.dirname(p)
+    if not os.path.isdir(p):
+        os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
+    for d in reversed(todo):
+        try:
+            os.mkdir(d, 0o700)
+        except FileExistsError:
+            pass
     return path
+
+
+own_dir = _mkdir                                           # for the other modules: every folder under the home
 
 
 def ensure_home():

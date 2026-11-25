@@ -27,7 +27,7 @@ def log(hook, key, what):
     and the G21.4 step that picked its folder (P15, plan 1.25); `?` when a launcher before 0.1.3 picked it."""
     try:
         path = os.path.join(store.home(), "logs", "pitboard.log")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        store.own_dir(os.path.dirname(path))
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             step = os.environ.get("PITBOARD_LAUNCH_STEP") or "?"
@@ -87,7 +87,7 @@ def add_env_line(key):
 def mark_activity(key, word):
     """G16.4: state/<key>.activity = 'busy <ts>' or 'idle <ts>'."""
     path = os.path.join(store.home(), "state", key + ".activity")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    store.own_dir(os.path.dirname(path))
     from . import leave                                  # P41: opened new, 600 (it was 666 under umask 000)
     leave.write_atomic(path, f"{word} {contract.now_ts()}\n", 0o600)
 

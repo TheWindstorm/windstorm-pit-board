@@ -139,7 +139,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 
 ## Built for
 
-Claude Code first (hooks, status line, skills). Any agent that can run a shell command or use MCP can use it too.
+Claude Code first (hooks, status line, skills). Any agent that can run a shell command or use MCP can use it too. An agent that is not a Claude Code session reads `skills/pit-board/SKILL.md` in this repository before it records its first ask: the rules it follows are there, and only Claude Code loads that file by itself.
 
 ## Read the plan
 

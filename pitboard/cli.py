@@ -677,7 +677,7 @@ def _note_session_name(sid, name, row):
             return int(contract.parse_ts(last).timestamp()) + STATUSLINE_SEEN_SECONDS
     lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05)
     seen[sid] = now
-    os.makedirs(os.path.dirname(seen_path), exist_ok=True)
+    store.own_dir(os.path.dirname(seen_path))
     store.write_json_atomic(seen_path, seen)
     return None
 
@@ -1007,7 +1007,7 @@ def _copy_line(home, pin):
 
 
 def _write_whole(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    store.own_dir(os.path.dirname(path))                 # P34: `pin` as the first command makes the home 700 too
     from . import leave                                  # P41: opened new at its mode
     leave.write_atomic(path, text, 0o600)
 
