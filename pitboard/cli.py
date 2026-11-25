@@ -774,6 +774,7 @@ def _setup_folder(args):
     try:
         if args.apply:
             from . import setup as setup_mod
+            folder_mod.precheck(args.folder, plugin=plugin)   # P106: every refusal before the home is made
             _make_home(setup_mod)
             lines = folder_mod.apply(args.folder, plugin=plugin)
         else:

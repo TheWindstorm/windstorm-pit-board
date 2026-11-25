@@ -111,13 +111,22 @@ def _claude(args, folder, run=None):
 
 
 def installed_here(folder, plugin=PLUGIN, registry=None):
-    """True when Claude Code's plugin registry already has the plugin with local scope for this folder."""
+    """True when Claude Code's plugin list has the plugin with local scope for this folder; False when it has not, or
+    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
     registry = registry or os.path.join(os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
     try:
         with open(registry, encoding="utf-8") as f:
-            entries = (json.load(f).get("plugins") or {}).get(plugin) or []
-    except (OSError, ValueError, AttributeError):
+            d = json.load(f)
+    except FileNotFoundError:
         return False
+    except (OSError, ValueError) as e:
+        raise leave.Unread(f"Claude Code's plugin list could not be read ({type(e).__name__}): {leave._short(registry)}")
+    plugins = d.get("plugins", {}) if isinstance(d, dict) else None
+    if not isinstance(plugins, dict):
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no object of plugins): {leave._short(registry)}")
+    entries = plugins.get(plugin) or []
+    if not isinstance(entries, list):
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}): {leave._short(registry)}")
     return any(isinstance(e, dict) and e.get("scope") == "local"
                and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder) for e in entries)
 
@@ -152,14 +161,29 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     return folder, text, d
 
 
+def precheck(folder, home=None, plugin=PLUGIN, sessions=None):
+    """Every refusal of --apply, before the first write anywhere (Pit Board's home too): check()'s, and P106: a plugin
+    list that is there and cannot be read. Returns (the folder, whether the plugin is installed for it)."""
+    folder = check(folder, home, plugin, sessions)[0]
+    try:
+        return folder, installed_here(folder, plugin)
+    except leave.Unread as e:
+        raise Refused(f"{e}\nSetup cannot tell whether the plugin is installed for this folder.\nNothing changed.")
+
+
 def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """The numbered plan for one folder (nothing changes). Raises Refused."""
     home = home or store.home()
     folder, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
-             f"2. plugin {plugin}, local scope, this folder only",
-             "   already installed here: kept" if installed_here(folder, plugin) else "   claude plugin install --scope local"]
+             f"2. plugin {plugin}, local scope, this folder only"]
+    try:
+        lines.append("   already installed here: kept" if installed_here(folder, plugin)
+                     else "   claude plugin install --scope local")
+    except leave.Unread as e:                                # P106: said in a line of its own, never "not installed"
+        lines += [f"   {e}", "   so setup cannot tell whether the plugin is installed here;",
+                  "   --apply changes nothing in this folder until that list can be read"]
     n = 3
     if not (os.path.exists(os.path.join(home, "bin", "pitboard")) and os.path.exists(setup_mod.wrapper_path(home))):
         lines += [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
@@ -176,7 +200,8 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
 def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError (undone)."""
     home = home or store.home()
-    folder, text, d = check(folder, home, plugin, sessions)
+    folder, here = precheck(folder, home, plugin, sessions)
+    _, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
     os.makedirs(cd, exist_ok=True)
@@ -185,7 +210,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                                   indent=1) + "\n")
     out = []
     try:
-        if installed_here(folder, plugin):
+        if here:
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)

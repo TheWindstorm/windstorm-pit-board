@@ -318,3 +318,37 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
     F.apply(str(lane), root=ROOT)                       # and with neither fault it goes through
     assert S.read_back(str(ls_of(lane)), os.path.join(str(tmp_path / "pb home"), "statusline.sh")) is True
 
+
+@pytest.mark.parametrize("fault", ["not JSON", "no read permission"])
+def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(world, tmp_path, fault):
+    """P106: "already installed here" and the offer to install are said only when Claude Code's plugin list was read.
+    A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
+    then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
+    still "not installed"."""
+    if fault == "no read permission" and os.geteuid() == 0:
+        pytest.skip("root reads a file with mode 000")
+    home, pb, lane = world
+    reg = home / ".claude" / "plugins" / "installed_plugins.json"
+    reg.parent.mkdir(parents=True)
+    reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
+    if fault == "no read permission":
+        os.chmod(reg, 0)
+    (lane / ".claude").mkdir()
+    ls_of(lane).write_text('{"env": {"X": "1"}}')
+    before = {q.name: sha(q) for q in (lane / ".claude").iterdir()}
+    said = "Claude Code's plugin list could not be read"
+    try:
+        rc, out, err = run("setup", "--folder", str(lane))
+        assert rc == 0, err
+        assert [ln for ln in out.splitlines() if ln.strip().startswith(said)], out
+        assert "claude plugin install --scope local" not in out and "already installed here" not in out
+        rc, out, err = run("setup", "--folder", str(lane), "--apply")
+        assert rc == 2 and said in err and err.rstrip().endswith("Nothing changed."), (rc, out, err)
+    finally:
+        os.chmod(reg, 0o600)
+    assert {q.name: sha(q) for q in (lane / ".claude").iterdir()} == before
+    assert not pb.exists() and not (tmp_path / "calls.log").exists()
+    reg.unlink()                                                  # a list that is not there: still "not installed"
+    rc, out, err = run("setup", "--folder", str(lane))
+    assert rc == 0 and "   claude plugin install --scope local" in out and said not in out
+
