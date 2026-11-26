@@ -262,6 +262,36 @@ def _not_here(prompt, ids, key, name, cfg):
     return ["\n".join(text)], missing
 
 
+def _cannot(prompt, ids, key, where):
+    """P119: an ok or a no for an ask of this lane that cannot take it is never silent. Returns (the lines for the
+    agent, the log's words, one for each such ID); ([], []) when no ID is of that kind (an ID the lane does not hold
+    is P82's, one that names two asks is P75's). Nothing is written by the message or by this."""
+    by_id = {}
+    for a in store.all_asks(key).values():
+        by_id.setdefault(a["ask"], []).append(a)
+    ids = list(dict.fromkeys(ids))
+    why, logged, change = [], {}, []
+    for i in ids:
+        a = by_id[i][0] if len(by_id.get(i) or []) == 1 else None
+        if a and a["status"] in ("done", "withdrawn"):
+            why.append(f"{i} is {a['status']}")
+            logged[i] = a["status"]
+        elif a and a["status"] == "answered" and a.get("answered_by") == "operator":
+            why.append(f'{i} already holds the operator\'s answer, "{a.get("answer")}", and the board still holds it')
+            logged[i] = "answered"
+            change.append(i)
+    if not why:
+        return [], []
+    fine = [i for i in ids if i not in logged]
+    text = (f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": ' + "; ".join(why) + "."
+            + (f" Nothing was written, for {', '.join(fine)} neither." if fine else "")
+            + " Tell the operator that the board does not hold that message.")
+    for i in change:
+        text += (f' To change it: pitboard reopen {i}, then pitboard answer {i} --by operator --answer '
+                 '"<the operator\'s words>".')
+    return [text], [f"{i}:{w}" for i, w in logged.items()]
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
@@ -285,7 +315,7 @@ def user_prompt_submit(inp, cfg):
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
     ctx = _ctx(key, name, sid, cfg)
-    lines, did, by_prompt, not_here = [], [], "", []
+    lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
     where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         text, n_open = _reminder(key, name, cfg)
@@ -302,7 +332,7 @@ def user_prompt_submit(inp, cfg):
         if m:                                                               # step 2
             ids = ["all"] if m.group(2).lower() == "all" else ["A" + n for n in ASK_IDS.findall(m.group(2))]
             try:
-                picked, _, state, asks = cli.approve(ctx, ids)
+                picked, skipped, state, asks = cli.approve(ctx, ids)
             except cli.Doubled as e:                                        # P75: said, never dropped
                 lines.append(_doubled_line(e))
                 picked, state = [], None
@@ -313,11 +343,20 @@ def user_prompt_submit(inp, cfg):
                 if e.code == 4 and ids != ["all"]:         # P82: an ID this lane does not hold is said, never dropped
                     more, not_here = _not_here(prompt, ids, key, name, cfg)
                     lines += more
+                elif e.code == 5 and ids != ["all"]:       # P119: so is one that cannot take the answer
+                    more, refused = _cannot(prompt, ids, key, where)
+                    lines += more
             if picked:                                     # P75: each approved ask by its uid, with its own answer
                 said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
                 lines.append(f"{where}: the operator approved {said}. Carry them out now. "
                              f"When each is finished, run: pitboard done <ID>.")
                 did.append("approved " + ",".join(picked))
+            if ids == ["all"] and skipped:                 # P119: what "ok all" left open is named
+                one = len(skipped) == 1
+                lines.append(f'{where}: "{prompt.strip()}" left {", ".join(skipped)} open: '
+                             f"{'it has' if one else 'they have'} no suggested answer to approve. "
+                             f"Tell the operator {'it still waits' if one else 'they still wait'}.")
+                did.append("left " + ",".join(skipped))
         elif d:                                                             # step 3
             ids = ["A" + n for n in ASK_IDS.findall(prompt)]
             try:
@@ -332,6 +371,9 @@ def user_prompt_submit(inp, cfg):
                 if e.code == 4:                            # P82
                     more, not_here = _not_here(prompt, ids, key, name, cfg)
                     lines += more
+                elif e.code == 5:                          # P119
+                    more, refused = _cannot(prompt, ids, key, where)
+                    lines += more
             if done_ids:
                 said = ", ".join(cli._label(a, state) for a in asks)
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
@@ -341,9 +383,9 @@ def user_prompt_submit(inp, cfg):
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"}
         mentioned = []
-        if not_here:                                      # P82: the whole message was refused and said so; no hint
-            did.append("not-found " + ",".join(not_here))  # leads to recording a part of it
-            open_ids = set()
+        if not_here or refused:                           # P82, P119: the whole message was refused and said so;
+            did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
+            open_ids = set()                              # no hint leads to recording a part of it
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)

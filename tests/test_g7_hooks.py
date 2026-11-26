@@ -258,7 +258,9 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
                            "When each is finished, run: pitboard done <ID>.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}
     assert st["A1"]["answered_by"] == "operator" and st["A1"]["answered_via"] == "ok"
-    assert prompt("approve all") is None                    # only A3 is open, and it has no suggested answer
+    assert ctx_of(prompt("approve all")) == (               # only A3 is open, and it has no suggested answer (P119)
+        'Pit Board (lane "API Server", key api-server): "approve all" left A3 open: it has no suggested answer to '
+        "approve. Tell the operator it still waits.")
     assert {a["ask"]: a["status"] for a in s.read_state("api-server")["asks"]}["A3"] == "open"
 
 
