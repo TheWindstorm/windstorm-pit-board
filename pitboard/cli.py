@@ -1102,9 +1102,9 @@ def _setup_folder(args):
         else:
             lines = folder_mod.plan(args.folder, plugin=plugin) + ["Nothing changed. Run again with --apply to do it."]
     except folder_mod.Refused as e:
-        raise Fail(2, f"pitboard: setup --folder refused:\n{e}")
+        raise Fail(2, f"pitboard: setup --folder refused:\n{e}", tell=getattr(e, "tell", None))
     except (OSError, ValueError, RuntimeError) as e:
-        raise Fail(6, f"pitboard: setup --folder: {e}")
+        raise Fail(6, f"pitboard: setup --folder: {e}", tell=getattr(e, "tell", None))     # P20
     out = Out("\n".join(lines), data={"folder": args.folder, "applied": bool(args.apply), "undo": bool(args.undo)})
     out.tell = tell                                          # P28: with no terminal, the last thing printed
     return out
@@ -1168,7 +1168,7 @@ def cmd_show(args):
 def cmd_page(args):
     """P88: write the page of every lane's open asks anew, and say where it is: its place and its address, each on a
     line of its own. A page that could not be written is said with the age of the one there, exit 1."""
-    from . import page
+    from . import leave, page
     p, address, width = page.path(), page.url(), render.width_of()
     data = {"page": p, "link": address}
     try:
@@ -1176,9 +1176,10 @@ def cmd_page(args):
     except page.NotOurs as e:                              # nothing is written over what is not shown to be ours
         out = Out("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: {e.what}:",
                                         width)
-                            + ["  " + e.where, "Pit Board writes nothing there. Next step: move it somewhere else, "
-                               "then run", "  pitboard page"]), data=dict(data, written=False), code=1)
+                            + ["  " + e.where, "Pit Board writes nothing there."]), data=dict(data, written=False), code=1)
         out.raw = True
+        out.tell = [f"Pit Board's page of every lane's open asks was not written: {e.what} ({leave._short(e.where)}), "
+                    "and Pit Board writes nothing there. Move it somewhere else, then run:\npitboard page"]    # P20
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()

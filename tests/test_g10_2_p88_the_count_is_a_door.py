@@ -24,6 +24,7 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 from pitboard import cli, lane, leave
+from told import told
 
 A = ("00000000-0000-4000-8000-000000000188", "API Server")
 B = ("00000000-0000-4000-8000-000000000189", '<i>Web</i> & "Shop"')
@@ -369,7 +370,8 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
         if LINK.search(seg) or "asks page not written: pitboard page" not in seg:
             faults.append(f"{which}: the status line links to a page that is not Pit Board's, or does not name the command: {seg!r}")
         named = mine.get("a link named views") or mine["asks.html that is the person's own file"]
-        if named not in lines or "pitboard page" not in lines or not any("move it somewhere else" in ln for ln in lines):
+        got = told(said)                                       # P20: the step, in the numbered block printed last
+        if named not in lines or not got or got[1] != "pitboard page" or "Move it somewhere else" not in got[0][-1]:
             faults.append(f"{which}: `pitboard page` does not name the entry on a line of its own with the one step: {said!r}")
     else:
         if not LINK.search(seg) or "not known as Pit Board's own: pitboard page" not in seg:

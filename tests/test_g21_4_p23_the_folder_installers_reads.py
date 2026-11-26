@@ -22,6 +22,7 @@ import pytest
 
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, folder as F, leave as L
+from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
@@ -252,7 +253,8 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
     if ends == 0 and lines[1:3] != ["  where: ~/work/a/.claude/settings.local.json", "  why: Permission denied"]:
         faults.append(f"what stopped it is not followed by its file and its reason, each on a line: {text!r}")
     want = ("  ~/.pitboard/bin/pitboard" if ends == 0 else "  pitboard") + " uninstall --folder ~/work/a --apply"
-    if want not in lines or "Next step: " not in text:       # the home's own copy when setup got as far as making it
+    if step_line(text) != want.strip():                     # the home's own copy when setup got as far as making it
+        # (P20: the step, in the numbered block printed last)
         faults.append(f"the one next step, with its command on a line of its own, is not given: {text!r}")
     if "Traceback" in text or "Pit Board is on" in text:
         faults.append(f"a traceback, or 'Pit Board is on': {text!r}")

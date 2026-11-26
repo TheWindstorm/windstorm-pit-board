@@ -22,7 +22,12 @@ CLAUDE_LIMIT_SECONDS = 120   # as G21.3
 
 
 class Refused(Exception):
-    """The folder is not one setup --folder may change; nothing was changed."""
+    """The folder is not one setup --folder may change; nothing was changed. `tell`: the person's step, for the
+    numbered block printed last (P20), when the step is theirs."""
+
+    def __init__(self, text, tell=()):
+        super().__init__(text)
+        self.tell = list(tell)
 
 
 class Unusable(RuntimeError):
@@ -240,7 +245,10 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     home = home or store.home()
     if folder == os.path.realpath(os.path.expanduser("~")):
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
-                      "Give the lane its own folder first.")
+                      "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
+                          f"Pit Board's setup for one folder changed nothing: {leave._short(folder)} is your home "
+                          "folder, and the plugin set up there would reach every Claude Code session started from "
+                          "it. Give the lane its own folder first."])
     try:
         n = len(sessions if sessions is not None else sessions_in(folder))
     except Uncounted as e:                                # P60: said, and a stop; short lines, none is cut
@@ -249,7 +257,10 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
                       "Nothing changed.")
     if n > 1:
         raise Refused(f"{n} Claude Code sessions run in {folder}.\nLocal scope would reach all of them. "
-                      "Give this lane its own folder first.")
+                      "Nothing changed.", tell=[            # P20: as above
+                          f"Pit Board's setup for one folder changed nothing: {n} Claude Code sessions run in "
+                          f"{leave._short(folder)}, and the plugin set up there would reach all of them. Give this "
+                          "lane its own folder first."])
     _, ls, rec = _paths(folder)
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
@@ -394,12 +405,15 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             left = True
         if left:                                   # P23: "undone" is said only when the folder was put back
             copy = os.path.join(home, "bin", "pitboard")
-            raise RuntimeError(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+            stop = RuntimeError(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
                 "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
-                f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}",
-                "Next step: put right what stops that file being read, then run",
-                f"  {leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
-                f"{leave._shell(folder)} --apply"]))
+                f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]))
+            stop.tell = [f"Pit Board's setup for {leave._short(folder)} stopped ({first}), and its undo could not put "
+                         f"that folder's settings back. Put right what stops {leave._short(ls)} or its record, "
+                         f"{leave._short(rec)}, being read, then run:\n"
+                         f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
+                         f"{leave._shell(folder)} --apply"]       # P20: the person's step, the block printed last
+            raise stop
         raise RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
     setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]

@@ -536,8 +536,7 @@ def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_no
         faults.append(f"'did not set up here' is said of a record that could not be read: {text!r}")
     if code != 6 or not lines or not lines[0].endswith("; NOT undone"):
         faults.append(f"exit {code}, first line {lines[:1]}: wanted 6 and '...; NOT undone'")
-    if "Next step: put right what stops that file being read, then run" not in lines \
-            or "  ~/.pitboard/bin/pitboard uninstall --folder ~/work/a --apply" not in lines:
+    if step_line(text) != "~/.pitboard/bin/pitboard uninstall --folder ~/work/a --apply":    # P20: in the block
         faults.append(f"the one next step is not said: {text!r}")
     if not rec_of(a).exists():
         faults.append("the folder's record did not stay for the next run")
