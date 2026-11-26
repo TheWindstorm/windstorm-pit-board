@@ -59,40 +59,57 @@ def _mode(path):
         return ""
 
 
+def _nearest(d):
+    """(the nearest folder above d that is there, the topmost folder on the way that is not)."""
+    gone = None
+    while not os.path.lexists(d) and os.path.dirname(d) != d:
+        gone, d = d, os.path.dirname(d)
+    return d, gone
+
+
 def ask_first(items):
-    """P65: what will refuse is asked before the first write. For the settings file the plan writes: can the file be
-    written, and can a file be made in its folder (the new file and its backup are made there)? A no is a Stop, with
-    nothing made. A settings file the plan keeps is not asked about."""
+    """P65, P87: what will refuse is asked before the first write, of the plan and of the apply alike. For the
+    settings file the plan writes: can the file be written, and can a file be made in its folder (the new file and its
+    backup are made there)? For everything else the plan writes (Pit Board's home): can a file be made in each folder,
+    or the folder itself where it is not there yet? A no is a Stop, with nothing made. What the plan keeps is not
+    asked about."""
+    mine, home = [], {}                                   # the settings file's noes; the home's, by folder
     for it in items:
-        if it.json_obj is None:
+        if it.action.startswith("keep") or it.name_only or it.close is not None:
             continue
-        noes, d = [], os.path.dirname(it.path)
-        if os.path.lexists(it.path):
+        d = os.path.dirname(it.path)
+        if it.json_obj is None:
+            d, gone = _nearest(d)
+            if not (os.path.isdir(d) and _can_write(d)) and (d not in home or not gone):
+                home[d] = (f"{leave._short(gone)} is not there, and it cannot be made: " if gone else "") \
+                    + f"no write permission in {leave._short(d)}{_mode(d)}"
+        elif os.path.lexists(it.path):
             if not _can_write(it.path):
-                noes.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
+                mine.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
             if not _can_write(d):
-                noes.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
+                mine.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
         else:
-            gone = None
-            while not os.path.lexists(d) and os.path.dirname(d) != d:
-                gone, d = d, os.path.dirname(d)
+            d, gone = _nearest(d)
             if not (os.path.isdir(d) and _can_write(d)):
-                noes.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
+                mine.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
                             f"{leave._short(d)}{_mode(d)}" if gone else
                             f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
-        if noes:
-            raise Stop("stopped before its first write: the settings file cannot be written.\n"
-                       + "".join(f"  {n}\n" for n in noes)
-                       + f"Nothing changed. Next step: give yourself write permission there, {NEXT}")
+    if mine or home:
+        what = " and ".join((["the settings file"] if mine else []) + (["Pit Board's home"] if home else []))
+        raise Stop(f"stopped before any write: {what} cannot be written.\n"
+                   + "".join(f"  {n}\n" for n in mine + list(home.values()))
+                   + f"Nothing changed. Next step: give yourself write permission there, {NEXT}")
 
 
 def stopped_text(e, home, made_home=False):
-    """P65: the words for a setup that stopped after the plan was read: the step, what the system said, what this
-    run left on disk, and the one next step. Short lines: none is cut at the CLI's width."""
+    """P65, P87: the words for a setup that stopped after the plan was read: the step and what the system said, the
+    steps done before it by the plan's own numbers, whether the settings file is as it was, and the one next step
+    with the one command that takes the done steps back. Short lines: none is cut at the CLI's width."""
     n = e.items.index(e.at) + 1
     lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): the system refused the write.",
              f"  where: {leave._short(e.at.path)}", f"  why: {why(e.error)}"]
-    left = [f"  {it.name}: {leave._short(it.path)}" for it in e.done]
+    left = [f"  {e.items.index(it) + 1}. {it.name}: {leave._short(it.path)}" for it in e.done]
+    own = next((it for it in e.items if it.name == "status line setting"), None)
     rec = os.path.join(home, leave.SETUP_RECORD)
     if (left or made_home) and os.path.exists(rec):
         left.append(f"  the record of what setup did: {leave._short(rec)}")
@@ -105,9 +122,11 @@ def stopped_text(e, home, made_home=False):
         lines += [f"  {leave._short(p)}" for p in e.kept]
     else:
         lines.append(f"Nothing from step {n} on was written.")
+    if own is not None and own not in e.done:                 # a write is whole or not at all (leave.write_atomic)
+        lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
     return "\n".join(lines + [
-        f"Next step: put that right and run setup once more, or take {'the rest' if e.kept else 'these'} back with "
-        "`pitboard uninstall`." if left else f"Next step: put that right, {NEXT}"])
+        "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes "
+        f"{'the rest' if e.kept else 'these'} back." if left else f"Next step: put that right, {NEXT}"])
 
 
 def home_stop_text(e, home, fresh):

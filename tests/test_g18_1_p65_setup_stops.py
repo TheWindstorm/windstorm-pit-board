@@ -18,7 +18,7 @@ from pitboard import cli, leave
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
-STEP = "pitboard: setup: stopped before its first write: the settings file cannot be written.\n"
+STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
 
 
 @pytest.fixture
@@ -208,10 +208,12 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     if backup_stays:
         tail = ["From step 7 on, only this was written; uninstall does not know it (yours to delete):",
                 f"  ~/.claude/{baks[0] if baks else '?'}",
-                "Next step: put that right and run setup once more, or take the rest back with `pitboard uninstall`."]
+                "Your settings file is as it was: ~/.claude/settings.json",
+                "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes the rest back."]
     else:
         tail = ["Nothing from step 7 on was written.",
-                "Next step: put that right and run setup once more, or take these back with `pitboard uninstall`."]
+                "Your settings file is as it was: ~/.claude/settings.json",
+                "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes these back."]
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
         faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
     named = sorted(ln.split(": ", 1)[1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])
@@ -236,19 +238,28 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
 
 
 def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world, monkeypatch, tmp_path):
+    """The folder Pit Board's home goes in is made read-only after setup's question was answered yes (P87 asks it of
+    the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
     if os.geteuid() == 0:
         pytest.skip("root reads and writes whatever the mode")
+    from pitboard import store
     home, pb = world
-    shut = tmp_path / "shut"
+    shut = home / "shut"
     shut.mkdir()
-    os.chmod(shut, 0o555)
     monkeypatch.setenv("PITBOARD_HOME", str(shut / "pb"))
     before = tree(home)
+    real = store.ensure_home
+
+    def ensure_home():
+        os.chmod(shut, 0o555)
+        return real()
+
+    monkeypatch.setattr(store, "ensure_home", ensure_home)
     code, out, err = run("setup", "--minimal", "--apply")
     os.chmod(shut, 0o755)
     assert (code, out) == (6, "") and err == (
         "pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
-        f"  home: {shut / 'pb'}\n"
+        "  home: ~/shut/pb\n"
         "  why: Permission denied\n"
         f"Nothing changed. Next step: put that right, {NEXT}\n"), err
     assert os.listdir(shut) == [] and tree(home) == before
