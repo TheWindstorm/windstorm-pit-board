@@ -431,6 +431,88 @@ def default_home():
     return os.path.join(_home_dir(), ".pitboard")
 
 
+# ------------------------------------------------------------------ what a person must hear, and their own eyes (P28)
+TELL_PASTE = "Give the person the {what} below whole, word for word, numbers included:"
+TELL_HERE = "Read the {what} below before anything changes:"
+PRESS = "Press Enter alone to go on. Ctrl-C, or anything typed before Enter, stops it: nothing has changed yet."
+NOT_GONE_ON = "No Enter alone was read. Nothing changed."
+INTERRUPTED = 130                                        # what a shell reports for a command ended by Ctrl-C
+
+
+def tell_block(lines, here=False):
+    """P28: what a person must hear, as one numbered block: "tell the person 1 of N: ..." to "N of N", so a line
+    dropped or merged on its way to the person shows. Above it, one line that says what to do with it: for an agent,
+    to hand it on whole; at the person's own terminal (`here`), to read it. A sentence is wrapped at 100 columns
+    (a continued line starts with two spaces) and never cut; a command it names comes after a line feed in the
+    text and stands alone on a line of its own under its sentence, four spaces in, whole however long it is."""
+    n = len(lines)
+    out = [(TELL_HERE if here else TELL_PASTE).format(what="numbered line" if n == 1 else f"{n} numbered lines")]
+    for i, text in enumerate(lines, 1):
+        said, *commands = text.split("\n")
+        out += textwrap.wrap(f"tell the person {i} of {n}: {said}", WRAP, subsequent_indent="  ",
+                             break_on_hyphens=False, break_long_words=False)
+        out += ["    " + c for c in commands]
+    return out
+
+
+def at_terminal(stdin, stdout):
+    """Can a person read here and press a key: both ends are a terminal. An agent's tool call has neither."""
+    try:
+        return bool(stdin.isatty() and stdout.isatty())
+    except (AttributeError, ValueError):                 # a closed stream, or one that is no file
+        return False
+
+
+def enter(stdin, stdout):
+    """P28: ask for Enter alone at the person's own terminal. None when it was read; else the exit code to end
+    with, after saying that nothing changed: Ctrl-C as a shell reports it, and 0 for the end of input or a line
+    with anything typed in it (the person's own no, as with a count not typed)."""
+    stdout.write(PRESS + " ")
+    stdout.flush()
+    try:
+        got = stdin.readline()
+    except KeyboardInterrupt:
+        stdout.write("\n" + NOT_GONE_ON + "\n")
+        return INTERRUPTED
+    if got in ("\n", "\r\n"):
+        return None
+    stdout.write(("" if got.endswith("\n") else "\n") + NOT_GONE_ON + "\n")
+    return 0
+
+
+def own_eyes(shown, lines, stdin, stdout):
+    """P28: the person's own eyes. What the command will do (`shown`) and the block are printed by the command the
+    person runs, in their own terminal, before it changes anything, and it goes on only on Enter alone. Returns as
+    enter() does."""
+    stdout.write("".join(ln + "\n" for ln in list(shown) + tell_block(lines, here=True)))
+    return enter(stdin, stdout)
+
+
+def must_hear(census, folder=None, delete=False):
+    """P28: what a person must hear before an uninstall, each line a fact that stands by itself. [] when the
+    census takes nothing away: then there is nothing to hear and no key to press."""
+    if not any(state in ("gone", "would go") for state, _, _ in census.rows):
+        return []
+    if folder:
+        return [f"Pit Board's uninstall for one folder takes Pit Board off {_short(os.path.realpath(folder))} only: "
+                "it takes back what setup changed in that folder (the plugin's install for it and the folder's "
+                "status line setting).",
+                "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
+    plugin = any(state != "kept" and what.startswith("plugin ") for state, what, _ in census.rows)
+    lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
+             "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
+             + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."]
+    if delete:
+        lines.append("Because you gave --delete-asks-and-log, your asks and the log of what Pit Board did are "
+                     "deleted too, once you have typed their count.")
+    elif any(state == "kept" and why == "yours" for state, _, why in census.rows):
+        lines.append("Your asks and the log of what Pit Board did stay where they are: they are yours, to keep or "
+                     "to delete.")
+    else:
+        lines.append("Pit Board holds no ask of yours here, so nothing of yours goes with it.")
+    return lines
+
+
 # ------------------------------------------------------------------ the status line setting, as a shell reads it (P99)
 _PLAIN = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-")
 _NAME_IS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -966,13 +1048,20 @@ def home_off(home, census, apply, blocked=""):
             "no Pit Board command is left that deletes them.")
 
 
-def ask_count(homes, stdin, stdout):
-    """G18.3 point 6, first: the person types the count before anything changes. {home: count} when they typed it,
-    {} when there is nothing to delete, None when they did not (then nothing at all changes)."""
+def countable(homes):
+    """{home: count_asks(home)} for each home whose asks and log `--delete-asks-and-log` offers to delete: a home of
+    Pit Board's alone that holds any. Unread goes up: nothing changes."""
     found = {}
     for h in homes:
         if os.path.isdir(h) and any(os.path.exists(os.path.join(h, n)) for n in PERSON) and not foreign(h) and not is_home_folder(h):
-            found[h] = count_asks(h)                          # Unread goes up: nothing changes
+            found[h] = count_asks(h)
+    return found
+
+
+def ask_count(homes, stdin, stdout):
+    """G18.3 point 6, first: the person types the count before anything changes. {home: count} when they typed it,
+    {} when there is nothing to delete, None when they did not (then nothing at all changes)."""
+    found = countable(homes)
     if not found:
         return {}
     total = sum(c[0] for c in found.values())
@@ -1224,7 +1313,18 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
                      "yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n"
                      "  pitboard uninstall --apply\n")
         return USAGE
-    counted = {}
+    counted, went_on = {}, False
+    if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
+        p_out, p_kept, p_census, _ = uninstall(apply=False, folder=folder, run=run)
+        try:                                                  # the delete is said only where there is one to make
+            deleting = delete and bool(countable(_homes()))
+        except Unread:
+            deleting = False                                  # the count, next, says what could not be read and stops
+        tell = must_hear(p_census, folder, deleting)
+        if tell:                                              # the plan's own advice on the delete flag is for a plan
+            shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
+            stdout.write("".join(ln + "\n" for ln in shown + tell_block(tell, here=True)))
+            went_on = True
     if delete:                                                # the count first: a wrong one changes nothing at all
         try:
             counted = ask_count(_homes(), stdin, stdout)
@@ -1235,6 +1335,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
             stdout.write("\nYou did not type the count. Nothing changed.\n")
             return 0
         stdout.write("\n")
+    if went_on and not counted:                               # P28: the typed count is the key; with none asked for,
+        code = enter(stdin, stdout)                           # Enter alone is
+        if code is not None:
+            return code
     out, kept_lines, census, homes = uninstall(apply=apply, folder=folder, run=run)
     if counted and census.code == 0:
         for h, expected in counted.items():
@@ -1260,10 +1364,13 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     text += kept_lines
     if not apply:
         text.append("Nothing changed. Run again with --apply to do it.")
+    tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
+    text += tell_block(tell) if tell else []                  # P28: with no terminal, the last thing printed
     if as_json:
         stdout.write(json.dumps({"ok": census.code == 0, "exit": census.code, "message": "\n".join(text), "ids": [],
-                                 "asks": [], "data": {"applied": apply, "census": [
-                                     {"state": st, "what": w, "why": y} for st, w, y in census.rows]}},
+                                 "asks": [], "data": dict({"applied": apply, "census": [
+                                     {"state": st, "what": w, "why": y} for st, w, y in census.rows]},
+                                     **({"tell": tell} if tell else {}))},
                                 ensure_ascii=False) + "\n")
     else:
         stdout.write("".join(ln + "\n" for ln in text))

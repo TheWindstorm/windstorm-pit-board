@@ -832,6 +832,8 @@ def cmd_setup(args):
                       + (f"  where: {leave._short(e.filename)}\n" if isinstance(e.filename, str) else "")
                       + f"  why: {setup_mod.why(e)}\nNothing changed. Next step: put that right, {setup_mod.NEXT}")
     applied = None
+    tell = setup_mod.must_hear(items, store.home())           # P28
+    went_on = args.apply and _own_eyes(args, setup_mod.describe(items).split("\n")[:-1], tell)
     if args.apply:
         fresh, made = not os.path.lexists(store.home()), False
         try:
@@ -853,8 +855,23 @@ def cmd_setup(args):
                 " could not be read back." if back is None else
                 " was read back, and it is not taken as the path of Pit Board's wrapper.")
                 + "\nThe steps above were applied. `pitboard uninstall` shows how to take them back.")
-    return Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items],
-                                                         "applied": args.apply})
+    out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
+    out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
+    return out
+
+
+def _own_eyes(args, shown, tell):
+    """P28: at the person's own terminal, what they must hear is shown before anything changes and the command goes
+    on only on Enter alone (True). With no terminal, or for `--json`, nothing is asked (False): the caller prints
+    the block last. Anything but Enter alone ends the command here, nothing changed."""
+    from . import leave
+    stdin, stdout = getattr(args, "io", (sys.stdin, sys.stdout))
+    if not tell or args.json or not leave.at_terminal(stdin, stdout):
+        return False
+    code = leave.own_eyes(shown, tell, stdin, stdout)
+    if code is not None:
+        raise Fail(code, "")
+    return True
 
 
 def _make_home(setup_mod):
@@ -871,10 +888,14 @@ def _setup_folder(args):
     """G18.1 folder mode: plan (default), --apply, or --undo, for one folder."""
     from . import folder as folder_mod
     plugin = args.plugin or folder_mod.PLUGIN           # --undo with --folder: main() hands it to uninstall
+    tell = []
     try:
         if args.apply:
             from . import setup as setup_mod
             folder_mod.precheck(args.folder, plugin=plugin)   # P106: every refusal before the home is made
+            tell = folder_mod.must_hear(args.folder, plugin=plugin)        # P28
+            if _own_eyes(args, folder_mod.plan(args.folder, plugin=plugin), tell):
+                tell = []
             _make_home(setup_mod)
             lines = folder_mod.apply(args.folder, plugin=plugin)
         else:
@@ -883,7 +904,9 @@ def _setup_folder(args):
         raise Fail(2, f"pitboard: setup --folder refused:\n{e}")
     except (OSError, ValueError, RuntimeError) as e:
         raise Fail(6, f"pitboard: setup --folder: {e}")
-    return Out("\n".join(lines), data={"folder": args.folder, "applied": bool(args.apply), "undo": bool(args.undo)})
+    out = Out("\n".join(lines), data={"folder": args.folder, "applied": bool(args.apply), "undo": bool(args.undo)})
+    out.tell = tell                                          # P28: with no terminal, the last thing printed
+    return out
 
 
 def cmd_hook(args, stdin=None):
@@ -1218,13 +1241,19 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
 # ---------------------------------------------------------------- main
 
 def _emit(out, as_json, code, stdout, stderr):
+    tell = getattr(out, "tell", None)                    # P28: what the person must hear, the last thing printed:
+    block = ""                                           # its lines are wrapped where they are made, never cut here
+    if tell:
+        from . import leave
+        block = "\n" + "\n".join(leave.tell_block(tell))
     if as_json:
-        stdout.write(json.dumps({"ok": code == 0, "exit": code, "message": out.message, "ids": out.ids,
-                                 "asks": out.asks, "data": out.data}, ensure_ascii=False) + "\n")
+        stdout.write(json.dumps({"ok": code == 0, "exit": code, "message": out.message + block, "ids": out.ids,
+                                 "asks": out.asks, "data": dict(out.data, tell=tell) if tell else out.data},
+                                ensure_ascii=False) + "\n")
         return
     if not out.message:
         return
-    text = out.message if getattr(out, "raw", False) else fit(out.message)
+    text = (out.message if getattr(out, "raw", False) else fit(out.message)) + block
     if not getattr(out, "nonl", False) and not text.endswith("\n"):
         text += "\n"
     (stdout if code == 0 else stderr).write(text)
@@ -1266,6 +1295,7 @@ def main(argv=None, stdout=None, stderr=None):
             args = (_status_parser() if argv[:1] == ["status"] else parser()).parse_args(argv)
         except SystemExit as e:  # --help
             return int(e.code or 0)
+        args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
         out = COMMANDS[args.command](args)
         code = out.code
     except Fail as e:

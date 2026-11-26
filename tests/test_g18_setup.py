@@ -81,7 +81,8 @@ def test_G18_1_apply_writes_everything_with_backups(world):
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"})
     code, out, _ = run("setup", "--minimal", "--apply")
-    assert code == 0 and out.endswith("Done: 7 change(s).\n")
+    assert code == 0 and "\nDone: 7 change(s).\nGive the person the 3 numbered lines below whole" in out   # P28: the
+    assert out.endswith("/bin/pitboard uninstall --apply\n")                    # must-hear block is printed last
     assert (pb / "pitboard" / "copied-from").read_text() == __version__ + "\n"     # plan 1.16
     cfg = json.loads((pb / "config.json").read_text())
     assert cfg["self_update"] is True and stat.S_IMODE(os.stat(pb / "config.json").st_mode) == 0o600

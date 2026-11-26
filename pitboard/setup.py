@@ -752,6 +752,30 @@ def _apply_one(it, stamp, home, done, fresh):
         note(home, settings=(it.path, before, before_mode, content), backup=bak, made_dirs=made_dirs)
 
 
+def must_hear(items, home):
+    """P28: what a person must hear before this setup changes anything, each line a fact that stands by itself; the
+    last names the way back, its command alone on a line of its own. [] when no item changes anything."""
+    changing = [it for it in items if not (it.action.startswith("keep") or it.name_only)]
+    if not changing:
+        return []
+    st = next((it for it in changing if it.name == "status line setting"), None)
+    where = leave._short(home)
+    if st is None:
+        lines = [f"Pit Board's setup changes Pit Board's own files only, in {where}: no setting of Claude Code "
+                 "changes."]
+    else:
+        lines = [f"Pit Board's setup sets one Claude Code setting for your account: the status line, in "
+                 f"{leave._short(st.path)}. "
+                 + ("Your own status line keeps running, with Pit Board's count of open asks in front of it."
+                    if "your own status line command is kept" in st.action else
+                    "It shows Pit Board's count of open asks."),
+                 ("That file is new: there was none to back up." if "no settings file before" in st.action else
+                  "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
+    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
+    return lines + ["The way back is the command below: it takes Pit Board off your account and keeps your asks.\n"
+                    f"{copy} uninstall --apply"]
+
+
 def describe(items, applied=None):
     lines = []
     for n, it in enumerate(items, 1):

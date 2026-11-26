@@ -6,6 +6,7 @@ the settings file exactly as it was, so the undo can put it back byte for byte. 
 """
 import json
 import os
+import shlex
 import subprocess
 import textwrap
 import time
@@ -243,6 +244,27 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
     return lines
+
+
+def must_hear(folder, home=None, plugin=PLUGIN):
+    """P28: what a person must hear before setup for one folder changes anything, each line a fact that stands by
+    itself; the last names the way back for that folder, its command alone on a line of its own."""
+    home = home or store.home()
+    folder = os.path.realpath(folder)
+    here = installed_here(folder, plugin)
+    lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave._short(folder)} only: "
+             + ("the plugin is already installed for that folder, and" if here else
+                "Claude Code installs the plugin for that folder, and")
+             + " the folder's own settings file gets Pit Board's status line."]
+    if not here:                                             # P109
+        lines.append(f"Claude Code's own install makes {leave._short(leave.git_ignore())}, or adds a line to it, so "
+                     "that git does not list the folder's settings file. Pit Board never edits or removes that file.")
+    if not (os.path.exists(os.path.join(home, "bin", "pitboard")) and os.path.exists(setup_mod.wrapper_path(home))):
+        lines.append(f"Pit Board's own files go in {leave._short(home)}; your account's own status line setting "
+                     "is not touched.")
+    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
+    return lines + ["The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
+                    f"{copy} uninstall --folder {shlex.quote(folder)} --apply"]
 
 
 def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
