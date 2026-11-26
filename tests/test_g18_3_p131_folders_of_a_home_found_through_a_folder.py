@@ -21,6 +21,7 @@ import pytest
 from conftest import NO_CLAUDE_PATH
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import KEY, STAND_IN, calls, ls_of, rec_of, run
+from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
 OWN, HAND = "Claude Code's own uninstall in the second folder", "the second folder's row taken out by hand"
@@ -187,14 +188,14 @@ def test_G18_3_P131_a_folder_in_such_a_record_that_cannot_be_looked_at_keeps_the
             os.chmod(b / ".claude", 0o755)
         if left(b, other) != whole:
             got.append(f"{label}: something in the closed folder was changed: {left(b, other)}")
-        lines = text.rstrip("\n").split("\n")                   # the folder is open now: the step, as printed
-        if len(lines) < 2 or lines[-2] != "Next step: put right what the lines above name, then run":
-            got.append(f"{label}: the last two lines are not the one next step: {lines[-2:]}")
+        line = step_line(text)                                  # the folder is open now: the step, as printed (P20:
+        if line is None:                                        # in the numbered block printed last)
+            got.append(f"{label}: the block printed last is not the one next step: {text[-400:]!r}")
         else:
-            r = subprocess.run(["sh", "-c", lines[-1].strip()], env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
+            r = subprocess.run(["sh", "-c", line], env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
             if r.returncode != 0 or other.exists() or left(a, other) or left(b, other):
-                got.append(f"{label}: the step, taken as printed ({lines[-1].strip()!r}), ended exit {r.returncode}; the "
+                got.append(f"{label}: the step, taken as printed ({line!r}), ended exit {r.returncode}; the "
                            f"home is there: {other.exists()}; the second folder holds {left(b, other)}: "
                            f"{(r.stdout + r.stderr)[-300:]!r}")
         if with_var:

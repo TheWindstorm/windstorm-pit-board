@@ -45,8 +45,8 @@ def block_faults(err, first="pitboard: "):
         faults.append(f"the block is {len(lines) - i} lines, more than {MOST}")
     if any("Next step" in ln for ln in lines):
         faults.append("a Next step line stands beside the block")
-    if any(len(ln) > cli.WIDTH for ln in lines):
-        faults.append("a line is over the CLI's width")
+    if any(len(ln) > cli.WIDTH for ln in lines[i - 1:]):       # the block's own lines: the lines above are not P20's
+        faults.append("a line of the block is over the CLI's width")
     return faults
 
 

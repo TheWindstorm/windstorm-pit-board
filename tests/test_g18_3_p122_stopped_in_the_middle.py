@@ -20,6 +20,7 @@ import pytest
 
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave as L
+from told import step_line
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
 CLOSED = []                                           # the folders made unlistable, opened again after each test
@@ -75,11 +76,9 @@ def tree(root):
 
 
 def step_of(text):
-    """The one next step, when the last two lines are it: ("Next step: ..., then run", the line to type)."""
-    lines = text.rstrip("\n").split("\n")
-    if len(lines) >= 2 and lines[-2].startswith("Next step: ") and lines[-2].endswith(", then run"):
-        return lines[-1].strip()
-    return None
+    """The one next step: the numbered block printed last (P20), whose last item ends "then run:", and the line to
+    type on a line of its own under it."""
+    return step_line(text)
 
 
 def take(line, home):

@@ -31,6 +31,7 @@ import pytest
 
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, folder as F, leave as L
+from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
 KEY = "windstorm-pit-board@thewindstorm"
@@ -179,9 +180,8 @@ def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
                 faults.append(f"{label}: the lock is not named as not opened: {text!r}")
             if goes(text) or not lock.exists() or not launcher.exists() or not (pbh / "statusline.sh").exists():
                 faults.append(f"{label}: Pit Board's files went, or are said to go, under the writer: {goes(text)}")
-            if lines[-2:] != ["Next step: put right what the lines above name, then run",
-                              "  ~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more)]:
-                faults.append(f"{label}: the last lines are not the one next step: {lines[-2:]}")
+            if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
+                faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
     finally:
         os.close(fd)
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -245,9 +245,8 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
                 faults.append(f"{label}: Pit Board's home is said to go: {goes(text)}")
             if "they stay so that ~/.pitboard/bin/pitboard uninstall can run again" not in text:
                 faults.append(f"{label}: the home is not kept for the next run: {text!r}")
-            if lines[-2:] != ["Next step: put right what the lines above name, then run",
-                              "  ~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more)]:
-                faults.append(f"{label}: the last lines are not the one next step: {lines[-2:]}")
+            if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
+                faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
         os.chmod(shut, 0o700)
         if len(calls(home)) != n:
             faults.append(f"{world_is}: claude was started: {calls(home)[n:]}")
@@ -424,9 +423,8 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
                 faults.append(f"{label}: something in the home is said to go: {goes(text)}")
             if "could not be removed" in text or "Stopped by an error" in text:
                 faults.append(f"{label}: said as a failed removal or an unknown error: {text!r}")
-            if lines[-2:] != ["Next step: put right what the lines above name, then run",
-                              "  ~/.pitboard/bin/pitboard uninstall" + ("".join(" " + m for m in more))]:
-                faults.append(f"{label}: the last lines are not the one next step: {lines[-2:]}")
+            if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
+                faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
         os.chmod(d, 0o700)
         if not (d / own).exists() or not (pbh / "bin" / "pitboard").exists() or not (pbh / "statusline.sh").exists():
             faults.append(f"{rel}: something in the home was removed")

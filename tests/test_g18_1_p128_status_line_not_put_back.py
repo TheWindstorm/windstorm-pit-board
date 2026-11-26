@@ -17,6 +17,7 @@ import pytest
 
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave as L
+from told import step_line
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kept"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"
@@ -225,9 +226,8 @@ def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing
         if wrapper != "cannot be opened" and any("Let your account read" in ln for ln in row):
             faults.append(f"{name}: the step is to let the account read a file it can read")
         faults += stop_words(name, text)
-        lines = text.rstrip("\n").split("\n")
-        if not (len(lines) >= 2 and lines[-2].startswith("Next step: ") and "uninstall" in lines[-1]):
-            faults.append(f"{name}: the last two lines are not the one next step and its line to type")
+        if "uninstall" not in (step_line(text) or ""):        # P20: in the numbered block printed last
+            faults.append(f"{name}: the block printed last is not the one next step and its line to type")
         if not os.path.exists(pb / "bin" / "pitboard"):
             faults.append(f"{name}: the home's launcher, which the step needs, is gone")
     if wrapper == "cannot be opened":
@@ -319,9 +319,8 @@ def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plug
         faults += stop_words(name, text)
         if "do not delete it" not in text:
             faults.append(f"{name}: no line says to move the record out of Pit Board's home and not to delete it")
-        lines = text.rstrip("\n").split("\n")
-        if not (len(lines) >= 2 and lines[-2].startswith("Next step: ") and "uninstall" in lines[-1]):
-            faults.append(f"{name}: the last two lines are not the one next step and its line to type")
+        if "uninstall" not in (step_line(text) or ""):        # P20: in the numbered block printed last
+            faults.append(f"{name}: the block printed last is not the one next step and its line to type")
     os.rename(rec, home / "setup-record.json.moved-aside")    # the step as the line names it: moved, never deleted
     code, text, calls = run("--apply")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)

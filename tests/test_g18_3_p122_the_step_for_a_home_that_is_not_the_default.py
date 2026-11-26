@@ -20,6 +20,7 @@ import pytest
 from conftest import NO_CLAUDE_PATH
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import STAND_IN, ls_of, rec_of, run
+from told import step_line
 
 SHELLS = [s for s in ("sh", "bash", "dash") if shutil.which(s)]
 NOTHING = "nothing of Pit Board is here"
@@ -71,10 +72,10 @@ def stopped(monkeypatch, other):
     with monkeypatch.context() as m:
         m.setattr(os, "remove", fail)
         code, text = run("uninstall", "--apply")
-    lines = text.rstrip("\n").split("\n")
-    assert code == L.INCOMPLETE and lines[-2] == "Next step: put right what the lines above name, then run", (code, text)
+    line = step_line(text)                                    # P20: in the numbered block printed last
+    assert code == L.INCOMPLETE and line, (code, text)
     assert other.exists() and (other / "pitboard" / "leave.py").is_file(), text
-    return lines[-1].strip()
+    return line
 
 
 def take(shell, line, home, path):

@@ -22,6 +22,7 @@ import pytest
 
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, ROOT, WORLDS, World, both_ways
+from told import told
 
 OFF = "off this computer"
 PLUGINS = shlex.quote(os.path.join(ROOT, "bin", "pitboard"))
@@ -162,7 +163,8 @@ def test_G18_3_P133_where_nothing_that_runs_is_left_in_that_home_no_line_is_made
     shutil.rmtree(w.other / "pitboard")
     before = w.end()
     rc, said = sh(w, PLUGINS + " uninstall --apply")
-    last = said.rstrip().splitlines()[-1]
+    got = told(said)                                          # P20: the person's step, in the block printed last
+    last = got[0][-1] if got and got[1] is None else said
     assert rc == 11 and NOTHING not in said and OFF not in said and w.end() == before, said
-    assert last.startswith("Next step: nothing of Pit Board's that runs is left in ~/other-pb") \
+    assert "nothing of Pit Board's that runs is left there" in last and "~/other-pb" in last \
         and "~/.claude/settings.json" in last and "PITBOARD_HOME" not in last, last

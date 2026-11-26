@@ -415,6 +415,7 @@ class Census:
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
         self.apart = None          # P133: a home the account's status line setting names and this run does not undo
+        self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
 
     def stop(self, e, where=None):
         """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
@@ -435,6 +436,8 @@ class Census:
     def kept(self, what, why, code=0):
         if ("kept", what, why) not in self.rows:              # P115: a kept thing is named once
             self.rows.append(("kept", what, why))
+        if code == INCOMPLETE and self.fault is None:
+            self.fault = (what, why)
         self.code = max(self.code, code)
 
     def lines(self):
@@ -1127,29 +1130,44 @@ def next_step(census, homes, apply):
     launcher while it and the two files it runs are there, else the home's leave.py, else it says that nothing that
     runs is left. For a home that is not the default one the line names that home: a home's own copy reads
     PITBOARD_HOME and, without it, acts on the default home (seen 2026-11-26: the line taken as printed said
-    "nothing of Pit Board is here")."""
+    "nothing of Pit Board is here").
+    P20: returns (lines, tell, line): the lines printed above the block; the person's step for the numbered block
+    printed last ([] when the step is the agent's own, which stays a Next step line); and the line to type, if any
+    (--json's "next")."""
     if not census.failed:
-        return []
+        return [], [], None
     lines = []
     if census.stopped:
         lines += ["Stopped by an error uninstall does not know; it went no further:", "  " + census.stopped]
+        what = f"Pit Board's uninstall was stopped by an error it does not know ({census.stopped})"
+    elif census.fault:
+        where, why = census.fault                             # a path under the home as ~, as the census names it
+        what = f"Pit Board's uninstall did not finish at {where}: " + why.replace(_home_dir() + os.sep, "~" + os.sep)
+    else:
+        what = "Pit Board's uninstall did not finish"
     tail = " --apply" if apply else ""
     for h in ([census.apart] if census.apart else []) + list(homes):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
                else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
-        first = ("Next step: run this in place of the line you ran; it names that home:" if h == census.apart
-                 else "Next step: put right what the lines above name, then run")                       # P133
+        line = None
         if _there(launcher) and _there(os.path.join(h, "pitboard", "launch.py")) and _there(leave_py):
-            return lines + [first, f"  {own}{_shell(launcher)} uninstall{tail}"]
-        if _there(leave_py):
-            return lines + [first, f"  {own}python3 -I {_shell(leave_py)}{tail}"]
+            line = f"{own}{_shell(launcher)} uninstall{tail}"
+        elif _there(leave_py):
+            line = f"{own}python3 -I {_shell(leave_py)}{tail}"
+        if line and h == census.apart:                        # P133: the agent's own step, the line it ran, again
+            return lines + ["Next step: run this in place of the line you ran; it names that home:", "  " + line], \
+                [], line
+        if line:
+            return lines, [f"{what}. Put that right, then run:\n{line}"], line
         if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
-            return lines + [f"Next step: nothing of Pit Board's that runs is left in {_short(h)}. Take its wrapper out "
-                            f"of statusLine.command in {_short(os.path.join(claude_dir(), 'settings.json'))} "
-                            "yourself, then run uninstall once more."]
-    return lines + ["Next step: nothing of Pit Board's that runs is left here. What the census names as kept is all "
-                    "that stayed: look at it, then delete it yourself."]
+            settings = _short(os.path.join(claude_dir(), "settings.json"))
+            return lines, [f"Pit Board's uninstall changed nothing: the status line setting in {settings} runs the "
+                           f"wrapper of {_short(h)}, and nothing of Pit Board's that runs is left there. Take that "
+                           f"wrapper out of statusLine.command in {settings} yourself, then run uninstall once more."], \
+                None
+    return lines, [f"{what}, and nothing of Pit Board's that runs is left here. What it could not take off stays: "
+                   "look at it, then delete it yourself."], None
 
 
 def home_off(home, census, apply, blocked=""):
@@ -1740,9 +1758,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
         if p_census.stopped or p_census.unread or p_census.apart:    # there, before anything is changed (P128: the plugin;
             # P133: a home this run does not act for, too: the one line acts for it with the rest, from a whole world)
-            text = list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + next_step(p_census, p_homes, True)
-            return _say(stdout, as_json, text, p_census, True, extra=dict(      # included, at an unread record or wrapper)
-                {"stopped": p_census.stopped} if p_census.stopped else {}, next=text[-1].strip()))
+            step, tell, line = next_step(p_census, p_homes, True)        # included, at an unread record or wrapper)
+            text = (list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + step
+                    + (tell_block(tell) if tell else []))
+            return _say(stdout, as_json, text, p_census, True, extra=dict(
+                {"stopped": p_census.stopped} if p_census.stopped else {}, **({"tell": tell} if tell else {}),
+                next=line or (tell or step)[-1].split("\n")[0].strip()))
     if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
         try:                                                  # the delete is said only where there is one to make
             deleting = delete and bool(countable(_homes()))
@@ -1795,10 +1816,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
     tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
+    step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
+    text += step                                              # P20: the person's is in the one block, printed last
+    tell += todo
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
-    step = next_step(census, homes, apply)                    # P122: an unfinished uninstall ends with the one step
-    text += step
-    extra = dict({"tell": tell} if tell else {}, **({"next": step[-1].strip()} if step else {}),
+    nxt = line or (todo[-1] if todo else step[-1].strip() if step else None)
+    extra = dict({"tell": tell} if tell else {}, **({"next": nxt} if nxt else {}),
                  **({"stopped": census.stopped} if census.stopped else {}))
     return _say(stdout, as_json, text, census, apply, extra)
 
