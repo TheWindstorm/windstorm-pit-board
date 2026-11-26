@@ -82,7 +82,7 @@ def test_G6_2_json_shape_for_every_command():
         obj = js(*argv, "--lane", "api")
         assert obj["ok"] is True, (argv, obj)
     assert js("lane", "--lane", "api")["data"] == {"lane": "api", "lane_name": "api"}
-    assert set(js("version")["data"]) == {"running", "installed", "pinned", "generation"}
+    assert set(js("version")["data"]) == {"running", "installed", "pinned", "generation", "plugin_list"}
     bad = js("done", "A9", "--lane", "api")
     assert bad["ok"] is False and bad["exit"] == 4
 
@@ -152,7 +152,7 @@ def test_G6_2_export_jsonl_and_csv_all_lanes():
 def test_G6_2_version_text(tmp_home, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_home.parent / "home"))
     code, out, _ = run("version")
-    assert code == 0 and out.startswith(cli.__version__ + " (installed none, hooks gen ")
+    assert code == 0 and out.startswith(cli.__version__ + " (installed not known: no plugin list, hooks gen ")   # P64
     (tmp_home / "update").mkdir(parents=True)
     (tmp_home / "update" / "pin").write_text("0.1.0\n")
     assert "pinned 0.1.0" in run("version")[1]

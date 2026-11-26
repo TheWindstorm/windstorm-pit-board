@@ -103,9 +103,10 @@ def _installed(claude_dir):
     return _registry(claude_dir) or []
 
 
-def _registry(claude_dir):
-    """installed_plugins.json entries for Pit Board, the user-scope install first: [(path, version)]. Three answers
-    (P19): [] when the registry is missing, None when it cannot be opened, decoded or is not an object of plugins."""
+def _registry(claude_dir, full=False):
+    """installed_plugins.json entries for Pit Board, the user-scope install first: [(path, version)], with full also
+    scope and projectPath. Three answers (P19): [] when the registry is missing or has no key for Pit Board, None
+    when it cannot be opened, decoded, is not an object of plugins, or (P64) its key names no folder."""
     path = os.path.join(claude_dir, "plugins", "installed_plugins.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -119,15 +120,30 @@ def _registry(claude_dir):
     if not isinstance(plugins, dict):
         UNREAD.append((path, "not a JSON object with plugins"))
         return None
-    rows = []
+    rows, keyed = [], False
     for name, entries in plugins.items():
-        if name.split("@", 1)[0] != PLUGIN or not isinstance(entries, list):
+        if name.split("@", 1)[0] != PLUGIN:
             continue
-        for e in entries:
+        keyed = True
+        for e in entries if isinstance(entries, list) else []:
             if isinstance(e, dict) and isinstance(e.get("installPath"), str):
-                rows.append((e.get("scope") != "user", e["installPath"], str(e.get("version") or "")))
+                rows.append((e.get("scope") != "user", e["installPath"], str(e.get("version") or ""),
+                             e.get("scope"), e.get("projectPath")))
+    if keyed and not rows:      # P64: Claude Code's own uninstall takes the key off, so this is "could not be read"
+        UNREAD.append((path, "its key for Pit Board names no folder"))
+        return None
     rows.sort(key=lambda r: r[0])
-    return [(p, v) for _, p, v in rows]
+    return [r[1:] if full else r[1:3] for r in rows]
+
+
+def gone(rows):
+    """P64: (version, the one next step) when the newest version the list's full rows name has no folder. The step
+    was seen to put it back and to change nothing else; for a local or project install only in the project's folder."""
+    named = [r for r in rows or [] if _vkey(r[1])]
+    top = max(named, key=lambda r: _vkey(r[1])) if named else None          # of equal versions, the user row
+    if top is None or os.path.isdir(top[0]):
+        return None
+    return top[1], "claude plugin list" + (", run in " + top[3] if top[2] in ("local", "project") and isinstance(top[3], str) else "")
 
 
 def _cached(claude_dir):
@@ -255,7 +271,8 @@ def main(argv=None):
             sys.stderr.write("pitboard: could not read {}; nothing run\n".format(unread))
             return 1
         reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")
-        removed = os.path.isfile(reg) and _registry(_claude_dir()) == []   # read, no row: Claude Code's uninstall
+        rows = _registry(_claude_dir(), True)
+        removed = os.path.isfile(reg) and rows == []       # read, no key for Pit Board: Claude Code's uninstall
         if is_hook:
             if removed:
                 _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
@@ -263,6 +280,10 @@ def main(argv=None):
         if removed and argv[:1] == ["status"]:
             sys.stdout.write(REMOVED + _copy_cmd("uninstall"))
             return 0
+        if gone(rows):                                     # P64: said as that, with the one next step
+            sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
+                             "  to put it back: {}\n".format(*gone(rows)))
+            return 1
         sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + _copy_cmd("uninstall") + "\n" if removed else ""))
         return 1
     os.environ["PITBOARD_LAUNCH_STEP"] = str(step)     # P15: each hook log line names the step that picked it

@@ -48,6 +48,10 @@ def test_G21_4_P108_a_cache_folder_that_cannot_be_read_is_said_never_no_installe
     finally:
         os.chmod(shut, 0o755)
 
-    shutil.rmtree(v)                                   # read, and no version there: the old line, and only then
+    shutil.rmtree(v)                                   # read, and the folder the list names is gone: P64's line
+    r = _run(world, launch, "board")
+    assert (r.returncode, r.stdout, r.stderr) == (1, "", "pitboard: Claude Code's plugin list names 0.1.3 and its "
+                                                  "folder is gone; nothing run\n  to put it back: claude plugin list\n"), r
+    os.remove(world.claude / "plugins" / "installed_plugins.json")   # no list, no version: the old line, only then
     r = _run(world, launch, "board")
     assert (r.returncode, r.stdout, r.stderr) == (1, "", "pitboard: no installed version found\n"), r

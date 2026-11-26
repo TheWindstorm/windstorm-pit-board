@@ -1226,14 +1226,44 @@ def _generation(root):
         return None
 
 
+def _installed_words(claude_dir):
+    """P64: (the first line's words, the lines under it, the installed version or None, the list's state).
+    "installed X" only when Claude Code's plugin list names X and the folder it names is there. Every form begins
+    "installed ": the refresh's own check reads the first line (stablecopy.VERSION_LINE), in every version released."""
+    n = len(launch.UNREAD)
+    rows = launch._registry(claude_dir, True)
+    why = [e for _, e in launch.UNREAD[n:]]                  # this read's own failure, by its name
+    path = os.path.join(claude_dir, "plugins", "installed_plugins.json")
+    if rows is None:
+        from . import leave
+        return ("installed not known: the plugin list could not be read",
+                [f"  not read ({why[0] if why else '?'}): {leave._short(path)}"], None, "could not be read")
+    if not rows and not os.path.lexists(path):
+        return "installed not known: no plugin list", [], None, "not there"
+    named = [r for r in rows if launch._vkey(r[1])]
+    top = max(named, key=lambda r: launch._vkey(r[1])) if named else None
+    if top is None:
+        return "installed none", [], None, "read"
+    try:
+        os.stat(top[0])
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    except OSError:                                          # P108's state: not "installed X", and not "gone"
+        return f"installed not known: the folder of {top[1]} could not be read", [], None, "could not be read"
+    lost = launch.gone(rows)
+    if lost:
+        return (f"installed folder gone: the plugin list names {lost[0]}", [f"  to put it back: {lost[1]}"],
+                None, "folder gone")
+    return f"installed {top[1]}", [], top[1], "read"
+
+
 def cmd_version(args):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    installed = [v for _, v in launch._installed(launch._claude_dir()) if launch._vkey(v)]
-    newest = max(installed, key=launch._vkey) if installed else None
+    words, under, newest, state = _installed_words(launch._claude_dir())
     pin = (launch._lines(os.path.join(store.home(), "update", "pin")) or [None])[0]
     gen = _generation(root)
-    data = {"running": __version__, "installed": newest, "pinned": pin, "generation": gen}
-    parts = [f"installed {newest or 'none'}"]
+    data = {"running": __version__, "installed": newest, "pinned": pin, "generation": gen, "plugin_list": state}
+    parts = [words]
     if pin:
         parts.append(f"pinned {pin}")
     parts.append(f"hooks gen {gen if gen is not None else '?'}")
@@ -1243,7 +1273,8 @@ def cmd_version(args):
         copy = None
     status = _status_line(store.home())
     said = _self_update_lines() + _config_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
-    return Out(f"{__version__} ({', '.join(parts)})" + (f"\n{copy}" if copy else "")
+    return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
+               + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))
                + f"\n{status}", data=data)                                               # P15: status last
 

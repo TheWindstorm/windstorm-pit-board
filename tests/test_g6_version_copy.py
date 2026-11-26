@@ -21,6 +21,7 @@ def home(tmp_path, monkeypatch):
     (claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@mk": [{"scope": "user", "version": NEW,
                                     "installPath": str(claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / NEW)}]}}))
+    (claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / NEW).mkdir(parents=True)   # P64: its folder is there
     pb = tmp_path / "pb"
     for rel in (os.path.join("bin", "pitboard"), os.path.join("pitboard", "launch.py")):
         (pb / rel).parent.mkdir(parents=True, exist_ok=True)
