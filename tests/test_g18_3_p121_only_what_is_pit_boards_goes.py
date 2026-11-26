@@ -162,3 +162,31 @@ def test_G18_3_P121_a_folder_that_holds_only_the_persons_link_is_kept_by_the_pla
     assert census_rows(plan) == census_rows(done), (plan, done)
     assert census_rows(done).get("~/.pitboard/update") == "kept" and entry(mine) == was, done
     assert os.path.isdir(outside / "empty")
+
+
+def test_G18_3_P121_the_persons_entries_in_every_one_of_pit_boards_folders_at_once_all_stay(tmp_path, monkeypatch):
+    """Seen 2026-11-25 on the first cure of this row: with the person's empty folder in two of Pit Board's folders
+    at once, the one in the first folder stayed and the one in the second was removed, and its folder with it (the
+    walk forgot the home's read after the first folder it kept)."""
+    home, pb, outside = world(tmp_path, monkeypatch)
+    mine = {(f, w): None for f in FOLDERS for w in ("an empty folder", "a link to an empty folder")}
+    for folder, what in mine:
+        p = pb / folder / ("persons-" + what.replace(" ", "-"))
+        if what == "an empty folder":
+            p.mkdir()
+        else:
+            os.symlink(str(outside / "empty"), str(p))
+        mine[(folder, what)] = (p, entry(p))
+    before_outside = tree(outside)
+    _, plan = run()
+    code, done = run("--apply")
+    faults = [f"{what} of the person's in {folder}/ is {entry(p)} after --apply, not {was}"
+              for (folder, what), (p, was) in mine.items() if entry(p) != was]
+    if census_rows(plan) != census_rows(done):
+        faults.append(f"the plan and --apply name different outcomes: {census_rows(plan)} / {census_rows(done)}")
+    for top in ("state", "update", "bin", "pitboard"):
+        if census_rows(done).get(f"~/.pitboard/{top}") != "kept":
+            faults.append(f"{top}/ holds the person's entries and is not named as kept: {census_rows(done)}")
+    if tree(outside) != before_outside:
+        faults.append("something behind a link was changed")
+    assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)

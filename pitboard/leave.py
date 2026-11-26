@@ -984,9 +984,9 @@ def home_off(home, census, apply, blocked=""):
                 if _remove(path, census, apply, _short(path)) is False:
                     left = True
             else:
-                theirs = [f for f in found if f.startswith(name + "/")]
+                inside = [f for f in found if f.startswith(name + "/")]
                 census.kept(_short(path), "Pit Board's, left because " + (
-                    f"{', '.join(theirs[:3])} in it is not" if theirs else "it is in your home folder")
+                    f"{', '.join(inside[:3])} in it is not" if inside else "it is in your home folder")
                     + "; yours to delete after looking inside")
                 left = True
             continue
