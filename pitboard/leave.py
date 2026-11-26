@@ -813,8 +813,10 @@ def wrapper_read(wpath):
     return ("no line", None) if MARKS[WRAPPER] in text[:400] else ("yours", None)
 
 
-NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for your command",
+NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for that command",
                 "not known": "was written anew by setup when the one before it could not be read"}
+# P128: where Pit Board cannot know that the account had a status line of its own, its words do not say that it had
+IF_ONE = "if you had one before Pit Board"
 
 
 def not_back_lines(census):
@@ -823,8 +825,9 @@ def not_back_lines(census):
     out = []
     for path, why, baks in census.not_back:
         d = os.path.dirname(path)
-        where = ("Look for your statusLine entry in " + ", ".join(_short(os.path.join(d, b)) for b in baks)
-                 + f" and put it into {_short(path)} yourself; delete no backup before you have looked."
+        where = ("Look for a statusLine entry in " + ", ".join(_short(os.path.join(d, b)) for b in baks)
+                 + f", and if there is one, put it into {_short(path)} yourself; delete no backup before you have "
+                 "looked."
                  if baks else "No backup of that file is beside it.")
         out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {_short(path)}: "
                    f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
@@ -906,7 +909,8 @@ def settings_back(path, home, entry, census, apply):
                         "is in it)" if os.access(wpath, os.R_OK) else
                         "Let your account read that file, or move it out of Pit Board's home (do not delete it)")
                 census.kept(f"status line setting in {_short(path)}", f"{e}, and it holds your own status line "
-                            f"command; the settings file was not touched. {step}", INCOMPLETE)
+                            f"command{'' if os.access(wpath, os.R_OK) else ' ' + IF_ONE}; the settings file was not "
+                            f"touched. {step}", INCOMPLETE)
                 return False
             if state == "yours":                               # P128: not Pit Board's wrapper: entry and file stay
                 census.yours.add(wpath)
@@ -916,8 +920,8 @@ def settings_back(path, home, entry, census, apply):
                 return True
             old = dict(sl, command=orig) if state == "command" else None
             if state in NOT_BACK_WHY:
-                why = (f"Pit Board's wrapper {_short(wpath)}, which held your command, {NOT_BACK_WHY[state]}, and "
-                       "setup's record does not hold your setting from before")
+                why = (f"Pit Board's wrapper {_short(wpath)}, which held your own status line command {IF_ONE}, "
+                       f"{NOT_BACK_WHY[state]}, and setup's record does not hold your setting from before")
                 census.not_back.append((path, why, _backups(path)))
         new = dict(d)
         if old is None:
@@ -1408,7 +1412,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 others = _backups(p)                          # status line is not back: the place to look
                 if others:
                     census.kept(f"{_n(len(others), 'file')} named {_short(p)}.bak-*", "kept: look in "
-                                + ("them" if len(others) > 1 else "it") + " for your own status line before you "
+                                + ("them" if len(others) > 1 else "it") + " for a statusLine entry before you "
                                 "delete any; the numbered lines below name each")
                 continue
             if census.unread:                                 # nor in a run that stops before it can tell

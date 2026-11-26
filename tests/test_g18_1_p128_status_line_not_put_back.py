@@ -75,6 +75,10 @@ def damage(pb, how):
         t = w.read_text()
         assert t.count(COMMAND_LINE + json.dumps("echo mine")) == 1
         w.write_text(t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + '"echo mi'))
+    elif how == "written anew, the command not known":
+        t = w.read_text()
+        assert t.count(COMMAND_LINE + json.dumps("echo mine")) == 1
+        w.write_text(t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + "null"))
     else:
         assert how == "whole", how
 
@@ -475,3 +479,57 @@ def test_G18_1_P128_with_setups_record_whole_the_settings_file_goes_back_byte_fo
     assert code == 0, text
     assert (home / ".claude" / "settings.json").read_text() == MINE_TEXT
     assert "could not be put back" not in text
+
+
+IF_ONE = "if you had one before Pit Board"
+
+
+@pytest.mark.parametrize("wrapper", CANNOT_TELL + ("written anew, the command not known",))
+def test_G18_1_P128_where_pit_board_cannot_know_of_a_status_line_its_words_say_if_you_had_one(
+        tmp_path, monkeypatch, wrapper):
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    damage(pb, wrapper)
+    kept, faults = backups(home), []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        last = block(text)
+        row = " ".join(ln for ln in text.split("\n") if "status line setting in" in ln)
+        for where, words in (("the numbered block", last), ("the line for the status line setting", row)):
+            if f"which held your own status line command {IF_ONE}," not in words:
+                faults.append(f"{name}: {where} does not say that the wrapper held the command {IF_ONE}")
+        if "Look for a statusLine entry in " not in last or ", and if there is one, put it into " not in last:
+            faults.append(f"{name}: the block's step does not say to look for an entry and, if there is one, to put "
+                          "it back")
+        for said in ("which held your command", "for your command", "Look for your statusLine entry",
+                     "for your own status line before"):
+            if said in text:
+                faults.append(f"{name}: says \"{said}\", which is more than was read")
+        for b in kept:
+            if b not in last:
+                faults.append(f"{name}: the block does not name the backup {b[:22]}...")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("wrapper", ("cannot be opened", "the line for the command cut"))
+def test_G18_1_P128_a_stop_says_if_you_had_one_only_where_the_wrappers_line_was_not_read(
+        tmp_path, monkeypatch, wrapper):
+    if wrapper == "cannot be opened" and os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    damage(pb, wrapper)
+    faults = []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        row = " ".join(ln for ln in text.split("\n") if "status line setting in" in ln)
+        if code != 11 or "it holds your own status line command" not in row:
+            faults.append(f"{name}: exit {code}; the stop's line does not say what the wrapper holds")
+        if wrapper == "cannot be opened" and f"it holds your own status line command {IF_ONE};" not in row:
+            faults.append(f"{name}: a wrapper that was not read: the stop's line does not say \"{IF_ONE}\"")
+        if wrapper != "cannot be opened":
+            if IF_ONE in text or "if you had one" in text:
+                faults.append(f"{name}: the line was read and is cut: the words say \"if you had one\"")
+            if "what is left of your command is in it" not in text:
+                faults.append(f"{name}: does not say that what is left of the command is in the file")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
