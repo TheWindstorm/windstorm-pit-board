@@ -452,6 +452,8 @@ def git_ignore_left(census, record):
     if not os.path.lexists(path) or any(w == what for _, w, _ in census.rows):
         return
     before = ("this setup's record is from a version that did not note whether it was there before" if note is None
+              else "whether it was there before setup ran for this folder could not be seen then"   # P23
+              if note.get("was_there") is None
               else "it was already there when setup ran for this folder" if note.get("was_there")
               else "it was not there before setup ran for this folder")
     census.kept(what, "Claude Code's own install for one folder makes this file, or adds a line to it, so that git "
