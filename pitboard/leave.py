@@ -819,6 +819,17 @@ NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "la
 IF_ONE = "if you had one before Pit Board"
 
 
+def wrapper_stop(wpath, e):
+    """P128: the words of a stop at a wrapper that is there and could not be read (`e` is the reader's Unread), and
+    its one next step: (what the file holds, the step). In one place, so that every reader of the wrapper stops with
+    the same words."""
+    if os.access(wpath, os.R_OK):                              # it opens: its line for the command is cut short
+        return (f"{e}, and it holds your own status line command",
+                "Move that file out of Pit Board's home (do not delete it: what is left of your command is in it)")
+    return (f"{e}, and it holds your own status line command {IF_ONE}",
+            "Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete it)")
+
+
 def not_back_lines(census):
     """P128: for the numbered block: each status line that could not be put back, why, and each backup of that
     settings file by name as the place to look. Uninstall guesses no command out of a backup and writes none."""
@@ -905,12 +916,8 @@ def settings_back(path, home, entry, census, apply):
                 state, orig = wrapper_read(wpath)
             except Unread as e:                                # P128: cannot be opened: a stop that names its step
                 census.unread = census.failed = True
-                step = ("Move that file out of Pit Board's home (do not delete it: what is left of your command "
-                        "is in it)" if os.access(wpath, os.R_OK) else
-                        "Let your account read that file; if you cannot, move it out of Pit Board's home (do not "
-                        "delete it)")
-                census.kept(f"status line setting in {_short(path)}", f"{e}, and it holds your own status line "
-                            f"command{'' if os.access(wpath, os.R_OK) else ' ' + IF_ONE}; the settings file was not "
+                holds, step = wrapper_stop(wpath, e)
+                census.kept(f"status line setting in {_short(path)}", f"{holds}; the settings file was not "
                             f"touched. {step}", INCOMPLETE)
                 return False
             if state == "yours":                               # P128: not Pit Board's wrapper: entry and file stay

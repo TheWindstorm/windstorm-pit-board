@@ -585,6 +585,8 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
 
 @pytest.mark.parametrize("record", ("gone", "whole"))
 def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path, monkeypatch, record):
+    """A control: it passed before the one-step words too. It holds only that the wrapper keeps its bytes and its
+    mode; what setup says and does over such a wrapper is not this promise's and is not cured here."""
     if os.geteuid() == 0:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, record)
@@ -599,4 +601,38 @@ def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path,
     os.chmod(w, 0o600)
     if w.read_bytes() != whole:
         faults.append("the wrapper's bytes changed")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("how", ("cannot be opened", "the line for the command cut"))
+def test_G18_1_P128_the_stop_at_a_wrapper_that_could_not_be_read_has_its_words_in_one_place(tmp_path, monkeypatch, how):
+    """The words and the one step of this stop are made by one function of leave.py, so that another reader of the
+    wrapper can stop with the same words; what uninstall prints is what that function gives."""
+    if os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    w = str(pb / "statusline.sh")
+    damage(pb, how)
+    faults = []
+    one_place = getattr(L, "wrapper_stop", None)
+    said = None
+    try:
+        L.wrapper_read(w)
+    except L.Unread as e:
+        said = e
+    if one_place is None:
+        faults.append("leave.py has no one place for the words of this stop")
+    if said is None:
+        faults.append("the wrapper's reader does not say that it could not read the file")
+    if one_place is not None and said is not None:
+        holds, step = one_place(w, said)
+        if (step == OPEN_STEP) != (how == "cannot be opened") or (L.IF_ONE in holds) != (how == "cannot be opened"):
+            faults.append("the one place gives the step or the 'if you had one' of the other stop")
+        if not holds.startswith(str(said)) or "holds your own status line command" not in holds:
+            faults.append("the one place does not begin with what the reader said, or does not say what the file holds")
+        for args in ([], ["--apply"]):
+            code, text, calls = run(*args)
+            row = " ".join(ln for ln in text.split("\n") if "status line setting in" in ln)
+            if code != L.INCOMPLETE or f"({holds}; the settings file was not touched. {step}" not in row:
+                faults.append(f"uninstall {' '.join(args)} (exit {code}) does not print the one place's words")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
