@@ -36,7 +36,7 @@ CASES = {
     "cli.py _target raise Doubled 1": "agent: the same command again with the uid it names",
     "cli.py _target raise Fail 3": ARGS,
     "cli.py _write raise Fail 1": ARGS,
-    "cli.py _can_answer raise Fail 1": "asked: close call g (only the operator can replace an agent's answer)",
+    "cli.py _can_answer raise Fail 1": "none: close call g (only the operator can replace an agent's answer), left as it is",
     "cli.py _add raise Fail 1": ARGS,
     "cli.py _add raise Fail 2": ARGS,
     "cli.py cmd_update raise Fail 1": ARGS,
@@ -68,7 +68,7 @@ CASES = {
     "cli.py cmd_self_update raise Fail 5": ARGS,
     "cli.py cmd_self_update raise Fail 6": READ,
     "cli.py cmd_self_update raise Fail 7": ARGS,
-    "cli.py main return 1": "asked: the launcher's floor (layer 4, a question to Boss)",
+    "cli.py main return 1": "launcher: the launcher's floor (G21.15), printed before Pit Board runs; not in P20's row",
     "cli.py main return 2": PASS,
     # ---------------------------------------------------------------- folder.py
     "folder.py _asked raise Uncounted 1": READ,
@@ -111,12 +111,12 @@ CASES = {
     "store.py log_there raise Unread 1": READ,
     "store.py lane_keys raise Unread 1": READ,
     # ---------------------------------------------------------------- launch.py (layer 4, a question to Boss)
-    "launch.py main return 1": "asked: the launcher's floor (G21.15), on a Python older than leave.py's helper",
+    "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
     "launch.py main return 4": READ,
     "launch.py main return 5": "agent: P64's line to put the plugin back, a claude command",
-    "launch.py main return 6": "asked: P63's 'then, in a new Claude Code session' (layer 4, a question to Boss)",
+    "launch.py main return 6": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
     "launch.py main return 7": "none: no installed version found; said",
     "launch.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- leave.py (uninstall)
@@ -135,7 +135,7 @@ CASES = {
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
     "leave.py main return 1": ARGS,
-    "leave.py main return 2": "asked: close call f (--delete-asks-and-log away from the person's own terminal)",
+    "leave.py main return 2": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
     "leave.py main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
     "leave.py main return 4": READ,
     "leave.py main return 5": "none: the person's own no at their terminal; nothing changed",
@@ -222,6 +222,6 @@ def test_G6_3_P20_every_stop_site_has_its_case_or_says_why_it_has_no_block():
             with open(os.path.join(ROOT, "tests", path), encoding="utf-8") as f:
                 if f"def {name}(" not in f.read():
                     faults.append(f"{k}: its test is not there: {case}")
-        elif case.split(":")[0] not in ("agent", "none", "asked"):
+        elif case.split(":")[0] not in ("agent", "none", "asked", "launcher"):
             faults.append(f"{k}: neither a test nor a reason: {case!r}")
     assert not faults, "\n".join(faults)
