@@ -1,0 +1,11 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "session_title": "Probe Renamed",
+  "scratchpad_dir": "/tmp/claude-1000/-home-user-project/00000000-0000-4000-8000-000000000001/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-000000000022",
+  "prompt": "<task-notification>\n<task-id>bn72c9i12</task-id>\n<tool-use-id>toolu_01AAAAAAAAAAAAAAAAAAAAAAAA</tool-use-id>\n<output-file>/tmp/claude-1000/-home-user-project/00000000-0000-4000-8000-000000000001/tasks/bn72c9i12.output</output-file>\n<status>completed</status>\n<summary>Background command \"Run background probe sleep and echo\" completed (exit code 0)</summary>\n</task-notification>"
+}

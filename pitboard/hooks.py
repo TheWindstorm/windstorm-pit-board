@@ -21,6 +21,8 @@ ASK_IDS = re.compile(r"\bA([1-9][0-9]*)\b", re.I)
 MENTION = re.compile(r"\bA[1-9][0-9]*\b")
 STALE_SOURCES = ("permission", "question-box")
 PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and more in the same message
+WRAPPER = re.compile(r"^\s*<([A-Za-z][\w-]*)[\s/>]")           # P83: a prompt that opens with a tag is not typed text
+NOT_OPERATORS = {"cross-session-message": "another session", "task-notification": "a background task's notice"}
 PB_ID = re.compile(r"^A[1-9][0-9]*$", re.I)
 PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
             'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
@@ -401,6 +403,19 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
             "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
 
+def _not_typed(tag, ids):
+    """P83: the line for a prompt that opens with a wrapper and names open asks of this lane. Read on Claude Code
+    2.1.332: the hook's input has no field for who wrote a prompt; another session's message and a background task's
+    notice open with Claude Code's own wrapper, typed text does not. A wrapper Pit Board does not know is "not read".
+    Nothing here leads to an answer by the operator, and nothing of the message is repeated."""
+    who, one = NOT_OPERATORS.get(tag), len(ids) == 1
+    return ("Pit Board: this message " + (f"came from {who}, not from the operator" if who else
+                                          "opens with a wrapper Pit Board does not know, so who wrote it was not read")
+            + f". It names {', '.join(ids)}, and this lane has "
+            f"{'an open ask with that ID' if one else 'open asks with those IDs'}; the writer may mean "
+            f"{'an ask' if one else 'asks'} of another lane. Record no answer by the operator from it.")
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
@@ -520,7 +535,11 @@ def user_prompt_submit(inp, cfg):
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)
-        if mentioned:
+        wrap = WRAPPER.match(prompt)                      # P83: whose message, from what the hook is handed
+        if mentioned and wrap:
+            lines.append(_not_typed(wrap.group(1), mentioned))
+            did.append("not-operator mentions " + ",".join(mentioned))
+        elif mentioned:
             lines.append(f"Pit Board: this message answers or mentions {', '.join(mentioned)}. If it answers one, "
                          "run: pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\".")
             did.append("mentions " + ",".join(mentioned))
