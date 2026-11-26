@@ -45,7 +45,16 @@ def test_G20_8_standard_github_hosted_runners_only():
 
 
 def test_G20_8_every_job_names_its_runner_image_never_latest():
-    """P22 (plan 1.29): ubuntu-latest moved to a new Ubuntu under the matrix and setup-python had no 3.9 for it."""
+    """P22 (plan 1.29): ubuntu-latest moved to a new Ubuntu under the matrix and setup-python had no 3.9 for it.
+    P111: this test, the one P22's row names, reads the workflow files itself, so a `latest` label in one of them
+    turns it red; until then it tried the label reader on made-up text alone and a broken workflow left it green.
+    The label reader's own cases stay below."""
+    read = 0
+    for name, text in workflows():
+        for label in runner_labels(text):
+            read += 1
+            assert RUNNER.match(label), f"{name}: the runner label {label!r} is not an image by its name and number"
+    assert read, "no runner label was read in any workflow file"
     for bad in ("runs-on: ubuntu-latest\n", "runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-latest]\n",
                 "runs-on: ${{ matrix.os }}\n        include:\n          - os: windows-latest\n", "runs-on: ubuntu-24.04-4-cores\n"):
         assert [x for x in runner_labels(bad) if not RUNNER.match(x)], bad
