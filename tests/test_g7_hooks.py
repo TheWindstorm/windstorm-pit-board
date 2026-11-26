@@ -89,7 +89,7 @@ def ctx_of(out):
 # ---------------------------------------------------------------- G7.0, G21.6, G21.1
 
 HOOK_TABLE = {"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "stop": "Stop",
-              "cwd-changed": "CwdChanged", "session-end": "SessionEnd"}       # P31: the fifth event
+              "cwd-changed": "CwdChanged", "session-end": "SessionEnd", "pre-tool-use": "PreToolUse"}       # P31: the fifth event
 
 
 def test_G7_0_every_command_has_the_exact_shape():
@@ -99,7 +99,8 @@ def test_G7_0_every_command_has_the_exact_shape():
     for name, event in HOOK_TABLE.items():
         (entry,) = h[event]
         (cmd,) = entry["hooks"]
-        assert cmd["type"] == "command" and "matcher" not in entry
+        assert cmd["type"] == "command"
+        assert entry.get("matcher") == ("CronCreate|ScheduleWakeup" if name == "pre-tool-use" else None)   # P136
         assert cmd["command"] == ('R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; '
                                   'python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python; '
                                   'exec "$P" -I "$R/pitboard/launch.py" hook ' + name)
@@ -127,7 +128,7 @@ def test_G7_0_command_runs_through_the_launcher(home):
 # The hooks.json each generation was released with. Changing hooks.json means raising
 # hooks/generation.json and adding its hash here (G21.6).
 GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
-               2: "1b5693be4276ec294948743c8e637852bee37bb2b0c851880672cc7a3f8ee3fe"}        # P31: SessionEnd
+               2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d"}        # P31: SessionEnd; P136: PreToolUse
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():

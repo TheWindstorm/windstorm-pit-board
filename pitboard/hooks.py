@@ -24,6 +24,10 @@ PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and mo
 WRAPPER = re.compile(r"^\s*<([A-Za-z][\w-]*)[\s/>]")           # P83: a prompt that opens with a tag is not typed text
 NOT_OPERATORS = {"cross-session-message": "another session", "task-notification": "a background task's notice"}
 PB_ID = re.compile(r"^A[1-9][0-9]*$", re.I)
+SCHEDULERS = ("CronCreate", "ScheduleWakeup")              # P136: the tools that hand this session a prompt later
+NOT_SCHEDULED = ("Pit Board refused this {tool} call: its prompt reads as the operator's answer to an ask, and an "
+                 "answer is the operator's only when the operator typed it. Nothing was scheduled. To come back to an "
+                 "open ask later, schedule a prompt that says to run: pitboard board --plain")
 PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
             'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
 PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
@@ -403,6 +407,34 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
             "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
 
+def reads_as_an_answer(prompt):
+    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, or
+    a whole pb answer. The same readers the prompt hook uses, so the two cannot come apart."""
+    if not isinstance(prompt, str):
+        return False
+    if APPROVE.match(prompt) or DECLINE.match(prompt):
+        return True
+    pb = PB_LINE.match(prompt)
+    return bool(pb) and _pb_groups(pb.group(1))[0] is not None
+
+
+def pre_tool_use(inp, cfg):
+    """P136: a prompt that would be read as the operator's answer is not scheduled. Claude Code hands a scheduled
+    prompt to the prompt hook as plain text, as it does typing, so it is refused here, before it exists. The refusal
+    never repeats the prompt's text. Anything this cannot read stops no tool."""
+    tool, given = inp.get("tool_name"), inp.get("tool_input")
+    if tool not in SCHEDULERS or not isinstance(given, dict) or not reads_as_an_answer(given.get("prompt")):
+        return None
+    try:                                                   # the lane only for the log's line: read, never made here
+        row = lane.read_map().get(inp.get("session_id"))
+        key = row.get("lane") if isinstance(row, dict) else None
+    except Exception:  # noqa: BLE001 - the refusal does not wait on the map
+        key = None
+    log("pre-tool-use", key, f"refused {tool}: its prompt reads as an answer")
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": NOT_SCHEDULED.format(tool=tool)}}
+
+
 def _not_typed(tag, ids):
     """P83: the line for a prompt that opens with a wrapper and names open asks of this lane. Read on Claude Code
     2.1.332: the hook's input has no field for who wrote a prompt; another session's message and a background task's
@@ -601,7 +633,7 @@ def session_end(inp, cfg):
 
 
 HANDLERS = {"session-start": session_start, "user-prompt-submit": user_prompt_submit, "stop": stop,
-            "cwd-changed": cwd_changed, "session-end": session_end}
+            "cwd-changed": cwd_changed, "session-end": session_end, "pre-tool-use": pre_tool_use}
 
 
 def handle(name, raw):
