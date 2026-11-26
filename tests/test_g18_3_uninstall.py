@@ -1446,3 +1446,18 @@ def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_n
     assert first[0] == second[0] == L.INCOMPLETE
     assert step in " ".join(first[1].split()) and step in " ".join(second[1].split()), (first[1], second[1])
     assert run("--apply")[0] == 0 and not (pb / "bin").exists()                   # claude there: the leave is whole
+
+
+def test_G7_P33_uninstall_counts_the_rotated_files_with_the_log(world):
+    """P33: the log is rotated, and the files before it stay with it. The census counts them with the log, in the
+    plan and after --apply, and they are still there after it."""
+    home, pb, st = world
+    for n in (1, 2, 3):
+        (pb / "logs" / f"pitboard.log.{n}").write_text("2026-11-22T00:00:00.000Z stop api idle v=0.1.4 step=5\n")
+    want = ("2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did, 4 files (logs/) "
+            "in ~/.pitboard (yours)")
+    code, out, _ = run()
+    assert code == 0 and f"  kept: {want}" in out, out
+    code, out, _ = run("--apply")
+    assert code == 0 and f"  kept: {want}" in census(out), out
+    assert sorted(os.listdir(pb / "logs")) == ["pitboard.log", "pitboard.log.1", "pitboard.log.2", "pitboard.log.3"]

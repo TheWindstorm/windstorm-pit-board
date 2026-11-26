@@ -22,6 +22,45 @@ STALE_SOURCES = ("permission", "question-box")
 
 # ---------------------------------------------------------------- plumbing
 
+LOG_MAX = 1024 * 1024      # P33: logs/pitboard.log is rotated when a writer finds it at this size or over
+LOG_KEPT = 3               # and this many files before it are kept: pitboard.log.1 (the newest) to .3
+
+
+def _rotate(path):
+    """P33: pitboard.log becomes pitboard.log.1, each older file moves one up, and the one past LOG_KEPT goes.
+    One writer at a time, under a lock on the logs folder itself (no lock file is left): the size is read again
+    under the lock, so a file another writer has just rotated is not rotated twice. A writer that holds the older
+    file open writes its line there: every line is one write, so none is lost or split. A lock that is not free
+    within a moment leaves the rotation to the next writer."""
+    import fcntl
+    import time
+    d = os.open(os.path.dirname(path), os.O_RDONLY)
+    try:
+        for _ in range(50):
+            try:
+                fcntl.flock(d, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.01)
+        else:
+            return
+        try:
+            if os.stat(path).st_size < LOG_MAX:
+                return
+        except FileNotFoundError:
+            return
+        old = sorted((int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
+                      if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()), reverse=True)
+        for n in old:
+            if n >= LOG_KEPT:
+                os.remove(f"{path}.{n}")
+            else:
+                os.replace(f"{path}.{n}", f"{path}.{n + 1}")
+        os.replace(path, f"{path}.1")
+    finally:
+        os.close(d)                                         # closing the folder lets the lock go
+
+
 def log(hook, key, what):
     """One line per handler run in logs/pitboard.log (no ask text). It ends with the version of the code that ran
     and the G21.4 step that picked its folder (P15, plan 1.25); `?` when a launcher before 0.1.3 picked it."""
@@ -29,6 +68,13 @@ def log(hook, key, what):
         path = os.path.join(store.home(), "logs", "pitboard.log")
         store.own_dir(os.path.dirname(path))
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        if os.fstat(fd).st_size >= LOG_MAX:                 # P33: rotated before this line, never in the middle of one
+            os.close(fd)
+            try:
+                _rotate(path)
+            except (OSError, ImportError):
+                pass
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             step = os.environ.get("PITBOARD_LAUNCH_STEP") or "?"
             unread = os.environ.get("PITBOARD_LAUNCH_UNREAD")       # P19: the launcher could not read this

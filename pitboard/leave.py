@@ -897,7 +897,12 @@ def home_off(home, census, apply, blocked=""):
                          else f"{_n(logs, 'lane log')} with no ask in {'it' if logs == 1 else 'them'} (lanes/)" if logs
                          else "the folder of the lane logs (lanes/)")
         parts += ["the lane map (lanes.json)"] if "lanes.json" in kept else []
-        parts += ["the log of what Pit Board did (logs/)"] if "logs" in kept else []
+        try:                                                  # P33: the rotated files are counted with the log
+            n_logs = len([n for n in os.listdir(os.path.join(home, "logs")) if n.startswith("pitboard.log")])
+        except OSError:
+            n_logs = 1
+        parts += [f"the log of what Pit Board did{f', {n_logs} files' if n_logs > 1 else ''} (logs/)"] \
+            if "logs" in kept else []
         parts += [f"setup's record ({SETUP_RECORD})"] if SETUP_RECORD in kept else []
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
