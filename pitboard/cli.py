@@ -1132,6 +1132,20 @@ CSV_COLUMNS = ("lane", "lane_name", "machine", "ask", "uid", "status", "kind", "
                "suggested", "steps", "deadline", "detail", "why", "asked_at", "answered_at", "answer",
                "answered_by", "answered_via", "done_at", "done_note", "withdrawn_at", "withdrawn_reason",
                "updated_at", "source", "where", "session_id", "events")
+# P125 (G6.2): what a text begins with when a spreadsheet program does not show it as text, and the mark itself
+CSV_TEXT_FIRST = ("=", "+", "-", "@", "\t", "\r", "'")
+
+
+def csv_cell(value):
+    """P125: one cell of the CSV export. A text that begins with one of CSV_TEXT_FIRST gets one ' before it, so that
+    a spreadsheet program shows the words as text; a program that reads the file takes one ' off every cell that
+    begins with one (a text that begins with ' gets one too, so that this one rule gives every text back).
+    A field with nothing in it (None) is left to the writer, which writes an empty cell."""
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, str) and value[:1] in CSV_TEXT_FIRST:
+        return "'" + value
+    return value
 
 
 def cmd_export(args):
@@ -1150,8 +1164,7 @@ def cmd_export(args):
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(CSV_COLUMNS)
     for a in asks:
-        w.writerow([json.dumps(a.get(c), ensure_ascii=False) if isinstance(a.get(c), (list, dict))
-                    else ("" if a.get(c) is None else a.get(c)) for c in CSV_COLUMNS])
+        w.writerow([csv_cell(a.get(c)) for c in CSV_COLUMNS])
     return _raw(buf.getvalue(), asks=asks)
 
 
