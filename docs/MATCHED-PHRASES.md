@@ -1,0 +1,56 @@
+# Words of other programs that Pit Board matches
+
+Pit Board asks other programs in the ways made for programs: an exit code, a field, a format string. Words that a
+program prints for a person can change with its version and with the language the computer is set to. So every
+phrase of that kind that Pit Board's code matches is listed on this page, and a test
+(`tests/test_g18_1_p69_matched_phrases.py`) holds the page against the code. The suite fails when the code matches a
+phrase that is not listed here, when a phrase listed here is no longer matched, and when a place in `pitboard/*.py`
+runs another program and is not in the second table.
+
+## The phrases
+
+All of them are matched in one place: the error text of a `claude plugin` command that failed (`setup --folder` and
+`uninstall`; the function `error_text` in `pitboard/leave.py`). Whether the command worked is decided by its exit
+code alone. The phrases only choose what is shown with a failure: where Claude Code's error starts, which of its
+progress lines are left out, and whether the plain-words lines about GitHub over SSH are put above it. When a phrase
+is not found (another version, another language), the error is still shown: from the first line of its error
+output (or of all it printed, when the error output is empty), 12 lines at most, without those plain-words lines.
+
+| Program | Phrase | Version seen | In another language | What it decides |
+|---|---|---|---|---|
+| Claude Code | `✘` | 2.1.280 and 2.1.330 | believed not translated | The first line that starts with it is where the shown error starts. |
+| Claude Code | `SSH not configured, cloning via HTTPS:` | 2.1.330 | believed not translated | A line that starts with it is a progress line and is left out. |
+| Claude Code | `HTTPS clone failed, retrying with SSH` | 2.1.330 | believed not translated | With its colon at the start of a line: a progress line, left out. Anywhere in the output: the plain-words lines say that HTTPS was tried first. |
+| ssh | `Host key verification failed` | OpenSSH, its version not noted; inside Claude Code's error on 2.1.280 (Linux) and 2.1.330 (macOS) | believed not translated | Anywhere in the output: the plain-words lines are put above the error (GitHub accepted no key from this account, and what to do). |
+| ssh | `Permission denied (publickey)` | OpenSSH, its version not noted; inside Claude Code's error on 2.1.280 | believed not translated | The same as the line above. |
+
+The column "In another language" takes one of three values:
+
+- `translated`: seen in another language on a computer set to it.
+- `not translated, seen on <system>`: read on that system, set to another language, and printed in the same words.
+- `believed not translated`: not yet read on a computer set to another language.
+
+From 0.1.5 on the test refuses `believed not translated`: before that version each phrase is read once on a computer
+set to German, and the column says what was seen.
+
+The `claude plugin` command runs with the person's own language settings, and the same test holds that. If a phrase
+is ever seen translated, that one command, and nothing else, is moved to the C language (`LC_ALL=C.UTF-8`, with
+`LANGUAGE` removed): never Pit Board's own environment, never a session's, and never plain `C`. On a Mac that has
+no `C.UTF-8` (seen on macOS 13) a command whose answer carries names or `✘` is not moved at all.
+
+## Every place that runs another program
+
+| Where | Program | How its answer is read |
+|---|---|---|
+| `pitboard/leave.py: claude` | `claude plugin ...`, for `uninstall` | The exit code decides. A failure's text is shown, through the phrases above. |
+| `pitboard/folder.py: _claude` | `claude plugin ...`, for `setup --folder` | The same as the line above. |
+| `pitboard/folder.py: _asked` | `ps -U <uid> -o pid=,args=`, and where there is no `/proc` (a Mac) `lsof -a -p <pid> -d cwd -Fn` | The exit code, and the fields those options print for programs. No words. |
+| `pitboard/cli.py: _tmux` | `tmux -u display -p -t <pane> <format>` | The exit code, and the value of the format it was given (a session's or a window's name). No words. |
+| `pitboard/stablecopy.py: _answers` | Pit Board's own launcher: `pitboard version` | The exit code, and the shape of Pit Board's own first line. |
+| `pitboard/setup.py: (module)` | The time limit inside the status line script: a few lines of Python that start Pit Board's own `pitboard status` | Its output is passed on byte for byte, with its exit code. Nothing in it is read. |
+
+The shell scripts (`bin/pitboard`, and the status line script that setup writes) start Python, Pit Board itself,
+`cat`, `date` and the person's own status line command. They match no words either: an output is passed on whole,
+and the session's id and name are taken from the keys of the JSON that Claude Code hands a status line.
+
+Pit Board runs no `git`.

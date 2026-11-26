@@ -196,8 +196,12 @@ def sha256(data):
 
 # ------------------------------------------------------------------ Claude Code's plugin command
 
-PROGRESS = ("SSH not configured, cloning via HTTPS:", "HTTPS clone failed, retrying with SSH:")   # printed last
-NO_KEY = ("Host key verification failed", "Permission denied (publickey)")
+# P69: every phrase of another program's words that Pit Board matches is one of these names, and each is listed in
+# docs/MATCHED-PHRASES.md (program, version seen, whether another language changes it); a test holds the two equal.
+ERROR_MARK = "✘"                                         # Claude Code: its first error line starts with it
+RETRIED = "HTTPS clone failed, retrying with SSH"        # Claude Code
+PROGRESS = ("SSH not configured, cloning via HTTPS:", RETRIED + ":")                              # printed last
+NO_KEY = ("Host key verification failed", "Permission denied (publickey)")                        # ssh
 NOT_SET_UP = "this account is not set up for GitHub over SSH (GitHub accepted no key from it)"
 ERROR_LINES = 12
 WRAP = 100   # G6.8's width: these lines are wrapped to it, so the CLI never has to cut one
@@ -210,14 +214,14 @@ def error_text(stdout, stderr):
     100 columns (a continued line starts with two spaces), so nothing is cut."""
     out, err = (stdout or "").splitlines(), (stderr or "").splitlines()
     lines = [ln.rstrip() for ln in out + err]
-    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("✘")), None)
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith(ERROR_MARK)), None)
     if start is None:
         start = len(out) if any(ln.strip() for ln in err) else 0
     body = [ln for ln in lines[start:] if ln.strip() and not ln.startswith(PROGRESS)][:ERROR_LINES]
     whole = "\n".join(lines)
     head = []
     if any(k in whole for k in NO_KEY):
-        if "HTTPS clone failed, retrying with SSH" in whole:
+        if RETRIED in whole:
             head = [f"Claude Code could not clone the plugin from GitHub over HTTPS, and the retry over SSH failed: "
                     f"{NOT_SET_UP}.", "Check that this machine reaches github.com over HTTPS, or add a GitHub key to "
                     "this account, then run the same command again."]
