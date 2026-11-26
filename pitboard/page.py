@@ -31,7 +31,7 @@ h3 { font-size: 1rem; margin: 0; }
 .ask { background: #fff; border: 1px solid #ccc; border-left: 6px solid #888; margin: 1rem 0; padding: .6rem .9rem; }
 .ask.red, .ask.blinking-red { border-left-color: #c62828; } .ask.blue { border-left-color: #1565c0; }
 .ask.yellow { border-left-color: #f9a825; }
-.id, .flag { font-weight: bold; } .flag, .age { margin-left: .6rem; }
+.id, .flag { font-weight: bold; } .flag, .age, .stops { margin-left: .6rem; }
 .title { font-size: 1.1rem; font-weight: bold; margin: .3rem 0 .5rem; overflow-wrap: anywhere; }
 dl { display: grid; grid-template-columns: 9rem 1fr; gap: .2rem .8rem; margin: 0; }
 dt { color: #555; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -274,7 +274,8 @@ def _ask(a, names, tz, now, cfg, shared):
     rows.append(("to answer", text(_to_answer(a, shared))))
     return (f'<section class="ask {f}">\n<h3><span class="lane">{text(name)}</span> · <span class="id">{text(a["ask"])}'
             f'</span><span class="flag">{flags.WORD[f]}</span><span class="age">waiting '
-            f'{timefmt.age(a["asked_at"], now)}</span></h3>\n<p class="title">{text(title)}</p>\n<dl>\n'
+            f'{timefmt.age(a["asked_at"], now)}</span><span class="stops">{text(contract.stops_said(a))}</span></h3>\n'
+            f'<p class="title">{text(title)}</p>\n<dl>\n'
             + "".join(f"<dt>{k}</dt><dd>{v}</dd>\n" for k, v in rows) + "</dl>\n</section>\n")
 
 

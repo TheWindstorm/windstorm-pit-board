@@ -59,8 +59,8 @@ def test_G10_2_nothing_open_prints_nothing():
 def test_G10_2_count_oldest_and_worst_colour():
     st = {"asks": [ask(1, 49, severity="blocking"), ask(2, 3), ask(3, 1)]}
     seg = R.status_segment(st, NOW)
-    assert seg == flags.ANSI[flags.RED] + "🔴 3 asks (word) · oldest 2d" + flags.RESET
-    assert R.status_segment({"asks": [ask(1, 3)]}, NOW, plain=True) == "🟡 YELLOW 1 ask (word) · oldest 3h"
+    assert seg == flags.ANSI[flags.RED] + "🔴 3 asks (word) · oldest 2 days" + flags.RESET
+    assert R.status_segment({"asks": [ask(1, 3)]}, NOW, plain=True) == "🟡 YELLOW 1 ask (word) · oldest 3 h"
 
 
 def test_G10_2_blinking_red_makes_the_whole_segment_blink():
@@ -76,7 +76,7 @@ def test_G10_1_finds_the_lane_from_session_id_no_newline():
     add()
     code, out, err = status({"session_id": SID})
     shown = re.sub("\x1b\\]8;;[^\x07]*\x07", "", out)            # P88: the count is a link; what it shows is the segment
-    assert code == 0 and err == "" and shown.endswith("ask (word) · oldest 0m" + flags.RESET) and not out.endswith("\n")
+    assert code == 0 and err == "" and shown.endswith("ask (word) · oldest under 1 min" + flags.RESET) and not out.endswith("\n")
 
 
 def test_G10_1_flag_or_env_without_stdin(monkeypatch):

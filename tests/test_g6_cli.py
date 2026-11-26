@@ -61,7 +61,13 @@ def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
 
 def test_G6_2_add_text_and_defaults():
     code, out, _ = add()
-    assert code == 0 and out == 'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
+    assert code == 0 and out == (                                   # P94: recorded, and how to say what it stops
+        'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
+        'A1 does not say what work it stops, so every list shows "stops: not said". To say it\n'
+        '(or --stops-all "WORDS" for all of this lane\'s work, or --stops-nothing):\n'
+        '  pitboard update A1 --lane api --stops "WORDS"\n')
+    code, out, _ = add("--stops", "the review of #651")
+    assert code == 0 and out == 'A2 recorded in lane api (RED). Ask it in chat as: "A2: Merge #651 now?"\n'
     a = s.read_state("api")["asks"][0]
     assert (a["kind"], a["severity"], a["source"]) == ("question", "blocking", "agent")
     ev = s.read_log("api")[0][0]

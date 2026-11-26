@@ -46,7 +46,7 @@ def hand(*more, title="Sign in to the registry"):
     return run("add", "--lane", KEY, "--kind", "hand", "--title", title, "--step", "Open the page", *more)
 
 
-def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_add_refuses_one_that_does_not(home):
+def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_add_refuses_one_that_does_not(home, monkeypatch):
     faults = []
 
     # ---- the skill's words
@@ -89,7 +89,11 @@ def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_add_refuses_one_that_d
         if got != word:
             faults.append(f"--yours {word!r}: the ask holds {got!r}")
         for view in (("board",), ("list",), ("board", "--all")):
+            # P94: a line also says what its ask stops, so in the flat views a long reason of the lane's own words
+            # is cut at 100 columns (with P89's way); the reason is read here at 130
+            monkeypatch.setenv("COLUMNS", "100" if view == ("board",) else "130")
             line = [ln for ln in run(*view, "--lane", KEY)[1].splitlines() if f"Hand ask {n}" in ln]
+            monkeypatch.delenv("COLUMNS")
             if len(line) != 1 or f"Hand ask {n} · needs {said}" not in line[0]:
                 faults.append(f"--yours {word!r}, {' '.join(view)}: the line does not show the reason: {line}")
         if f"yours: {word}" not in run("show", f"A{n}", "--lane", KEY)[1].splitlines():

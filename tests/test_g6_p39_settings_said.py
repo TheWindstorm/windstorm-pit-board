@@ -51,11 +51,12 @@ def hook(name, **more):
 
 
 def test_G6_P39_add_always_names_the_lane_it_wrote_to(home, monkeypatch):
-    out = run("add", "--lane", "api-server", "--title", "Merge now?", "--suggested", "yes")
+    out = run("add", "--lane", "api-server", "--title", "Merge now?", "--suggested", "yes", "--stops", "the merge")
     assert out == 'A1 recorded in lane api-server (RED). Ask it in chat as: "A1: Merge now?"\n'
     monkeypatch.setenv("PITBOARD_LANE", "web-shop")           # left in a shell by an earlier job
-    out = run("add", "--title", "Ship it?", "--suggested", "yes")
-    assert out == 'A1 recorded in lane web-shop (RED). Ask it in chat as: "A1: Ship it?"\n'
+    out = run("add", "--title", "Ship it?", "--suggested", "yes")      # P94: the lines after name the lane too
+    assert out.splitlines()[0] == 'A1 recorded in lane web-shop (RED). Ask it in chat as: "A1: Ship it?"'
+    assert out.splitlines()[-1] == '  pitboard update A1 --lane web-shop --stops "WORDS"'
 
 
 def test_G6_P39_the_board_and_the_reminder_name_a_home_that_is_not_the_default(home, monkeypatch):

@@ -156,7 +156,7 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     assert line() == mine                                         # nothing waits: no segment
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     out = line()
-    seg = "🔴 1 ask (word) · oldest 0m"
+    seg = "🔴 1 ask (word) · oldest under 1 min"
     assert re.sub("\x1b\\]8;;[^\x07]*\x07", "", out).startswith("\x1b[31m") and seg in out   # the segment comes first (P88: as a link)
     if mine == "MINE":
         assert out.endswith(" · MINE") and "\n" not in out        # before a one-line status line

@@ -100,16 +100,19 @@ def whole(stored, tz):
 
 
 def age(stored, now=None):
-    """G4.3: 0m to 59m, 1h to 47h, then 2d and up. Never negative."""
+    """G4.3, P94: a waiting time in plain units: "under 1 min", "1 min" to "59 min", "1 h" to "47 h", then
+    "2 days" and up. Never negative, never a unit a person has to work out."""
     now = now or datetime.now(timezone.utc)
     secs = max(0, (now - contract.parse_ts(stored)).total_seconds())
     mins = int(secs // 60)
+    if mins < 1:
+        return "under 1 min"
     if mins < 60:
-        return f"{mins}m"
+        return f"{mins} min"
     hours = mins // 60
     if hours < 48:
-        return f"{hours}h"
-    return f"{hours // 24}d"
+        return f"{hours} h"
+    return f"{hours // 24} days"
 
 
 _REL = re.compile(r"^\+(\d{1,5})([mhd])$")

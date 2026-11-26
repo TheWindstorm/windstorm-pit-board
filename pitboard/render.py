@@ -135,12 +135,15 @@ def _day(stored, tz):
 
 def _title(a, tz, now, lists=False):
     """An ask's title as a line shows it. In one flat list a hand ask is marked line by line; under the two headings
-    of P92 (`lists`) its heading says it, and a permission ask is marked as one inside the first list."""
+    of P92 (`lists`) its heading says it, and a permission ask is marked as one inside the first list. P94: an ask
+    that still waits leads with what it stops, in the lane's few words."""
     t = a.get("title") or ""
     if a.get("kind") == "permission" and lists:
         t = "PERMISSION: " + t
     if a.get("kind") == "hand" and not lists:
         t = "YOUR HAND: " + t
+    if a.get("status") == "open":
+        t = contract.stops_said(a) + " · " + t
     if a.get("kind") == "hand" and a.get("yours"):           # P93: why it is the person's, on the ask's own line
         t += " · needs " + YOURS_SAID.get(a["yours"], a["yours"][len("other: "):])
     if a.get("deadline"):
@@ -210,8 +213,8 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         return cut(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}", width) + (
             "\n" + every_lane_way(width) if every_lane else "")
-    ordered = flags.sort_asks(open_asks, "severity", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
-                              urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
+    ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
+                              urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
     word, hands = two_lists(ordered)                          # P92: never mixed in one list
     n_word = min(len(word), max(OPEN_MAX // 2, OPEN_MAX - len(hands)))
     n_hands = min(len(hands), OPEN_MAX - n_word)
@@ -261,13 +264,15 @@ def _when(a):
 
 def history_rows(asks, tz, now_dt, cfg, lane=False):
     """One line per ask (G11.3): ID, flag, status word, day, title, answer. P89: a line that is cut ends with the
-    command that shows its ask whole, with the ask's lane in it when `lane` (a list of more than one lane)."""
+    command that shows its ask whole, with the ask's lane in it when `lane` (a list of more than one lane). P94: an
+    ask that still waits shows how long it has waited, in plain units, where a closed one shows its day."""
     if not asks:
         return []
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in asks}
     id_w = max(len(a["ask"]) for a in asks)
     word_w = max(len(flags.word(fl[a["uid"]], a.get("status"))) for a in asks)
-    days = {a["uid"]: _day(_when(a), tz) for a in asks}
+    days = {a["uid"]: timefmt.age(a["asked_at"], now_dt) if a.get("status") == "open" else _day(_when(a), tz)
+            for a in asks}
     day_w = max(len(d) for d in days.values())
     rows = []
     for a in asks:
@@ -299,7 +304,7 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     return "\n".join(r.out(width, plain) for r in rows)
 
 
-def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="severity", cfg=None):
+def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stopped", cfg=None):
     """pitboard list: one line per ask in the chosen G5.4 order (no header, no hint)."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
@@ -314,8 +319,9 @@ LANE_COLUMN = 24   # P84: a lane's name is cut to this in the list of every lane
 
 def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, order=None, cfg=None):
     """P84: the asks of every lane as one list, each line led by its lane's name (`names`: key to name) and the ask's
-    ID, with the times of `pitboard list` (the operator's zone). The default order: by deadline, an ask with none
-    last; then by severity (the flag's rank); then by lane. Returns (the asks in that order, the text)."""
+    ID, with the times of `pitboard list` (the operator's zone). The default order (P94, the owner's word over
+    P84's deadline first): by what is stopped, then urgent or due soon, then the longest waiting; then by lane.
+    Returns (the asks in that order, the text)."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     kw = {"escalate_after_hours": cfg.get("escalate_after_hours", 24),
@@ -328,7 +334,7 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
         return (name(a).lower(), a.get("lane") or "", contract.ask_number(a["ask"]))
 
     if order is None:
-        ordered = sorted(asks, key=lambda a: (flags._deadline_key(a), flags.RANK[flags.flag(a, now_dt, **kw)]) + by_lane(a))
+        ordered = flags.sort_asks(sorted(asks, key=by_lane), "stopped", now_dt, **kw)
     elif order == "lane":
         ordered = sorted(asks, key=by_lane)
     else:
@@ -398,7 +404,7 @@ REMINDER_MAX_CHARS = 3000
 
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
-    head = f"- {a['ask']} [{flags.word(f)}, {timefmt.age(a['asked_at'], now_dt)}] "
+    head = f"- {a['ask']} [{flags.word(f)}, waiting {timefmt.age(a['asked_at'], now_dt)}, {contract.stops_said(a)}] "
     if a.get("kind") == "hand":                              # P92: its heading says whose hands
         text = f"{a.get('title')}."
     else:
@@ -434,7 +440,7 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'`. "
                   "If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
                   "Do not ask again in chat unless it still blocks your next step.")
-    open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "severity", now_dt,
+    open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "stopped", now_dt,
                                 escalate_after_hours=cfg.get("escalate_after_hours", 24),
                                 urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     page = sorted((a for a in asks if a.get("status") == "answered" and a.get("answered_via") == "page"),
@@ -458,6 +464,12 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
                  + [f"{whose}'s hands · {len(for_hands)} (only a person can do these):"]
                  + [_reminder_item(a, now_dt, tz, cfg) for a in two_lists(part)[1]]) if n else []
         more = [f"(+{n - shown} more: pitboard list)"] if n > shown else []
+        unsaid = sum(1 for a in open_asks if contract.stopped(a) == contract.NOT_SAID)      # P94: counted, never refused
+        if unsaid:
+            more.append(f"{unsaid} of these do{'es' if unsaid == 1 else ''} not say what work "
+                        f"{'it stops' if unsaid == 1 else 'they stop'}. Say it for each: `pitboard update <ID> --stops "
+                        "'the piece of work'` (or `--stops-all 'the work'` for all of this lane's work, or "
+                        "`--stops-nothing`).")
         text = "\n".join([head] + note + items + more + page_lines + [rules_add, rules_more])
         if len(text) < REMINDER_MAX_CHARS or shown == 0:
             break

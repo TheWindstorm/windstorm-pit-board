@@ -262,9 +262,9 @@ def test_G10_2_P88_a_page_that_cannot_be_written_never_fails_a_write_and_the_doo
     _, text = read_page(target)
     assert "First ask?" in text and "Second ask?" not in text                           # the old page is still there
     seg = run("status", "--lane", a, stdin="{}")
-    assert LINK.search(seg) and re.search(r"asks page not written anew, 3h old", seg), repr(seg)
+    assert LINK.search(seg) and re.search(r"asks page not written anew, 3 h old", seg), repr(seg)
     said = run("page", code=1)
-    assert "could not be written anew" in said and "3h old" in said and "OSError" in said, said
+    assert "could not be written anew" in said and "3 h old" in said and "OSError" in said, said
 
 
 def uninstall(home, apply=True):

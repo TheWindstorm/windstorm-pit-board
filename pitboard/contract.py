@@ -35,18 +35,47 @@ ENVELOPE_KEYS = ("v", "event_id", "type", "uid", "ask", "lane", "lane_name", "ma
 
 # (field, min chars, max chars) for each text field, by event type (G1.3 to G1.8)
 TEXT_LIMITS = {
-    "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500),
+    "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500), "stops": (0, 60),
     "answer": (1, 2000), "note": (0, 500), "reason": (1, 500),
 }
 STEP_MAX = 200
 STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
-MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline")
+MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops")
+MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
 YOURS = ("card", "signature", "login", "device", "account")
 YOURS_OTHER = re.compile(r"other: \S.{1,58}\S")
 YOURS_SAID = "card, signature, login, device, account, or 'other: <a few words>' (3 to 60 characters)"
+
+
+# P94: what an ask stops, in two fields kept apart (the maintainer's ruling of 2026-11-25: the level is a field of its
+# own, never read from the first words of a text). `stopped` is the level: all of the lane's work, one named piece of
+# work, or none yet. `stops` is the lane's own few words for that work. An ask that says neither is read by stopped().
+STOPPED = ("all", "one", "none")
+NOT_SAID = "not said"
+LEVEL = {"all": 0, "one": 1, NOT_SAID: 1, "none": 2}      # three levels only; "not said" stands at the middle one
+
+
+def stopped(ask):
+    """P94: the level an ask stands at. "all", "one" or "none" when the lane said it. An ask that does not say it (an
+    older copy's, or an add without the option) is never dropped and never guessed lower: "none" only when its
+    severity is can-wait, which says so itself; otherwise NOT_SAID: something is stopped, the lane did not say what."""
+    said = ask.get("stopped")
+    if said in STOPPED:
+        return said
+    return "none" if ask.get("severity") == "can-wait" else NOT_SAID
+
+
+def stops_said(ask):
+    """P94: what an ask stops, as every line shows it."""
+    level, words = stopped(ask), " ".join((ask.get("stops") or "").split())
+    if level == "all":
+        return "stops all: " + words if words else "stops all of this lane's work"
+    if level == "one" and words:
+        return "stops: " + words
+    return "stops nothing yet" if level == "none" else "stops: " + NOT_SAID
 
 
 def yours_ok(value):
@@ -186,7 +215,7 @@ def _cut_data(data):
     out = dict(data)
     for k, (_, hi) in TEXT_LIMITS.items():
         if isinstance(out.get(k), str):
-            v = out[k].replace("\n", " ") if k == "title" else out[k]
+            v = out[k].replace("\n", " ") if k in ("title", "stops") else out[k]
             out[k] = cut(v, hi)
     if isinstance(out.get("steps"), list):
         out["steps"] = [cut(s, STEP_MAX) if isinstance(s, str) else s for s in out["steps"][:STEPS_MAX_ITEMS]]
@@ -224,8 +253,16 @@ def _text(data, key, errors, required):
         errors.append(f"{key} must be text")
     elif len(v) < lo or len(v) > hi:
         errors.append(f"{key} must be {lo} to {hi} characters (it is {len(v)})")
-    elif key == "title" and "\n" in v:
-        errors.append("title must be one line")
+    elif key in ("title", "stops") and "\n" in v:
+        errors.append(f"{key} must be one line")
+
+
+def _stopped(data, errors):
+    """P94: the level is one of three words when it is there; the words are text of one line. Neither is required:
+    an ask that does not say what it stops is still an ask."""
+    if data.get("stopped") is not None and data["stopped"] not in STOPPED:
+        errors.append("stopped must be one of " + ", ".join(STOPPED))
+    _text(data, "stops", errors, False)
 
 
 def _deadline(data, errors):
@@ -303,6 +340,7 @@ def errors_of(ev):
             errors.append("suggested is required")
         _steps(data, errors, kind == "hand")
         _deadline(data, errors)
+        _stopped(data, errors)
         if data.get("yours") is not None:                  # P93: a hand ask of an older version has none: still read
             if kind != "hand":
                 errors.append("yours is for a hand item")
@@ -322,6 +360,7 @@ def errors_of(ev):
         if "steps" in data:
             _steps(data, errors, True)
         _deadline(data, errors)
+        _stopped(data, errors)
     elif t == "answered":
         _text(data, "answer", errors, True)
         if data.get("via") not in VIAS:
@@ -416,6 +455,7 @@ def _new_state(ev):
         "suggested": d.get("suggested") or "", "steps": list(d.get("steps") or []),
         "deadline": d.get("deadline"), "detail": d.get("detail") or "", "why": d.get("why") or "",
         "yours": d.get("yours") or "",                                                   # P93
+        "stopped": d.get("stopped") or "", "stops": d.get("stops") or "",                # P94
         "asked_at": ev["ts"], "answered_at": None, "answer": None, "answered_by": None,
         "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),

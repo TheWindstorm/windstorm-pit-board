@@ -1,5 +1,6 @@
 """P84 (G11.1): one printed list of every lane's asks on a machine, each line led by the lane's name and the ask's ID,
-every time in the operator's own zone, ordered by deadline first, then severity, then lane, no deadline last.
+every time in the operator's own zone. Its first default order (deadline first, then severity, then lane, no deadline
+last) is now `--sort deadline`: P94, the owner's word, made the default the order by what is stopped.
 
 Seen 2026-11-25: the board, the list and the reminder each show one lane; only the data export shows every lane side
 by side, with its times in UTC. A coordinator's own numbered list for the operator can retire once this list exists.
@@ -84,13 +85,19 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     code, out, err = run("list", "--all-lanes")                # no lane given, no session: it needs none
     assert (code, err) == (0, ""), (code, err)
     assert everything(home / "pb") == before                   # nothing written: no lane log, no cache, no lock
-    assert led_by(out) == [("API Server", "A1"), ("Night Batch", "A1"), ("Web Shop", "A2"),      # by deadline, then lane
-                           ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")], out   # then by severity
+    # P94, the owner's word over this row's deadline first: by what is stopped (none of these says it, so the five
+    # that are not can-wait stand together), then the urgent one, then the longest waiting; the can-wait one last
+    assert led_by(out) == [("API Server", "A2"), ("Web Shop", "A2"), ("API Server", "A1"), ("Night Batch", "A1"),
+                           ("Night Batch", "A2"), ("Web Shop", "A1")], out
     lines = out.splitlines()
-    assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[0] and "· due Mar 1 9:00 AM ET" in lines[2]   # the operator's zone
-    assert "BLINK-RED" in lines[3] and "BLUE" in lines[4] and "YOUR HAND: Plug in the di" in lines[4]
-    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # P93's reason makes it 101 columns: cut, with P89's way
-    assert "YELLOW" in lines[5] and max(render.cols(ln) for ln in lines) <= 100
+    assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[2] and "· due Mar 1 9:00 AM ET" in lines[1]   # the operator's zone
+    assert "BLINK-RED" in lines[0] and "BLUE" in lines[4] and "stops: not said · YO" in lines[4]      # YOUR HAND: ..., cut
+    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # over 100 columns: cut, with P89's way
+    assert "YELLOW" in lines[5] and "stops nothing yet · Cheaper courier?" in lines[5]
+    assert max(render.cols(ln) for ln in lines) <= 100
+    code, by_deadline, _ = run("list", "--all-lanes", "--sort", "deadline")                # the order this row first had
+    assert led_by(by_deadline) == [("API Server", "A1"), ("Night Batch", "A1"), ("Web Shop", "A2"),
+                                   ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")], by_deadline
     starts = {ln.index(" A") for ln in lines}                  # one column for the lane, one for the ID
     assert len(starts) == 1, lines
 
@@ -105,8 +112,8 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
 
     code, out, _ = run("list", "--all-lanes", "--json")
     obj = json.loads(out)
-    assert [(a["lane"], a["ask"]) for a in obj["asks"]] == [("api-server", "A1"), ("night-batch", "A1"), ("web-shop", "A2"),
-                                                            ("api-server", "A2"), ("night-batch", "A2"), ("web-shop", "A1")]
+    assert [(a["lane"], a["ask"]) for a in obj["asks"]] == [("api-server", "A2"), ("web-shop", "A2"), ("api-server", "A1"),
+                                                            ("night-batch", "A1"), ("night-batch", "A2"), ("web-shop", "A1")]
     assert obj["data"] == {"lanes": 3, "unread": []}
 
     if os.geteuid():                                           # a lane that cannot be read is said, never left out

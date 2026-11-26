@@ -71,6 +71,9 @@ def _fields(p, kind=True):
     p.add_argument("--detail")
     p.add_argument("--step", action="append", dest="steps", metavar="STEP")
     p.add_argument("--deadline")
+    p.add_argument("--stops", metavar="WORDS")        # P94: the one piece of work this ask stops, in a few words
+    p.add_argument("--stops-all", metavar="WORDS")    # P94: it stops all of this lane's work: which work, in a few words
+    p.add_argument("--stops-nothing", action="store_true")    # P94: nothing is stopped yet
 
 
 def parser():
@@ -124,7 +127,7 @@ def parser():
     p = sub.add_parser("list", help="one line per ask")
     _common(p)
     p.add_argument("--all", action="store_true")
-    p.add_argument("--sort", choices=("severity", "deadline", "age", "lane"))
+    p.add_argument("--sort", choices=("stopped", "severity", "deadline", "age", "lane"))
     p.add_argument("--all-lanes", action="store_true", help="every lane on this computer, each line led by its lane")
 
     p = sub.add_parser("board", help="the board: open asks, or history with --all")
@@ -367,6 +370,55 @@ def _can_answer(a, by, ask_id):
 
 # ---------------------------------------------------------------- write commands
 
+STOPS_PLACE = "WORDS"      # P94: what a printed line shows where the lane's own few words go; never taken as words
+
+
+def _stops_of(args):
+    """P94: what the command's options say is stopped: ({} or the two fields, what was read another way than typed).
+    Nothing here refuses: an ask is never refused for what it does not say (the maintainer's ruling of 2026-11-25).
+    Words are one line; longer than the limit they are cut and that is said. Options given together are read as the
+    one that stops the most."""
+    notes, limit = [], contract.TEXT_LIMITS["stops"][1]
+
+    def words(v, option):
+        w = " ".join((v or "").split())
+        if v is not None and not w:
+            notes.append(f"{option} came with no words: not read.")
+        if w == STOPS_PLACE:
+            notes.append(f"{option} {STOPS_PLACE} is the place for your own few words: read as not said.")
+            return ""
+        if len(w) > limit:
+            notes.append(f"{option} took its first {limit} characters; the rest was cut.")
+            w = contract.cut(w, limit)
+        return w
+    whole, one = words(args.stops_all, "--stops-all"), words(args.stops, "--stops")
+    given = [n for n, on in (("--stops-all", whole), ("--stops", one), ("--stops-nothing", args.stops_nothing)) if on]
+    if len(given) > 1:
+        notes.append(f"{' and '.join(given)} came together: read as {given[0]}, the one that stops the most.")
+    if whole:
+        return {"stopped": "all", "stops": whole}, notes
+    if one:
+        return {"stopped": "one", "stops": one}, notes
+    if args.stops_nothing:
+        return {"stopped": "none", "stops": ""}, notes
+    return {}, notes
+
+
+def _stops_lines(ctx, a):
+    """P94: what add and update say after the ask is on the list, when what it stops is not said or does not agree
+    with its severity: one sentence and the one line that says it, the ask's ID and lane in it."""
+    line = f"  pitboard update {a['ask']} --lane {ctx.key} "
+    level = contract.stopped(a)
+    if level == contract.NOT_SAID:
+        return [f'{a["ask"]} does not say what work it stops, so every list shows "stops: not said". To say it',
+                f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):',
+                f'{line}--stops "{STOPS_PLACE}"']
+    if a.get("severity") == "can-wait" and level in ("all", "one"):
+        return [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
+                "If nothing is stopped yet:", line + "--stops-nothing"]
+    return []
+
+
 def cmd_add(args):
     ctx = _Ctx(args)
     if args.kind == "hand" and not args.steps:
@@ -381,6 +433,8 @@ def cmd_add(args):
                       "A thing you could do yourself with their word is --kind permission, not a hand ask.")
     data = {"kind": args.kind, "severity": args.severity, "title": args.title, "source": "agent",
             "where": where()}
+    stops, stops_notes = _stops_of(args)                       # P94: recorded as said; never a reason to refuse
+    data.update({k: v for k, v in stops.items() if v})
     if args.kind == "hand":
         data["yours"] = args.yours
     for k in ("suggested", "why", "detail", "steps"):
@@ -401,7 +455,8 @@ def cmd_add(args):
                    urgent_deadline_hours=ctx.cfg["urgent_deadline_hours"]) if ask else flags.RED
     msg = (f'{ev["ask"]} recorded in lane {ctx.key} ({flags.word(f)}). '            # P39: the lane, always
            f'Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"')
-    return Out(msg, [ev["ask"]], ask)
+    more = stops_notes + (_stops_lines(ctx, ask[0]) if ask else [])                 # P94: after the ask is on the list
+    return Out("\n".join([msg] + more), [ev["ask"]], ask)
 
 
 UPDATER_FLAGS = ("--check", "--now", "--pin", "--unpin")
@@ -417,15 +472,23 @@ def cmd_update(args):
             if getattr(args, k) is not None}
     if args.deadline is not None:
         data["deadline"] = _deadline(args.deadline, ctx.cfg)
+    stops, stops_notes = _stops_of(args)                       # P94
+    data.update(stops)
     if not data:
-        raise Fail(2, "pitboard: update needs at least one field (--title, --severity, ...)")
+        if stops_notes:                                        # the place for words was typed as it was printed
+            raise Fail(2, "pitboard: update: put the stopped work's own few words in place of " + STOPS_PLACE)
+        raise Fail(2, "pitboard: update needs at least one field (--title, --severity, --stops, ...)")
 
     def build(view):
         a = _target(view, ref, ("open", "answered"), "update", ctx)
+        if not any(k in data for k in contract.MUTABLE_BEFORE_P94):
+            data["severity"] = a["severity"]      # P94: unchanged, so a copy from before 0.1.5 still reads the event
         return ctx.event("updated", a, "agent", data)
     written, state = _write(ctx, build)
     a = written[0]
-    return Out(_said(ctx, f"{a['ask']} updated."), [a["ask"]], _asks_by_uid(state, [a["uid"]]))
+    now = _asks_by_uid(state, [a["uid"]])
+    more = stops_notes + (_stops_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
+    return Out(_said(ctx, "\n".join([f"{a['ask']} updated."] + more)), [a["ask"]], now)
 
 
 def cmd_answer(args):
@@ -604,7 +667,7 @@ def cmd_list(args):
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
-                             plain=render.plain_wanted(), order=args.sort or "severity", cfg=ctx.cfg)
+                             plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True  # render cut it to the terminal width already
     return out

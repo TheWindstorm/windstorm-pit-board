@@ -33,18 +33,18 @@ def plan_example():
 
 
 def test_G11_1_open_view_matches_the_plan_example():
-    # the plan's step line is 101 columns, so this check runs at 110 (G11.4 cutting is tested below)
-    text = R.board_open(plan_example(), "API Server", NY, NOW, width=110, plain=True)
+    # the plan's step line is over 100 columns, so this check runs at 120 (G11.4 cutting is tested below)
+    text = R.board_open(plan_example(), "API Server", NY, NOW, width=120, plain=True)
     assert text.splitlines() == [
         "PIT BOARD · API Server · 3 open · 2:04 PM ET",
         "YOUR WORD · 2 · the lane goes to work the moment you answer",                   # P92: two lists
-        "A12 🔴 RED     2d  Merge #651 now or wait for review?",
-        "                   → merge now (CI green, no shared files)",
-        "A15 🟡 YELLOW  3h  Keep the old pricing page?",
-        "                   → no, redirect it to /pricing",
+        "A12 🔴 RED     2 days  stops: not said · Merge #651 now or wait for review?",     # P94: plain units, and
+        "                       → merge now (CI green, no shared files)",                # what each ask stops
+        "A15 🟡 YELLOW  3 h     stops nothing yet · Keep the old pricing page?",
+        "                       → no, redirect it to /pricing",
         "YOUR HANDS · 1 · only you can do these",
-        "A14 🔵 BLUE    5h  create a Stripe account · due Thu 5:00 PM ET",
-        "                   1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
+        "A14 🔵 BLUE    5 h     stops nothing yet · create a Stripe account · due Thu 5:00 PM ET",
+        "                       1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
         "Answer: ok A12 A15 · no A15 · or just reply · pb all = history",
     ]
 
