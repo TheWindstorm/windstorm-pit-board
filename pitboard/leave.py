@@ -1113,7 +1113,9 @@ def next_step(census, homes, apply):
     """P122: the last lines of an uninstall that a failed removal, a failed read or an unknown error left unfinished:
     what stopped it, and the one step, with the line to type on a line of its own. The line names the home's
     launcher while it and the two files it runs are there, else the home's leave.py, else it says that nothing that
-    runs is left."""
+    runs is left. For a home that is not the default one the line names that home: a home's own copy reads
+    PITBOARD_HOME and, without it, acts on the default home (seen 2026-11-26: the line taken as printed said
+    "nothing of Pit Board is here")."""
     if not census.failed:
         return []
     lines = []
@@ -1122,10 +1124,14 @@ def next_step(census, homes, apply):
     tail = " --apply" if apply else ""
     for h in homes:
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
+        own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
+               else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
         if _there(launcher) and _there(os.path.join(h, "pitboard", "launch.py")) and _there(leave_py):
-            return lines + ["Next step: put right what the lines above name, then run", f"  {_shell(launcher)} uninstall{tail}"]
+            return lines + ["Next step: put right what the lines above name, then run",
+                            f"  {own}{_shell(launcher)} uninstall{tail}"]
         if _there(leave_py):
-            return lines + ["Next step: put right what the lines above name, then run", f"  python3 -I {_shell(leave_py)}{tail}"]
+            return lines + ["Next step: put right what the lines above name, then run",
+                            f"  {own}python3 -I {_shell(leave_py)}{tail}"]
     return lines + ["Next step: nothing of Pit Board's that runs is left here. What the census names as kept is all "
                     "that stayed: look at it, then delete it yourself."]
 
