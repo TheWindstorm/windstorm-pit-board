@@ -167,6 +167,9 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
 
 def check(folder, home=None, plugin=PLUGIN, sessions=None):
     """The refusals of the folder mode, step 1. Returns (folder, settings text or None, settings dict)."""
+    if leave.unusual(plugin):                             # P96: never into the record, a command or a printed line
+        raise Refused("--plugin takes a plugin as Claude Code names it: name@catalog, of letters, digits, '.', '_'\n"
+                      "and '-'. That is not what was given.\nNothing changed.")
     if not os.path.isdir(folder):
         raise Refused(f"no such folder: {folder}")
     folder = os.path.realpath(folder)

@@ -373,6 +373,24 @@ def _short(path):
     return "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
 
 
+# P96: the shape Claude Code itself gives a plugin's name (name@catalog) and an install's scope in its plugin list
+PLUGIN_SHAPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*")
+SCOPES = ("user", "project", "local", "managed")
+
+
+def unusual(name, scope="user"):
+    """P96: what is unusual in a plugin name or a scope Pit Board did not write ("a name", "a scope", "a name and a
+    scope"), or None when both have the shape Claude Code gives them. For an unusual one no line to type is printed
+    and Claude Code's uninstall is not run: a line built from it could do something other than what it says."""
+    odd = [what for what, fits in (("a name", bool(PLUGIN_SHAPE.fullmatch(name))), ("a scope", scope in SCOPES))
+           if not fits]
+    return " and ".join(odd) or None
+
+
+UNUSUAL = ("of an unusual shape, so Pit Board gives no line to type for it and does not run Claude Code's uninstall "
+           "on it; look at that entry first, then take the plugin off in Claude Code's own /plugin screen")
+
+
 def _n(count, word):
     return f"{count} {word}" + ("" if count == 1 else "s")
 
@@ -532,12 +550,16 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         raise NoRecord(f"no record at {rec}: setup --folder did not set up here")
     plugin, before = r.get("plugin") or f"{PLUGIN}@thewindstorm", r.get("settings_local_before")
     home = r.get("home") or envhome or os.environ.get("PITBOARD_HOME") or default_home()
+    if unusual(plugin):                                       # P96: the record's value came from a flag at setup
+        census.kept(f"Pit Board in {folder}", f"its record, {_short(rec)}, names a plugin {UNUSUAL} (the name it "
+                    f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
+        return [], home
     if not apply:
-        census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {plugin} --scope local there, then its "
-                    "settings back")
+        census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {shlex.quote(plugin)} --scope local there, "
+                    "then its settings back")
         return [], home
     out, said = [], []
-    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {plugin} --scope local"
+    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
     ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
     if ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
         pass                                                  # P105: the kept row is written; the settings still go back
@@ -548,9 +570,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             went.append(plugin)
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
-        census.kept(f"plugin {plugin} in {folder}", f"run yourself: cd {_shell(folder)} && claude plugin uninstall "
-                    f"{plugin} --scope local" if missing else "Claude Code's uninstall failed; its error is above",
-                    INCOMPLETE)
+        census.kept(f"plugin {plugin} in {folder}", f"run yourself: {by_hand}" if missing
+                    else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
     try:
         now = read_object(ls) or {}
     except Unread as e:            # never write a settings file that could not be read
@@ -1081,8 +1102,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for name, scope, project in rows or []:                   # then the plugin installs
         if scope == "local" and os.path.realpath(project) in seen_folders:
             continue
+        if unusual(name, scope or "user"):                    # P96: no line is built from it, and no call made
+            census.kept(f"an entry for Pit Board in Claude Code's plugin list, "
+                        f"{_short(os.path.join(claude_dir(), 'plugins', 'installed_plugins.json'))}",
+                        f"it has {unusual(name, scope or 'user')} {UNUSUAL} (the name it holds: {json.dumps(name)}; "
+                        f"the scope: {json.dumps(scope or 'user')})", INCOMPLETE)
+            continue
         where = project if scope in ("local", "project") and project else _home_dir()
-        cmd = f"claude plugin uninstall {name} --scope {scope or 'user'}"
+        cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"
         if scope == "project":
             census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
                         f"settings; to take it off there: cd {_shell(project)} && {cmd}")
@@ -1125,7 +1152,7 @@ def _no_claude_line(census, homes):
     off, and "run yourself: claude plugin uninstall" would be a step the person cannot take. Say what was not found,
     what is already done, what stays and where, and the one step there is."""
     back = any(st == "gone" and w.startswith("status line setting in ") for st, w, _ in census.rows)
-    again = " ".join(_short(os.path.join(h, "bin", "pitboard")) for h in homes[:1]) or "pitboard"
+    again = " ".join(_shell(os.path.join(h, "bin", "pitboard")) for h in homes[:1]) or "pitboard"      # P96
     return ("The claude command was not found on the PATH, so Claude Code's own entry for the plugin stays"
             + ("; your status line is already back" if back else "")
             + ", and Pit Board's files stay where the line below says. If Claude Code is still on this account, put "

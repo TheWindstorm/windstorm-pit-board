@@ -219,9 +219,9 @@ def _leave(argv):
 
 
 def _copy_cmd(sub):
-    home, user = _home(), os.path.expanduser("~")      # the command only while the copy that runs it is there
-    shown = os.path.join("~" + home[len(user):] if home.startswith(user + os.sep) else home, "bin", "pitboard")
-    return " · run {} {}".format(shown, sub) if os.path.isfile(os.path.join(home, "bin", "pitboard")) else ""
+    p, u = os.path.join(_home(), "bin", "pitboard"), os.path.expanduser("~") + os.sep    # P96: one shell word, always
+    shown = ("~/" + p[len(u):] if p.startswith(u) else p) if re.fullmatch(r"[\w/.-]+", p) else "'" + p.replace("'", "'\\''") + "'"
+    return " · run {} {}".format(shown, sub) if os.path.isfile(p) else ""   # the command only while its copy is there
 
 
 def main(argv=None):
