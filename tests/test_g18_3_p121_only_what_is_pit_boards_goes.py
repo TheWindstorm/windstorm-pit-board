@@ -26,11 +26,13 @@ CLOSED = []                                           # the folders made unlista
 def reopen():
     yield
     while CLOSED:
-        os.chmod(CLOSED.pop(), 0o700)
+        p = CLOSED.pop()
+        if os.path.isdir(p) and not os.path.islink(p):
+            os.chmod(p, 0o700)
 
 
 PLANTS = ("an empty folder", "a link to an empty folder", "a link to a file", "a link to a folder with a file in it",
-          "a link to a folder that cannot be listed")
+          "a link to a folder that cannot be listed", "a folder that cannot be listed")
 
 
 def world(root, monkeypatch):
@@ -65,6 +67,10 @@ def plant(pb, outside, folder, what):
     p = pb / folder / "persons-own"
     if what == "an empty folder":
         p.mkdir()
+    elif what == "a folder that cannot be listed":
+        p.mkdir()
+        os.chmod(p, 0)
+        CLOSED.append(str(p))
     else:
         os.symlink(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
                                   "a link to a folder with a file in it": "full",
