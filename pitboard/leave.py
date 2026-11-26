@@ -397,6 +397,21 @@ def claude_left(census, names, before):
 class Census:
     def __init__(self, apply=True):
         self.rows, self.code, self.apply = [], 0, apply
+        self.failed = False        # P122: a removal or a read in a home failed; the last lines give the one step
+        self.stopped = None        # P122: the error uninstall does not know that stopped it, in a line
+
+    def stop(self, e, where=None):
+        """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
+        said = type(e).__name__
+        if isinstance(e, OSError) and e.strerror:
+            said += f" ({e.strerror})" + (f" at {_short(e.filename)}" if isinstance(e.filename, str) else "")
+        elif str(e):
+            said += ": " + str(e)
+        self.stopped = re.sub("[\x00-\x1f\x7f-\x9f\u2028\u2029]", "\ufffd", said)[:300]
+        self.failed, self.code = True, max(self.code, INCOMPLETE)
+        if where:
+            self.kept(f"Pit Board's files in {_short(where)}", "uninstall was stopped there by an error it does not "
+                      "know, named below; it went no further")
 
     def gone(self, what, how=""):
         self.rows.append(("gone" if self.apply else "would go", what, how))
@@ -936,6 +951,7 @@ def _remove(path, census, apply, label=None):
         return True
     except OSError as e:
         census.kept(_short(path), f"could not be removed ({type(e).__name__})", INCOMPLETE)
+        census.failed = True
         return False
 
 
@@ -946,6 +962,44 @@ def _files_in(home, rel):
         r = os.path.relpath(d, home)
         out += [os.path.join(r, f) for f in sorted(files)] + [os.path.join(r, x) for x in sorted(dirs)]
     return out
+
+
+# P122: the home's launcher and the two files it runs. They go last, in this order, so that whatever stops an
+# uninstall before them leaves the command for the next run in place.
+LAUNCHER = {"bin": (os.path.join("bin", "pitboard"),),
+            "pitboard": (os.path.join("pitboard", "launch.py"), os.path.join("pitboard", "leave.py"))}
+
+
+def _there(path):
+    """True when the file is there, or when that cannot be told (its folder cannot be read now)."""
+    try:
+        os.stat(path)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def next_step(census, homes, apply):
+    """P122: the last lines of an uninstall that a failed removal, a failed read or an unknown error left unfinished:
+    what stopped it, and the one step, with the line to type on a line of its own. The line names the home's
+    launcher while it and the two files it runs are there, else the home's leave.py, else it says that nothing that
+    runs is left."""
+    if not census.failed:
+        return []
+    lines = []
+    if census.stopped:
+        lines += ["Stopped by an error uninstall does not know; it went no further:", "  " + census.stopped]
+    tail = " --apply" if apply else ""
+    for h in homes:
+        launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
+        if _there(launcher) and _there(os.path.join(h, "pitboard", "launch.py")) and _there(leave_py):
+            return lines + ["Next step: put right what the lines above name, then run", f"  {_shell(launcher)} uninstall{tail}"]
+        if _there(leave_py):
+            return lines + ["Next step: put right what the lines above name, then run", f"  python3 -I {_shell(leave_py)}{tail}"]
+    return lines + ["Next step: nothing of Pit Board's that runs is left here. What the census names as kept is all "
+                    "that stayed: look at it, then delete it yourself."]
 
 
 def home_off(home, census, apply, blocked=""):
@@ -959,6 +1013,7 @@ def home_off(home, census, apply, blocked=""):
         return None
     except OSError as e:
         census.kept(_short(home), f"could not be read ({type(e).__name__})", INCOMPLETE)
+        census.failed = True
         return None
     if blocked:
         census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "
@@ -969,6 +1024,7 @@ def home_off(home, census, apply, blocked=""):
     except Unread as e:
         census.kept(f"Pit Board's files and your asks in {_short(home)}", f"{e}; nothing in this home was changed",
                     INCOMPLETE)
+        census.failed = True
         return None
     if apply:
         held = lock_holder(home)
@@ -986,8 +1042,19 @@ def home_off(home, census, apply, blocked=""):
     left = False
     going = set()
     theirs = {f.rstrip("/") for f in found}                  # P121: by path, as foreign() names them
+    last = [n for n in LAUNCHER if n in names]               # P122: what runs goes last. The folder beside the
+    names = [n for n in names if n not in LAUNCHER] + last[1:] + last     # launcher's is gone through twice: first
+    early = set(last[1:])                                     # for all but the files a later run needs
     for name in names:
         path = os.path.join(home, name)
+        first_pass = name in early
+        early.discard(name)
+        if name in LAUNCHER and census.failed and os.path.lexists(path):
+            if first_pass:
+                continue                                      # said once, at the second pass
+            census.kept(_short(path), "Pit Board's, left because a line above was not finished: the step below needs it")
+            left = True
+            continue
         if name in top_foreign:
             census.kept(_short(path), "not made by Pit Board; yours")
             left = True
@@ -1008,7 +1075,14 @@ def home_off(home, census, apply, blocked=""):
                 continue
             mine_only = not yours_folder and name not in shared     # this folder holds only Pit Board's names
             gone_all = True
-            for rel in _files_in(home, name):
+            rels = _files_in(home, name)
+            if name in LAUNCHER:                              # P122: the files a later run needs go last of all, and
+                tools = [r for r in LAUNCHER[name] if r in rels]     # nothing more goes once one line has failed
+                rels = [r for r in rels if r not in tools] + ([] if first_pass else tools)
+            for rel in rels:
+                if name in LAUNCHER and census.failed:
+                    gone_all = False
+                    break
                 full = os.path.join(home, rel)
                 if os.path.islink(full) or rel in theirs or rel.startswith(tuple(t + os.sep for t in theirs)):
                     gone_all = False                          # P121: what the home's own read names as not Pit
@@ -1022,7 +1096,12 @@ def home_off(home, census, apply, blocked=""):
                     gone_all = _remove(full, census, apply) and gone_all
                 else:
                     gone_all = False
-            if mine_only or (not yours_folder and gone_all):
+            if first_pass:
+                continue
+            if name in LAUNCHER and census.failed:            # P122: said once, by the line that failed
+                census.kept(_short(path), "Pit Board's, left with what the step below needs")
+                left = True
+            elif mine_only or (not yours_folder and gone_all):
                 if _remove(path, census, apply, _short(path)) is False:
                     left = True
             else:
@@ -1310,10 +1389,28 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for h in homes:                                           # last, each home: the running launcher copy goes last
         blocked = ("a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
                    else "a step above was not finished" if unfinished else "")
-        line = home_off(h, census, apply, blocked)
+        try:
+            line = home_off(h, census, apply, blocked)
+        except Exception as e:  # noqa: BLE001 - P122: whatever it is, it is said and nothing is done after it
+            census.stop(e, h)
+            break
         if line:
             kept_lines.append(line)
     return out, kept_lines, census, homes
+
+
+def _pass(apply, folder, run):
+    """P122: one pass of uninstall that never ends in an error of its own: (out, kept lines, census, homes)."""
+    census = Census(apply)
+    try:
+        return uninstall(apply=apply, folder=folder, run=run, census=census)
+    except Exception as e:  # noqa: BLE001
+        census.stop(e)
+        try:
+            homes = _homes()
+        except Exception:  # noqa: BLE001
+            homes = []
+        return [], [], census, homes
 
 
 def _no_claude_line(census, homes):
@@ -1367,8 +1464,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
                      "  pitboard uninstall --apply\n")
         return USAGE
     counted, went_on = {}, False
+    if apply:                                                 # P122: the plan is made first, without a change; an
+        p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
+        if p_census.stopped:                                  # there, before anything is changed
+            text = list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + next_step(p_census, p_homes, True)
+            return _say(stdout, as_json, text, p_census, True, extra={"stopped": p_census.stopped, "next": text[-1].strip()})
     if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
-        p_out, p_kept, p_census, _ = uninstall(apply=False, folder=folder, run=run)
         try:                                                  # the delete is said only where there is one to make
             deleting = delete and bool(countable(_homes()))
         except Unread:
@@ -1392,7 +1493,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         code = enter(stdin, stdout)                           # Enter alone is
         if code is not None:
             return code
-    out, kept_lines, census, homes = uninstall(apply=apply, folder=folder, run=run)
+    out, kept_lines, census, homes = _pass(apply, folder, run)
     if counted and census.code == 0:
         for h, expected in counted.items():
             delete_kept(h, expected, census)
@@ -1416,14 +1517,22 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         text += ["census:"] + census.lines()
     text += kept_lines
     if not apply:
-        text.append("Nothing changed. Run again with --apply to do it.")
+        text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
     tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
     text += tell_block(tell) if tell else []                  # P28: with no terminal, the last thing printed
+    step = next_step(census, homes, apply)                    # P122: an unfinished uninstall ends with the one step
+    text += step
+    extra = dict({"tell": tell} if tell else {}, **({"next": step[-1].strip()} if step else {}),
+                 **({"stopped": census.stopped} if census.stopped else {}))
+    return _say(stdout, as_json, text, census, apply, extra)
+
+
+def _say(stdout, as_json, text, census, apply, extra=None):
     if as_json:
         stdout.write(json.dumps({"ok": census.code == 0, "exit": census.code, "message": "\n".join(text), "ids": [],
                                  "asks": [], "data": dict({"applied": apply, "census": [
                                      {"state": st, "what": w, "why": y} for st, w, y in census.rows]},
-                                     **({"tell": tell} if tell else {}))},
+                                     **(extra or {}))},
                                 ensure_ascii=False) + "\n")
     else:
         stdout.write("".join(ln + "\n" for ln in text))

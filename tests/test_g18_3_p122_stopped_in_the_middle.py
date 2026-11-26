@@ -1,0 +1,246 @@
+"""P122 (G18.3): whatever stops an uninstall in the middle, its last lines still say what went, what stayed and the
+one next step, and the command a person needs for that step is still there: the launcher goes last, or the step
+names what takes its place. It does not go on past the error and guesses nothing; the exit is not 0.
+
+Seen 2026-11-25 in made homes, with the code of the 0.1.3 release head, through the home's own launcher: a folder
+that cannot be listed inside one of Pit Board's folders ended the plan and `--apply` in a Python traceback with none
+of the last lines; by then `--apply` had put the status line setting back, taken part of the home away, and the
+launcher with it, so the same line typed once more answered "no such file". With one of Pit Board's own folders
+made unlistable, `--apply` ended with its last lines and exit 11, and the launcher was gone all the same.
+
+Each test here stops the uninstall at one place, reads the last lines, puts right what they name, and takes the
+printed step as printed: the line is handed to a shell with the made home as HOME.
+"""
+import io
+import json
+import os
+import subprocess
+
+import pytest
+
+from conftest import NO_CLAUDE_PATH
+from pitboard import cli, leave as L
+
+MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
+CLOSED = []                                           # the folders made unlistable, opened again after each test
+
+
+@pytest.fixture(autouse=True)
+def reopen():
+    yield
+    while CLOSED:
+        p = CLOSED.pop()
+        if os.path.isdir(p) and not os.path.islink(p):
+            os.chmod(p, 0o700)
+
+
+def world(root, monkeypatch):
+    """A made HOME with Pit Board set up by `setup --minimal --apply`, one lane log, and something of Pit Board's
+    own in each of its folders."""
+    home = root / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    out, err = io.StringIO(), io.StringIO()
+    assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+    pb = home / ".pitboard"
+    (pb / "lanes").mkdir(exist_ok=True)
+    (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "asked", "uid": "u1"}) + "\n")
+    for sub, name in (("state", "api.json"), ("update", "pin"), ("update/generation-shown", "0.1.3")):
+        (pb / sub).mkdir(mode=0o700, parents=True, exist_ok=True)
+        (pb / sub / name).write_text("1\n")
+    return home, pb
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+
+    def no_claude(args, **kw):
+        return subprocess.CompletedProcess(args, 0, "", "")
+    code = L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=no_claude)
+    return code, out.getvalue() + err.getvalue()
+
+
+def entry(p):
+    if os.path.islink(p):
+        return "link"
+    return "folder" if os.path.isdir(p) else "file" if os.path.exists(p) else "nothing"
+
+
+def tree(root):
+    return sorted((os.path.relpath(os.path.join(d, n), root), entry(os.path.join(d, n)))
+                  for d, dirs, files in os.walk(root) for n in dirs + files)
+
+
+def step_of(text):
+    """The one next step, when the last two lines are it: ("Next step: ..., then run", the line to type)."""
+    lines = text.rstrip("\n").split("\n")
+    if len(lines) >= 2 and lines[-2].startswith("Next step: ") and lines[-2].endswith(", then run"):
+        return lines[-1].strip()
+    return None
+
+
+def take(line, home):
+    """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH."""
+    r = subprocess.run(["bash", "-c", line], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"},
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
+    return r.returncode, r.stdout + r.stderr
+
+
+def whole(home, pb):
+    """What a finished uninstall leaves of this world: the person's lane log, and their own status line setting."""
+    left = sorted(os.listdir(pb)) if os.path.isdir(pb) else []
+    mine = json.loads((home / ".claude" / "settings.json").read_text()).get("statusLine") == json.loads(MINE_TEXT)["statusLine"]
+    return left == ["lanes"] and mine, left
+
+
+LISTINGS = (".", "bin", "pitboard", "state", "update", "update/generation-shown", "lanes", "logs")
+
+
+@pytest.mark.parametrize("folder", LISTINGS)
+def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_lines_and_a_step_that_finishes(
+        tmp_path, monkeypatch, folder):
+    if os.geteuid() == 0:
+        pytest.skip("root lists every folder")
+    home, pb = world(tmp_path, monkeypatch)
+    p = str(pb) if folder == "." else str(pb / folder)
+    os.makedirs(p, mode=0o700, exist_ok=True)
+    os.chmod(p, 0)
+    CLOSED.append(p)
+    faults = []
+    try:
+        plan_code, plan = run()
+    except Exception as e:  # noqa: BLE001 - the fault this row is about
+        raise AssertionError(f"{folder}: the plan ended in {type(e).__name__}: {e}, with none of its last lines")
+    before = tree(home)
+    try:
+        code, done = run("--apply")
+    except Exception as e:  # noqa: BLE001
+        raise AssertionError(f"{folder}: --apply ended in {type(e).__name__}: {e}, with none of its last lines; "
+                             f"the home's launcher after it: {entry(pb / 'bin' / 'pitboard')}")
+    if code == 0:
+        faults.append(f"{folder}: --apply ended 0 with a folder of Pit Board's that cannot be listed: {done}")
+    if "an error it does not know" in done and (tree(home) != before or "Nothing changed." not in done):
+        faults.append(f"{folder}: stopped by an error it does not know, and something was changed all the same, or the "
+                      f"last lines do not say that nothing was: {done}")
+    line = step_of(done)
+    if not line:
+        faults.append(f"{folder}: the last two lines are not the one next step with its line to type: {done[-400:]!r}")
+    if "Traceback" in done or "Traceback" in plan:
+        faults.append(f"{folder}: a traceback was printed")
+    os.chmod(p, 0o700)                                                  # put right what the lines name
+    if line:
+        rc, said = take(line, home)
+        ok, left = whole(home, pb)
+        if rc != 0 or not ok:
+            faults.append(f"{folder}: the printed step, taken as printed ({line}), ended {rc} and the home holds {left}: {said}")
+    assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
+
+
+def removals(tmp_path_factory, monkeypatch):
+    """Every removal a whole `--apply` makes in Pit Board's home, in order: [(function's name, path under the home)]."""
+    home, pb = world(tmp_path_factory.mktemp("count"), monkeypatch)
+    seen, real = [], {"remove": os.remove, "rmdir": os.rmdir}
+
+    def note(name):
+        def go(path, *a, **kw):
+            if str(path).startswith(str(pb) + os.sep) or str(path) == str(pb):
+                seen.append((name, os.path.relpath(str(path), str(pb))))
+            return real[name](path, *a, **kw)
+        return go
+    with monkeypatch.context() as m:
+        m.setattr(os, "remove", note("remove"))
+        m.setattr(os, "rmdir", note("rmdir"))
+        code, out = run("--apply")
+    assert code == 0 and whole(home, pb)[0], out
+    return seen
+
+
+def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_that_finishes(tmp_path_factory, monkeypatch):
+    every = removals(tmp_path_factory, monkeypatch)
+    assert len(every) >= 12 and ("remove", "bin/pitboard") in every, every
+    faults = []
+    for i, (name, rel) in enumerate(every):
+        home, pb = world(tmp_path_factory.mktemp(f"fail{i}"), monkeypatch)
+        target, real = str(pb / rel), getattr(os, name)
+
+        def fail(path, *a, _real=real, _target=target, **kw):
+            if str(path) == _target:
+                raise PermissionError(13, "Permission denied", str(path))
+            return _real(path, *a, **kw)
+        case = f"{name} of {rel} failed (removal {i + 1} of {len(every)})"
+        with monkeypatch.context() as m:
+            m.setattr(os, name, fail)
+            try:
+                code, done = run("--apply")
+            except Exception as e:  # noqa: BLE001
+                faults.append(f"{case}: --apply ended in {type(e).__name__}: {e}, with none of its last lines")
+                continue
+        if code == 0:
+            faults.append(f"{case}: the exit is 0")
+        if rel not in done.replace("~/.pitboard/", "") and "~/.pitboard (" not in done:
+            faults.append(f"{case}: the last lines do not name what stayed: {done}")
+        line = step_of(done)
+        launcher = all(os.path.isfile(pb / r) for r in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"))
+        tool = os.path.isfile(pb / "pitboard" / "leave.py")
+        if rel not in ("pitboard", "setup-record.json") and not tool:
+            faults.append(f"{case}: it went on past the failure: the home's leave.py, which the next run needs, is gone")
+        if tool and not line:
+            faults.append(f"{case}: a copy of Pit Board that can finish is still there, and the last two lines are not "
+                          f"the step with its line to type: {done[-400:]!r}")
+        if line and launcher and "bin/pitboard uninstall --apply" not in line:
+            faults.append(f"{case}: the launcher is whole and the step does not name it: {line}")
+        if rel not in ("bin/pitboard", "bin", "pitboard/launch.py", "pitboard/leave.py", "pitboard", "setup-record.json") \
+                and not launcher:
+            faults.append(f"{case}: the launcher did not go last: bin/pitboard is {entry(pb / 'bin' / 'pitboard')}")
+        if line:                                                        # the fault is gone: take the step as printed
+            rc, said = take(line, home)
+            ok, left = whole(home, pb)
+            if rc != 0 or not ok:
+                faults.append(f"{case}: the printed step, taken as printed ({line}), ended {rc} and the home holds {left}: {said}")
+        else:                                                           # nothing that runs is left: said, with the
+            ok, left = whole(home, pb)                                  # paths that stay, each named in the census
+            rest = [n for n in left if n != "lanes"]
+            if not tool and ("nothing of Pit Board's that runs is left" not in done
+                             or any(n not in done for n in rest)):
+                faults.append(f"{case}: no copy that can finish is left, and the last lines do not say so with what "
+                              f"stayed ({rest}): {done[-500:]!r}")
+    assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
+
+
+def test_G18_3_P122_an_error_uninstall_does_not_know_stops_it_before_anything_changes_and_is_said(tmp_path, monkeypatch):
+    """Whatever raises inside the walk of the home: the plan and `--apply` both end with their last lines, `--apply`
+    changes nothing, and the same line finishes once the fault is gone."""
+    home, pb = world(tmp_path, monkeypatch)
+    real = L.count_asks
+
+    def broken(h):
+        raise RuntimeError("a fault nobody planned for")
+    before = tree(home)
+    with monkeypatch.context() as m:
+        m.setattr(L, "count_asks", broken)
+        plan_code, plan = run()
+        code, done = run("--apply")
+    assert L.count_asks is real
+    for which, c, text in (("the plan", plan_code, plan), ("--apply", code, done)):
+        assert c != 0 and "an error it does not know" in text and "RuntimeError" in text and "Traceback" not in text, (which, text)
+        assert "Nothing changed." in text and step_of(text), (which, text)
+    assert tree(home) == before
+    assert step_of(plan).endswith("bin/pitboard uninstall") and step_of(done).endswith("bin/pitboard uninstall --apply")
+    rc, said = take(step_of(done), home)
+    assert rc == 0 and whole(home, pb)[0], said
+
+
+def test_G18_3_P122_the_json_form_carries_the_stop_and_the_step(tmp_path, monkeypatch):
+    home, pb = world(tmp_path, monkeypatch)
+
+    def broken(h):
+        raise RuntimeError("a fault nobody planned for")
+    with monkeypatch.context() as m:
+        m.setattr(L, "count_asks", broken)
+        code, out = run("--apply", "--json")
+    d = json.loads(out)
+    assert code != 0 and d["ok"] is False and d["exit"] == code
+    assert "RuntimeError" in d["data"]["stopped"] and d["data"]["next"].endswith("bin/pitboard uninstall --apply"), d
