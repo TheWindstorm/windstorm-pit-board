@@ -294,11 +294,14 @@ def build(now=None, cfg=None):
         shared.setdefault(a.get("lane"), []).append(a)
     shared = {k: set(contract.doubled_ids(v)) for k, v in shared.items()}
     n, lanes = len(ordered), len(names)
+    read = lanes - len(unread)                              # P23: "0 open" and "nothing waits" are said of these alone
+    not_read = f" · {len(unread)} lane{'' if len(unread) == 1 else 's'} not read" if unread else ""
     out = [leave.PAGE_MARK + "\n"                           # the page's own first line: how a copy knows a page
            '<meta http-equiv="refresh" content="60">\n<meta name="referrer" content="no-referrer">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-           f"<title>Pit Board · {n} open ask{'' if n == 1 else 's'}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
-           f"<h1>PIT BOARD · every lane on {text(cfg.get('machine', ''))} · {n} open</h1>\n"
+           f"<title>Pit Board · {n} open ask{'' if n == 1 else 's'}{not_read}</title>\n"
+           f"<style>{STYLE}</style>\n</head>\n<body>\n"
+           f"<h1>PIT BOARD · every lane on {text(cfg.get('machine', ''))} · {n} open{not_read}</h1>\n"
            f'<p class="when">Written {text(timefmt.whole(_stamp(now), tz))}. Waiting times are counted to that moment. '
            "Pit Board writes this page anew whenever an ask changes, and a browser loads it once a minute. "
            "The page shows; it answers nothing.</p>\n"]
@@ -309,8 +312,12 @@ def build(now=None, cfg=None):
         out.append(f'<p class="warn">{len(unread)} lane{"" if one else "s"} could not be read: '
                    f'{text(", ".join(names.get(k) or k for k in unread))}. {"Its" if one else "Their"} asks are not '
                    "shown here.</p>\n")
-    if not ordered:
+    if not ordered and not unread:
         out.append(f"<p>Nothing waits on you in {lanes} lane{'' if lanes == 1 else 's'}.</p>\n")
+    elif not ordered:
+        if read:
+            out.append(f"<p>Nothing waits on you in the {read} lane{'' if read == 1 else 's'} "
+                       "that could be read.</p>\n")
     else:
         for heading, part in ((f"{render.YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word),
                               (f"{render.YOUR_HANDS} · {len(hands)} · only you can do these", hands)):
@@ -321,7 +328,8 @@ def build(now=None, cfg=None):
 
 
 def _lanes_now():
-    """What a write to any lane changes: each lane log's size and time, and the lane map's time."""
+    """What a write to any lane changes: each lane log's size and time, and the lane map's time. P23: None when the
+    lanes are there and could not be looked at, which is never "nothing changed"."""
     folder = os.path.join(store.home(), "lanes")
     seen = []
     try:
@@ -329,8 +337,10 @@ def _lanes_now():
             if n.endswith(".jsonl"):
                 st = os.stat(os.path.join(folder, n))
                 seen.append((n, st.st_size, st.st_mtime_ns))
-    except OSError:
+    except FileNotFoundError:
         pass
+    except OSError:
+        return None
     try:
         seen.append(("", 0, os.stat(os.path.join(store.home(), "lanes.json")).st_mtime_ns))
     except OSError:
@@ -376,12 +386,21 @@ def rebuild_quietly(wait=LOCK_WAIT):
         return False
 
 
+def seen():
+    """Three answers (P23): (when the page there was written, None); (None, None) when there is none that Pit Board
+    wrote; (None, why) when its place could not be looked at."""
+    try:
+        st = os.lstat(path())
+    except (FileNotFoundError, NotADirectoryError):
+        return None, None
+    except OSError as e:
+        return None, type(e).__name__
+    return (st.st_mtime if ours() else None), None
+
+
 def written():
     """When the page there was written (seconds since 1970), or None when there is none that Pit Board wrote."""
-    try:
-        return os.lstat(path()).st_mtime if ours() else None
-    except OSError:
-        return None
+    return seen()[0]
 
 
 def behind():
@@ -390,7 +409,8 @@ def behind():
         mine = os.lstat(path()).st_mtime_ns if ours() else None
     except OSError:
         mine = None
-    return mine is None or any(t > mine for _, _, t in _lanes_now())
+    now = _lanes_now()
+    return mine is None or now is None or any(t > mine for _, _, t in now)
 
 
 def age_text(now=None):
@@ -407,7 +427,9 @@ def door():
     note = None
     if behind() and not rebuild_quietly():
         old = age_text()
-        note = f"asks page not written anew, {old} old" if old else "asks page not written: pitboard page"
+        note = (f"asks page not written anew, {old} old" if old else
+                "asks page could not be looked at: pitboard page" if seen()[1] else
+                "asks page not written: pitboard page")
     n = len(strangers()) if note is None else 0
     if n:
         note = f"{n} entr{'y' if n == 1 else 'ies'} beside the asks page not known as Pit Board's own: pitboard page"

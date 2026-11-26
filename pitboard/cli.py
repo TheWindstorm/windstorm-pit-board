@@ -712,12 +712,16 @@ def _list_every_lane(args):
     asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
                                    plain=render.plain_wanted(), order=args.sort, cfg=cfg)
     n = len(names)
-    tail = [] if asks else [f"no {'ask' if args.all else 'open ask'} in {n} lane{'' if n == 1 else 's'}"]
+    read, word = n - len(unread), "ask" if args.all else "open ask"   # P23: "none" is said of the lanes read alone
+    tail = ([] if asks or (unread and not read) else
+            [f"no {word} in the {read} lane{'' if read == 1 else 's'} that could be read" if unread else
+             f"no {word} in {n} lane{'' if n == 1 else 's'}"])
     if unread:
         tail.append(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: {', '.join(unread)}")
     out = Out("\n".join(([text] if text else []) + [render.cut(t, render.width_of()) for t in tail]),
               [a["ask"] for a in asks], asks, {"lanes": n, "unread": unread})
     out.raw = True
+    out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
 
 
@@ -1161,7 +1165,9 @@ def cmd_page(args):
         old = page.age_text()
         lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
                             f"({type(e).__name__}: {e}).", width)
-        lines += [f"The page there is {old} old:", "  " + p] if old else ["There is no page."]
+        why = None if old else page.seen()[1]              # P23: could not be looked at is not "no page"
+        lines += ([f"The page there is {old} old:", "  " + p] if old else
+                  [f"Whether a page is there could not be seen ({why}):", "  " + p] if why else ["There is no page."])
         lines += ["Next step: read the same asks in this terminal with", "  pitboard list --all-lanes"]
         out = Out("\n".join(lines), data=dict(data, written=False), code=1)
         out.raw = True
