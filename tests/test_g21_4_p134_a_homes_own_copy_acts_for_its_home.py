@@ -262,12 +262,15 @@ def test_G21_4_P134_the_variable_wins_and_the_plugins_own_launcher_acts_on_the_d
     rc, said = plan(w, w.other / "bin" / "pitboard", PITBOARD_HOME=str(third))     # the variable, when set, wins
     assert rc == 0 and "would go: ~/third-pb " in said and "would go: ~/other-pb " not in said, said
     rc, said = plan(w, os.path.join(ROOT, "bin", "pitboard"))                      # the plugin's own launcher: as before
-    assert rc == 0 and "would go: ~/.pitboard " in said and "-pb " not in said and ROOT not in said, said
+    assert rc == 0 and "would go: ~/.pitboard " in said and "~/other-pb" not in said and ROOT not in said, said
+    assert "would go: ~/third-pb " in said, said    # P133: the account's status line setting runs that home's wrapper,
+    #                                                 and its own record names that settings file: a home found
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "setup", "--minimal"], capture_output=True, text=True,
                        timeout=60, stdin=subprocess.DEVNULL, env={"HOME": str(w.home), "PATH": w.path}, cwd=str(w.home))
     assert r.returncode == 0 and "refused" not in r.stdout + r.stderr, (r.stdout, r.stderr)   # its own folder is no home
     rc, said = plan(w, w.default / "bin" / "pitboard")                             # the default home's own copy: as before
-    assert rc == 0 and "would go: ~/.pitboard " in said and "-pb " not in said, said
+    assert rc == 0 and "would go: ~/.pitboard " in said and "~/other-pb" not in said, said
+    assert "would go: ~/third-pb " in said, said                                   # P133, as above
 
 
 def test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_names_the_file(tmp_path, monkeypatch):

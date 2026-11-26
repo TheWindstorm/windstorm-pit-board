@@ -410,6 +410,7 @@ class Census:
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
+        self.apart = None          # P133: a home the account's status line setting names and this run does not undo
 
     def stop(self, e, where=None):
         """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
@@ -1122,16 +1123,20 @@ def next_step(census, homes, apply):
     if census.stopped:
         lines += ["Stopped by an error uninstall does not know; it went no further:", "  " + census.stopped]
     tail = " --apply" if apply else ""
-    for h in homes:
+    for h in ([census.apart] if census.apart else []) + list(homes):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
                else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
+        first = ("Next step: run this in place of the line you ran; it names that home:" if h == census.apart
+                 else "Next step: put right what the lines above name, then run")                       # P133
         if _there(launcher) and _there(os.path.join(h, "pitboard", "launch.py")) and _there(leave_py):
-            return lines + ["Next step: put right what the lines above name, then run",
-                            f"  {own}{_shell(launcher)} uninstall{tail}"]
+            return lines + [first, f"  {own}{_shell(launcher)} uninstall{tail}"]
         if _there(leave_py):
-            return lines + ["Next step: put right what the lines above name, then run",
-                            f"  {own}python3 -I {_shell(leave_py)}{tail}"]
+            return lines + [first, f"  {own}python3 -I {_shell(leave_py)}{tail}"]
+        if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
+            return lines + [f"Next step: nothing of Pit Board's that runs is left in {_short(h)}. Take its wrapper out "
+                            f"of statusLine.command in {_short(os.path.join(claude_dir(), 'settings.json'))} "
+                            "yourself, then run uninstall once more."]
     return lines + ["Next step: nothing of Pit Board's that runs is left here. What the census names as kept is all "
                     "that stayed: look at it, then delete it yourself."]
 
@@ -1421,12 +1426,45 @@ def _set_up(home):
     return any(os.path.lexists(os.path.join(home, n)) for n in TOOL)
 
 
+def _setting_names(path):
+    """P133: the folder whose wrapper this settings file's statusLine.command runs: the command is that one path as a
+    shell reads it (or the plain full path, as every version before 0.1.4 wrote it), and the file there carries Pit
+    Board's mark. None otherwise, and where the file or the command could not be read: the step that puts that file
+    back says so."""
+    try:
+        sl = (read_object(path) or {}).get("statusLine")
+    except Unread:
+        return None
+    command = sl.get("command") if isinstance(sl, dict) else None
+    if not isinstance(command, str):
+        return None
+    got = _literal_word(command)
+    word = command if isinstance(got, str) else os.path.join(_home_dir(), got[0][2:]) if got[1] else got[0]
+    home, name = os.path.split(word)
+    return home if name == WRAPPER and os.path.isabs(home) and marked(home, WRAPPER) else None
+
+
+def _apart(homes):
+    """P133: a Pit Board home the account's status line setting names that is none of these: (the home, whether its
+    own record names that settings file as one its setup set). (None, False) where there is none."""
+    acct = os.path.join(claude_dir(), "settings.json")
+    home = _setting_names(acct)
+    if not home or os.path.realpath(home) in [os.path.realpath(h) for h in homes]:
+        return None, False
+    try:
+        files = (read_object(os.path.join(home, SETUP_RECORD)) or {}).get("files")
+    except Unread:
+        files = None
+    return home, any(isinstance(e, dict) and e.get("path") == acct for e in (files if isinstance(files, list) else []))
+
+
 def _homes(extra=()):
     out = []
     for h in [default_home(), os.environ.get("PITBOARD_HOME")] + list(extra):
         if h and os.path.realpath(h) not in [os.path.realpath(x) for x in out]:
             out.append(h)
-    return out
+    home, its_setup_set_it = _apart(out)                      # P133: where that home's own record names the file, it
+    return out + [home] if its_setup_set_it else out          # is a home found, as one found through a folder (P131)
 
 
 def uninstall(apply=True, folder=None, run=None, census=None):
@@ -1451,6 +1489,13 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         rows = None
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
     homes = _homes()
+    apart, _ = _apart(homes)                                  # P133: in every other case that home is named, with the
+    if apart:                                                 # one line; neither closing sentence is said
+        census.apart, census.failed = apart, True
+        census.kept(f"Pit Board in {_short(apart)}", "the status line setting in "
+                    f"{_short(os.path.join(claude_dir(), 'settings.json'))} runs its wrapper, and this run does not "
+                    "act for that home: PITBOARD_HOME does not name it, and its own record does not say that its "
+                    "setup set that file. Nothing in that home was changed", INCOMPLETE)
     records = {}
 
     def record_of(h):
@@ -1668,7 +1713,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     counted, went_on = {}, False
     if apply:                                                 # P122: the plan is made first, without a change; an
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
-        if p_census.stopped or p_census.unread:               # there, before anything is changed (P128: the plugin
+        if p_census.stopped or p_census.unread or p_census.apart:    # there, before anything is changed (P128: the plugin;
+            # P133: a home this run does not act for, too: the one line acts for it with the rest, from a whole world)
             text = list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + next_step(p_census, p_homes, True)
             return _say(stdout, as_json, text, p_census, True, extra=dict(      # included, at an unread record or wrapper)
                 {"stopped": p_census.stopped} if p_census.stopped else {}, next=text[-1].strip()))
