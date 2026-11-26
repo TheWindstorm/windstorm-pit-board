@@ -233,6 +233,38 @@ def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="seve
     return "\n".join(r.out(width, plain) for r in rows + ([_Row(shared_line(ordered))] if shared_line(ordered) else []))
 
 
+LANE_COLUMN = 24   # P84: a lane's name is cut to this in the list of every lane
+
+
+def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, order=None, cfg=None):
+    """P84: the asks of every lane as one list, each line led by its lane's name (`names`: key to name) and the ask's
+    ID, with the times of `pitboard list` (the operator's zone). The default order: by deadline, an ask with none
+    last; then by severity (the flag's rank); then by lane. Returns (the asks in that order, the text)."""
+    cfg = cfg or {}
+    now_dt = now or datetime.now(timezone.utc)
+    kw = {"escalate_after_hours": cfg.get("escalate_after_hours", 24),
+          "urgent_deadline_hours": cfg.get("urgent_deadline_hours", 24)}
+
+    def name(a):
+        return cut(names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or "", LANE_COLUMN)
+
+    def by_lane(a):
+        return (name(a).lower(), a.get("lane") or "", contract.ask_number(a["ask"]))
+
+    if order is None:
+        ordered = sorted(asks, key=lambda a: (flags._deadline_key(a), flags.RANK[flags.flag(a, now_dt, **kw)]) + by_lane(a))
+    elif order == "lane":
+        ordered = sorted(asks, key=by_lane)
+    else:
+        ordered = flags.sort_asks(sorted(asks, key=by_lane), order, now_dt, **kw)     # a stable sort: lane breaks a tie
+    if not ordered:
+        return [], ""
+    lead = max(cols(name(a)) for a in ordered)
+    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f)
+            for a, r in zip(ordered, history_rows(ordered, tz, now_dt, cfg))]
+    return ordered, "\n".join(r.out(width, plain) for r in rows)
+
+
 def status_segment(state, now=None, plain=False, cfg=None):
     """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) · oldest <age>', coloured
     with the worst flag (a blinking-red ask makes the whole segment blink)."""

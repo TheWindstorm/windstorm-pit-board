@@ -119,7 +119,8 @@ def parser():
     p = sub.add_parser("list", help="one line per ask")
     _common(p)
     p.add_argument("--all", action="store_true")
-    p.add_argument("--sort", choices=("severity", "deadline", "age", "lane"), default="severity")
+    p.add_argument("--sort", choices=("severity", "deadline", "age", "lane"))
+    p.add_argument("--all-lanes", action="store_true", help="every lane on this computer, each line led by its lane")
 
     p = sub.add_parser("board", help="the board: open asks, or history with --all")
     _common(p)
@@ -535,11 +536,39 @@ def _lane_asks(ctx, every):
     return [a for a in st["asks"] if a["status"] == "open"]
 
 
+def _list_every_lane(args):
+    """P84: one printed list of every lane's asks on this computer. It needs no lane and writes nothing: each lane is
+    read without its lock, from its cache when that is fresh, else from its log. A lane that cannot be read is named
+    in a last line, never left out in silence; nothing to show is said, never an empty answer."""
+    cfg = store.config()
+    names, asks, unread = lane_names(), [], []
+    for key in names:
+        try:
+            if not os.access(store.log_path(key), os.R_OK):
+                raise OSError("no read permission")
+            asks += (list(store.all_asks(key).values()) if args.all
+                     else [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"])
+        except Exception:  # noqa: BLE001
+            unread.append(key)
+    asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
+                                   plain=render.plain_wanted(), order=args.sort, cfg=cfg)
+    n = len(names)
+    tail = [] if asks else [f"no {'ask' if args.all else 'open ask'} in {n} lane{'' if n == 1 else 's'}"]
+    if unread:
+        tail.append(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: {', '.join(unread)}")
+    out = Out("\n".join(([text] if text else []) + [render.cut(t, render.width_of()) for t in tail]),
+              [a["ask"] for a in asks], asks, {"lanes": n, "unread": unread})
+    out.raw = True
+    return out
+
+
 def cmd_list(args):
+    if args.all_lanes:
+        return _list_every_lane(args)
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
-                             plain=render.plain_wanted(), order=args.sort, cfg=ctx.cfg)
+                             plain=render.plain_wanted(), order=args.sort or "severity", cfg=ctx.cfg)
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True  # render cut it to the terminal width already
     return out
