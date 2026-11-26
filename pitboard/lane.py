@@ -143,6 +143,24 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     return dict(row)
 
 
+def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P98: what a session's agent has still to be told with its next message: the lines of an answer the prompt hook
+    recorded while it showed the person the board in place of a model turn. `add` puts lines into the session's row,
+    `told` takes those lines out. KeyError when the map holds no row for the session: nothing is kept then."""
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if not isinstance(row, dict):
+            raise KeyError(session_id)
+        have = row.get("untold") if isinstance(row.get("untold"), list) else []
+        have = [t for t in have if isinstance(t, str) and t not in (told or [])] + list(add or [])
+        if have:
+            row["untold"] = have
+        else:
+            row.pop("untold", None)
+        store.write_json_atomic(map_path(), m)
+
+
 # ---------------------------------------------------------------- G3.7
 
 def which():

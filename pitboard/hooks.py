@@ -9,6 +9,7 @@ Standard library only.
 import json
 import os
 import re
+import textwrap
 
 from . import __version__, contract, lane, render, stablecopy, store, timefmt
 
@@ -18,6 +19,12 @@ DECLINE = re.compile(r"^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s
 ASK_IDS = re.compile(r"\bA([1-9][0-9]*)\b", re.I)
 MENTION = re.compile(r"\bA[1-9][0-9]*\b")
 STALE_SOURCES = ("permission", "question-box")
+PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and more in the same message
+PB_ID = re.compile(r"^A[1-9][0-9]*$", re.I)
+PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
+            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
+PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
+            '"<their words>". If it is not, ask them.')
 
 
 # ---------------------------------------------------------------- plumbing
@@ -292,6 +299,106 @@ def _cannot(prompt, ids, key, where):
     return [text], [f"{i}:{w}" for i, w in logged.items()]
 
 
+def _pb_groups(rest):
+    """P98: what follows pb, read as a whole answer: ("all", None), or ([(verb, [IDs])], None), or (None, why it is
+    not one). One word that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
+    words = [w for w in re.split(r"[\s,]+", rest) if w]
+    if [w.lower() for w in words] == ["ok", "all"]:
+        return "all", None
+    groups, seen = [], []
+    for w in words:
+        if w.lower() in ("ok", "no"):
+            groups.append((w.lower(), []))
+        elif PB_ID.match(w) and groups:
+            i = "A" + w[1:]
+            if i in seen:
+                return None, f"{i} stands twice"
+            seen.append(i)
+            groups[-1][1].append(i)
+        elif PB_ID.match(w):
+            return None, f'"{w}" stands before any ok or no'
+        else:
+            return None, f'"{w[:40]}" is neither ok, no nor an ID'
+    for verb, ids in groups:
+        if not ids:
+            return None, f'"{verb}" is followed by no ID'
+    return groups, None
+
+
+def _pb_answer(prompt, rest, key, name, sid, cfg, where):
+    """P98: a message that starts with pb and goes on. A whole answer is recorded whole, in one write, and the
+    hook's answer is returned: the board in place of a model turn, with what was recorded under it; the agent is told
+    with the session's next message (lane.untold). Anything else records nothing and returns (the lines for the
+    agent, the log's words): the message reaches the agent with them, never silently."""
+    from . import cli
+    typed = prompt.strip()
+    said = f'{where}: nothing was recorded for the operator\'s "{typed}": '
+    groups, why = _pb_groups(rest)
+    if groups is None:
+        return [f"{said}{why}. {PB_FORMS} {PB_PLAIN}"], "pb not-whole"
+    ctx = _ctx(key, name, sid, cfg)
+    ids = [] if groups == "all" else [i for _, g in groups for i in g]
+    skipped = []
+    try:
+        if groups == "all":
+            _, skipped, state, asks = cli.approve(ctx, ["all"])
+            done = [("ok", a) for a in asks]
+        else:
+            state, done = cli.answer_line(ctx, groups)
+    except cli.Doubled as e:                                                # P75
+        return [_doubled_line(e) + "\n" + PB_FORMS], "pb doubled"
+    except cli.Fail as e:
+        if e.code == 4:                                                     # P82: an ID this lane does not hold
+            lines, missing = _not_here(prompt, ids, key, name, cfg)
+            if lines:
+                return lines + [PB_FORMS], "pb not-found " + ",".join(missing)
+        elif e.code == 5:                                                   # P119: one that cannot take the answer
+            lines, logged = _cannot(prompt, ids, key, where)
+            if lines:
+                return lines + [PB_FORMS], "pb refused " + ",".join(logged)
+        text = str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".")
+        return [f"{said}{text}. {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
+
+    ok = [a for verb, a in done if verb == "ok"]
+    no = [a for verb, a in done if verb == "no"]
+    tell, under, did = [], [], []
+    if ok:
+        tell.append(f"{where}: the operator approved "
+                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in ok)
+                    + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
+        under.append(", ".join(cli._label(a, state) for a in ok) + " approved")
+        did.append("approved " + ",".join(a["ask"] for a in ok))
+    if no:
+        tell.append(f"{where}: the operator declined " + ", ".join(cli._label(a, state) for a in no)
+                    + ". Do not do them. Ask what to do instead only if you are blocked.")
+        under.append(", ".join(cli._label(a, state) for a in no) + " declined")
+        did.append("declined " + ",".join(a["ask"] for a in no))
+    left = ""
+    if skipped:
+        one = len(skipped) == 1
+        left = (f'"ok all" left {", ".join(skipped)} open: {"it has" if one else "they have"} no suggested answer '
+                "to approve.")
+        did.append("left " + ",".join(skipped))
+    if not done:                                           # ok all, and nothing to approve: the board says so
+        foot = ["Nothing was recorded: " + (left or "no ask is open.")]
+        did.append("none")
+    else:
+        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".", left,
+                "No turn ran for this message: the agent is told with your next one in this session."]
+    try:
+        board = _board(key, name, False, cfg)
+        if done:
+            when = timefmt.show(contract.now_ts(), timefmt.zone(cfg["display_tz"]))
+            lane.untold(sid, add=[f'Pit Board: before this message the operator typed "{typed}" ({when}). It was '
+                                  "recorded and showed them the board, with no turn of yours:"] + tell)
+    except Exception:  # noqa: BLE001 - recorded, and no board or no note kept: the agent is told now, by this turn
+        return tell + ([f"{where}: {left}"] if left else []), "pb " + " ".join(did) + " told-now"
+    text = "\n".join(ln for part in foot if part for ln in textwrap.wrap(part, render.DEFAULT_WIDTH))
+    log("user-prompt-submit", key, "pb " + " ".join(did) + " board")
+    return {"decision": "block", "reason": board + "\n\n" + text,
+            "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
@@ -299,7 +406,8 @@ def user_prompt_submit(inp, cfg):
         row = _row(inp)
         key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
     except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
-        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or prompt.strip().lower() in BOARD_PROMPTS):
+        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS):
             raise
         return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
                            "no board was shown. Tell the operator so, and take the message as it reads.")
@@ -314,9 +422,17 @@ def user_prompt_submit(inp, cfg):
         return {"decision": "block", "reason": _board(key, name, every, cfg),
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
+    where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
+    pb = PB_LINE.match(prompt)
+    pb_lines, pb_did = [], ""
+    if pb:                                                                  # P98: pb, then an answer
+        out = _pb_answer(prompt, pb.group(1), key, name, sid, cfg, where)
+        if isinstance(out, dict):
+            return out
+        pb_lines, pb_did = out
+
     ctx = _ctx(key, name, sid, cfg)
     lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
-    where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         text, n_open = _reminder(key, name, cfg)
         lines.append(text)                  # said in this prompt's one log line
@@ -326,6 +442,17 @@ def user_prompt_submit(inp, cfg):
             lane.resolve(sid, None, lock_timeout=store.LOCK_WAIT_HOOK, reminded=True)
         except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
             pass
+    told = [x for x in row.get("untold") or [] if isinstance(x, str)] if isinstance(row.get("untold"), list) else []
+    if told:                                # P98: what a pb line recorded with no turn is told now, once
+        lines += told
+        did.append("told-pb")
+        try:
+            lane.untold(sid, told=told)
+        except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
+            pass
+    if pb:
+        lines += pb_lines
+        did.append(pb_did)
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
@@ -386,6 +513,8 @@ def user_prompt_submit(inp, cfg):
         if not_here or refused:                           # P82, P119: the whole message was refused and said so;
             did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
             open_ids = set()                              # no hint leads to recording a part of it
+        if pb:                                            # P98: the pb line's own note says what to do with it
+            open_ids = set()
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)

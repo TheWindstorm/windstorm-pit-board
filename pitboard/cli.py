@@ -28,6 +28,10 @@ class Doubled(Fail):
     """P75: an ID names two asks a command could act on; nothing was written."""
 
 
+class Unsuggested(Fail):
+    """P98: an ok for an ask with no suggested answer, in a line that is recorded whole or not at all."""
+
+
 class _NeedFull(Exception):
     """A target ask is not in the live cache: run the build again with every ask (G2.11)."""
 
@@ -469,6 +473,26 @@ def approve(ctx, raw_ids):
         return events
     written, state = _write(ctx, build)
     return list(picked), list(skipped), state, _asks_by_uid(state, [e["uid"] for e in written])
+
+
+def answer_line(ctx, groups):
+    """P98: the answers of one line, written whole or not at all: one append under the lane's lock. `groups` is
+    [("ok" | "no", [IDs])]. Every ID must name an open ask of the lane, and an ok needs a suggested answer; one that
+    does not fit raises before anything is written. Returns (state, [(verb, the ask as written)])."""
+    pairs = [(verb, i) for verb, ids in groups for i in _ids(ids)]
+
+    def build(view):
+        events = []
+        for verb, i in pairs:
+            a = _target(view, i, ("open",), verb, ctx)
+            if verb == "ok" and not a.get("suggested"):
+                raise Unsuggested(5, f"pitboard: {a['ask']} has no suggested answer to approve")
+            events.append(ctx.event("answered", a, "operator",
+                                    {"answer": a["suggested"] if verb == "ok" else "No.", "via": verb}))
+        return events
+    written, state = _write(ctx, build)
+    by_uid = {a["uid"]: a for a in state["asks"]}
+    return state, [(verb, by_uid[e["uid"]]) for (verb, _), e in zip(pairs, written) if e["uid"] in by_uid]
 
 
 def cmd_no(args):
