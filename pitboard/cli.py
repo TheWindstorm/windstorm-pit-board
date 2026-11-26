@@ -753,12 +753,26 @@ def cmd_setup(args):
                       "status line); the full setup comes in 0.2.0")
     try:
         items = setup_mod.plan_minimal()
-    except (OSError, ValueError) as e:
+        setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
+    except ValueError as e:
         raise Fail(6, f"pitboard: setup: {e}")
+    except OSError as e:                                      # P65: never a bare system error
+        raise Fail(6, "pitboard: setup: stopped while reading for its plan.\n"
+                      + (f"  where: {leave._short(e.filename)}\n" if isinstance(e.filename, str) else "")
+                      + f"  why: {setup_mod.why(e)}\nNothing changed. Next step: put that right, {setup_mod.NEXT}")
     applied = None
     if args.apply:
-        _make_home(setup_mod)
-        applied = setup_mod.apply(items)
+        fresh, made = not os.path.lexists(store.home()), False
+        try:
+            _make_home(setup_mod)
+            made = True
+            applied = setup_mod.apply(items)
+        except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
+            raise Fail(6, "pitboard: setup: " + setup_mod.stopped_text(e, store.home(), fresh))
+        except OSError as e:
+            if made:
+                raise
+            raise Fail(6, "pitboard: setup: " + setup_mod.home_stop_text(e, store.home(), fresh))
         left = any(i.name == "status line setting" and i.action.startswith("keep (it names") for i in items)
         back = setup_mod.read_back(setup_mod.claude_settings_path(), setup_mod.wrapper_path())
         if back is not True and not left:                     # P99 (b): Done only after the setting is read back

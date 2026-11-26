@@ -25,6 +25,106 @@ def claude_settings_path():
     return os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
 
 
+NEXT = "then run setup once more."
+
+
+class Stop(ValueError):
+    """P65: setup cannot go on and has written nothing. The text says what happened and the one next step."""
+
+
+class Stopped(RuntimeError):
+    """P65: the system refused a write of the plan. at: the item; done: the items written before it; kept: what the
+    refused step itself made first and could not take away (a backup, a folder)."""
+
+    def __init__(self, items, at, done, error, kept=()):
+        self.items, self.at, self.done, self.error, self.kept = items, at, list(done), error, list(kept)
+        super().__init__(f"could not write {leave._short(at.path)}: {why(error)}")
+
+
+def why(e):
+    """The system's own words for an error, without its number and without a path (the line above names it)."""
+    return getattr(e, "strerror", None) or type(e).__name__
+
+
+def _can_write(path):
+    """Asked of the system for this process, not read from the mode: it also knows a read-only disk and access lists."""
+    return os.access(path, os.W_OK | (os.X_OK if os.path.isdir(path) else 0),
+                     effective_ids=os.access in os.supports_effective_ids)
+
+
+def _mode(path):
+    try:
+        return f" (mode {stat.S_IMODE(os.stat(path).st_mode):o})"
+    except OSError:
+        return ""
+
+
+def ask_first(items):
+    """P65: what will refuse is asked before the first write. For the settings file the plan writes: can the file be
+    written, and can a file be made in its folder (the new file and its backup are made there)? A no is a Stop, with
+    nothing made. A settings file the plan keeps is not asked about."""
+    for it in items:
+        if it.json_obj is None:
+            continue
+        noes, d = [], os.path.dirname(it.path)
+        if os.path.lexists(it.path):
+            if not _can_write(it.path):
+                noes.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
+            if not _can_write(d):
+                noes.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
+        else:
+            gone = None
+            while not os.path.lexists(d) and os.path.dirname(d) != d:
+                gone, d = d, os.path.dirname(d)
+            if not (os.path.isdir(d) and _can_write(d)):
+                noes.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
+                            f"{leave._short(d)}{_mode(d)}" if gone else
+                            f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
+        if noes:
+            raise Stop("stopped before its first write: the settings file cannot be written.\n"
+                       + "".join(f"  {n}\n" for n in noes)
+                       + f"Nothing changed. Next step: give yourself write permission there, {NEXT}")
+
+
+def stopped_text(e, home, made_home=False):
+    """P65: the words for a setup that stopped after the plan was read: the step, what the system said, what this
+    run left on disk, and the one next step. Short lines: none is cut at the CLI's width."""
+    n = e.items.index(e.at) + 1
+    lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): the system refused the write.",
+             f"  where: {leave._short(e.at.path)}", f"  why: {why(e.error)}"]
+    left = [f"  {it.name}: {leave._short(it.path)}" for it in e.done]
+    rec = os.path.join(home, leave.SETUP_RECORD)
+    if (left or made_home) and os.path.exists(rec):
+        left.append(f"  the record of what setup did: {leave._short(rec)}")
+    if not left and not e.kept:
+        return "\n".join(lines + [f"Nothing changed. Next step: put that right, {NEXT}"])
+    if left:
+        lines += ["Written before the stop, and left on disk:"] + left
+    if e.kept:                                                # never under uninstall's name: no record holds these
+        lines += [f"From step {n} on, only this was written; uninstall does not know it (yours to delete):"]
+        lines += [f"  {leave._short(p)}" for p in e.kept]
+    else:
+        lines.append(f"Nothing from step {n} on was written.")
+    return "\n".join(lines + [
+        f"Next step: put that right and run setup once more, or take {'the rest' if e.kept else 'these'} back with "
+        "`pitboard uninstall`." if left else f"Next step: put that right, {NEXT}"])
+
+
+def home_stop_text(e, home, fresh):
+    """P65: the home itself could not be made ready. What this run made of it is taken away where it is empty."""
+    if fresh:
+        for d in [os.path.join(home, sub) for sub in ("lanes", "state", "logs")] + [home]:
+            try:
+                os.rmdir(d)
+            except OSError:
+                pass
+    left = fresh and os.path.lexists(home)
+    return ("stopped at its first write: Pit Board's home could not be made ready.\n"
+            f"  home: {leave._short(home)}\n  why: {why(e)}\n"
+            + ("Left on disk: that folder, new and not whole. " if left else "Nothing changed. ")
+            + f"Next step: put that right, {NEXT}")
+
+
 def _root():
     """The running version's folder (it holds bin/pitboard and pitboard/launch.py)."""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -463,18 +563,28 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     for rel, mode in stablecopy.FILES:                  # the launcher and leave.py (G21.4, G18.3)
         src = _read(os.path.join(root, rel))
         if src is None:
-            raise FileNotFoundError(f"the running version has no {rel}: {root}")
+            raise Stop(f"this copy of Pit Board is not whole: its {rel} could not be read.\n  in: {leave._short(root)}\n"
+                       f"Nothing changed. Next step: update the plugin or install it anew, {NEXT}")
         items.append(_file_item("stable launcher copy", os.path.join(home, rel), src, mode))
     items.append(_file_item("stable launcher copy", os.path.join(home, stablecopy.MARKER),
                             f"{__version__}\n".encode("utf-8"), 0o644))       # copied-from (G21.4)
 
+    where = f"  file: {leave._short(settings_path)}\n"       # P65: every stop says what happened and the next step
+    correct = f"Nothing changed. Next step: correct that file (Claude Code reads it too), {NEXT}"
     try:
         with open(settings_path, encoding="utf-8") as f:
             settings = json.load(f)
     except FileNotFoundError:
         settings = {}
+    except OSError as e:
+        raise Stop(f"the settings file could not be read.\n{where}  why: {why(e)}\nNothing changed. Next step: "
+                   + ("give yourself read permission on that file" if isinstance(e, PermissionError)
+                      else "put that right") + f", {NEXT}")
+    except ValueError as e:                                   # never the file's own text: it can hold a secret
+        at = f" (line {e.lineno}, column {e.colno})" if isinstance(e, json.JSONDecodeError) else ""
+        raise Stop(f"the settings file could not be read as JSON{at}.\n{where}{correct}")
     if not isinstance(settings, dict):
-        raise ValueError(f"not a JSON object: {settings_path}")
+        raise Stop(f"the settings file is not a JSON object.\n{where}{correct}")
     sl = settings.get("statusLine")
     current = sl.get("command") if isinstance(sl, dict) else None
     kind = leave.setting_kind(current, wpath)          # P99 (c): ours in a known form, changed by the person, unread
@@ -555,7 +665,8 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
 
 def apply(items, home=None):
     """Do the plan. Every file that exists and changes keeps a .bak-<timestamp> copy. A changed settings file is
-    noted in the home's setup record (G18.3)."""
+    noted in the home's setup record (G18.3). P65: a write the system refuses is a Stopped that carries the items
+    done before it; what the refused step itself made first (its backup, its folders) is taken away."""
     stamp = _stamp()
     done = []
     wrapper = next((it.path for it in items if it.name == "status line wrapper"), None)
@@ -563,45 +674,63 @@ def apply(items, home=None):
     for it in items:
         if it.action.startswith("keep") or it.name_only:
             continue
-        if it.close is not None:                         # P41: Pit Board's own, closed where they are
-            for p in it.close:
-                m = _open_mode(p)
-                if m is not None:
-                    os.chmod(p, m & ~0o022)
-            it.action = it.action.replace("would close", "closed", 1)
-            done.append(it)
-            continue
-        made_dirs, d = [], os.path.dirname(os.path.abspath(it.path))
-        while not os.path.lexists(d) and os.path.dirname(d) != d:   # P46: the folders this makes, deepest first
-            made_dirs.append(d)
-            d = os.path.dirname(d)
-        os.makedirs(os.path.dirname(it.path), exist_ok=True)
-        new_here = not os.path.exists(it.path)
-        before = leave.read_bytes(it.path) if it.json_obj is not None else None
-        before_mode = os.stat(it.path).st_mode & 0o777 if before is not None else None
-        bak = None
-        if os.path.exists(it.path):
-            bak, n = f"{it.path}.bak-{stamp}", 1
-            while os.path.lexists(bak):                  # never over an earlier backup
-                n += 1
-                bak = f"{it.path}.bak-{stamp}-{n}"
-            st = os.stat(it.path)                        # P41: opened new at the mode the file had (P25), times kept
-            leave.write_new(bak, leave.read_bytes(it.path), st.st_mode & 0o777)
-            os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
-        if it.json_obj is not None:
-            content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-            mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
-        else:
-            content, mode = it.content, it.mode
-        leave.write_atomic(it.path, content, mode)       # P41: opened new at its mode, never narrowed after
-        if bak and OWN_KEPT in it.action:                # where the person's own command is kept, by its path
-            it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)
-        done.append(it)
-        if new_here and home and it.json_obj is None and os.path.dirname(it.path) == home:
-            note(home, made=[os.path.basename(it.path)])       # P40: config.json and the wrapper, by record
-        if it.json_obj is not None and home:
-            note(home, settings=(it.path, before, before_mode, content), backup=bak, made_dirs=made_dirs)
+        tmp = f"{it.path}.{os.getpid()}.tmp"                 # write_atomic's own; one found here is not this step's
+        fresh = {"files": [] if os.path.lexists(tmp) else [tmp], "dirs": []}
+        try:
+            _apply_one(it, stamp, home, done, fresh)
+        except OSError as e:
+            mine = [(p, os.unlink) for p in fresh["files"]] + [(d, os.rmdir) for d in fresh["dirs"]]
+            for p, take in mine:
+                try:
+                    take(p)
+                except OSError:
+                    pass
+            raise Stopped(items, it, done, e, [p for p, _ in mine if os.path.lexists(p)]) from e
     return done
+
+
+def _apply_one(it, stamp, home, done, fresh):
+    if it.close is not None:                             # P41: Pit Board's own, closed where they are
+        for p in it.close:
+            m = _open_mode(p)
+            if m is not None:
+                os.chmod(p, m & ~0o022)
+        it.action = it.action.replace("would close", "closed", 1)
+        done.append(it)
+        return
+    made_dirs, d = [], os.path.dirname(os.path.abspath(it.path))
+    while not os.path.lexists(d) and os.path.dirname(d) != d:   # P46: the folders this makes, deepest first
+        made_dirs.append(d)
+        d = os.path.dirname(d)
+    fresh["dirs"] = made_dirs
+    os.makedirs(os.path.dirname(it.path), exist_ok=True)
+    new_here = not os.path.exists(it.path)
+    before = leave.read_bytes(it.path) if it.json_obj is not None else None
+    before_mode = os.stat(it.path).st_mode & 0o777 if before is not None else None
+    bak = None
+    if os.path.exists(it.path):
+        bak, n = f"{it.path}.bak-{stamp}", 1
+        while os.path.lexists(bak):                      # never over an earlier backup
+            n += 1
+            bak = f"{it.path}.bak-{stamp}-{n}"
+        st = os.stat(it.path)                            # P41: opened new at the mode the file had (P25), times kept
+        fresh["files"].append(bak)
+        leave.write_new(bak, leave.read_bytes(it.path), st.st_mode & 0o777)
+        os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
+    if it.json_obj is not None:
+        content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
+    else:
+        content, mode = it.content, it.mode
+    leave.write_atomic(it.path, content, mode)           # P41: opened new at its mode, never narrowed after
+    fresh["files"], fresh["dirs"] = [], []               # written: the backup and the folders stay
+    if bak and OWN_KEPT in it.action:                    # where the person's own command is kept, by its path
+        it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)
+    done.append(it)
+    if new_here and home and it.json_obj is None and os.path.dirname(it.path) == home:
+        note(home, made=[os.path.basename(it.path)])     # P40: config.json and the wrapper, by record
+    if it.json_obj is not None and home:
+        note(home, settings=(it.path, before, before_mode, content), backup=bak, made_dirs=made_dirs)
 
 
 def describe(items, applied=None):
