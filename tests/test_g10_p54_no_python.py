@@ -428,7 +428,7 @@ def test_G10_5_P54_rule2_the_persons_status_script_gets_the_environment_and_inpu
         r = subprocess.run([shutil.which(shell[0]), *shell[1:], str(world["pb"] / "statusline.sh")], input=data,
                            capture_output=True, env=env, timeout=30).stdout
         text = r.decode()
-        assert (" ask · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
+        assert (" ask (word) · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
         got = json.loads(text[text.index("{"):])
         want = json.loads(direct)
         assert got["n"] == want["n"] == len(data)

@@ -37,12 +37,14 @@ def test_G11_1_open_view_matches_the_plan_example():
     text = R.board_open(plan_example(), "API Server", NY, NOW, width=110, plain=True)
     assert text.splitlines() == [
         "PIT BOARD · API Server · 3 open · 2:04 PM ET",
+        "YOUR WORD · 2 · the lane goes to work the moment you answer",                   # P92: two lists
         "A12 🔴 RED     2d  Merge #651 now or wait for review?",
         "                   → merge now (CI green, no shared files)",
-        "A14 🔵 BLUE    5h  YOUR HAND: create a Stripe account · due Thu 5:00 PM ET",
-        "                   1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
         "A15 🟡 YELLOW  3h  Keep the old pricing page?",
         "                   → no, redirect it to /pricing",
+        "YOUR HANDS · 1 · only you can do these",
+        "A14 🔵 BLUE    5h  create a Stripe account · due Thu 5:00 PM ET",
+        "                   1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
         "Answer: ok A12 A15 · no A15 · or just reply · pb all = history",
     ]
 
@@ -105,7 +107,12 @@ def test_G11_4_every_line_fits_counting_emoji_as_two():
 def test_G11_4_open_view_at_most_30_asks_then_more_line():
     asks = [ask(n, f"Q{n}?", 1, suggested="yes") for n in range(1, 41)]
     lines = R.board_open(asks, "L", NY, NOW, plain=True).splitlines()
-    assert len(lines) == 2 * 30 + 3 and lines[-2] == "(+10 more: pitboard list)"
+    assert len(lines) == 2 * 30 + 5 and lines[-3] == "(+10 more: pitboard list)"       # P92: and the two headings
+    assert lines[1].startswith("YOUR WORD · 40 · ") and lines[-2] == "YOUR HANDS · 0 · only you can do these"
+    both = asks + [ask(n, f"H{n}", 1, kind="hand", steps=["Do it"]) for n in range(41, 81)]
+    lines = R.board_open(both, "L", NY, NOW, plain=True).splitlines()                  # 30 in all: each list its half
+    assert len(lines) == 2 * 30 + 6 and lines.count("(+25 more: pitboard list)") == 2
+    assert lines[1].startswith("YOUR WORD · 40 · ") and lines[33].startswith("YOUR HANDS · 40 · ")
 
 
 def test_G11_colour_only_on_the_flag_and_none_when_plain():

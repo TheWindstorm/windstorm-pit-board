@@ -133,9 +133,13 @@ def _day(stored, tz):
     return f"{dt.strftime('%b')} {dt.day}"
 
 
-def _title(a, tz, now):
+def _title(a, tz, now, lists=False):
+    """An ask's title as a line shows it. In one flat list a hand ask is marked line by line; under the two headings
+    of P92 (`lists`) its heading says it, and a permission ask is marked as one inside the first list."""
     t = a.get("title") or ""
-    if a.get("kind") == "hand":
+    if a.get("kind") == "permission" and lists:
+        t = "PERMISSION: " + t
+    if a.get("kind") == "hand" and not lists:
         t = "YOUR HAND: " + t
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
@@ -148,6 +152,15 @@ def _second_line(a):
     if a.get("suggested"):
         return "→ " + a["suggested"]
     return None
+
+
+YOUR_WORD, YOUR_HANDS = "YOUR WORD", "YOUR HANDS"
+
+
+def two_lists(asks):
+    """P92: (the asks that wait on a word: question, decision, permission; the asks that wait on a person's hands:
+    hand), each in the order given. An ask is in one of the two, and there are never more than two."""
+    return [a for a in asks if a.get("kind") != "hand"], [a for a in asks if a.get("kind") == "hand"]
 
 
 def shared_line(asks, show="pitboard show {}"):
@@ -184,24 +197,31 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         return cut(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}", width)
     ordered = flags.sort_asks(open_asks, "severity", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-    shown, more = ordered[:OPEN_MAX], len(ordered) - OPEN_MAX
+    word, hands = two_lists(ordered)                          # P92: never mixed in one list
+    n_word = min(len(word), max(OPEN_MAX // 2, OPEN_MAX - len(hands)))
+    n_hands = min(len(hands), OPEN_MAX - n_word)
+    shown = word[:n_word] + hands[:n_hands]
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in shown}
     id_w = max(len(a["ask"]) for a in shown)
     word_w = max(len(flags.word(fl[a["uid"]])) for a in shown)
     ages = {a["uid"]: timefmt.age(a["asked_at"], now_dt) for a in shown}
     age_w = max(len(x) for x in ages.values())
     rows = [_Row(f"PIT BOARD · {lane_name} · {len(open_asks)} open · {clock}")]
-    for a in shown:
-        f = fl[a["uid"]]
-        lab = flags.label(f)
-        head = f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {ages[a['uid']]:<{age_w}}  "
-        way = f"pitboard show {a['ask']}"                     # P89: a line that is cut ends with it
-        rows.append(_Row(head + _title(a, tz, now_dt), lab, f, way))
-        second = _second_line(a)
-        if second:
-            rows.append(_Row(" " * cols(head) + second, way=way))
-    if more > 0:
-        rows.append(_Row(f"(+{more} more: pitboard list)"))
+    for heading, every, part in ((f"{YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word,
+                                  word[:n_word]),
+                                 (f"{YOUR_HANDS} · {len(hands)} · only you can do these", hands, hands[:n_hands])):
+        rows.append(_Row(heading))
+        for a in part:
+            f = fl[a["uid"]]
+            lab = flags.label(f)
+            head = f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {ages[a['uid']]:<{age_w}}  "
+            way = f"pitboard show {a['ask']}"                 # P89: a line that is cut ends with it
+            rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way))
+            second = _second_line(a)
+            if second:
+                rows.append(_Row(" " * cols(head) + second, way=way))
+        if len(every) > len(part):
+            rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list)"))
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
         rows.append(_Row(shared_line(open_asks)))
     rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
@@ -305,7 +325,7 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
 
 
 def status_segment(state, now=None, plain=False, cfg=None):
-    """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) · oldest <age>', coloured
+    """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
     with the worst flag (a blinking-red ask makes the whole segment blink)."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
@@ -315,9 +335,13 @@ def status_segment(state, now=None, plain=False, cfg=None):
     worst = flags.worst(open_asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                         urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     n = len(open_asks)
+    for_word, for_hands = two_lists(open_asks)                # P92: the board's two lists, both numbers when both hold
+    apart = (f"{len(for_word)} word, {len(for_hands)} hands" if for_word and for_hands        # an ask; else which one
+             else "word" if for_word else "hands")
     oldest = min(a["asked_at"] for a in open_asks)
     word = f"{flags.word(worst)} " if plain else ""
-    text = f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} · oldest {timefmt.age(oldest, now_dt)}"
+    text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
+            f"{timefmt.age(oldest, now_dt)}")
     return flags.paint(text, worst, plain)
 
 
@@ -358,10 +382,10 @@ REMINDER_MAX_CHARS = 3000
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
     head = f"- {a['ask']} [{flags.word(f)}, {timefmt.age(a['asked_at'], now_dt)}] "
-    if a.get("kind") == "hand":
-        text = f"YOUR HAND: {a.get('title')}."
+    if a.get("kind") == "hand":                              # P92: its heading says whose hands
+        text = f"{a.get('title')}."
     else:
-        text = a.get("title") or ""
+        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "")
         if a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):
@@ -408,8 +432,14 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     if shared:
         page_lines.insert(0, shared + "; in a command, give the ask's uid in place of the ID.")
     shown = min(limit, n)
+    for_word, for_hands = two_lists(open_asks)                # P92: two lists, each with its count, never mixed
+    whose = op[:1].upper() + op[1:]
     while True:
-        items = [_reminder_item(a, now_dt, tz, cfg) for a in open_asks[:shown]]
+        part = (for_word + for_hands)[:shown]
+        items = ([f"{whose}'s word · {len(for_word)} (you go to work the moment they answer):"]
+                 + [_reminder_item(a, now_dt, tz, cfg) for a in two_lists(part)[0]]
+                 + [f"{whose}'s hands · {len(for_hands)} (only a person can do these):"]
+                 + [_reminder_item(a, now_dt, tz, cfg) for a in two_lists(part)[1]]) if n else []
         more = [f"(+{n - shown} more: pitboard list)"] if n > shown else []
         text = "\n".join([head] + note + items + more + page_lines + [rules_add, rules_more])
         if len(text) < REMINDER_MAX_CHARS or shown == 0:

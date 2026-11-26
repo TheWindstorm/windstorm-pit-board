@@ -144,7 +144,7 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
             if max(render.cols(ln) for ln in lines) > width:
                 faults.append(f"{name} at {width}: a line is wider than the width")
             cut = [i for i, ln in enumerate(lines)             # the cut lines that are an ask's own
-                   if "…" in ln and not ln.startswith(("PIT BOARD", "Answer:", "pb = open asks"))]
+                   if "…" in ln and not ln.startswith(("PIT BOARD", "Answer:", "pb = open asks", "YOUR WORD", "YOUR HANDS"))]
             if not cut:
                 faults.append(f"{name} at {width}: no line is cut, so nothing is tested: {lines}")
             for i in cut:
