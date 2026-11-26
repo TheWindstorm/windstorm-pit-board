@@ -291,6 +291,14 @@ def claude(args, cwd, run=None, said=None):
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr)), False
 
 
+def _installs(path, entries):
+    """P23: Pit Board's entry in Claude Code's plugin list, as the list of its installs. An entry of any other shape
+    is the third answer, Unread: never "no install". (No key, and an empty list, are both "no install".)"""
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise Unread(f"{path} could not be read (its entry for Pit Board is not a list of installs)")
+    return entries
+
+
 def listed_after(name, scope, project=""):
     """P105: whether Claude Code's plugin list, read now, still names this install: True or False; Unread when the
     list is there and cannot be read. A list that is not there names nothing."""
@@ -301,9 +309,8 @@ def listed_after(name, scope, project=""):
     plugins = d.get("plugins", {})
     if not isinstance(plugins, dict):
         raise Unread(f"{path} has no object of plugins")
-    entries = plugins.get(name)
-    for e in entries if isinstance(entries, list) else []:
-        if not isinstance(e, dict) or str(e.get("scope") or "user") != (scope or "user"):
+    for e in _installs(path, plugins[name]) if name in plugins else []:
+        if str(e.get("scope") or "user") != (scope or "user"):
             continue
         if scope in ("local", "project") and os.path.realpath(str(e.get("projectPath") or "")) != os.path.realpath(project):
             continue
@@ -402,6 +409,7 @@ class Census:
         self.not_back = []         # P128: (settings file, why, its backups by name): a status line not put back
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
+        self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
 
     def stop(self, e, where=None):
         """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
@@ -448,15 +456,21 @@ def git_ignore_left(census, record):
     """P109: the census row for that file when it is there, with what the folder's record keeps of it. Once."""
     note = record.get("git_ignore") if isinstance(record.get("git_ignore"), dict) else None
     path = note["path"] if note and isinstance(note.get("path"), str) else git_ignore()
-    what = _short(path)
-    if not os.path.lexists(path) or any(w == what for _, w, _ in census.rows):
+    what, seen = _short(path), ""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return
+    except OSError as e:                                      # P23: not seen is never "not there"
+        seen = f"whether it is there could not be seen ({type(e).__name__}); "
+    if any(w == what for _, w, _ in census.rows):
         return
     before = ("this setup's record is from a version that did not note whether it was there before" if note is None
               else "whether it was there before setup ran for this folder could not be seen then"   # P23
               if note.get("was_there") is None
               else "it was already there when setup ran for this folder" if note.get("was_there")
               else "it was not there before setup ran for this folder")
-    census.kept(what, "Claude Code's own install for one folder makes this file, or adds a line to it, so that git "
+    census.kept(what, seen + "Claude Code's own install for one folder makes this file, or adds a line to it, so that git "
                 f"does not list .claude/settings.local.json; {before}; it is Claude Code's and yours, and Pit Board "
                 "never edits or removes it")
 
@@ -570,6 +584,9 @@ def must_hear(census, folder=None, delete=False):
     elif any(state == "kept" and why == "yours" for state, _, why in census.rows):
         lines.append("Your asks and the log of what Pit Board did stay where they are: they are yours, to keep or "
                      "to delete.")
+    elif census.not_counted:                                  # P23: not counted is never "none"
+        lines.append("Any asks of yours and the log of what Pit Board did stay where they are: this run did not "
+                     "count them, and the census says why.")
     else:
         lines.append("Pit Board holds no ask of yours here, so nothing of yours goes with it.")
     return lines
@@ -710,7 +727,9 @@ def _drop(d, home, plugin, strip_env=True):
 
 def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None):
     """Uninstall the plugin from one folder and put its settings back (G18.1 folder mode, now G18.3's).
-    Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read."""
+    Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read.
+    P23: the folder's settings are read before anything is started; where the file, or its statusLine.command, could
+    not be read, nothing in the folder is changed, Claude Code's uninstall is not started and the record stays."""
     census = census if census is not None else Census()
     folder = os.path.realpath(folder)
     cd = os.path.join(folder, ".claude")
@@ -725,6 +744,15 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
         return [], home
     git_ignore_left(census, r)                                # P109: outside the folder, and not Pit Board's
+    try:
+        sl = (read_object(ls) or {}).get("statusLine")
+    except Unread as e:
+        census.kept(f"{ls}", f"{e}; nothing in it was changed", INCOMPLETE)
+        return ([f"{ls}: {e}; nothing in it was changed, and the record stays for the next run"] if apply else []), home
+    if isinstance(sl, dict) and setting_kind(sl.get("command"), os.path.join(home, WRAPPER)) == "unread":
+        census.kept(f"status line setting in {ls}", "statusLine.command could not be read; nothing in this folder "
+                    "was changed, and the record stays for the next run", INCOMPLETE)
+        return [], home
     if not apply:
         census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back")
@@ -841,7 +869,10 @@ def not_back_lines(census):
         where = ("Look for a statusLine entry in " + ", ".join(_short(os.path.join(d, b)) for b in baks)
                  + f", and if there is one, put it into {_short(path)} yourself; delete no backup before you have "
                  "looked."
-                 if baks else "No backup of that file is beside it.")
+                 if baks else "No backup of that file is beside it." if baks is not None
+                 else f"Whether a backup of that file is beside it could not be seen: {_short(d)} could not be "
+                 f"listed. Look there yourself for files named {os.path.basename(path)}.bak- and a date and time, "
+                 "and for a statusLine entry in each; delete none before you have looked.")    # P23
         out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {_short(path)}: "
                    f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
     return out
@@ -988,25 +1019,32 @@ def count_asks(home):
     return len(status), sum(1 for s in status.values() if s == "open"), len(names)
 
 
-def lock_holder(home):
-    """The lane whose lock a writer holds now, after waiting as other commands do; None when none is held."""
+def lock_holder(home, wait=True):
+    """The lane whose lock a writer holds now, after waiting as other commands do; None when none is held.
+    P23: Unread when the folder of the locks could not be listed or a lock file could not be opened. With wait
+    false (a plan) each lock file is opened and closed, no lock is taken, and the answer is None."""
     if fcntl is None:
         return None
     locks = [os.path.join(home, "lanes.json.lock")]
     try:
         locks += [os.path.join(home, "lanes", n) for n in os.listdir(os.path.join(home, "lanes")) if n.endswith(".lock")]
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         pass
+    except OSError as e:
+        raise Unread(f"{os.path.join(home, 'lanes')} could not be read ({type(e).__name__})")
     end = time.monotonic() + LOCK_WAIT_SECONDS
     for path in locks:
         while True:
             try:
                 fd = os.open(path, os.O_RDWR)
-            except OSError:
+            except (FileNotFoundError, NotADirectoryError):
                 break
+            except OSError as e:
+                raise Unread(f"{path} could not be opened ({type(e).__name__})")
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                if wait:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(fd, fcntl.LOCK_UN)
                 break
             except OSError:
                 if time.monotonic() >= end:
@@ -1037,10 +1075,18 @@ def _remove(path, census, apply, label=None):
         return False
 
 
-def _files_in(home, rel):
-    """Every path under home/rel, deepest first (files before their folders), relative to home."""
+def _files_in(home, rel, theirs=()):
+    """Every path under home/rel, deepest first (files before their folders), relative to home. P23: Unread when a
+    folder there could not be listed, never walked as empty. Nothing is asked of a folder that the home's own read
+    names as not Pit Board's (theirs, P121): one of those that cannot be listed stops nothing."""
+    under = tuple(t + os.sep for t in theirs)
+
+    def unread(e):
+        r = os.path.relpath(e.filename, home)
+        if r not in theirs and not r.startswith(under):
+            raise Unread(f"{e.filename} could not be read ({type(e).__name__})")
     out = []
-    for d, dirs, files in os.walk(os.path.join(home, rel), topdown=False):
+    for d, dirs, files in os.walk(os.path.join(home, rel), topdown=False, onerror=unread):
         r = os.path.relpath(d, home)
         out += [os.path.join(r, f) for f in sorted(files)] + [os.path.join(r, x) for x in sorted(dirs)]
     return out
@@ -1095,9 +1141,10 @@ def home_off(home, census, apply, blocked=""):
         return None
     except OSError as e:
         census.kept(_short(home), f"could not be read ({type(e).__name__})", INCOMPLETE)
-        census.failed = True
+        census.failed = census.not_counted = True
         return None
     if blocked:
+        census.not_counted = True
         census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "
                     f"{_short(os.path.join(home, 'bin', 'pitboard'))} uninstall can run again", INCOMPLETE)
         return None
@@ -1106,15 +1153,20 @@ def home_off(home, census, apply, blocked=""):
     except Unread as e:
         census.kept(f"Pit Board's files and your asks in {_short(home)}", f"{e}; nothing in this home was changed",
                     INCOMPLETE)
-        census.failed = True
+        census.failed = census.not_counted = True
         return None
-    if apply:
-        held = lock_holder(home)
-        if held:
-            census.kept(f"Pit Board's files in {_short(home)}", f"a session is writing to lane {held} now; "
-                        "run uninstall again in a moment. If this same line comes back, running it again changes "
-                        "nothing: that lane's session must finish writing or end first", BUSY)      # P70: a wait
-            return None
+    try:                                                      # P23: not known is never "no writer". A plan looks
+        held = lock_holder(home, wait=apply)                  # too: it opens each lock file and takes no lock
+    except Unread as e:
+        census.kept(f"Pit Board's files in {_short(home)}", f"{e}, so whether a session is writing there now "
+                    "could not be told; nothing in this home was changed", INCOMPLETE)
+        census.failed = census.not_counted = True
+        return None
+    if held:
+        census.kept(f"Pit Board's files in {_short(home)}", f"a session is writing to lane {held} now; "
+                    "run uninstall again in a moment. If this same line comes back, running it again changes "
+                    "nothing: that lane's session must finish writing or end first", BUSY)      # P70: a wait
+        return None
     yours_folder = is_home_folder(home)
     found = foreign(home)
     top_foreign = [f for f in found if "/" not in f.rstrip("/")]
@@ -1124,6 +1176,18 @@ def home_off(home, census, apply, blocked=""):
     left = False
     going = set()
     theirs = {f.rstrip("/") for f in found}                  # P121: by path, as foreign() names them
+    rec = os.path.join(home, SETUP_RECORD)
+    try:                                                      # P23: every read first, as above: setup's record,
+        made_home = (read_object(rec) or {}).get("made_home") is True     # and each folder the loop below goes
+        for name in names:                                    # through. Nothing of this walk is kept: the loop walks
+            path = os.path.join(home, name)                   # again, since the launcher's folders are gone through
+            if (name != "logs" and name not in top_foreign and path not in census.yours    # twice (P122)
+                    and os.path.isdir(path) and not os.path.islink(path)):
+                _files_in(home, name, theirs)
+    except Unread as e:
+        census.kept(f"Pit Board's files in {_short(home)}", f"{e}; nothing in this home was changed", INCOMPLETE)
+        census.failed = census.not_counted = True
+        return None
     last = [n for n in LAUNCHER if n in names]               # P122: what runs goes last. The folder beside the
     names = [n for n in names if n not in LAUNCHER] + last[1:] + last     # launcher's is gone through twice: first
     early = set(last[1:])                                     # for all but the files a later run needs
@@ -1147,7 +1211,7 @@ def home_off(home, census, apply, blocked=""):
                     _remove(path, census, apply, _short(path))
                     continue
                 if name == "lanes" and not yours_folder and name not in shared:
-                    rels = _files_in(home, name)
+                    rels = _files_in(home, name, theirs)
                     for rel in rels:
                         if rel.endswith(".lock"):
                             _remove(os.path.join(home, rel), census, apply)
@@ -1157,7 +1221,7 @@ def home_off(home, census, apply, blocked=""):
                 continue
             mine_only = not yours_folder and name not in shared     # this folder holds only Pit Board's names
             gone_all = True
-            rels = _files_in(home, name)
+            rels = _files_in(home, name, theirs)
             if name in LAUNCHER:                              # P122: the files a later run needs go last of all, and
                 tools = [r for r in LAUNCHER[name] if r in rels]     # nothing more goes once one line has failed
                 rels = [r for r in rels if r not in tools] + ([] if first_pass else tools)
@@ -1211,11 +1275,8 @@ def home_off(home, census, apply, blocked=""):
             left = True
     rec = os.path.join(home, SETUP_RECORD)                   # P48 (rule 8): setup's record is Pit Board's; it goes
     record_goes = alone and os.path.lexists(rec) and census.code == 0     # last, once every step above was done
-    try:                                                      # rule 23: a home a setting names is Pit Board's only
-        ours = (read_object(rec) or {}).get("made_home") is True     # when setup made it, or it is the default
-    except Unread:
-        ours = False
-    ours = ours or os.path.realpath(home) == os.path.realpath(default_home())
+    # rule 23: a home a setting names is Pit Board's only when setup made it, or it is the default (P23: the record
+    ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())     # was read above, first)
     if record_goes and _remove(rec, census, apply):
         census.gone(_short(rec), "setup's record; last, once every step above was done")
     kept = [n for n in PERSON if os.path.lexists(os.path.join(home, n)) and not (n == SETUP_RECORD and record_goes)
@@ -1331,16 +1392,20 @@ def registry(cdir):
     if not isinstance(plugins, dict):
         raise Unread(f"{path} has no object of plugins")
     return [(name, str(e.get("scope") or ""), str(e.get("projectPath") or ""))
-            for name, entries in plugins.items() if name.split("@", 1)[0] == PLUGIN and isinstance(entries, list)
-            for e in entries if isinstance(e, dict)]
+            for name, entries in plugins.items() if name.split("@", 1)[0] == PLUGIN
+            for e in _installs(path, entries)]
 
 
 def _backups(path):
+    """The backups beside a settings file, by name: [] when there is none, or no such folder; None when the folder
+    could not be listed (P23: the third answer, never "none")."""
     d, base = os.path.split(path)
     try:
         return sorted(n for n in os.listdir(d) if n.startswith(base + ".bak-"))
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return []
+    except OSError:
+        return None
 
 
 def _set_up(home):
@@ -1379,7 +1444,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
     homes = _homes()
     records = {}
-    for h in list(homes):
+
+    def record_of(h):
         try:
             records[h] = read_object(os.path.join(h, SETUP_RECORD)) or {}
         except Unread as e:
@@ -1387,6 +1453,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             census.unread = census.failed = True               # P128: a stop that names its step
             census.kept(f"the setup record in {_short(h)}", f"{e}; without it uninstall cannot tell what setup "
                         "changed. Move that file out of Pit Board's home (do not delete it)", INCOMPLETE)
+    for h in list(homes):
+        record_of(h)
     folders = []
     for name, scope, project in rows or []:
         if scope == "local" and project:
@@ -1395,10 +1463,21 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         for f in (rec or {}).get("folders", []):
             if isinstance(f, str):
                 folders.append(f)
-    seen_folders = set()
+    seen_folders, unseen = set(), set()
     for f in folders:                                         # the folders first: each holds its own settings
         real = os.path.realpath(f)
-        if real in seen_folders or not os.path.exists(os.path.join(real, ".claude", FOLDER_RECORD)):
+        if real in seen_folders or real in unseen:
+            continue
+        rec_path = os.path.join(real, ".claude", FOLDER_RECORD)
+        try:
+            os.stat(rec_path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as e:                                  # P23: not seen is never "not set up there": the folder
+            unseen.add(real)                                  # is named, its install stays, and so does the home
+            census.failed = True                              # (P122: the last lines give the one step)
+            census.kept(f"Pit Board in {real}", "whether setup --folder set it up could not be seen: "
+                        f"{rec_path} could not be looked at ({type(e).__name__}); nothing there was changed", INCOMPLETE)
             continue
         seen_folders.add(real)
         try:
@@ -1406,6 +1485,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             out += lines
             if h not in homes:
                 homes.append(h)
+                record_of(h)                                  # P23: a home that only a folder's record names: its
+                                                              # setup record is read too, before anything changes
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
     settings_ok = {}
@@ -1457,6 +1538,10 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                         f"{_short(os.path.join(claude_dir(), 'plugins', 'installed_plugins.json'))}",
                         f"it has {unusual(name, scope or 'user')} {UNUSUAL} (the name it holds: {json.dumps(name)}; "
                         f"the scope: {json.dumps(scope or 'user')})", INCOMPLETE)
+            continue
+        if scope == "local" and project and os.path.realpath(project) in unseen:      # P23
+            census.kept(f"plugin {name} in {project} (local scope)", "not taken off: whether setup --folder set "
+                        "that folder up could not be seen, as a line above says", INCOMPLETE)
             continue
         where = project if scope in ("local", "project") and project else _home_dir()
         cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"

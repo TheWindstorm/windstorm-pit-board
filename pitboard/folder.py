@@ -39,6 +39,11 @@ NO_JSON = "this folder's settings file is not JSON text; Pit Board changes no fi
 NO_FOLDER = 'the folder could not be looked at; that is never taken for "no such folder".'
 NO_RECORD = 'this folder\'s own .claude could not be looked into; that is never taken for "not set up here".'
 NO_HOME = 'Pit Board\'s own home could not be looked into; that is never taken for "no home yet".'
+NO_UNDO = 'this folder\'s record could not be read; that is never taken for "not set up here".'
+
+
+class NoUndo(Refused):
+    """P23: the undo could not read the folder's record: the third answer. Nothing was undone and the record stays."""
 
 
 def _there(path, link=True):
@@ -378,7 +383,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         out.append(f"folder status line: {ls}")
     except Exception as e:
-        undo(folder, run=run)
+        try:
+            undo(folder, run=run)
+        except NoUndo:                             # P23: said below as NOT undone, with the one next step
+            pass
         first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
         try:
             left = _there(rec)
@@ -400,10 +408,14 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
 
 def undo(folder, run=None, envhome=None):
     """Uninstall the plugin from the folder and put its settings back: G18.3's `uninstall --folder DIR`, which
-    is leave.folder_undo. Returns the lines to print; raises Refused when the folder has no readable record."""
+    is leave.folder_undo. Returns the lines to print; raises Refused when the folder has no record, and NoUndo (a
+    Refused) when its record is there and could not be read (P23)."""
+    rec = _paths(os.path.realpath(folder))[2]
     try:
         lines, _ = leave.folder_undo(folder, run=run, envhome=envhome or store.home())
-    except (leave.NoRecord, leave.Unread) as e:
-        raise Refused(f"no readable record at {_paths(os.path.realpath(folder))[2]}: setup --folder did not set up "
-                      f"here ({e})")
+    except leave.NoRecord as e:
+        raise Refused(f"no readable record at {rec}: setup --folder did not set up here ({e})")
+    except leave.Unread as e:
+        why = str(e)
+        raise NoUndo(str(Unusable(NO_UNDO, rec, why[len(rec) + 1:] if why.startswith(rec + " ") else why)))
     return lines
