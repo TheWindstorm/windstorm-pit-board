@@ -436,7 +436,8 @@ def _ids(raw):
 def cmd_ok(args):
     ctx = _Ctx(args)
     picked, skipped, state, asks = approve(ctx, args.ids)
-    parts = [f"Approved: {', '.join(picked)}." if picked else "Nothing approved."]
+    parts = [f"Approved in lane {ctx.key}: {', '.join(picked)}." if picked    # P82: the lane it was acted on in
+             else f"Nothing approved in lane {ctx.key}."]
     if skipped:
         parts.append(f"Skipped (no suggested answer): {', '.join(skipped)}.")
     text = "\n".join([" ".join(parts)] + _apart(asks, state))
@@ -472,7 +473,7 @@ def approve(ctx, raw_ids):
 def cmd_no(args):
     ctx = _Ctx(args)
     ids, state, asks = decline(ctx, args.ids)
-    text = "\n".join([f"Declined: {', '.join(ids)}."] + _apart(asks, state))
+    text = "\n".join([f"Declined in lane {ctx.key}: {', '.join(ids)}."] + _apart(asks, state))      # P82
     return Out(_said(ctx, text), ids, asks)
 
 
@@ -874,8 +875,9 @@ def cmd_lane(args):
     return Out(f"{ctx.key} ({ctx.name})", [], [], {"lane": ctx.key, "lane_name": ctx.name})
 
 
-def cmd_lanes(args):
-    """P24: every lane on this computer, by key and name. The one command that names them: no other line does."""
+def lane_names():
+    """Every lane with a log on this computer, {key: name}: the name the lane map holds, else the one in the lane's
+    own state, else the key."""
     names = {}
     try:
         for row in lane.read_map().values():
@@ -883,10 +885,16 @@ def cmd_lanes(args):
                 names[row["lane"]] = row["lane_name"]
     except lane.MapUnread:                                # the names then come from each lane's own state
         pass
-    rows = []
+    found = {}
     for key in store.lane_keys():
         st = store.read_json(store.state_path(key))
-        rows.append({"lane": key, "lane_name": names.get(key) or (isinstance(st, dict) and st.get("lane_name")) or key})
+        found[key] = names.get(key) or (isinstance(st, dict) and st.get("lane_name")) or key
+    return found
+
+
+def cmd_lanes(args):
+    """P24: every lane on this computer, by key and name. The one command that names them all."""
+    rows = [{"lane": key, "lane_name": name} for key, name in lane_names().items()]
     if not rows:
         return Out("no lane yet", data={"lanes": []})
     return Out("\n".join([f"{len(rows)} lane{'' if len(rows) == 1 else 's'} on this computer:"]

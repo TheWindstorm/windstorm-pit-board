@@ -253,7 +253,8 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
     out = prompt("OK A1, A2.")
-    assert ctx_of(out) == ('Pit Board: the operator approved A1: "merge now"; A2: "keep". Carry them out now. '
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+                           "Carry them out now. "
                            "When each is finished, run: pitboard done <ID>.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}
     assert st["A1"]["answered_by"] == "operator" and st["A1"]["answered_via"] == "ok"
@@ -274,7 +275,7 @@ def test_G7_2_step3_decline(home):
     start(home)
     add("api-server")
     out = prompt("no A1")
-    assert ctx_of(out) == ("Pit Board: the operator declined A1. Do not do them. "
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1. Do not do them. '
                            "Ask what to do instead only if you are blocked.")
     a = s.read_state("api-server")["asks"][0]
     assert (a["answer"], a["answered_via"]) == ("No.", "no")

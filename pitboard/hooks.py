@@ -217,6 +217,51 @@ def _close_stale(ctx, sid):
     return [e["ask"] for e in written]
 
 
+def _elsewhere(ask_id, key, cfg):
+    """P82: the other lanes of this machine that hold an open ask under this ID, [(key, name)], and how many lanes
+    could not be read (never taken for "none there"). Nothing is written and no lane's lock is taken."""
+    from . import cli
+    found, unread = [], 0
+    for k, name in cli.lane_names().items():
+        if k == key:
+            continue
+        try:
+            if not os.access(store.log_path(k), os.R_OK):
+                raise OSError("no read permission")
+            st = store.peek_state(k, cfg)
+            if any(a["ask"] == ask_id and a["status"] == "open" for a in st["asks"]):
+                found.append((k, name))
+        except Exception:  # noqa: BLE001
+            unread += 1
+    return found, unread
+
+
+def _not_here(prompt, ids, key, name, cfg):
+    """P82: an ok or a no for an ID this lane does not hold is never silent. Returns (the lines for the agent, the
+    IDs this lane does not hold); ([], []) when it holds them all. Nothing is written by the message or by this."""
+    held = {a["ask"] for a in store.all_asks(key).values()}
+    missing = [i for i in dict.fromkeys(ids) if i not in held]
+    if not missing:
+        return [], []
+    mine = [i for i in dict.fromkeys(ids) if i in held]
+    text = [f'Pit Board: nothing was recorded for the operator\'s "{prompt.strip()}". No ask of this lane ("{name}", '
+            f"key {key}) has the ID{'' if len(missing) == 1 else 's'} {', '.join(missing)}."
+            + (f" Nothing was written, for {', '.join(mine)} neither." if mine else "")]
+    for i in missing:
+        found, unread = _elsewhere(i, key, cfg)
+        if found:
+            text.append(f"An open {i} waits in: " + "; ".join(f'"{n}" (key {k})' for k, n in found)
+                        + (f" ({unread} could not be read)." if unread else "."))
+        elif unread:
+            text.append(f"No other lane on this machine that could be read holds an open {i} "
+                        f"({unread} could not be read).")
+        else:
+            text.append(f"No other lane on this machine holds an open {i}.")
+    text.append("Tell the operator both, and do not act on that message here: an answer is typed in the lane it is "
+                "for.")
+    return ["\n".join(text)], missing
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
@@ -240,7 +285,8 @@ def user_prompt_submit(inp, cfg):
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
     ctx = _ctx(key, name, sid, cfg)
-    lines, did, by_prompt = [], [], ""
+    lines, did, by_prompt, not_here = [], [], "", []
+    where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         text, n_open = _reminder(key, name, cfg)
         lines.append(text)                  # said in this prompt's one log line
@@ -264,9 +310,12 @@ def user_prompt_submit(inp, cfg):
                 if e.code == 7:
                     raise store.LaneBusy(str(e))
                 picked, state = [], None
+                if e.code == 4 and ids != ["all"]:         # P82: an ID this lane does not hold is said, never dropped
+                    more, not_here = _not_here(prompt, ids, key, name, cfg)
+                    lines += more
             if picked:                                     # P75: each approved ask by its uid, with its own answer
                 said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
-                lines.append(f"Pit Board: the operator approved {said}. Carry them out now. "
+                lines.append(f"{where}: the operator approved {said}. Carry them out now. "
                              f"When each is finished, run: pitboard done <ID>.")
                 did.append("approved " + ",".join(picked))
         elif d:                                                             # step 3
@@ -280,15 +329,21 @@ def user_prompt_submit(inp, cfg):
                 if e.code == 7:
                     raise store.LaneBusy(str(e))
                 done_ids = []
+                if e.code == 4:                            # P82
+                    more, not_here = _not_here(prompt, ids, key, name, cfg)
+                    lines += more
             if done_ids:
                 said = ", ".join(cli._label(a, state) for a in asks)
-                lines.append(f"Pit Board: the operator declined {said}. Do not do them. "
+                lines.append(f"{where}: the operator declined {said}. Do not do them. "
                              "Ask what to do instead only if you are blocked.")
                 did.append("declined " + ",".join(done_ids))
 
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"}
         mentioned = []
+        if not_here:                                      # P82: the whole message was refused and said so; no hint
+            did.append("not-found " + ",".join(not_here))  # leads to recording a part of it
+            open_ids = set()
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)

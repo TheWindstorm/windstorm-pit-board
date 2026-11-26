@@ -86,7 +86,7 @@ def test_G6_2_update_answer_no_done_withdraw_reopen_texts():
     add(title="Second?")
     assert run("update", "A1", "--lane", "api", "--severity", "can-wait")[1] == "A1 updated.\n"
     assert run("answer", "A1", "--lane", "api", "--answer", "Yes, merge it")[1] == "A1 answered.\n"
-    assert run("no", "A2", "--lane", "api")[1] == "Declined: A2.\n"
+    assert run("no", "A2", "--lane", "api")[1] == "Declined in lane api: A2.\n"
     assert run("done", "A1", "--lane", "api", "--note", "merged")[1] == "A1 done.\n"
     assert run("reopen", "A1", "--lane", "api", "--reason", "reverted")[1] == "A1 reopened.\n"
     assert run("withdraw", "A1", "--lane", "api", "--reason", "moot")[1] == "A1 withdrawn.\n"
@@ -108,9 +108,9 @@ def test_G6_2_ok_list_and_all_with_skips():
     run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in")
     add(title="Third?")
     code, out, _ = run("ok", "a1", "A2", "--lane", "api")      # lower case accepted
-    assert code == 0 and out == "Approved: A1. Skipped (no suggested answer): A2.\n"
+    assert code == 0 and out == "Approved in lane api: A1. Skipped (no suggested answer): A2.\n"
     code, out, _ = run("ok", "all", "--lane", "api")
-    assert out == "Approved: A3. Skipped (no suggested answer): A2.\n"
+    assert out == "Approved in lane api: A3. Skipped (no suggested answer): A2.\n"
     a = {x["ask"]: x for x in s.read_state("api")["asks"]}
     assert a["A1"]["answer"] == "Yes" and a["A1"]["answered_via"] == "ok" and a["A2"]["status"] == "open"
 

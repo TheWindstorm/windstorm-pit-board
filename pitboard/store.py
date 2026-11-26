@@ -396,6 +396,17 @@ def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
         return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
+def peek_state(key, cfg=None):
+    """P82: a lane's state read without a write and without its lock: the cache when it is fresh, else the log
+    folded here. For a reader that looks into lanes that are not its own."""
+    cfg = cfg or config()
+    st = read_json(state_path(key))
+    if _cache_fresh(st, log_size(key)):
+        return st
+    fold = _Fold(key)
+    return _state(key, fold.asks, fold.stats, fold.end, cfg)
+
+
 def all_asks(key):
     """Every ask of a lane, closed ones too (history, show, export fold the log)."""
     events, _ = read_log(key)
