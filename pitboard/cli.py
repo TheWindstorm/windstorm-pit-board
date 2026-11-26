@@ -19,10 +19,11 @@ WIDTH = 100
 
 
 class Fail(Exception):
-    def __init__(self, code, message, refusal=None):
+    def __init__(self, code, message, refusal=None, tell=None):
         super().__init__(message)
         self.code = code
         self.refusal = refusal           # P124: a short code for Pit Board's own log; never a word of an ask
+        self.tell = list(tell or [])     # P20: the person's one next step, printed last as the numbered block
 
 
 class Doubled(Fail):
@@ -989,25 +990,26 @@ def cmd_setup(args):
             named = (bool(os.environ.get("PITBOARD_HOME"))    # P132: the next step fits the home that was refused,
                      and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
             # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
+            said = f"Pit Board's setup changed nothing: its home, {leave._short(h)}, is not a folder for Pit Board alone"
             if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
-                step = ("Unset PITBOARD_HOME, or set it to a new, empty folder." if named
-                        else "Pit Board's home must be a folder of its own.")
+                tell = [f"{said}: it is your home folder. " + ("Unset PITBOARD_HOME, or set it to a new, empty folder."
+                                                               if named else "Pit Board's home must be a folder of its own.")]
             else:
-                step = "Move what the lines above name out of that folder, then run setup once more."
+                tell = [f"{said} ({why}). Move what is not Pit Board's out of that folder, then run setup once more."]
                 if named:
-                    step += ("\nOr unset PITBOARD_HOME, or set it to a new, empty folder: asks kept in the refused\n"
-                             "folder stay in it and are not shown from another folder.")
+                    tell.append("Or unset PITBOARD_HOME, or set it to a new, empty folder: asks kept in the refused "
+                                "folder stay in it and are not shown from another folder.")
             raise Fail(2, "pitboard: setup refused: Pit Board's home is not a folder for Pit Board alone.\n"
-                          f"  why: {why}\n  home: {leave._short(h)}\n"
-                          f"{step} Nothing changed.")
+                          f"  why: {why}\n  home: {leave._short(h)}\nNothing changed.", tell=tell)
     if not (args.folder and args.undo):                       # P128: setup makes no change it cannot record
         fault = setup_mod.record_fault(store.home())
         if fault:
             rec = os.path.join(store.home(), leave.SETUP_RECORD)
             raise Fail(6, "pitboard: setup: stopped: its own record of what it changed cannot be read.\n"
                           f"  where: {leave._short(rec)}\n  why: {fault}\n"   # short lines: none is cut
-                          "Setup makes no change it cannot record. Nothing changed.\n"
-                          "Next step: move that file out of Pit Board's home (do not delete it), " + setup_mod.NEXT)
+                          "Setup makes no change it cannot record. Nothing changed.",
+                      tell=[setup_mod.told(f"changed nothing: its own record of what it changed, {leave._short(rec)}, "
+                                           "cannot be read", "Move that file out of Pit Board's home (do not delete it)")])
     if args.folder:
         return _setup_folder(args)
     if args.undo:
@@ -1019,11 +1021,14 @@ def cmd_setup(args):
         items = setup_mod.plan_minimal()
         setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
     except ValueError as e:
-        raise Fail(6, f"pitboard: setup: {e}")
+        raise Fail(6, f"pitboard: setup: {e}", tell=getattr(e, "tell", None))
     except OSError as e:                                      # P65: never a bare system error
         raise Fail(6, "pitboard: setup: stopped while reading for its plan.\n"
                       + (f"  where: {leave._short(e.filename)}\n" if isinstance(e.filename, str) else "")
-                      + f"  why: {setup_mod.why(e)}\nNothing changed. Next step: put that right, {setup_mod.NEXT}")
+                      + f"  why: {setup_mod.why(e)}\nNothing changed.",
+                   tell=[setup_mod.told("changed nothing: it could not read "
+                                        + (leave._short(e.filename) if isinstance(e.filename, str) else "a file")
+                                        + f" for its plan ({setup_mod.why(e)})", "Put that right")])
     applied = None
     tell = setup_mod.must_hear(items, store.home())           # P28
     went_on = args.apply and _own_eyes(args, setup_mod.describe(items).split("\n")[:-1], tell)
@@ -1034,20 +1039,23 @@ def cmd_setup(args):
             made = True
             applied = setup_mod.apply(items)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
-            raise Fail(6, "pitboard: setup: " + setup_mod.stopped_text(e, store.home(), fresh))
+            text, tell = setup_mod.stopped_text(e, store.home(), fresh)
+            raise Fail(6, "pitboard: setup: " + text, tell=tell)
         except OSError as e:
             if made:
                 raise
-            raise Fail(6, "pitboard: setup: " + setup_mod.home_stop_text(e, store.home(), fresh))
+            text, tell = setup_mod.home_stop_text(e, store.home(), fresh)
+            raise Fail(6, "pitboard: setup: " + text, tell=tell)
         left = any(i.name == "status line setting" and i.action.startswith("keep (it names") for i in items)
         back = setup_mod.read_back(setup_mod.claude_settings_path(), setup_mod.wrapper_path())
         if back is not True and not left:                     # P99 (b): Done only after the setting is read back
             said = setup_mod.describe(items, applied).rsplit("\n", 1)[0]
             where = leave._short(setup_mod.claude_settings_path())
-            raise Fail(6, said + "\nNOT done: the status line setting in " + where + (
-                " could not be read back." if back is None else
-                " was read back, and it is not taken as the path of Pit Board's wrapper.")
-                + "\nThe steps above were applied. `pitboard uninstall` shows how to take them back.")
+            how = (" could not be read back" if back is None else
+                   " was read back, and it is not taken as the path of Pit Board's wrapper")
+            raise Fail(6, said + "\nNOT done: the status line setting in " + where + how + ".\nThe steps above were applied.",
+                       tell=[f"Pit Board's setup applied its steps, but the status line setting in {where}{how}. "
+                             "`pitboard uninstall` shows how to take them back."])
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
@@ -1662,6 +1670,7 @@ def main(argv=None, stdout=None, stderr=None):
         code = out.code
     except Fail as e:
         out, code = Out(str(e)), e.code
+        out.tell = e.tell                                  # P20
     except store.Unread as e:                              # P66: said in the command's own line, by what and where
         out, code = Out(f"pitboard: {e}"), 1
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback

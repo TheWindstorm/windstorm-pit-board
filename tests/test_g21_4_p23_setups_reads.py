@@ -95,7 +95,7 @@ def stop_faults(label, code, out, err, names):
     for word in names:
         if word not in err:
             faults.append(f"{label}: the stop does not say {word!r}: {err.strip()!r}")
-    if "Nothing changed." not in err or "Next step: " not in err:
+    if "Nothing changed." not in err or "tell the person 1 of " not in err:       # P20: the step, in the block
         faults.append(f"{label}: the stop does not end in 'Nothing changed.' and one next step: {err.strip()[-300:]!r}")
     return faults
 

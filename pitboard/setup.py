@@ -30,7 +30,17 @@ NEXT = "then run setup once more."
 
 
 class Stop(ValueError):
-    """P65: setup cannot go on and has written nothing. The text says what happened and the one next step."""
+    """P65: setup cannot go on and has written nothing. The text says what happened; P20: `tell` is the person's one
+    next step, the lines of the numbered block printed last."""
+
+    def __init__(self, text, tell=()):
+        super().__init__(text)
+        self.tell = list(tell)
+
+
+def told(what, step):
+    """P20: the one line the person hears when setup stops: what setup did, then their one next step."""
+    return f"Pit Board's setup {what}. {step}, {NEXT}"
 
 
 class Stopped(RuntimeError):
@@ -74,7 +84,7 @@ def ask_first(items):
     backup are made there)? For everything else the plan writes (Pit Board's home): can a file be made in each folder,
     or the folder itself where it is not there yet? A no is a Stop, with nothing made. What the plan keeps is not
     asked about."""
-    mine, home = [], {}                                   # the settings file's noes; the home's, by folder
+    mine, home, spots = [], {}, []                        # the settings file's noes; the home's, by folder
     for it in items:
         if it.action.startswith("keep") or it.name_only or it.close is not None:
             continue
@@ -87,19 +97,24 @@ def ask_first(items):
         elif os.path.lexists(it.path):
             if not _can_write(it.path):
                 mine.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
+                spots.append(leave._short(it.path))
             if not _can_write(d):
                 mine.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
+                spots.append(leave._short(d))
         else:
             d, gone = _nearest(d)
             if not (os.path.isdir(d) and _can_write(d)):
                 mine.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
                             f"{leave._short(d)}{_mode(d)}" if gone else
                             f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
+                spots.append(leave._short(d))
     if mine or home:
         what = " and ".join((["the settings file"] if mine else []) + (["Pit Board's home"] if home else []))
+        spots += [leave._short(d) for d in home]
         raise Stop(f"stopped before any write: {what} cannot be written.\n"
-                   + "".join(f"  {n}\n" for n in mine + list(home.values()))
-                   + f"Nothing changed. Next step: give yourself write permission there, {NEXT}")
+                   + "".join(f"  {n}\n" for n in mine + list(home.values())) + "Nothing changed.",
+                   tell=[told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
+                              "Give yourself write permission there")])
 
 
 def stopped_text(e, home, made_home=False):
@@ -114,8 +129,9 @@ def stopped_text(e, home, made_home=False):
     rec = os.path.join(home, leave.SETUP_RECORD)
     if (left or made_home) and os.path.exists(rec):
         left.append(f"  the record of what setup did: {leave._short(rec)}")
+    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave._short(e.at.path)}"
     if not left and not e.kept:
-        return "\n".join(lines + [f"Nothing changed. Next step: put that right, {NEXT}"])
+        return "\n".join(lines + ["Nothing changed."]), [told(refused + ", and it changed nothing", "Put that right")]
     if left:
         lines += ["Written before the stop, and left on disk:"] + left
     if e.kept:                                                # never under uninstall's name: no record holds these
@@ -125,9 +141,12 @@ def stopped_text(e, home, made_home=False):
         lines.append(f"Nothing from step {n} on was written.")
     if own is not None and own not in e.done:                 # a write is whole or not at all (leave.write_atomic)
         lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
-    return "\n".join(lines + [
-        "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes "
-        f"{'the rest' if e.kept else 'these'} back." if left else f"Next step: put that right, {NEXT}"])
+    if not left:
+        return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave._short(p) for p in e.kept)
+                                         + ", which uninstall does not know (yours to delete)", "Put that right")]
+    return "\n".join(lines), [f"Pit Board's setup {refused}, and the steps before it are left on disk. Put that right "
+                              "and run setup once more; `pitboard uninstall --apply` takes "
+                              f"{'the rest' if e.kept else 'these'} back."]
 
 
 def home_stop_text(e, home, fresh):
@@ -139,10 +158,12 @@ def home_stop_text(e, home, fresh):
             except OSError:
                 pass
     left = fresh and os.path.lexists(home)
-    return ("stopped at its first write: Pit Board's home could not be made ready.\n"
-            f"  home: {leave._short(home)}\n  why: {why(e)}\n"
-            + ("Left on disk: that folder, new and not whole. " if left else "Nothing changed. ")
-            + f"Next step: put that right, {NEXT}")
+    return (("stopped at its first write: Pit Board's home could not be made ready.\n"
+             f"  home: {leave._short(home)}\n  why: {why(e)}\n"
+             + ("Left on disk: that folder, new and not whole." if left else "Nothing changed.")),
+            [told(f"could not make its home ready, {leave._short(home)} ({why(e)})"
+                  + (", and left that folder there, new and not whole" if left else ", and it changed nothing"),
+                  "Put that right")])
 
 
 def _root():
@@ -311,9 +332,10 @@ def _file_item(name, path, content, mode):
         old = None
     except OSError as e:
         raise Stop(f"a file of Pit Board's own could not be read: the {name}.\n  file: {leave._short(path)}\n"
-                   f"  why: {why(e)}\nSetup writes nothing over a file it could not read. Nothing changed.\n"
-                   "Next step: " + ("give yourself read permission on that file" if isinstance(e, PermissionError)
-                                    else "put that right") + f", {NEXT}")
+                   f"  why: {why(e)}\nSetup writes nothing over a file it could not read. Nothing changed.",
+                   tell=[told(f"changed nothing: it could not read a file of its own, {leave._short(path)}",
+                              "Give yourself read permission on that file" if isinstance(e, PermissionError)
+                              else "Put right what stops that file being read")])
     if old == content:
         action = "keep (already up to date)"
     elif old is None:
@@ -603,31 +625,39 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         src = _read(os.path.join(root, rel))
         if src is None:
             raise Stop(f"this copy of Pit Board is not whole: its {rel} could not be read.\n  in: {leave._short(root)}\n"
-                       f"Nothing changed. Next step: update the plugin or install it anew, {NEXT}")
+                       "Nothing changed.",
+                       tell=[told(f"changed nothing: the copy of Pit Board it runs from is not whole (its {rel} "
+                                  "could not be read)", "Update the plugin or install it anew")])
         items.append(_file_item("stable launcher copy", os.path.join(home, rel), src, mode))
     items.append(_file_item("stable launcher copy", os.path.join(home, stablecopy.MARKER),
                             f"{__version__}\n".encode("utf-8"), 0o644))       # copied-from (G21.4)
 
     where = f"  file: {leave._short(settings_path)}\n"       # P65: every stop says what happened and the next step
-    correct = f"Nothing changed. Next step: correct that file (Claude Code reads it too), {NEXT}"
+    correct, yours = "Nothing changed.", f"your settings file, {leave._short(settings_path)},"
+
+    def fix(what):                                            # P20: the person's step, in the block
+        return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
     try:
         with open(settings_path, encoding="utf-8") as f:
             settings = json.load(f)
     except FileNotFoundError:
         settings = {}
     except OSError as e:
-        raise Stop(f"the settings file could not be read.\n{where}  why: {why(e)}\nNothing changed. Next step: "
-                   + ("give yourself read permission on that file" if isinstance(e, PermissionError)
-                      else "put that right") + f", {NEXT}")
+        raise Stop(f"the settings file could not be read.\n{where}  why: {why(e)}\nNothing changed.",
+                   tell=[told(f"changed nothing: it could not read {yours[:-1]}",
+                              "Give yourself read permission on that file" if isinstance(e, PermissionError)
+                              else "Put right what stops that file being read")])
     except ValueError as e:                                   # never the file's own text: it can hold a secret
         at = f" (line {e.lineno}, column {e.colno})" if isinstance(e, json.JSONDecodeError) else ""
-        raise Stop(f"the settings file could not be read as JSON{at}.\n{where}{correct}")
+        raise Stop(f"the settings file could not be read as JSON{at}.\n{where}{correct}",
+                   tell=fix(f"{yours} could not be read as JSON{at}"))
     if not isinstance(settings, dict):
-        raise Stop(f"the settings file is not a JSON object.\n{where}{correct}")
+        raise Stop(f"the settings file is not a JSON object.\n{where}{correct}", tell=fix(f"{yours} is not a JSON object"))
     sl = settings.get("statusLine")
     if sl is not None and not isinstance(sl, dict) and setting:   # P23: there and not read is never "none before"
         raise Stop(f"the settings file's statusLine is not a JSON object.\n{where}Setup cannot tell what status "
-                   f"line of yours it holds, and puts nothing in its place.\n{correct}")
+                   f"line of yours it holds, and puts nothing in its place.\n{correct}",
+                   tell=fix(f"the statusLine in {yours} is not a JSON object"))
     current = sl.get("command") if isinstance(sl, dict) else None
     kind = leave.setting_kind(current, wpath)          # P99 (c): ours in a known form, changed by the person, unread
     if kind == "unread" and setting:

@@ -14,9 +14,15 @@ import stat
 import pytest
 
 import modes
-from pitboard import cli
+from pitboard import cli, leave
 
-NEXT = "Nothing changed. Next step: give yourself write permission there, then run setup once more.\n"
+
+
+def told(where):
+    """P20: the step is the person's, so it is the numbered block, printed last (wrapped by P28's own helper)."""
+    return "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([
+        f"Pit Board's setup changed nothing: it cannot write to {where}. Give yourself write permission there, then "
+        "run setup once more."]))
 HEAD = "pitboard: setup: stopped before any write: "
 
 
@@ -64,20 +70,22 @@ def no_home_and_none_can_be_made(home, monkeypatch):
     os.chmod(home / "shut", 0o555)
     monkeypatch.setenv("PITBOARD_HOME", str(home / "shut" / "pb"))
     return (HEAD + "Pit Board's home cannot be written.\n"
-            "  ~/shut/pb is not there, and it cannot be made: no write permission in ~/shut (mode 555)\n" + NEXT)
+            "  ~/shut/pb is not there, and it cannot be made: no write permission in ~/shut (mode 555)\n"
+            + told("~/shut"))
 
 
 def home_shut(home, monkeypatch):
     (home / "pb").mkdir(mode=0o700)
     os.chmod(home / "pb", 0o500)
-    return HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb (mode 500)\n" + NEXT
+    return HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb (mode 500)\n" + told("~/pb")
 
 
 def a_folder_in_the_home_shut(home, monkeypatch):
     (home / "pb" / "pitboard").mkdir(parents=True, mode=0o700)
     os.chmod(home / "pb", 0o700)
     os.chmod(home / "pb" / "pitboard", 0o555)
-    return HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb/pitboard (mode 555)\n" + NEXT
+    return (HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb/pitboard (mode 555)\n"
+            + told("~/pb/pitboard"))
 
 
 def the_settings_folder_and_the_home_shut(home, monkeypatch):
@@ -86,7 +94,7 @@ def the_settings_folder_and_the_home_shut(home, monkeypatch):
     os.chmod(home / ".claude", 0o555)
     return (HEAD + "the settings file and Pit Board's home cannot be written.\n"
             "  no write permission in its folder: ~/.claude (mode 555)\n"
-            "  no write permission in ~/pb (mode 500)\n" + NEXT)
+            "  no write permission in ~/pb (mode 500)\n" + told("~/.claude and ~/pb"))
 
 
 CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the_settings_folder_and_the_home_shut]
@@ -134,7 +142,10 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
                    + "  the record of what setup did: ~/pb/setup-record.json\n"
                    "Nothing from step 7 on was written.\n"
                    "Your settings file is as it was: ~/.claude/settings.json\n"
-                   "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes these back.\n"), err
+                   + "".join(ln + "\n" for ln in leave.tell_block([
+                       "Pit Board's setup stopped at step 7 of 8: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more; `pitboard uninstall --apply` takes these back."]))), err
     assert max(len(ln) for ln in err.splitlines()) <= 100
     assert sp.read_bytes() == before[".claude/settings.json"][1]
     after = listing(home)

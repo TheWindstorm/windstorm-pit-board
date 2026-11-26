@@ -450,7 +450,8 @@ def test_G18_1_P128_setup_makes_no_change_it_cannot_record(tmp_path, monkeypatch
             faults.append(f"{name}: the record is not named")
         if "Nothing changed." not in text:
             faults.append(f"{name}: does not say that nothing changed")
-        if "Next step: " not in text or "do not delete it" not in text:
+        if "tell the person 1 of " not in text or "do not delete it" not in " ".join(text.split()):   # P20: in the
+                                                                                                     # block, wrapped
             faults.append(f"{name}: no next step that says to move the record and not to delete it")
         if "unexpected error" in text or "Traceback" in text:
             faults.append(f"{name}: an error setup does not know")

@@ -17,7 +17,7 @@ import pytest
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
 
-STEP = "Move what the lines above name out of that folder, then run setup once more."
+STEP = "Move what is not Pit Board's out of that folder, then run setup once more."   # P20: in the person's block
 KEPT = "asks kept in the refused folder stay in it and are not shown from another folder"
 VARIABLE = "PITBOARD_HOME"
 HOMES = ["the default home", "a home the variable names"]
@@ -62,10 +62,11 @@ def test_G18_1_P132_the_step_said_first_is_the_move_and_taken_it_lets_setup_thro
         assert len(at) == 1 and len(why) == 1 and (pb / "notes-of-mine.txt").read_text() == "mine\n", err
         named = why[0].split(": ", 2)[2].split(", ")
         after, flat, said = lines[at[0] + 1:], " ".join(err.split()), " ".join(argv)
-        if not after or not after[0].startswith(STEP):
-            faults.append(f"{said}: the line after the home is not the move step: {after[:1]}")
-        if not err.rstrip().endswith("Nothing changed."):
-            faults.append(f"{said}: the refusal does not end with Nothing changed.")
+        first = " ".join(" ".join(after).split("tell the person 2 of ")[0].split())    # P20: the block's first line
+        if not after or after[0] != "Nothing changed.":
+            faults.append(f"{said}: the line after the home is not Nothing changed.: {after[:1]}")
+        if "tell the person 1 of " not in first or not first.endswith(STEP):
+            faults.append(f"{said}: the step said first, in the person's block, is not the move: {first!r}")
         if [ln for ln in lines if len(ln) > 100]:
             faults.append(f"{said}: a line is wider than 100 columns")
         if which == "the default home":
@@ -100,7 +101,8 @@ def test_G18_1_P132_a_home_that_is_the_persons_home_folder_names_nothing_to_move
         code, out, err = run_cli(*argv)
         assert code == 2 and "why: it is your home folder" in err, (code, out, err)
         assert STEP not in err and "Move " not in err, err
-        assert err.rstrip().endswith("Unset PITBOARD_HOME, or set it to a new, empty folder. Nothing changed."), err
+        assert " ".join(err.split()).endswith("Unset PITBOARD_HOME, or set it to a new, empty folder.") \
+            and "\nNothing changed.\n" in err, err                                    # P20: the step in the block
     assert sorted(os.listdir(home)) == [".claude", "letter.txt"]
 
 
@@ -123,7 +125,7 @@ def test_G18_1_P132_the_default_home_leading_to_the_home_folder_is_refused_witho
             faults.append(f"{' '.join(argv)}: the variable is not set, and the refusal speaks of {VARIABLE}")
         if STEP in err or "Move " in err:
             faults.append(f"{' '.join(argv)}: a move is said where no line names a thing to move")
-        if not err.rstrip().endswith("Nothing changed."):
-            faults.append(f"{' '.join(argv)}: the refusal does not end with Nothing changed.")
+        if "\nNothing changed.\n" not in err or "tell the person 1 of 1: " not in err:      # P20: then the block
+            faults.append(f"{' '.join(argv)}: the refusal does not say Nothing changed. before the person's block")
     assert sorted(os.listdir(home)) == [".claude", ".pitboard", "letter.txt"] and os.path.islink(home / ".pitboard")
     assert not faults, "\n".join(faults)

@@ -21,6 +21,11 @@ WRITE_ATOMIC = leave.write_atomic
 STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
 
 
+def told(said):
+    """P20: the step is the person's, so it is the numbered block, printed last (wrapped by P28's own helper)."""
+    return "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([said]))
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     home, pb = tmp_path / "home", tmp_path / "pb"
@@ -67,33 +72,36 @@ def unread(home):
     return ("pitboard: setup: the settings file could not be read.\n"
             "  file: ~/.claude/settings.json\n"
             "  why: Permission denied\n"
-            f"Nothing changed. Next step: give yourself read permission on that file, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it could not read your settings file, ~/.claude/settings.json. "
+                   "Give yourself read permission on that file, then run setup once more."))
 
 
 def not_json(home):
     (home / ".claude" / "settings.json").write_text('{"statusLine": {\n  "type" "command"}}\n')
     return ("pitboard: setup: the settings file could not be read as JSON (line 2, column 10).\n"
             "  file: ~/.claude/settings.json\n"
-            f"Nothing changed. Next step: correct that file (Claude Code reads it too), {NEXT}\n")
+            + told("Pit Board's setup changed nothing: your settings file, ~/.claude/settings.json, could not be read as JSON (line 2, "
+                   "column 10). Correct that file (Claude Code reads it too), then run setup once more."))
 
 
 def not_an_object(home):
     (home / ".claude" / "settings.json").write_text('["a", "list"]\n')
     return ("pitboard: setup: the settings file is not a JSON object.\n"
             "  file: ~/.claude/settings.json\n"
-            f"Nothing changed. Next step: correct that file (Claude Code reads it too), {NEXT}\n")
+            + told("Pit Board's setup changed nothing: your settings file, ~/.claude/settings.json, is not a JSON object. "
+                   "Correct that file (Claude Code reads it too), then run setup once more."))
 
 
 def file_no_write(home):
     os.chmod(home / ".claude" / "settings.json", 0o444)
     return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
-            f"Nothing changed. Next step: give yourself write permission there, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json. Give yourself write permission there, then run setup once more."))
 
 
 def folder_no_write(home):
     os.chmod(home / ".claude", 0o555)
     return (STEP + "  no write permission in its folder: ~/.claude (mode 555)\n"
-            f"Nothing changed. Next step: give yourself write permission there, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude. Give yourself write permission there, then run setup once more."))
 
 
 def both_no_write(home):                               # as seen 2026-11-24: the file 444 in a 555 folder
@@ -101,14 +109,15 @@ def both_no_write(home):                               # as seen 2026-11-24: the
     os.chmod(home / ".claude", 0o555)
     return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
             "  no write permission in its folder: ~/.claude (mode 555)\n"
-            f"Nothing changed. Next step: give yourself write permission there, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json and ~/.claude. "
+                   "Give yourself write permission there, then run setup once more."))
 
 
 def no_file_folder_no_write(home):
     os.unlink(home / ".claude" / "settings.json")
     os.chmod(home / ".claude", 0o555)
     return (STEP + "  no write permission in its folder: ~/.claude (mode 555)\n"
-            f"Nothing changed. Next step: give yourself write permission there, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude. Give yourself write permission there, then run setup once more."))
 
 
 def no_folder_and_none_can_be_made(home):
@@ -116,7 +125,7 @@ def no_folder_and_none_can_be_made(home):
     os.rmdir(home / ".claude")
     os.chmod(home, 0o555)
     return (STEP + "  ~/.claude is not there, and it cannot be made: no write permission in ~ (mode 555)\n"
-            f"Nothing changed. Next step: give yourself write permission there, {NEXT}\n")
+            + told("Pit Board's setup changed nothing: it cannot write to ~. Give yourself write permission there, then run setup once more."))
 
 
 CASES = [unread, not_json, not_an_object, file_no_write, folder_no_write, both_no_write, no_file_folder_no_write,
@@ -208,12 +217,16 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     if backup_stays:
         tail = ["From step 7 on, only this was written; uninstall does not know it (yours to delete):",
                 f"  ~/.claude/{baks[0] if baks else '?'}",
-                "Your settings file is as it was: ~/.claude/settings.json",
-                "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes the rest back."]
+                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
+                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
+                "and the steps before it are left on disk. Put that right and run setup once more; "
+                "`pitboard uninstall --apply` takes the rest back."])
     else:
         tail = ["Nothing from step 7 on was written.",
-                "Your settings file is as it was: ~/.claude/settings.json",
-                "Next step: put that right and run setup once more; `pitboard uninstall --apply` takes these back."]
+                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
+                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
+                "and the steps before it are left on disk. Put that right and run setup once more; "
+                "`pitboard uninstall --apply` takes these back."])
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
         faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
     named = sorted(ln.split(": ", 1)[1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])
@@ -261,5 +274,7 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
         "pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
         "  home: ~/shut/pb\n"
         "  why: Permission denied\n"
-        f"Nothing changed. Next step: put that right, {NEXT}\n"), err
+        "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([
+            "Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
+            "nothing. Put that right, then run setup once more."]))), err
     assert os.listdir(shut) == [] and tree(home) == before

@@ -763,7 +763,7 @@ def test_G18_1_setup_refuses_a_home_that_is_not_pit_boards_alone(tmp_path, monke
         code, out, err = run_cli(*a)
         assert code == 2 and "setup refused" in err and "not a folder for Pit Board alone" in err, (code, out, err)
         assert ("it is your home folder" if where == "your home folder" else "notes.txt") in err
-        assert err.rstrip().endswith("Nothing changed.")
+        assert "\nNothing changed.\n" in err and "tell the person 1 of " in err      # P20: then the block
     assert tree(tmp_path) == before and _still(target, mine)
 
 

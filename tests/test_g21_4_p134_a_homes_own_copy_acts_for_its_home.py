@@ -300,7 +300,8 @@ def test_G21_4_P134_setups_refusal_by_a_homes_own_copy_speaks_of_no_variable_the
     (w.other / "notes-of-mine.txt").write_text("mine\n")
     rc, said = w.take("~/other-pb/bin/pitboard setup --minimal", variable=False)
     assert rc == 2 and "home: ~/other-pb" in said, (rc, said)
-    assert "Move what the lines above name out of that folder, then run setup once more. Nothing changed." in said, said
+    assert "Move what is not Pit Board's out of that folder, then run setup once more." in " ".join(said.split()) \
+        and "\nNothing changed.\n" in said, said                                    # P20: the step in the block
     assert "PITBOARD_HOME" not in said, said
     rc, said = w.take("~/other-pb/bin/pitboard setup --minimal", variable=True)    # set by the person: its words are said
     assert rc == 2 and "Or unset PITBOARD_HOME, or set it to a new, empty folder" in said, said
