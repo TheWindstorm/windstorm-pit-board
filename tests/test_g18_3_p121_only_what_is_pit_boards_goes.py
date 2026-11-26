@@ -12,12 +12,25 @@ import json
 import os
 import subprocess
 
+import pytest
+
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave as L
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
 FOLDERS = ("state", "update", "update/generation-shown", "bin", "pitboard")
-PLANTS = ("an empty folder", "a link to an empty folder", "a link to a file", "a link to a folder with a file in it")
+CLOSED = []                                           # the folders made unlistable, opened again after each test
+
+
+@pytest.fixture(autouse=True)
+def reopen():
+    yield
+    while CLOSED:
+        os.chmod(CLOSED.pop(), 0o700)
+
+
+PLANTS = ("an empty folder", "a link to an empty folder", "a link to a file", "a link to a folder with a file in it",
+          "a link to a folder that cannot be listed")
 
 
 def world(root, monkeypatch):
@@ -42,6 +55,9 @@ def world(root, monkeypatch):
     (outside / "full").mkdir()
     (outside / "full" / "kept.txt").write_text("the person's words\n")
     (outside / "file.txt").write_text("the person's words\n")
+    (outside / "closed").mkdir()                       # nothing is asked of what a link points to: this one cannot
+    os.chmod(outside / "closed", 0)                    # be listed, and the outcome is the same
+    CLOSED.append(str(outside / "closed"))
     return home, pb, outside
 
 
@@ -51,7 +67,8 @@ def plant(pb, outside, folder, what):
         p.mkdir()
     else:
         os.symlink(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
-                                  "a link to a folder with a file in it": "full"}[what]), str(p))
+                                  "a link to a folder with a file in it": "full",
+                                  "a link to a folder that cannot be listed": "closed"}[what]), str(p))
     return p
 
 
@@ -72,7 +89,7 @@ def entry(p):
 
 
 def tree(root):
-    return sorted((os.path.relpath(os.path.join(d, n), root), entry(os.path.join(d, n)))
+    return sorted((os.path.relpath(os.path.join(d, n), root), entry(os.path.join(d, n)), os.lstat(os.path.join(d, n)).st_mode)
                   for d, dirs, files in os.walk(root) for n in dirs + files)
 
 
@@ -96,10 +113,14 @@ def test_G18_3_P121_a_folder_or_a_link_that_is_not_pit_boards_is_never_removed_a
         was, out_was = entry(mine), tree(outside)
         if f"{folder}/persons-own" not in [f.rstrip("/") for f in L.foreign(str(pb))]:
             faults.append(f"{where}: the home's own read does not name it as not Pit Board's")
-        code_plan, plan = run()
-        if entry(mine) != was:
-            faults.append(f"{where}: the plan changed it")
-        code, done = run("--apply")
+        try:
+            code_plan, plan = run()
+            if entry(mine) != was:
+                faults.append(f"{where}: the plan changed it")
+            code, done = run("--apply")
+        except Exception as e:  # noqa: BLE001 - a fault of this plant; the others are still tried
+            faults.append(f"{where}: uninstall ended in {type(e).__name__}: {e}")
+            continue
         if entry(mine) != was:
             faults.append(f"{where}: --apply left {entry(mine)} where the person's {was} was")
         if tree(outside) != out_was:
