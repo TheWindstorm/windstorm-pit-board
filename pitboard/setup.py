@@ -304,7 +304,16 @@ class Item:
 
 
 def _file_item(name, path, content, mode):
-    old = _read(path)
+    try:                                        # P23: three answers; there and not read is never "create"
+        with open(path, "rb") as f:
+            old = f.read()
+    except FileNotFoundError:
+        old = None
+    except OSError as e:
+        raise Stop(f"a file of Pit Board's own could not be read: the {name}.\n  file: {leave._short(path)}\n"
+                   f"  why: {why(e)}\nSetup writes nothing over a file it could not read. Nothing changed.\n"
+                   "Next step: " + ("give yourself read permission on that file" if isinstance(e, PermissionError)
+                                    else "put that right") + f", {NEXT}")
     if old == content:
         action = "keep (already up to date)"
     elif old is None:
@@ -616,6 +625,9 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     if not isinstance(settings, dict):
         raise Stop(f"the settings file is not a JSON object.\n{where}{correct}")
     sl = settings.get("statusLine")
+    if sl is not None and not isinstance(sl, dict) and setting:   # P23: there and not read is never "none before"
+        raise Stop(f"the settings file's statusLine is not a JSON object.\n{where}Setup cannot tell what status "
+                   f"line of yours it holds, and puts nothing in its place.\n{correct}")
     current = sl.get("command") if isinstance(sl, dict) else None
     kind = leave.setting_kind(current, wpath)          # P99 (c): ours in a known form, changed by the person, unread
     if kind == "unread" and setting:
@@ -671,9 +683,28 @@ def record_fault(home):
             return ""
         if not raw.strip():
             return "it is empty"
-        leave.read_object(path)
+        rec = leave.read_object(path)
     except leave.Unread as e:
         return str(e).replace(path, "it", 1) if str(e).startswith(path) else str(e)
+    return _kinds_fault(rec)
+
+
+def _kinds_fault(rec):
+    """P23: a record that reads as an object and holds a value of the wrong kind is not one setup can add to, and is
+    never read as empty: "" when each list setup adds to is a list of the kind setup writes (or is not there); else
+    which one is not."""
+    def texts(v):
+        return v is None or (isinstance(v, list) and all(isinstance(x, str) for x in v))
+    files = rec.get("files")
+    if files is not None and not (isinstance(files, list) and all(isinstance(e, dict) for e in files)):
+        return 'its "files" is not a list of objects'
+    for e in files or []:
+        for key in ("backups", "made_dirs"):
+            if not texts(e.get(key)):
+                return f'a "{key}" in its "files" is not a list of texts'
+    for key in ("made", "folders"):
+        if not texts(rec.get(key)):
+            return f'its "{key}" is not a list of texts'
     return ""
 
 
