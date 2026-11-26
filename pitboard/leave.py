@@ -185,7 +185,11 @@ def read_bytes(path):
 
 def read_object(path):
     """A JSON object; None when the file is missing; Unread when it cannot be read or is not an object."""
-    raw = read_bytes(path)
+    return _object_of(read_bytes(path), path)
+
+
+def _object_of(raw, path):
+    """read_object's answer for bytes already in hand (P139: a plan reads what an earlier step would have written)."""
     if raw is None:
         return None
     try:
@@ -905,11 +909,14 @@ def made_dirs_off(path, entry, census, apply):
         going = {os.path.basename(d)}
 
 
-def settings_back(path, home, entry, census, apply):
-    """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it."""
+def settings_back(path, home, entry, census, apply, plan=None):
+    """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
+    P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
+    file, so that a later step answers for the file as it would stand then, as it does in the run that changes it."""
     wpath = os.path.join(home, WRAPPER)
+    planned = plan is not None and path in plan
     try:
-        raw = read_bytes(path)
+        raw = plan[path] if planned else read_bytes(path)
         if raw is None:
             return True
         if entry and entry.get("after_sha256") == sha256(raw):
@@ -919,12 +926,14 @@ def settings_back(path, home, entry, census, apply):
                     os.remove(path)
                 else:
                     write_atomic(path, before, entry.get("before_mode") or os.stat(path).st_mode & 0o777)
+            elif plan is not None:
+                plan[path] = before if before is None or isinstance(before, bytes) else before.encode("utf-8")
             census.gone(f"status line setting in {_short(path)}",
                         "put back byte for byte" if before is not None else "file removed: there was none before")
             if before is None:
                 made_dirs_off(path, entry, census, apply)
             return True
-        d = read_object(path)
+        d = _object_of(raw, path) if planned else read_object(path)
         sl = d.get("statusLine")
         kind = setting_kind(sl.get("command"), wpath) if isinstance(sl, dict) else "other"      # P99 (c)
         if kind == "other":
@@ -980,6 +989,8 @@ def settings_back(path, home, entry, census, apply):
                              "it: you changed it, left as it is")
         if apply:
             write_atomic(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
+        elif plan is not None:
+            plan[path] = (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
                     + ("; your own status line is back" if old else "")
                     + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
@@ -1545,16 +1556,30 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                                                               # P131: and the folders it names are gone through
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
-    settings_ok = {}
-    for h in homes:                                           # then the person's settings files, so a running
-        rec = records.get(h, {})                              # session's status line goes back to their own
-        if rec is None:
-            settings_ok[h] = False
-            continue
+    settings_ok, plan, said = {}, None if apply else {}, {}
+
+    def back(p, h, e):                                        # P139: one census line for one file, the last answer
+        n = len(census.rows)                                  # standing (two homes may each put the same file back)
+        ok = settings_back(p, h, e, census, apply, plan)
+        new = [r for r in census.rows[n:] if r[0] != "kept" and r[1] == f"status line setting in {_short(p)}"]
+        if new and said.get(p) in census.rows:
+            census.rows.remove(said[p])
+        if new:
+            said[p] = new[-1]
+        return ok
+    files_of = {}
+    for h in homes * len(homes):                              # then the person's settings files, so a running
+        rec = records.get(h, {})                              # session's status line goes back to their own.
+        if rec is None:                                       # P139: once round for each home, so that where a step
+            settings_ok[h] = False                            # put back a setting that runs the wrapper of a home
+            continue                                          # this run takes off, that home's own step answers
         files = {e["path"]: e for e in rec.get("files", []) if isinstance(e, dict) and isinstance(e.get("path"), str)}
         files.setdefault(os.path.join(claude_dir(), "settings.json"), None)
-        settings_ok[h] = all([settings_back(p, h, e, census, apply) for p, e in files.items()])
-        for p, e in files.items():                           # only the backups setup's record lists (P29)
+        files_of[h] = files
+        settings_ok[h] = all([back(p, h, e) for p, e in files.items()])
+    for h in homes:                                           # P139: the backups, once every step has answered
+        rec = records.get(h, {})
+        for p, e in files_of.get(h, {}).items():             # only the backups setup's record lists (P29)
             if any(p == nb[0] for nb in census.not_back):     # P128: never "yours to keep or delete" where the
                 others = _backups(p)                          # status line is not back: the place to look
                 if others:
