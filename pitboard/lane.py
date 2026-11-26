@@ -90,23 +90,31 @@ def lane_name(session_title=None, transcript_path=None):
 
 class MapUnread(Exception):
     """P103: the lane map is there and could not be read. Never an empty map: a write over it would lose every
-    session's row, and a session's key is promised never to change."""
+    session's row, and a session's key is promised never to change. `why` is the reason alone (P66)."""
+
+    def __init__(self, why, path):
+        super().__init__(f"the lane map could not be read ({why}): {_short(path)}")
+        self.why = why
+
+
+def _load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def read_map():
     """The lane map; {} when the file is not there. P103: MapUnread when it is there and is not a JSON object that
-    can be read. Whoever would write the map reads it first, so an unread map is never written over."""
+    can be read. Whoever would write the map reads it first, so an unread map is never written over. P66: a read
+    that fails is made once more before that is said."""
     path = map_path()
     try:
-        with open(path, encoding="utf-8") as f:
-            m = json.load(f)
+        m = store.twice(lambda: _load(path), (ValueError,))
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as e:
-        why = "not JSON" if isinstance(e, ValueError) else type(e).__name__
-        raise MapUnread(f"the lane map could not be read ({why}): {_short(path)}")
+        raise MapUnread("not JSON" if isinstance(e, ValueError) else type(e).__name__, path)
     if not isinstance(m, dict):
-        raise MapUnread(f"the lane map could not be read (not an object): {_short(path)}")
+        raise MapUnread("not an object", path)
     return m
 
 
@@ -166,8 +174,15 @@ def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
 def which():
     """P24: the stop of a command with no lane. It says how many lanes this computer has and names none: their keys
     are made from other sessions' names and folders, and this line lands in the transcript of whichever agent ran the
-    command. The next step leads the agent to its own key, from where it was told it. Short lines: none is cut."""
-    n = len(store.lane_keys())
+    command. The next step leads the agent to its own key, from where it was told it. Short lines: none is cut.
+    P66: a lanes folder that could not be read is said as that, never as "no lane yet"."""
+    try:
+        n = len(store.lane_keys())
+    except store.Unread as e:
+        return (f"pitboard: which lane? Pass --lane KEY. The lanes folder could not be read ({e.why}):\n"
+                f"  {_short(e.path)}\n"
+                'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+                "and the session start set it as PITBOARD_LANE.")
     has = f"{n} lane{'' if n == 1 else 's'}" if n else "no lane yet"
     return (f"pitboard: which lane? Pass --lane KEY. This computer has {has}.\n"
             'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
@@ -187,7 +202,8 @@ def find(flag=None, environ=None):
         try:
             row = read_map().get(sid)
         except MapUnread as e:                            # P103: said in the command's own line; short lines
-            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n" + which())
+            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n"
+                         + which()) from e
         if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
             return row["lane"]
     raise NoLane(which())

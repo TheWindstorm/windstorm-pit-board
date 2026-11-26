@@ -98,14 +98,14 @@ def test_G10_4_unknown_or_bad_input_prints_nothing(stdin):
     assert status(stdin) == (0, "", "")
 
 
-def test_G10_4_errors_print_nothing(monkeypatch):
+def test_G10_4_an_error_is_said_never_shown_as_nothing(monkeypatch):      # P66: until then it printed nothing
     L.resolve(SID, "API Server")
     add()
 
     def boom(*a, **k):
         raise RuntimeError("disk on fire")
     monkeypatch.setattr(s, "read_state", boom)
-    assert status({"session_id": SID}) == (0, "", "")
+    assert status({"session_id": SID}) == (0, "Pit Board could not read its asks (RuntimeError)", "")
 
 
 def test_G10_6_session_name_sets_lane_name_once_a_minute(home, monkeypatch):

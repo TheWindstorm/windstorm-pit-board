@@ -880,8 +880,18 @@ def _note_session_name(sid, name, row):
     return None
 
 
+def _unread(out, why):
+    """P66: the status line's answer for a read that could not be made: said, with the one command that says more
+    (`version` names what and where), never nothing and never kept for the wrapper. `status --json` says ok false,
+    and null for the asks and their ids, never an empty list. The exit stays 0: the wrapper shows what was printed."""
+    out.message = f"Pit Board could not read its asks ({why})" + launch._copy_cmd("version")
+    out.ids, out.asks, out.ok, out.data = None, None, False, {"could_not_read": why}
+    return out
+
+
 def cmd_status(args, stdin=None):
-    """G10: one line, no newline, nothing when nothing is open; never fails loudly (G10.4)."""
+    """G10: one line, no newline; never fails loudly (G10.4). Nothing only when the reads were made and nothing is
+    open (P66): a read that could not be made is said in the segment's place."""
     out = Out("")
     out.raw, out.nonl = True, True
     try:
@@ -892,9 +902,11 @@ def cmd_status(args, stdin=None):
         if sid and not args.lane:
             try:
                 row = lane.read_map().get(sid)
-            except lane.MapUnread:                        # P103: never written over; no segment (P66 gives it words)
-                return out
-            if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
+            except lane.MapUnread as e:                   # P103: never written over; P66: said
+                return _unread(out, "lane map: " + e.why)
+            if row is not None and not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
+                return _unread(out, "lane map: no lane in this session's row")   # a missing field is not "no session"
+            if row is not None:
                 key, mapped, name_due = row["lane"], True, None
                 try:
                     name_due = _note_session_name(sid, inp.get("session_name"), row)
@@ -903,8 +915,9 @@ def cmd_status(args, stdin=None):
         if key is None:
             try:
                 key = lane.find(args.lane)
-            except lane.NoLane:
-                return out
+            except lane.NoLane as e:                      # no lane: nothing; a map that could not be read: said (P66)
+                unread = e.__cause__
+                return _unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread) else out
         cfg = store.config()
         st = store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
@@ -915,7 +928,10 @@ def cmd_status(args, stdin=None):
         note = None
         if out.message and not plain:                     # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
-            address, note = page.door()
+            try:
+                address, note = page.door()
+            except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
+                address, note = None, None
             if address:
                 out.data = {"page": page.path(), "link": address}
                 out.message = page.link(out.message, address)
@@ -929,8 +945,10 @@ def cmd_status(args, stdin=None):
                 _keep_segment(t0, inp, sid, key, out.message, until, plain)
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
-    except Exception:  # noqa: BLE001
-        out.message, out.ids, out.asks = "", [], []
+    except store.Unread as e:                             # P66: an error is never shown as nothing
+        _unread(out, f"{e.what}: {e.why}")
+    except Exception as e:  # noqa: BLE001
+        _unread(out, type(e).__name__)
     finally:
         try:
             store.clear_leftovers()                       # P62: what a run cut at a write left, once it is old
@@ -1272,7 +1290,8 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    said = _self_update_lines() + _config_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
+    said = (_self_update_lines() + _config_lines(store.home()) + _unread_lines(store.home())
+            + _open_lines(store.home()) + _setting_lines(store.home()))
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))
@@ -1318,6 +1337,33 @@ def _step_lines(home, said):
         return ["what else that step changes could not be read; its plan form (without --apply) shows it"]
     return (["that step also changes:"] + [f"  {name}: {what}" + (f", {len(its)} files" if len(its) > 1 else "")
                                            for (name, what), its in also.items()]) if also else []
+
+
+def _unread_lines(home):
+    """P66: what the status line reads, read here for every lane, so that the one command its could-not-read segment
+    names says what and where. Lane keys are not named here (P24): `pitboard list --all-lanes` names them."""
+    lines = []
+    try:
+        from . import leave
+        try:
+            lane.read_map()
+        except lane.MapUnread as e:
+            lines.append(str(e))
+        try:
+            keys = store.lane_keys()
+        except store.Unread as e:
+            lines.append(str(e))
+            keys = []
+        n = sum(1 for k in keys if not os.access(store.log_path(k), os.R_OK))
+        if n:
+            lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
+                         f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
+        st = os.path.join(home, "state")
+        if os.path.isdir(st) and not os.access(st, os.W_OK | os.X_OK):
+            lines.append(f"the state folder cannot be written: {leave._short(st)} (asks are read from the logs each time)")
+    except Exception:  # noqa: BLE001                  # never fails `version`
+        pass
+    return lines
 
 
 def _config_lines(home):
@@ -1467,7 +1513,8 @@ def _emit(out, as_json, code, stdout, stderr):
         from . import leave
         block = "\n" + "\n".join(leave.tell_block(tell))
     if as_json:
-        stdout.write(json.dumps({"ok": code == 0, "exit": code, "message": out.message + block, "ids": out.ids,
+        stdout.write(json.dumps({"ok": code == 0 and getattr(out, "ok", True), "exit": code,   # P66: status's unread
+                                 "message": out.message + block, "ids": out.ids,
                                  "asks": out.asks, "data": dict(out.data, tell=tell) if tell else out.data},
                                 ensure_ascii=False) + "\n")
         return
@@ -1520,6 +1567,8 @@ def main(argv=None, stdout=None, stderr=None):
         code = out.code
     except Fail as e:
         out, code = Out(str(e)), e.code
+    except store.Unread as e:                              # P66: said in the command's own line, by what and where
+        out, code = Out(f"pitboard: {e}"), 1
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
     _emit(out, as_json, code, stdout, stderr)

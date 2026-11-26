@@ -46,6 +46,31 @@ class LaneBusy(RuntimeError):
     """The lane lock was not free in time (exit code 7)."""
 
 
+class Unread(Exception):
+    """P66: a read a decision hangs on could not be made: the thing is there, or may be, and could not be read.
+    Never an OSError, so no reader takes it for "not there". Its text is a whole sentence for a command's own line."""
+
+    def __init__(self, what, path, why):
+        from . import leave
+        super().__init__(f"the {what} could not be read ({why}): {leave._short(path)}")
+        self.what, self.path, self.why = what, path, why
+
+
+AGAIN_SECONDS = 0.05
+
+
+def twice(read, also=()):
+    """P66: a read that fails once is made again before anything is said, so a file caught mid-write is not shown as
+    could-not-read. "Not there" is an answer and is raised at once; the second failure is raised as it came."""
+    try:
+        return read()
+    except FileNotFoundError:
+        raise
+    except (OSError,) + tuple(also):
+        time.sleep(AGAIN_SECONDS)
+        return read()
+
+
 # ---------------------------------------------------------------- paths (G2.1, G2.2)
 
 def home():
@@ -230,15 +255,23 @@ class LaneLock:
 
 # ---------------------------------------------------------------- reading (G2.8)
 
+def _open_log(path, start):
+    with open(path, "rb") as f:
+        f.seek(start)
+        return f.read()
+
+
 def read_from(key, start=0):
     """Complete lines of the log from byte `start`: (events, bad_count, end), where `end`
-    is the offset just after the last complete line (a torn last line is left for later)."""
+    is the offset just after the last complete line (a torn last line is left for later).
+    P66: a log that is not there is an empty one; one that is there and cannot be read is Unread."""
+    path = log_path(key)
     try:
-        with open(log_path(key), "rb") as f:
-            f.seek(start)
-            raw = f.read()
+        raw = twice(lambda: _open_log(path, start))
     except FileNotFoundError:
         return [], 0, start
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
     cut = raw.rfind(b"\n") + 1
     events, bad = contract.read_events(raw[:cut])
     return events, bad, start + cut
@@ -251,17 +284,25 @@ def read_log(key):
 
 
 def log_size(key):
+    """P66: 0 for a log that is not there; Unread, never 0, for one whose size could not be read."""
+    path = log_path(key)
     try:
-        return os.path.getsize(log_path(key))
-    except OSError:
+        return twice(lambda: os.path.getsize(path))
+    except FileNotFoundError:
         return 0
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
 
 
 def lane_keys():
+    """P66: no lane for a lanes folder that is not there; Unread, never "none", for one that could not be read."""
+    path = os.path.join(home(), "lanes")
     try:
-        names = os.listdir(os.path.join(home(), "lanes"))
-    except OSError:
+        names = twice(lambda: os.listdir(path))
+    except FileNotFoundError:
         return []
+    except OSError as e:
+        raise Unread("lanes folder", path, type(e).__name__)
     return sorted(n[:-6] for n in names if n.endswith(".jsonl"))
 
 
@@ -384,14 +425,15 @@ def rebuild_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
 
 def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
     """G2.7: the cache, rebuilt first when its log_bytes differs from the log on disk.
-    If the lock is busy, fold without writing (readers never fail on a busy lane)."""
+    If the lock is busy, fold without writing (readers never fail on a busy lane). P66: nor on a cache or a lock
+    that cannot be written: the log is read and its asks are the answer. A log that cannot be read is Unread."""
     cfg = cfg or config()
     st = read_json(state_path(key))
     if _cache_fresh(st, log_size(key)):
         return st
     try:
         return rebuild_state(key, cfg, lock_timeout)
-    except LaneBusy:
+    except (LaneBusy, OSError):
         fold = _Fold(key)
         return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
