@@ -120,7 +120,7 @@ def test_G6_2_show_every_field_and_event_oldest_first():
     run("ok", "A1", "--lane", "api")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and "title: Merge #651 now?" in out and "detail: the long story" in out
-    ev_lines = out.split("events:\n")[1].splitlines()
+    ev_lines = [ln for ln in out.split("events:\n")[1].splitlines() if not ln.startswith("      ")]   # P89: wrapped
     assert [ln.split()[3] for ln in ev_lines] == ["asked", "answered"] and "ET" in ev_lines[0]
     assert len(js("show", "A1", "--lane", "api")["data"]["events"]) == 2
 
@@ -309,8 +309,11 @@ def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_
 
 
 def test_G6_8_text_fits_in_100_columns():
-    add("--detail", "word " * 300)
+    """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py); a command's own line is
+    still cut at 100 columns."""
+    code, out, _ = add("--detail", "word " * 300, title="Merge " + "the long branch " * 7)
+    assert code == 0 and max(len(ln) for ln in out.splitlines()) == 100 and out.splitlines()[0].endswith("…")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and max(len(ln) for ln in out.splitlines()) <= 100
-    assert any(ln.endswith("…") for ln in out.splitlines())
+    assert not any(ln.endswith("…") for ln in out.splitlines()) and out.count("word") == 600   # the field and its event
     assert cli.fit("x" * 150) == "x" * 99 + "…" and cli.fit("short") == "short"

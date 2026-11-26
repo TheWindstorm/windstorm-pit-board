@@ -53,6 +53,43 @@ def wrap_whole(text, width):
     return out + ([line] if line else [])
 
 
+def wrap(text, width, indent=""):
+    """P89: `text` over as many lines as it needs at `width` columns, broken between words, every word kept and none
+    cut; only a word wider than a line is broken, where the line ends. Lines after the first begin with `indent`."""
+    out = []
+    for part in str(text).split("\n"):
+        lead = part[: len(part) - len(part.lstrip(" "))]     # the spaces a line begins with are its own
+        line = ""
+        for n, word in enumerate(part.lstrip(" ").split(" ")):
+            word = word if n else lead + word
+            both = word if not n or not line else line + " " + word
+            if cols(both) <= width - (cols(indent) if out else 0):
+                line = both
+                continue
+            if n:
+                out.append(((indent if out else "") + line).rstrip(" "))
+            room = width - (cols(indent) if out else 0)
+            while cols(word) > room:
+                piece = wrap_whole(word, room)[0]
+                out.append((indent if out else "") + piece)
+                word = word[len(piece):]
+                room = width - cols(indent)
+            line = word
+        out.append(((indent if out else "") + line).rstrip(" "))
+    return out
+
+
+def cut_show(text, width, way):
+    """P89: as cut, and a line that is cut ends with the way to read its ask whole. Where the width has no room for
+    the way after the cut, the way stands whole on the line or lines under it."""
+    if cols(text) <= width:
+        return text
+    room = width - cols(way) - 1
+    if room >= 1:
+        return cut(text, room) + " " + way
+    return "\n".join([cut(text, width)] + wrap(way, width))
+
+
 def width_of(flag_value=None, environ=None):
     """G11.4: --width, else COLUMNS, else 100."""
     if flag_value:
@@ -76,11 +113,11 @@ def plain_wanted(plain_flag=False, environ=None):
 class _Row:
     """One output line: plain text, plus the flag label to colour once the line is cut."""
 
-    def __init__(self, text, label=None, f=None):
-        self.text, self.label, self.f = text, label, f
+    def __init__(self, text, label=None, f=None, way=None):
+        self.text, self.label, self.f, self.way = text, label, f, way      # P89: way, the command for the ask whole
 
     def out(self, width, plain):
-        t = cut(self.text, width)
+        t = cut_show(self.text, width, self.way) if self.way else cut(self.text, width)
         if self.label and not plain and self.label in t:
             t = t.replace(self.label, flags.paint(self.label, self.f), 1)
         return t
@@ -158,10 +195,11 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         f = fl[a["uid"]]
         lab = flags.label(f)
         head = f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {ages[a['uid']]:<{age_w}}  "
-        rows.append(_Row(head + _title(a, tz, now_dt), lab, f))
+        way = f"pitboard show {a['ask']}"                     # P89: a line that is cut ends with it
+        rows.append(_Row(head + _title(a, tz, now_dt), lab, f, way))
         second = _second_line(a)
         if second:
-            rows.append(_Row(" " * cols(head) + second))
+            rows.append(_Row(" " * cols(head) + second, way=way))
     if more > 0:
         rows.append(_Row(f"(+{more} more: pitboard list)"))
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
@@ -184,8 +222,9 @@ def _when(a):
         if a.get("status") != "open" else a.get("asked_at")
 
 
-def history_rows(asks, tz, now_dt, cfg):
-    """One line per ask (G11.3): ID, flag, status word, day, title, answer."""
+def history_rows(asks, tz, now_dt, cfg, lane=False):
+    """One line per ask (G11.3): ID, flag, status word, day, title, answer. P89: a line that is cut ends with the
+    command that shows its ask whole, with the ask's lane in it when `lane` (a list of more than one lane)."""
     if not asks:
         return []
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in asks}
@@ -200,7 +239,7 @@ def history_rows(asks, tz, now_dt, cfg):
         word = flags.word(f, a.get("status"))
         text = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {days[a['uid']]:<{day_w}}  "
                 f"{_title(a, tz, now_dt)}{_closed_tail(a)}")
-        rows.append(_Row(text, lab, f))
+        rows.append(_Row(text, lab, f, f"pitboard show {a['ask']}" + (f" --lane {a.get('lane')}" if lane else "")))
     return rows
 
 
@@ -260,8 +299,8 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
     if not ordered:
         return [], ""
     lead = max(cols(name(a)) for a in ordered)
-    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f)
-            for a, r in zip(ordered, history_rows(ordered, tz, now_dt, cfg))]
+    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f, r.way)
+            for a, r in zip(ordered, history_rows(ordered, tz, now_dt, cfg, lane=True))]
     return ordered, "\n".join(r.out(width, plain) for r in rows)
 
 
@@ -371,6 +410,7 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
         if len(text) < REMINDER_MAX_CHARS or shown == 0:
             break
         shown -= 1
-    if len(text) >= REMINDER_MAX_CHARS:
-        text = text[: REMINDER_MAX_CHARS - 1] + CUT
+    if len(text) >= REMINDER_MAX_CHARS:                       # P89: what is cut ends with the way to read it whole
+        way = " (cut here: `pitboard list` shows every ask, `pitboard show <ID>` one ask whole)"
+        text = text[: REMINDER_MAX_CHARS - 2 - len(way)] + CUT + way
     return text

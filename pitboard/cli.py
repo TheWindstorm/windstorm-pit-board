@@ -899,10 +899,12 @@ def cmd_show(args):
     if not found:
         raise Fail(4, f"pitboard: {ref} not found in this lane")
     tz = timefmt.zone(ctx.cfg["display_tz"])
+    width = render.width_of()              # P89: every line is wrapped at the width, in a terminal and a pipe alike
     lines, events = [], []
     if len(found) > 1:     # P75: every ask under the ID, each with its uid
-        lines += [f"{ref} names {len(found)} asks in this lane: an older copy of Pit Board gave the number twice.",
-                  f"A command needs the uid of the one you mean in place of {ref}.", ""]
+        lines += render.wrap(f"{ref} names {len(found)} asks in this lane: an older copy of Pit Board gave the "
+                             "number twice.", width)
+        lines += render.wrap(f"A command needs the uid of the one you mean in place of {ref}.", width) + [""]
     for n, a in enumerate(found):
         if n:
             lines.append("")
@@ -913,14 +915,21 @@ def cmd_show(args):
                 continue
             if isinstance(v, str) and contract.TS.match(v):
                 v = timefmt.show(v, tz)
+            elif k == "steps" and isinstance(v, list):     # P89: each step on lines of its own, by its number
+                lines.append("steps:")
+                for i, step in enumerate(v, 1):
+                    lines += render.wrap(f"  {i}. {step}", width, " " * (4 + len(str(i))))
+                continue
             elif isinstance(v, (list, dict)):
                 v = json.dumps(v, ensure_ascii=False)
-            lines.append(f"{k}: {v}")
+            lines += render.wrap(f"{k}: {v}", width, "  ")
         lines.append("events:")
         for e in mine:
-            lines.append(f"  {timefmt.show(e['ts'], tz)}  {e['type']} by {e['by']}  "
-                         f"{json.dumps(e['data'], ensure_ascii=False)}")
-    return Out("\n".join(lines), [found[0]["ask"]], found, {"events": events})
+            lines += render.wrap(f"  {timefmt.show(e['ts'], tz)}  {e['type']} by {e['by']}  "
+                                 f"{json.dumps(e['data'], ensure_ascii=False)}", width, "      ")
+    out = Out("\n".join(lines), [found[0]["ask"]], found, {"events": events})
+    out.raw = True                         # P89: never cut; G6.8's cut is for the short views
+    return out
 
 
 def cmd_lane(args):
