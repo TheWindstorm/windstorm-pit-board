@@ -1314,13 +1314,15 @@ def home_off(home, census, apply, blocked=""):
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone
         return (f"Pit Board is off this computer. What it left in {_short(home)}, and why, is named above; it is "
                 "yours, to keep or delete after you look at it.")
+    back = ("A setup after this leave takes up what is kept here as it is"                # P63: the way back in
+            + (": the same lanes, the same open asks.\n" if asks else ".\n"))
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
     if not apply and os.path.isfile(copy):                    # P48 (rule 23): the one way offered is Pit Board's own
-        return ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
+        return back + ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
                 "plain one takes this command away), at your own terminal: "                 # no line is ever `rm -r`
                 f"{_shell(copy)} uninstall --apply --delete-asks-and-log")                   # P104: in place of
-    return (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "
-            "no Pit Board command is left that deletes them.")
+    return back + (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "
+                    "no Pit Board command is left that deletes them.")
 
 
 def countable(homes):
