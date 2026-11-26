@@ -212,7 +212,7 @@ def _board(key, name, every, cfg):
     if every:
         return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg) + note
+    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True) + note
 
 
 def _close_stale(ctx, sid):

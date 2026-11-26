@@ -45,7 +45,7 @@ no `C.UTF-8` (seen on macOS 13) a command whose answer carries names or `✘` is
 | `pitboard/leave.py: claude` | `claude plugin ...`, for `uninstall` | The exit code decides. A failure's text is shown, through the phrases above. |
 | `pitboard/folder.py: _claude` | `claude plugin ...`, for `setup --folder` | The same as the line above. |
 | `pitboard/folder.py: _asked` | `ps -U <uid> -o pid=,args=`, and where there is no `/proc` (a Mac) `lsof -a -p <pid> -d cwd -Fn` | The exit code, and the fields those options print for programs. No words. |
-| `pitboard/cli.py: _tmux` | `tmux -u display -p -t <pane> <format>` | The exit code, and the value of the format it was given (a session's or a window's name). No words. |
+| `pitboard/cli.py: _tmux` | `tmux -u display -p -t <pane> <format>` | The exit code, and the value of the format it was given: a session's or a window's name, and for setup's plan tmux's version (`#{version}`) and the feature list of the terminal attached (`#{client_termfeatures}`, where the name `hyperlinks` is looked for as one of its comma-separated fields). No words. |
 | `pitboard/stablecopy.py: _answers` | Pit Board's own launcher: `pitboard version` | The exit code, and the shape of Pit Board's own first line. |
 | `pitboard/setup.py: (module)` | The time limit inside the status line script: a few lines of Python that start Pit Board's own `pitboard status` | Its output is passed on byte for byte, with its exit code. Nothing in it is read. |
 

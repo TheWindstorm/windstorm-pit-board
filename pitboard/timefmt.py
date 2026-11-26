@@ -92,6 +92,13 @@ def show(stored, tz, now=None):
     return f"{dt.strftime('%b')} {dt.day} {_clock(dt)} {lab}"
 
 
+def whole(stored, tz):
+    """P88: a time with its day and its year, for a view that may be read long after it was written:
+    'Wed Nov 25 2026 7:04 PM ET'."""
+    dt = contract.parse_ts(stored).astimezone(tz)
+    return f"{dt.strftime('%a %b')} {dt.day} {dt.year} {_clock(dt)} {label(dt)}"
+
+
 def age(stored, now=None):
     """G4.3: 0m to 59m, 1h to 47h, then 2d and up. Never negative."""
     now = now or datetime.now(timezone.utc)

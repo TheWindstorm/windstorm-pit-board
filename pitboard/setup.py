@@ -617,7 +617,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         original = current if isinstance(current, str) and current.strip() else None
     items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home).encode("utf-8"), 0o755))
     if not setting:
-        return items + closing_items(home, settings_path)
+        return items + [link_item(home)] + closing_items(home, settings_path)
 
     if kind == "ours" and leave.reads_as(current, wpath) is True:
         items.append(Item("status line setting", settings_path, "keep (already points at the wrapper)"))
@@ -639,7 +639,14 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
             was = "no status line before"
         items.append(Item("status line setting", settings_path,
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"] + more), json_obj=new))
-    return items + closing_items(home, settings_path)
+    return items + [link_item(home)] + closing_items(home, settings_path)
+
+
+def link_item(home):
+    """P88 (c): the plan says whether a link passes here, and the one line that turns it on. Only said: setup changes
+    no setting of a terminal or of tmux (as G12.2)."""
+    from . import page
+    return Item("the count as a link", os.path.join(home, *page.PLACE), "\n".join(page.passing()), name_only=True)
 
 
 def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=None, made_home=False):

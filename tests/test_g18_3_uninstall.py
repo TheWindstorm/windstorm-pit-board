@@ -570,7 +570,8 @@ def test_G18_3_leave_is_standard_library_only_and_imports_no_pit_board_code():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "a relative import"
             names.add(node.module.split(".")[0])
-    assert names <= {"fcntl", "hashlib", "json", "os", "re", "shlex", "shutil", "subprocess", "sys", "textwrap", "time"}, names
+    assert names <= {"fcntl", "hashlib", "json", "os", "re", "shlex", "shutil", "stat", "subprocess", "sys", "textwrap",
+                     "time"}, names
 
 
 def test_G18_3_json_is_one_object(world):

@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -52,7 +53,8 @@ def test_G18_1_plan_changes_nothing(world):
     assert code == 0 and out.startswith("1. config file: ") and "Nothing changed. Run again with --apply" in out
     assert [ln.split(":")[0] for ln in out.splitlines() if ln[:1].isdigit()] == [
         "1. config file", "2. stable launcher copy", "3. stable launcher copy", "4. stable launcher copy",
-        "5. stable launcher copy", "6. status line wrapper", "7. status line setting"]          # 4: leave.py (G18.3)
+        "5. stable launcher copy", "6. status line wrapper", "7. status line setting",          # 4: leave.py (G18.3)
+        "8. the count as a link"]                                                               # P88 (c): only said
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 
@@ -155,7 +157,7 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     out = line()
     seg = "🔴 1 ask (word) · oldest 0m"
-    assert out.startswith("\x1b[31m") and seg in out             # the segment comes first
+    assert re.sub("\x1b\\]8;;[^\x07]*\x07", "", out).startswith("\x1b[31m") and seg in out   # the segment comes first (P88: as a link)
     if mine == "MINE":
         assert out.endswith(" · MINE") and "\n" not in out        # before a one-line status line
     elif mine:

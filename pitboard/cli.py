@@ -165,6 +165,9 @@ def parser():
     p = sub.add_parser("lanes", help="every lane on this computer, by key and name")
     _common(p)
 
+    p = sub.add_parser("page", help="write the page of every lane's open asks anew and say where it is")
+    _common(p)
+
     p = sub.add_parser("export", help="every event (jsonl) or every ask (csv)")
     _common(p)
     p.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
@@ -617,7 +620,7 @@ def cmd_board(args):
     if args.all:
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
-        text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg)
+        text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True)
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + "\n".join(render.wrap_whole(store.home_note(), width))
     out = Out(text, [a["ask"] for a in asks], asks)
@@ -786,7 +789,16 @@ def cmd_status(args, stdin=None):
         out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg)
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
-        if mapped and t0 is not None and not args.plain:
+        note = None
+        if out.message and not plain:                     # P88: the count is a door: a link to the page of every
+            from . import page                            # lane's open asks, where the terminal passes links
+            address, note = page.door()
+            if address:
+                out.data = {"page": page.path(), "link": address}
+                out.message = page.link(out.message, address)
+            if note:                                      # a page that could not be written anew: said, never kept
+                out.message += " · " + note
+        if mapped and t0 is not None and not args.plain and not note:
             try:
                 until = render.segment_until(st, now, cfg)
                 if until is not None and name_due is not None:
@@ -961,6 +973,39 @@ def cmd_show(args):
                                  f"{json.dumps(e['data'], ensure_ascii=False)}", width, "      ")
     out = Out("\n".join(lines), [found[0]["ask"]], found, {"events": events})
     out.raw = True                         # P89: never cut; G6.8's cut is for the short views
+    return out
+
+
+def cmd_page(args):
+    """P88: write the page of every lane's open asks anew, and say where it is: its place and its address, each on a
+    line of its own. A page that could not be written is said with the age of the one there, exit 1."""
+    from . import page
+    p, address, width = page.path(), page.url(), render.width_of()
+    data = {"page": p, "link": address}
+    try:
+        done = page.rebuild(wait=store.LOCK_WAIT_COMMAND)
+    except page.NotOurs as e:                              # nothing is written over what is not shown to be ours
+        out = Out("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: {e.what}:",
+                                        width)
+                            + ["  " + e.where, "Pit Board writes nothing there. Next step: move it somewhere else, "
+                               "then run", "  pitboard page"]), data=dict(data, written=False), code=1)
+        out.raw = True
+        return out
+    except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
+        old = page.age_text()
+        lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
+                            f"({type(e).__name__}: {e}).", width)
+        lines += [f"The page there is {old} old:", "  " + p] if old else ["There is no page."]
+        lines += ["Next step: read the same asks in this terminal with", "  pitboard list --all-lanes"]
+        out = Out("\n".join(lines), data=dict(data, written=False), code=1)
+        out.raw = True
+        return out
+    how = "written anew just now" if done else "being written by another Pit Board command at this moment"
+    out = Out("\n".join(render.wrap(f"The page of every lane's open asks on this computer, {how}:", width)
+                        + ["  " + p, "Its address, for a browser on this computer:", "  " + address]
+                        + page.stranger_lines(page.strangers(), width)),
+              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()]))
+    out.raw = True
     return out
 
 
@@ -1234,7 +1279,7 @@ def cmd_self_update(args):
 COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cmd_ok, "no": cmd_no,
             "done": cmd_done, "withdraw": cmd_withdraw, "reopen": cmd_reopen, "list": cmd_list,
             "board": cmd_board, "status": cmd_status, "setup": cmd_setup, "hook": cmd_hook, "show": cmd_show,
-            "lane": cmd_lane, "lanes": cmd_lanes, "export": cmd_export, "version": cmd_version,
+            "lane": cmd_lane, "lanes": cmd_lanes, "page": cmd_page, "export": cmd_export, "version": cmd_version,
             "self-update": cmd_self_update}
 
 

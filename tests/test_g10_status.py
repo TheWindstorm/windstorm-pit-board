@@ -1,6 +1,7 @@
 """G10: the status line segment."""
 import io
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -74,7 +75,8 @@ def test_G10_1_finds_the_lane_from_session_id_no_newline():
     L.resolve(SID, "API Server")
     add()
     code, out, err = status({"session_id": SID})
-    assert code == 0 and err == "" and out.endswith("ask (word) · oldest 0m" + flags.RESET) and not out.endswith("\n")
+    shown = re.sub("\x1b\\]8;;[^\x07]*\x07", "", out)            # P88: the count is a link; what it shows is the segment
+    assert code == 0 and err == "" and shown.endswith("ask (word) · oldest 0m" + flags.RESET) and not out.endswith("\n")
 
 
 def test_G10_1_flag_or_env_without_stdin(monkeypatch):

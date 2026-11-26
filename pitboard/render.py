@@ -191,14 +191,25 @@ def _answer_hint(asks):
     return "Answer: " + " · ".join(parts)
 
 
-def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None):
-    """G11.1, G11.2, G11.4: the open view."""
+EVERY_LANE_WAY = "Every lane's open asks: pitboard list --all-lanes · as a page in a browser: pitboard page"
+
+
+def every_lane_way(width=DEFAULT_WIDTH):
+    """P88: one step from the count, for a terminal that passes no link: the two commands that show every lane's
+    open asks, whole within the width (on the open board, above the line that says how to answer)."""
+    return "\n".join(wrap(EVERY_LANE_WAY, width))
+
+
+def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False):
+    """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
+    lane's open asks, as the board command and the reminder show it."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
     open_asks = [a for a in asks if a.get("status") == "open"]
-    if not open_asks:
-        return cut(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}", width)
+    if not open_asks:                                         # P88: the way to every lane's asks, here too
+        return cut(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}", width) + (
+            "\n" + every_lane_way(width) if every_lane else "")
     ordered = flags.sort_asks(open_asks, "severity", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     word, hands = two_lists(ordered)                          # P92: never mixed in one list
@@ -226,6 +237,8 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
                 rows.append(_Row(" " * cols(head) + second, way=way))
         if len(every) > len(part):
             rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list)"))
+    if every_lane:                                            # P88: whole within the width, above the answer line
+        rows += [_Row(ln) for ln in wrap(EVERY_LANE_WAY, width)]
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
         rows.append(_Row(shared_line(open_asks)))
     rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))

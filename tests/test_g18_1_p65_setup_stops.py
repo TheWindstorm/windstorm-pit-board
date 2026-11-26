@@ -200,7 +200,7 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     faults = []
     if code != 6 or out != "":
         faults.append(f"exit {code}, stdout {out!r}")
-    if lines[:4] != ["pitboard: setup: stopped at step 7 of 7 (status line setting): the system refused the write.",
+    if lines[:4] != ["pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.",
                      "  where: ~/.claude/settings.json", f"  why: {why}",
                      "Written before the stop, and left on disk:"]:
         faults.append(f"the first lines: {lines[:4]}")

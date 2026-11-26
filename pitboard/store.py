@@ -508,4 +508,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
         state = _state(key, asks, stats, end, cfg)
         _mkdir(os.path.dirname(state_path(key)))
         write_json_atomic(state_path(key), state)
-    return prepared, state
+        if lines:                                        # P88: the page of every lane's open asks is written anew on
+            from . import page                           # every write, still under this lane's lock (a leave that
+            page.rebuild_quietly()                       # waits for the lock waits for the page too); a page that
+    return prepared, state                               # cannot be written never fails the write

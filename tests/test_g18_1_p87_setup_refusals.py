@@ -123,10 +123,10 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
     before = listing(home)
     plan = [f"{n}. {it['item']}: {it['path']}" for n, it in enumerate(             # the plan's own numbers and names
         json.loads(run("setup", "--minimal", "--json")[1])["data"]["items"], 1)]
-    assert len(plan) == 7 and listing(home) == before
+    assert len(plan) == 8 and listing(home) == before      # P88: item 8 is only named, never written
     code, out, err = run("setup", "--minimal", "--apply")
     assert (code, out) == (6, ""), (code, out, err)
-    assert err == ("pitboard: setup: stopped at step 7 of 7 (status line setting): the system refused the write.\n"
+    assert err == ("pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.\n"
                    "  where: ~/.claude/settings.json\n"
                    "  why: Is a directory\n"
                    "Written before the stop, and left on disk:\n"

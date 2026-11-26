@@ -18,6 +18,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import textwrap
@@ -35,7 +36,9 @@ WRAPPER = "statusline.sh"
 MARK = "# pitboard-original-command: "
 CLAUDE_LIMIT_SECONDS = 120     # as G21.3
 LOCK_WAIT_SECONDS = 3          # as G2.3 for commands
-TOOL = ("bin", "pitboard", WRAPPER, "config.json", "update", "state")   # what Pit Board made in a home, to go
+VIEWS = "views"                # P88: the folder of the pages Pit Board writes for a person to read (the page of the asks)
+PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
+TOOL = ("bin", "pitboard", WRAPPER, "config.json", "update", "state", VIEWS)   # what Pit Board made in a home, to go
 PERSON = ("lanes", "lanes.json", "logs", SETUP_RECORD)                   # the person's, to keep and count
 INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # P40 (the family's rule 23): what Pit Board makes in its home, by name, one level into its own folders. A home that
@@ -43,7 +46,7 @@ INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # removes nothing from it.
 _S = r"(\.prev|\.bak-[0-9-]+|\.tmp|\.[0-9]+\.tmp)?"
 OWN_NAMES = {
-    "": re.compile(r"(bin|pitboard|state|update|lanes|logs|statusline\.sh|config\.json|lanes\.json|lanes\.json\.lock|"
+    "": re.compile(r"(bin|pitboard|state|update|views|lanes|logs|statusline\.sh|config\.json|lanes\.json|lanes\.json\.lock|"
                    r"setup-record\.json)" + _S + r"|\.refresh-.+"),
     "bin": re.compile(r"pitboard" + _S),
     "pitboard": re.compile(r"(launch\.py|leave\.py|copied-from|__pycache__)" + _S),
@@ -54,7 +57,41 @@ OWN_NAMES = {
     "logs": re.compile(r"pitboard\.log(\.[0-9]+)?" + _S),
     "pitboard/__pycache__": re.compile(r"[A-Za-z0-9_.-]+\.pyc"),
     "update/generation-shown": re.compile(r"[A-Za-z0-9_.-]+"),
+    VIEWS: re.compile(r"[A-Za-z0-9_.-]+"),                  # P88: and only a file page_file() shows to be a page
 }
+
+
+def page_file(path):
+    """P88, P120 (the maintainer's limit): in views/ a copy takes as Pit Board's only what it can show to be Pit
+    Board's: a plain file, never a link and never a folder, that begins with the first line Pit Board gives every
+    page it writes. Read, never assumed; a file that cannot be read is not shown to be Pit Board's. Nothing behind a
+    link is opened."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        return False
+    try:
+        want = (PAGE_MARK + "\n").encode("utf-8")
+        return stat.S_ISREG(os.fstat(fd).st_mode) and os.read(fd, len(want)) == want
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def entry_word(path):
+    """What lies at `path` itself, in a word or two for a person; nothing behind a link is asked."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return "an entry that cannot be read"
+    if stat.S_ISLNK(st.st_mode):
+        return "a link"
+    if stat.S_ISDIR(st.st_mode):
+        return "a folder"
+    if stat.S_ISREG(st.st_mode):
+        return "an empty file" if st.st_size == 0 else "a file"
+    return "not a plain file"
 
 
 def is_home_folder(home):
@@ -84,6 +121,8 @@ def foreign(home):
             full = os.path.join(here, n)
             if pat is None or not pat.fullmatch(n) or os.path.islink(full):
                 out.append(sub)
+            elif rel == VIEWS and not page_file(full):        # a folder there, or a file without the page's line
+                out.append(sub + ("/" if os.path.isdir(full) else ""))
             elif os.path.isdir(full):
                 if sub in OWN_NAMES:
                     walk(sub)
@@ -99,7 +138,10 @@ _SUFFIX = re.compile(_S + "$")
 
 
 def marked(home, rel):
-    """P40: the file carries Pit Board's own first lines (its copies .prev, .bak- and .tmp too). Read, never assumed."""
+    """P40: the file carries Pit Board's own first lines (its copies .prev, .bak- and .tmp too). Read, never assumed.
+    P88: directly in views/, a page by its first line, whatever its name."""
+    if os.path.dirname(rel) == VIEWS:
+        return page_file(os.path.join(home, rel))
     want = MARKS.get(_SUFFIX.sub("", rel, count=1))
     if not want:
         return False
@@ -985,6 +1027,13 @@ def home_off(home, census, apply, blocked=""):
                     left = True
             else:
                 inside = [f for f in found if f.startswith(name + "/")]
+                if name == VIEWS and inside:                  # P88: said as it is known, never as the person's: an
+                    census.kept(_short(path), "Pit Board's, left because " + ", ".join(   # empty file may be ours
+                        f"{f} ({entry_word(os.path.join(home, f.rstrip('/')))})" for f in inside[:3])
+                        + (" and more" if len(inside) > 3 else "") + " in it is not known as Pit Board's own (a file "
+                        "of yours, or a page write that was cut); look inside, then delete this folder or keep it")
+                    left = True
+                    continue
                 census.kept(_short(path), "Pit Board's, left because " + (
                     f"{', '.join(inside[:3])} in it is not" if inside else "it is in your home folder")
                     + "; yours to delete after looking inside")
