@@ -221,8 +221,14 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
              f"2. plugin {plugin}, local scope, this folder only"]
     try:
-        lines.append("   already installed here: kept" if installed_here(folder, plugin)
-                     else "   claude plugin install --scope local")
+        if installed_here(folder, plugin):
+            lines.append("   already installed here: kept")
+        else:                                                # P109: what that install leaves outside the folder
+            gi = leave._short(leave.git_ignore())
+            lines += ["   claude plugin install --scope local",
+                      f"   Claude Code's own install for one folder makes {gi}, or adds a line to it,",
+                      "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",
+                      "   Pit Board never edits or removes that file, and uninstall names it as kept."]
     except leave.Unread as e:                                # P106: said in a line of its own, never "not installed"
         lines += [f"   {e}", "   so setup cannot tell whether the plugin is installed here;",
                   "   --apply changes nothing in this folder until that list can be read"]
@@ -246,10 +252,12 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     _, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
+    gi = leave.git_ignore()                                  # P109: whether it was there before, kept in the record
+    gi_before = os.path.lexists(gi)
     os.makedirs(cd, exist_ok=True)
     _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "claude_dir_existed": had, "home": home},
-                                  indent=1) + "\n")
+                                   "settings_local_before": text, "claude_dir_existed": had, "home": home,
+                                   "git_ignore": {"path": gi, "was_there": gi_before}}, indent=1) + "\n")
     out = []
     try:
         if here:
@@ -259,6 +267,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             if not ok:
                 raise RuntimeError(f"claude plugin install failed\n{tail}")
             out.append(f"plugin {plugin}: installed for {folder} only")
+            if not gi_before and os.path.lexists(gi):        # P109: said when it is true, as Claude Code's doing
+                out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",
+                        "folder makes it, so that git does not list .claude/settings.local.json. It is Claude",
+                        "Code's and yours; Pit Board never edits or removes it."]
         if not (os.path.exists(os.path.join(home, "bin", "pitboard")) and os.path.exists(setup_mod.wrapper_path(home))):
             items = setup_mod.plan_minimal(home=home, root=root, setting=False)
             setup_mod.apply(items)

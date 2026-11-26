@@ -373,6 +373,28 @@ def _short(path):
     return "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
 
 
+def git_ignore():
+    """P109: the git ignore file in the person's home that Claude Code's own install for one folder was seen to make,
+    or to add the line `**/.claude/settings.local.json` to (2026-11-25, Claude Code 2.1.332, Linux and macOS). Pit
+    Board looks whether it is there and says so; it never edits or removes it."""
+    return os.path.join(_home_dir(), ".config", "git", "ignore")
+
+
+def git_ignore_left(census, record):
+    """P109: the census row for that file when it is there, with what the folder's record keeps of it. Once."""
+    note = record.get("git_ignore") if isinstance(record.get("git_ignore"), dict) else None
+    path = note["path"] if note and isinstance(note.get("path"), str) else git_ignore()
+    what = _short(path)
+    if not os.path.lexists(path) or any(w == what for _, w, _ in census.rows):
+        return
+    before = ("this setup's record is from a version that did not note whether it was there before" if note is None
+              else "it was already there when setup ran for this folder" if note.get("was_there")
+              else "it was not there before setup ran for this folder")
+    census.kept(what, "Claude Code's own install for one folder makes this file, or adds a line to it, so that git "
+                f"does not list .claude/settings.local.json; {before}; it is Claude Code's and yours, and Pit Board "
+                "never edits or removes it")
+
+
 # P96: the shape Claude Code itself gives a plugin's name (name@catalog) and an install's scope in its plugin list
 PLUGIN_SHAPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*")
 SCOPES = ("user", "project", "local", "managed")
@@ -554,6 +576,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.kept(f"Pit Board in {folder}", f"its record, {_short(rec)}, names a plugin {UNUSUAL} (the name it "
                     f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
         return [], home
+    git_ignore_left(census, r)                                # P109: outside the folder, and not Pit Board's
     if not apply:
         census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back")
