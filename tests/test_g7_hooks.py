@@ -68,6 +68,8 @@ def add(key, title="Merge #651 now?", **kw):
     args = ["add", "--lane", key, "--title", title]
     if kw.get("kind") != "hand":
         args += ["--suggested", kw.pop("suggested", "merge now")]
+    else:
+        args += ["--yours", kw.pop("yours", "account")]      # P93: a hand ask says why it is a person's
     for k, v in kw.items():
         args += [f"--{k}", v] if not isinstance(v, list) else sum(([f"--{k}", x] for x in v), [])
     code = cli.main(args, stdout=io.StringIO(), stderr=io.StringIO())

@@ -50,7 +50,8 @@ def hook(event, **more):
 
 def add(title, suggested="yes", **kw):
     args = ["add", "--lane", KEY, "--title", title]
-    args += ["--kind", "hand", "--step", "Plug it in"] if suggested is None else ["--suggested", suggested]
+    args += (["--kind", "hand", "--step", "Plug it in", "--yours", "device"] if suggested is None
+             else ["--suggested", suggested])
     run(*args)
 
 

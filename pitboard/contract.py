@@ -43,6 +43,15 @@ STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
 MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline")
+# P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
+YOURS = ("card", "signature", "login", "device", "account")
+YOURS_OTHER = re.compile(r"other: \S.{1,58}\S")
+YOURS_SAID = "card, signature, login, device, account, or 'other: <a few words>' (3 to 60 characters)"
+
+
+def yours_ok(value):
+    """P93: the reason of a hand ask, as `add --yours` takes it and a reader accepts it."""
+    return isinstance(value, str) and (value in YOURS or bool(YOURS_OTHER.fullmatch(value)))
 
 
 class ContractError(ValueError):
@@ -163,6 +172,8 @@ def _mask_data(data):
             out[k] = mask(v)
         elif k == "steps" and isinstance(v, list):
             out[k] = [mask(s) if isinstance(s, str) else s for s in v]
+        elif k == "yours" and isinstance(v, str) and v not in YOURS:      # P93: "other: ..." is the lane's own words
+            out[k] = mask(v)
     if isinstance(out.get("where"), dict):
         w = dict(out["where"])
         if isinstance(w.get("cwd"), str):
@@ -292,6 +303,11 @@ def errors_of(ev):
             errors.append("suggested is required")
         _steps(data, errors, kind == "hand")
         _deadline(data, errors)
+        if data.get("yours") is not None:                  # P93: a hand ask of an older version has none: still read
+            if kind != "hand":
+                errors.append("yours is for a hand item")
+            elif not yours_ok(data["yours"]):
+                errors.append("yours must be one of " + YOURS_SAID)
         if "where" in data and not isinstance(data["where"], dict):
             errors.append("where must be an object")
     elif t == "updated":
@@ -399,6 +415,7 @@ def _new_state(ev):
         "kind": d.get("kind"), "severity": d.get("severity"), "title": d.get("title"),
         "suggested": d.get("suggested") or "", "steps": list(d.get("steps") or []),
         "deadline": d.get("deadline"), "detail": d.get("detail") or "", "why": d.get("why") or "",
+        "yours": d.get("yours") or "",                                                   # P93
         "asked_at": ev["ts"], "answered_at": None, "answer": None, "answered_by": None,
         "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),

@@ -73,7 +73,8 @@ def _make_home():
     a = ("--lane", "fixture-lane")
     do("add", *a, "--title", "Merge #12 now?", "--suggested", "merge now", "--why", "CI green")
     do("add", *a, "--title", "create a test account", "--kind", "hand", "--step", "Open the page",
-       "--step", "Paste the key name here", "--deadline", "2026-11-20T22:00:00.000Z", "--severity", "can-wait")
+       "--step", "Paste the key name here", "--deadline", "2026-11-20T22:00:00.000Z", "--severity", "can-wait",
+       "--yours", "account")
     do("add", *a, "--title", "Keep the old page?", "--kind", "decision", "--severity", "urgent",
        "--suggested", "no, redirect it")
     do("add", *a, "--title", "Use staging first?", "--suggested", "yes", "--detail", "two lines\nof detail")
@@ -88,7 +89,7 @@ def _make_home():
     do("done", *a, "A4")
     do("reopen", *a, "A4", "--reason", "staging broke")
     b = ("--lane", "second-lane")
-    do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in")
+    do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in", "--yours", "device")
     do("answer", *b, "A1", "--answer", "done it", "--by", "agent")
     for key in ("fixture-lane", "second-lane"):
         store.read_state(key)                      # leave this version's cache next to the log

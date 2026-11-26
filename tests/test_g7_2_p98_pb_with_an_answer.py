@@ -44,7 +44,8 @@ def homes(tmp_path, monkeypatch):
             hook("session-start", who)
         for n in range(1, 6):
             run("add", "--lane", API[2], "--title", f"Merge #{n} now?", "--suggested", f"yes {n}")
-        run("add", "--lane", API[2], "--kind", "hand", "--title", "Sign in to the registry", "--step", "Sign in")
+        run("add", "--lane", API[2], "--kind", "hand", "--title", "Sign in to the registry", "--step", "Sign in",
+            "--yours", "login")
         run("add", "--lane", WEB[2], "--title", "Ship the shop?", "--suggested", "yes")
         return home
     return new

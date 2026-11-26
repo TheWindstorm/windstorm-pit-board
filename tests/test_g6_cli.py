@@ -105,7 +105,7 @@ def test_G6_2_answer_default_by_agent_and_via_text():
 
 def test_G6_2_ok_list_and_all_with_skips():
     add()
-    run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in")
+    run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in", "--yours", "device")
     add(title="Third?")
     code, out, _ = run("ok", "a1", "A2", "--lane", "api")      # lower case accepted
     assert code == 0 and out == "Approved in lane api: A1. Skipped (no suggested answer): A2.\n"
@@ -224,7 +224,8 @@ def test_G6_5_hand_needs_steps_question_needs_suggested():
         code, _, err = run("add", "--lane", "api", "--kind", kind, "--title", "Go?")
         assert code == 6 and "--suggested" in err
     assert run("add", "--lane", "api", "--kind", "permission", "--title", "Run rm?")[0] == 0
-    assert run("add", "--lane", "api", "--kind", "hand", "--title", "Plug", "--step", "a", "--step", "b")[0] == 0
+    assert run("add", "--lane", "api", "--kind", "hand", "--title", "Plug", "--step", "a", "--step", "b",
+               "--yours", "device")[0] == 0                                   # P93: and why it is a person's
     assert s.all_asks("api")  # nothing refused was written
     assert len(s.read_log("api")[0]) == 2
 

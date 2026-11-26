@@ -141,6 +141,8 @@ def _title(a, tz, now, lists=False):
         t = "PERMISSION: " + t
     if a.get("kind") == "hand" and not lists:
         t = "YOUR HAND: " + t
+    if a.get("kind") == "hand" and a.get("yours"):           # P93: why it is the person's, on the ask's own line
+        t += " · needs " + YOURS_SAID.get(a["yours"], a["yours"][len("other: "):])
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
     return t
@@ -155,6 +157,8 @@ def _second_line(a):
 
 
 YOUR_WORD, YOUR_HANDS = "YOUR WORD", "YOUR HANDS"
+YOURS_SAID = {"card": "your card or money", "signature": "your signature or consent", "login": "your own login",
+              "device": "your own device or presence", "account": "a new account in your name"}      # P93
 
 
 def two_lists(asks):

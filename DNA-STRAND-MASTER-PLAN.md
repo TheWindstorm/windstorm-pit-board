@@ -1246,7 +1246,8 @@ Before you ask the operator anything that you need an answer or an action for (a
 
 1. Record it: `pitboard add --title '<the question or action, one line>' --suggested '<the answer you recommend and why, short>'`.
    - The ask's words go in single quotes, as above, with no backtick and no dollar sign in them; name a command in plain words. Inside double quotes a shell runs what a pair of backticks holds before pitboard even starts, and an ask is often about a risky command. An apostrophe ends single quotes: leave it out or say it another way.
-   - Something only they can do with their own hands (pay, sign, log in, create an account, buy): add `--kind hand` and one `--step '...'` per step, and no `--suggested`.
+   - Something only they can do with their own hands (pay, sign, log in, create an account, buy): first try what you can do yourself. For what is left, add `--kind hand`, one `--step '...'` per step, no `--suggested`, and `--yours <why it is theirs>`: `card` (their card or money), `signature` (their signature, or their consent on a terms screen), `login` (their own login), `device` (their own device or their presence), `account` (a new account in their name), or `--yours 'other: <a few words>'`.
+   - Something you could do yourself, where you only lack the authority, is not a hand ask: add `--kind permission`, and say in `--suggested` exactly what you will do on yes. The answer is still theirs: do none of it before they give it.
    - It truly cannot wait (a deadline today, something breaking): `--severity urgent`. You can carry on without it for now: `--severity can-wait`. Otherwise leave the default (blocking).
    - A real deadline: `--deadline "YYYY-MM-DD HH:MM"` or `--deadline +2d`.
 2. Ask in chat, starting with the ID it printed: "A12: Merge #651 now? I suggest merging now because ..."

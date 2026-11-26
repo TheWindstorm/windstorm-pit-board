@@ -35,11 +35,11 @@ def home(tmp_path, monkeypatch):
     (tmp_path / "home").mkdir()
     # lane A: every kind, the hand asks recorded between the others; lane B: hands only; lane C: words only
     add(A, "question", "Which region first?", "--suggested", "eu")                    # A1
-    add(A, "hand", "Sign in to the registry", "--step", "Sign in")                    # A2
+    add(A, "hand", "Sign in to the registry", "--step", "Sign in", "--yours", "login")                 # A2
     add(A, "decision", "Merge the rewrite now?", "--suggested", "yes")                # A3
     add(A, "permission", "Delete the old branch?")                                    # A4
-    add(A, "hand", "Plug in the backup disk", "--step", "Plug it in")                 # A5
-    add(B, "hand", "Pay the invoice", "--step", "Pay it")                             # A1
+    add(A, "hand", "Plug in the backup disk", "--step", "Plug it in", "--yours", "device")              # A5
+    add(B, "hand", "Pay the invoice", "--step", "Pay it", "--yours", "card")                          # A1
     add(C, "question", "Send the newsletter?", "--suggested", "yes")                  # A1
     add(C, "permission", "Archive the old list?")                                     # A2
     return tmp_path

@@ -63,6 +63,7 @@ def _fields(p, kind=True):
     if kind:
         p.add_argument("--kind", choices=contract.KINDS, default="question")
         p.add_argument("--severity", choices=contract.SEVERITIES, default="blocking")
+        p.add_argument("--yours", metavar="WHY")     # P93: with --kind hand, why only a person can do it
     else:
         p.add_argument("--severity", choices=contract.SEVERITIES)
     p.add_argument("--suggested")
@@ -369,8 +370,16 @@ def cmd_add(args):
         raise Fail(6, "pitboard: --kind hand needs at least one --step")
     if args.kind in ("question", "decision") and not args.suggested:
         raise Fail(6, f"pitboard: --kind {args.kind} needs --suggested (the answer you recommend)")
+    if args.kind != "hand" and args.yours is not None:        # P93: short lines, none is cut
+        raise Fail(6, "pitboard: --yours is for --kind hand: it says why only a person can do the thing")
+    if args.kind == "hand" and not contract.yours_ok(args.yours):
+        raise Fail(6, ("pitboard: --kind hand needs --yours: why only a person can do this, as one of\n"
+                       if args.yours is None else "pitboard: --yours takes one of\n") + contract.YOURS_SAID + ".\n"
+                      "A thing you could do yourself with their word is --kind permission, not a hand ask.")
     data = {"kind": args.kind, "severity": args.severity, "title": args.title, "source": "agent",
             "where": where()}
+    if args.kind == "hand":
+        data["yours"] = args.yours
     for k in ("suggested", "why", "detail", "steps"):
         if getattr(args, k) is not None:
             data[k] = getattr(args, k)

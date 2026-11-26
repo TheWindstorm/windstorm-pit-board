@@ -35,7 +35,8 @@ def home(tmp_path, monkeypatch):
     add("api-server", "Deploy now?", "--deadline", "2031-02-01 09:00")                          # A1
     add("api-server", "Rotate the key?", "--severity", "urgent")                                # A2
     add("night-batch", "Skip tonight?", "--deadline", "2031-02-01 09:00")                       # A1
-    assert run("add", "--lane", "night-batch", "--kind", "hand", "--title", "Plug in the disk", "--step", "Plug it in")[0] == 0
+    assert run("add", "--lane", "night-batch", "--kind", "hand", "--title", "Plug in the disk", "--step", "Plug it in",
+               "--yours", "device")[0] == 0
     add("night-batch", "Old question?")                                                         # A3, done
     assert run("done", "A3", "--lane", "night-batch")[0] == 0
     return tmp_path
@@ -87,7 +88,8 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
                            ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")], out   # then by severity
     lines = out.splitlines()
     assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[0] and "· due Mar 1 9:00 AM ET" in lines[2]   # the operator's zone
-    assert "BLINK-RED" in lines[3] and "BLUE" in lines[4] and "YOUR HAND: Plug in the disk" in lines[4]
+    assert "BLINK-RED" in lines[3] and "BLUE" in lines[4] and "YOUR HAND: Plug in the di" in lines[4]
+    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # P93's reason makes it 101 columns: cut, with P89's way
     assert "YELLOW" in lines[5] and max(render.cols(ln) for ln in lines) <= 100
     starts = {ln.index(" A") for ln in lines}                  # one column for the lane, one for the ID
     assert len(starts) == 1, lines

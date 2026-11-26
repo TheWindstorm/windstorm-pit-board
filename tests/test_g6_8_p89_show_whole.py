@@ -55,7 +55,7 @@ def home(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     (tmp_path / "home").mkdir()
     assert len(TITLE) == 120 and len(WHY) == 500 and len(DETAIL) == 2000 and {len(x) for x in STEPS} == {200}
-    argv = ["add", "--lane", KEY, "--kind", "hand", "--title", TITLE, "--why", WHY, "--detail", DETAIL]
+    argv = ["add", "--lane", KEY, "--kind", "hand", "--yours", "login", "--title", TITLE, "--why", WHY, "--detail", DETAIL]
     for step in STEPS:
         argv += ["--step", step]
     run(*argv)                                                       # A1: every field at its longest
