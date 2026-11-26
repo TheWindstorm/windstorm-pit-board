@@ -13,6 +13,7 @@ import stat
 
 import pytest
 
+import modes
 from pitboard import cli, leave
 
 NEXT = "then run setup once more."
@@ -34,9 +35,7 @@ def world(tmp_path, monkeypatch):
     os.umask(old | 0o022)
     yield home, pb
     os.umask(old)
-    for d, _, _ in os.walk(home):                      # the test's own folders: pytest can clear them
-        if not os.path.islink(d):
-            os.chmod(d, 0o755)
+    modes.chmod_folders(home, 0o755)                   # the test's own folders: pytest can clear them
 
 
 def run(*argv):
@@ -45,7 +44,8 @@ def run(*argv):
 
 
 def tree(top):
-    """Every name under a folder with its mode and, for a file, its bytes (read with the mode opened for the read)."""
+    """Every name under a folder with its mode, size and time of change and, for a file that can be read, its bytes.
+    No mode is changed for the read."""
     found = {}
     for d, dirs, files in os.walk(top):
         for n in dirs + files:
@@ -53,10 +53,11 @@ def tree(top):
             st = os.lstat(p)
             body = None
             if stat.S_ISREG(st.st_mode):
-                os.chmod(p, 0o600)
-                with open(p, "rb") as f:
-                    body = f.read()
-                os.chmod(p, stat.S_IMODE(st.st_mode))
+                try:
+                    with open(p, "rb") as f:
+                        body = f.read()
+                except PermissionError:
+                    body = ("not read", st.st_size, st.st_mtime_ns)
             found[os.path.relpath(p, top)] = (stat.S_IMODE(st.st_mode), body)
     return found
 

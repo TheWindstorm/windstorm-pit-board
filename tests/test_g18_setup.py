@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+import modes
 from conftest import NO_CLAUDE_PATH
 from pitboard import __version__, cli, setup as S
 
@@ -254,8 +255,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     loose = sorted(f"{stat.S_IMODE(p.lstat().st_mode):o} {p.relative_to(home)}" for p in made
                    if stat.S_IMODE(p.lstat().st_mode) & 0o022)
     assert loose == []
-    for d in [pb] + [p for p in pb.rglob("*") if p.is_dir()]:
-        os.chmod(d, 0o777)                                       # what an older start under umask 000 left
+    modes.chmod_folders(pb, 0o777)                               # what an older start under umask 000 left
     r = go("setup", "--minimal", "--apply")
     assert r.returncode == 0 and "refused" not in r.stdout + r.stderr, (r.stdout, r.stderr)
 
@@ -300,9 +300,7 @@ def short_tmp():
     import tempfile
     d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
     yield __import__("pathlib").Path(d)
-    for top, dirs, files in os.walk(d):
-        for n in dirs:
-            os.chmod(os.path.join(top, n), 0o700)
+    modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)
 
 
@@ -544,8 +542,8 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
         {"scope": "user", "version": "0.1.3", "installPath": str(ver)}]}}))
     settings_file = claude / "settings.json"
     settings_file.write_text("{}")
-    for d in [short_tmp, home] + [p for p in home.rglob("*") if p.is_dir()]:
-        os.chmod(d, 0o755)
+    os.chmod(short_tmp, 0o755)
+    modes.chmod_folders(home, 0o755)                             # P79: real folders only, never through a link
     for f in (reg, settings_file, ver / "bin" / "pitboard"):
         os.chmod(f, 0o644)
     monkeypatch.setenv("HOME", str(home))

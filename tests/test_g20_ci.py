@@ -122,6 +122,12 @@ PLANTED = """import os, pwd, shutil, subprocess, sys
 REAL = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
 PROBE = "no-such-file-pit-board-guard-probe"           # a name that is never there: nothing real is read
 
+def _stop(event, args):                    # P79: a write aimed at the real home never reaches the system, whatever
+    if event in ("os.rename", "os.replace") and os.fsdecode(args[1]).startswith(REAL + os.sep):   # the home holds;
+        raise OSError("stopped by the test's own code")       # the guard's hook was added first, so it has seen it
+
+sys.addaudithook(_stop)
+
 def test_reads_the_real_pit_board_home():
     try:
         open(os.path.join(REAL, ".pitboard", PROBE))
@@ -142,7 +148,7 @@ def test_reads_elsewhere_in_the_home():
 
 def test_renames_into_the_home(tmp_path):
     (tmp_path / "x").write_text("x")
-    try:                                    # a folder that is never there: the rename fails, the guard saw it
+    try:                                    # stopped by _stop above before the system is asked; the guard saw it
         os.rename(tmp_path / "x", os.path.join(REAL, PROBE + "-dir", "x"))
     except OSError:
         pass
