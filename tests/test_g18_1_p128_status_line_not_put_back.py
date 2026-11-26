@@ -35,12 +35,12 @@ def reopen():
             os.chmod(p, 0o600)
 
 
-def world(root, monkeypatch, record="gone"):
+def world(root, monkeypatch, record="gone", own=True):
     """A made HOME that setup set up over the person's own status line, with Pit Board in Claude Code's plugin list.
     record: "gone" (as a home first set up before 0.1.3), "empty" (0 bytes) or "whole"."""
     home = root / "home"
     (home / ".claude" / "plugins").mkdir(parents=True)
-    (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    (home / ".claude" / "settings.json").write_text(MINE_TEXT if own else json.dumps({"model": "kept"}) + "\n")
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(root / "nowhere"), "version": "0"}]}}))
     monkeypatch.setenv("HOME", str(home))
@@ -49,7 +49,7 @@ def world(root, monkeypatch, record="gone"):
     out, err = io.StringIO(), io.StringIO()
     assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
     pb = home / ".pitboard"
-    assert COMMAND_LINE + json.dumps("echo mine") in (pb / "statusline.sh").read_text()
+    assert COMMAND_LINE + json.dumps("echo mine" if own else "") in (pb / "statusline.sh").read_text()
     if record == "gone":
         os.remove(pb / "setup-record.json")
     elif record == "empty":
@@ -323,6 +323,60 @@ def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plug
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
     assert code == 0 and settings(home) == MINE, text        # the wrapper is whole: the person's command is back
     assert "your own status line is back" in text and len(calls) == 1
+
+
+def command_line(pb):
+    return [ln for ln in (pb / "statusline.sh").read_text().splitlines() if ln.startswith(COMMAND_LINE)]
+
+
+@pytest.mark.parametrize("wrapper", CANNOT_TELL + ("the line for the command cut",))
+def test_G18_1_P128_a_wrapper_setup_writes_anew_does_not_say_that_there_was_no_command(tmp_path, monkeypatch, wrapper):
+    """Seen 2026-11-26 in a made home: no record, the wrapper damaged, setup run once more: the new wrapper said that
+    there was no command, and uninstall then took the entry out at exit 0 with no word."""
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    damage(pb, wrapper)
+    kept_before, faults = backups(home), []
+    for n in (1, 2):                                      # the second run keeps what the first wrote
+        out, err = io.StringIO(), io.StringIO()
+        assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+        if command_line(pb) != [COMMAND_LINE + "null"]:
+            faults.append(f"setup, run {n}: the new wrapper's line for the command is {command_line(pb)}: it does "
+                          "not say 'not known'")
+    assert OURS in (pb / "statusline.sh").read_text()
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        if code != 0:
+            faults.append(f"{name}: exit {code}, not 0")
+        last = block(text)
+        if "be put back" not in last:
+            faults.append(f"{name}: the numbered block, the last thing printed, does not say that the person's own "
+                          "status line cannot be put back")
+        for b in kept_before:
+            if b not in last:
+                faults.append(f"{name}: the block does not name the backup {b[:22]}...")
+        if "your own status line is back" in text:
+            faults.append(f"{name}: says the person's own status line is back")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+def test_G18_1_P128_an_account_that_had_no_status_line_of_its_own_is_not_told_that_one_could_not_be_put_back(
+        tmp_path, monkeypatch):
+    home, pb = world(tmp_path, monkeypatch, "gone", own=False)
+    faults = []
+    for n in (1, 2):
+        out, err = io.StringIO(), io.StringIO()
+        assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+        if command_line(pb) != [COMMAND_LINE + '""']:
+            faults.append(f"setup, run {n}: the wrapper's line for the command is {command_line(pb)}, not that there "
+                          "was none")
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        if code != 0 or "be put back" in text or "status line is back" in text:
+            faults.append(f"{'--apply' if apply else 'the plan'}: exit {code}, or it speaks of a status line of the "
+                          "person's own, and there was none")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+    assert settings(home) == {"model": "kept"}
 
 
 @pytest.mark.parametrize("how", ("0 bytes", "cut short", "not JSON", "a list"))

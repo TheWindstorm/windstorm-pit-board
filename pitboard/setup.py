@@ -249,7 +249,15 @@ def segment_read_lines(home):
     ]
 
 
-def wrapper_text(original, home):
+def says_none(path):
+    """P128: does our wrapper there record that the person had no status line of their own?"""
+    try:
+        return leave.wrapper_read(path)[0] == "none"
+    except leave.Unread:
+        return False
+
+
+def wrapper_text(original, home, known=True):
     """G10.5: run the operator's status line and Pit Board's segment with the same input, and
     print the segment first: before a one-line status line, joined with ' · ', or on its own
     first line above a status line of several lines, so it is never pushed past the right edge.
@@ -263,7 +271,7 @@ def wrapper_text(original, home):
     lines = [
         "#!/bin/sh",
         "# Written by pitboard setup (plan G10.5). Runs your own status line and Pit Board's segment; prints the segment first.",
-        MARK + json.dumps(original or ""),
+        MARK + (json.dumps(original or "") if original or known else "null"),   # P128: null = not known
         "in=$(cat; printf x); in=${in%x}",
     ]
     if original:                                     # P55: run as Claude Code runs it (read on 2.1.331: /bin/sh -c)
@@ -613,9 +621,10 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
                          "Setup cannot tell whether that line is its own. Nothing changed.")
     if kind in ("ours", "changed"):
         original = original_from_wrapper(wpath)       # already wrapped: keep the recorded original
+        known = bool(original) or says_none(wpath)    # P128: a wrapper that does not tell is never read as "none"
     else:
-        original = current if isinstance(current, str) and current.strip() else None
-    items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home).encode("utf-8"), 0o755))
+        original, known = (current if isinstance(current, str) and current.strip() else None), True
+    items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755))
     if not setting:
         return items + [link_item(home)] + closing_items(home, settings_path)
 

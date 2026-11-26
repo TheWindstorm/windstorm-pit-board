@@ -791,8 +791,9 @@ def _original_from_wrapper(wpath):
 def wrapper_read(wpath):
     """P128: what the file at the wrapper's path tells of the person's own status line command, by two reads (its
     bytes; Pit Board's own first lines and the line for the command): ("command", the command), ("none", "") when
-    setup recorded that there was none, ("not there", None), ("empty", None), ("no line", None) for a wrapper of
-    Pit Board's own that lacks the line, ("yours", None) for a file that is not empty and does not carry Pit Board's
+    setup recorded that there was none, ("not known", None) when setup wrote the wrapper anew where it could not
+    read the one before (the line holds null), ("not there", None), ("empty", None), ("no line", None) for a wrapper
+    of Pit Board's own that lacks the line, ("yours", None) for a file that is not empty and does not carry Pit Board's
     own first lines. Unread when it is there and cannot be opened, or its line for the command cannot be read."""
     raw = read_bytes(wpath)
     if raw is None:
@@ -806,11 +807,14 @@ def wrapper_read(wpath):
                 v = json.loads(line[len(MARK):])
             except ValueError:
                 raise Unread(f"{wpath}'s recorded command could not be read")
+            if v is None:
+                return "not known", None
             return ("command", v) if isinstance(v, str) and v else ("none", "")
     return ("no line", None) if MARKS[WRAPPER] in text[:400] else ("yours", None)
 
 
-NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for your command"}
+NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for your command",
+                "not known": "was written anew by setup when the one before it could not be read"}
 
 
 def not_back_lines(census):
