@@ -15,6 +15,7 @@ from . import __version__, launch, leave, stablecopy, store
 MARK = "# pitboard-original-command: "
 WRAPPER_NAME = "statusline.sh"
 STATUS_CAP_SECONDS = 1   # G10.5: past this, the operator's own line prints alone
+NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
 # P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
 CAP_RUNNER = ("import os,signal,subprocess,sys;p=subprocess.Popen(sys.argv[2:],start_new_session=True,stdout=subprocess.PIPE)\n"
               "try:\n o=p.communicate(timeout=float(sys.argv[1]))[0]\nexcept subprocess.TimeoutExpired:\n"
@@ -266,7 +267,8 @@ def wrapper_text(original, home, known=True):
     either. Before, the cap was timeout or gtimeout when either existed and none at all on a machine with neither
     (macOS 13 as it comes), and a child left behind held the line past it. On an error or the cap only the operator's
     line is printed (G10.4). The input is read whole, a trailing newline included (P53), and handed on to both byte for
-    byte."""
+    byte. P66: when Pit Board must run and the PATH holds no python3, one short line says so in the segment's place,
+    never nothing (`command -v` starts no program); a kept segment that is still true is shown as before."""
     launcher = os.path.join(home, "bin", "pitboard")
     lines = [
         "#!/bin/sh",
@@ -281,6 +283,7 @@ def wrapper_text(original, home, known=True):
     lines += segment_read_lines(home) + [
         f"cap() {{ python3 -I -c {shlex.quote(CAP_RUNNER)} {STATUS_CAP_SECONDS} \"$@\"; }}",
         f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=",
+        "[ -n \"$hit\" ] || command -v python3 >/dev/null 2>&1 || pb=" + shlex.quote(NO_PYTHON),
         "nl='\n'",
         'if [ -n "$own" ] && [ -n "$pb" ]; then',
         '  case "$own" in *"$nl"*) printf \'%s\\n%s\' "$pb" "$own" ;; *) printf \'%s · %s\' "$pb" "$own" ;; esac',
