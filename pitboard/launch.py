@@ -269,6 +269,30 @@ def _copy_cmd(sub):
     return " · run {} {}".format(shown, sub) if os.path.isfile(p) else ""   # the command only while its copy is there
 
 
+def _seat(own, argv):
+    """P134: a home's own copy acts for the home it sits in when PITBOARD_HOME is not set. A home's copy has
+    `copied-from` beside it (setup and the refresh write it); the plugin's own folder and a clone have none, and go on
+    as before, on the default home. None: go on. A marker that is there and could not be looked at stops the call."""
+    mark = os.path.join(own, "pitboard", "copied-from")
+    if os.environ.get("PITBOARD_HOME"):                # the variable, when set, wins
+        return None
+    try:
+        os.stat(mark)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        if argv[:1] == ["hook"]:                       # a hook never breaks the session (rule 6)
+            return 0
+        if argv[:1] == ["status"]:                     # an error is never shown as nothing
+            sys.stdout.write("Pit Board cannot read its files")
+            return 0
+        sys.stderr.write("pitboard: could not read {} ({}); nothing run\n".format(mark, type(e).__name__))
+        return 1
+    if os.path.realpath(own) != os.path.realpath(_home()):
+        os.environ["PITBOARD_HOME"] = os.environ["PITBOARD_LAUNCH_HOME"] = own    # the mark: not the person's setting
+    return None
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
@@ -276,12 +300,15 @@ def main(argv=None):
     if refusal:
         return floor_stop(refusal)
     os.environ["PITBOARD_LAUNCH_NS"] = str(time.time_ns())   # P54: before anything is read; the status line's file
+    own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    seat = _seat(own, argv)                            # P134: before the home is read by anything below
+    if seat is not None:
+        return seat
     if argv[:1] == ["uninstall"]:                      # plan 1.28: the one exception, no orphaned code runs
         code = _leave(argv)
         if code is not None:
             return code
     is_hook = bool(argv) and argv[0] == "hook"
-    own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
     except Exception:  # noqa: BLE001 - a hook never breaks the session (INV6)

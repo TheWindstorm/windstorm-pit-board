@@ -986,7 +986,9 @@ def cmd_setup(args):
         why = "it is your home folder" if leave.is_home_folder(h) else (
             "it holds things that are not Pit Board's: " + leave.foreign_text(leave.foreign(h)) if leave.foreign(h) else "")
         if why:                                               # short lines: the reason is never cut off
-            named = bool(os.environ.get("PITBOARD_HOME"))     # P132: the next step fits the home that was refused,
+            named = (bool(os.environ.get("PITBOARD_HOME"))    # P132: the next step fits the home that was refused,
+                     and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
+            # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
             if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
                 step = ("Unset PITBOARD_HOME, or set it to a new, empty folder." if named
                         else "Pit Board's home must be a folder of its own.")

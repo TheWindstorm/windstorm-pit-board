@@ -1617,7 +1617,10 @@ def _no_claude_line(census, homes):
     off, and "run yourself: claude plugin uninstall" would be a step the person cannot take. Say what was not found,
     what is already done, what stays and where, and the one step there is."""
     back = any(st == "gone" and w.startswith("status line setting in ") for st, w, _ in census.rows)
-    again = " ".join(_shell(os.path.join(h, "bin", "pitboard")) for h in homes[:1]) or "pitboard"      # P96
+    there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]   # P58: a copy that is there:
+    mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())         # the home this call acted for
+    there.sort(key=lambda h: os.path.realpath(h) != mine)                              # first, else another that is
+    again = _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"                  # P96
     return ("The claude command was not found on the PATH, so Claude Code's own entry for the plugin stays"
             + ("; your status line is already back" if back else "")
             + ", and Pit Board's files stay where the line below says. If Claude Code is still on this account, put "
