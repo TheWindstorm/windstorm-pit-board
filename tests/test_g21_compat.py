@@ -13,6 +13,7 @@ Saving a release's folder (part of every release, G21.1), from the repo root:
     python3 -I tests/test_g21_compat.py save <version>
 """
 import copy
+import hashlib
 import io
 import json
 import os
@@ -120,6 +121,11 @@ def save(version):
     with open(os.path.join(dest, "expected.json"), "w", encoding="utf-8") as f:
         json.dump(expected, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    kept = os.path.join(dest, "leave.py")           # P120: the release's own uninstall, kept beside its home; a later
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "leave.py"), kept)   # version's home is read by it before it ships
+    with open(kept, "rb") as f:
+        print(f"kept {kept}\n  its sum, for SUMS in tests/test_g18_3_p120_an_earlier_copy_over_a_later_home.py: "
+              f"{hashlib.sha256(f.read()).hexdigest()}")
     print(f"saved {dest}")
 
 
