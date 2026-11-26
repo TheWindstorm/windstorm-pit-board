@@ -40,6 +40,27 @@ DEFAULTS = {
     "update_check_hours": 6,
 }
 ENV_OVERRIDES = {"PITBOARD_MACHINE": "machine", "PITBOARD_TZ": "display_tz"}   # P38: no hub setting until a hub exists
+NUMBERS = ("escalate_after_hours", "urgent_deadline_hours", "update_check_hours")
+
+
+def setting_kind(key):
+    """P66: the kind a setting's value must be of, in words: by its default, and a number may have a fraction."""
+    d = DEFAULTS[key]
+    return ("a number" if key in NUMBERS else "true or false" if isinstance(d, bool)
+            else "a whole number" if isinstance(d, int) else "text")
+
+
+def setting_ok(key, value):
+    """P66: a value of another kind than its setting's is not used (no version changed a setting's kind). null is
+    "not set" where that is the default."""
+    kind = setting_kind(key)
+    if value is None:
+        return DEFAULTS[key] is None
+    if kind == "true or false":
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, {"a number": (int, float), "a whole number": int, "text": str}[kind])
 
 
 class LaneBusy(RuntimeError):
@@ -193,12 +214,20 @@ def config_fault(path=None):
     return None if isinstance(d, dict) else "not a JSON object"
 
 
+def config_wrong(path=None):
+    """P66: the settings of a config file that was read whose value is of another kind than the setting's, as
+    [(setting, the kind it wants)]. config() leaves each out, so its default is in use; this is what says so."""
+    d = read_json(path or os.path.join(home(), "config.json"), {})
+    return [(k, setting_kind(k)) for k in sorted(d) if k in DEFAULTS and not setting_ok(k, d[k])] \
+        if isinstance(d, dict) else []
+
+
 def config():
     cfg = dict(DEFAULTS)
     user = read_json(os.path.join(home(), "config.json"), {})
     if isinstance(user, dict):
         for k, v in user.items():
-            if k in DEFAULTS:
+            if k in DEFAULTS and setting_ok(k, v):        # P66: a value of the wrong kind is never in use
                 cfg[k] = v
     for env, key in ENV_OVERRIDES.items():
         if os.environ.get(env):

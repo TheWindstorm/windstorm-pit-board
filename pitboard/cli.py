@@ -1372,7 +1372,10 @@ def _config_lines(home):
         from . import leave
         path = os.path.join(home, "config.json")
         fault = store.config_fault(path)
-        return [f"config file: {leave._short(path)} could not be read ({fault}); the defaults are in use"] if fault else []
+        if fault:
+            return [f"config file: {leave._short(path)} could not be read ({fault}); the defaults are in use"]
+        return [f"config file: {key} is not {kind}; its default is in use"            # P66: a wrong kind is said
+                for key, kind in store.config_wrong(path)]
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
 
