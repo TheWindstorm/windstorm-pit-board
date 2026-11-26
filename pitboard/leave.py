@@ -399,6 +399,9 @@ class Census:
         self.rows, self.code, self.apply = [], 0, apply
         self.failed = False        # P122: a removal or a read in a home failed; the last lines give the one step
         self.stopped = None        # P122: the error uninstall does not know that stopped it, in a line
+        self.not_back = []         # P128: (settings file, why, its backups by name): a status line not put back
+        self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
+        self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
 
     def stop(self, e, where=None):
         """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
@@ -785,6 +788,45 @@ def _original_from_wrapper(wpath):
     raise Unread(f"{wpath} has no recorded command")
 
 
+def wrapper_read(wpath):
+    """P128: what the file at the wrapper's path tells of the person's own status line command, by two reads (its
+    bytes; Pit Board's own first lines and the line for the command): ("command", the command), ("none", "") when
+    setup recorded that there was none, ("not there", None), ("empty", None), ("no line", None) for a wrapper of
+    Pit Board's own that lacks the line, ("yours", None) for a file that is not empty and does not carry Pit Board's
+    own first lines. Unread when it is there and cannot be opened, or its line for the command cannot be read."""
+    raw = read_bytes(wpath)
+    if raw is None:
+        return "not there", None
+    if not raw.strip():
+        return "empty", None
+    text = raw.decode("utf-8", "replace")
+    for line in text.splitlines():
+        if line.startswith(MARK):
+            try:
+                v = json.loads(line[len(MARK):])
+            except ValueError:
+                raise Unread(f"{wpath}'s recorded command could not be read")
+            return ("command", v) if isinstance(v, str) and v else ("none", "")
+    return ("no line", None) if MARKS[WRAPPER] in text[:400] else ("yours", None)
+
+
+NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for your command"}
+
+
+def not_back_lines(census):
+    """P128: for the numbered block: each status line that could not be put back, why, and each backup of that
+    settings file by name as the place to look. Uninstall guesses no command out of a backup and writes none."""
+    out = []
+    for path, why, baks in census.not_back:
+        d = os.path.dirname(path)
+        where = ("Look for your statusLine entry in " + ", ".join(_short(os.path.join(d, b)) for b in baks)
+                 + f" and put it into {_short(path)} yourself; delete no backup before you have looked."
+                 if baks else "No backup of that file is beside it.")
+        out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {_short(path)}: "
+                   f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
+    return out
+
+
 def made_dirs_off(path, entry, census, apply):
     """P46 (seen on a real Mac): the folders setup made on the way to a settings file that was not there (as ~/.claude
     with no Claude Code) go when nothing else is in them, deepest first; otherwise each is named. Read, never assumed."""
@@ -850,9 +892,29 @@ def settings_back(path, home, entry, census, apply):
                 old = json.loads(entry["before"]).get("statusLine")
             except (ValueError, AttributeError):
                 old = None
+        why = ""
         if old is None:
-            orig = _original_from_wrapper(wpath)
-            old = dict(sl, command=orig) if orig else None
+            try:
+                state, orig = wrapper_read(wpath)
+            except Unread as e:                                # P128: cannot be opened: a stop that names its step
+                census.unread = census.failed = True
+                step = ("Move that file out of Pit Board's home (do not delete it: what is left of your command "
+                        "is in it)" if os.access(wpath, os.R_OK) else
+                        "Let your account read that file, or move it out of Pit Board's home (do not delete it)")
+                census.kept(f"status line setting in {_short(path)}", f"{e}, and it holds your own status line "
+                            f"command; the settings file was not touched. {step}", INCOMPLETE)
+                return False
+            if state == "yours":                               # P128: not Pit Board's wrapper: entry and file stay
+                census.yours.add(wpath)
+                census.kept(f"status line setting in {_short(path)}", f"it runs {_short(wpath)}, which is not empty "
+                            "and does not carry Pit Board's own first lines: that file is yours, so the entry and "
+                            "the file stay")
+                return True
+            old = dict(sl, command=orig) if state == "command" else None
+            if state in NOT_BACK_WHY:
+                why = (f"Pit Board's wrapper {_short(wpath)}, which held your command, {NOT_BACK_WHY[state]}, and "
+                       "setup's record does not hold your setting from before")
+                census.not_back.append((path, why, _backups(path)))
         new = dict(d)
         if old is None:
             new.pop("statusLine", None)
@@ -869,7 +931,9 @@ def settings_back(path, home, entry, census, apply):
         if apply:
             write_atomic(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
-                    + ("; your own status line is back" if old else "") + mode_said)
+                    + ("; your own status line is back" if old else "")
+                    + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
+                    + mode_said)
         return True
     except Unread as e:
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
@@ -1055,7 +1119,7 @@ def home_off(home, census, apply, blocked=""):
             census.kept(_short(path), "Pit Board's, left because a line above was not finished: the step below needs it")
             left = True
             continue
-        if name in top_foreign:
+        if name in top_foreign or path in census.yours:        # P128: the person's own file at the wrapper's path
             census.kept(_short(path), "not made by Pit Board; yours")
             left = True
             continue
@@ -1302,7 +1366,9 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             records[h] = read_object(os.path.join(h, SETUP_RECORD)) or {}
         except Unread as e:
             records[h] = None
-            census.kept(f"the setup record in {_short(h)}", str(e), INCOMPLETE)
+            census.unread = census.failed = True               # P128: a stop that names its step
+            census.kept(f"the setup record in {_short(h)}", f"{e}; without it uninstall cannot tell what setup "
+                        "changed. Move that file out of Pit Board's home (do not delete it)", INCOMPLETE)
     folders = []
     for name, scope, project in rows or []:
         if scope == "local" and project:
@@ -1334,6 +1400,20 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         files.setdefault(os.path.join(claude_dir(), "settings.json"), None)
         settings_ok[h] = all([settings_back(p, h, e, census, apply) for p, e in files.items()])
         for p, e in files.items():                           # only the backups setup's record lists (P29)
+            if any(p == nb[0] for nb in census.not_back):     # P128: never "yours to keep or delete" where the
+                others = _backups(p)                          # status line is not back: the place to look
+                if others:
+                    census.kept(f"{_n(len(others), 'file')} named {_short(p)}.bak-*", "kept: look in "
+                                + ("them" if len(others) > 1 else "it") + " for your own status line before you "
+                                "delete any; the numbered lines below name each")
+                continue
+            if census.unread:                                 # nor in a run that stops before it can tell
+                others = _backups(p)
+                if others:
+                    census.kept(f"{_n(len(others), 'file')} named {_short(p)}.bak-*", "kept; delete none before "
+                                "uninstall has finished: your own status line setting may be in "
+                                + ("them" if len(others) > 1 else "it"))
+                continue
             listed = e.get("backups") if isinstance(e, dict) else None
             if isinstance(listed, list):
                 d = os.path.dirname(p)
@@ -1349,6 +1429,10 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                                 "yours to keep or delete")
     for name, scope, project in rows or []:                   # then the plugin installs
         if scope == "local" and os.path.realpath(project) in seen_folders:
+            continue
+        if census.unread:                                     # P128: nothing is taken off in a run that stops at
+            census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: this run stops at the line "
+                        "above that could not be read, before anything changes")      # a record or a wrapper
             continue
         if unusual(name, scope or "user"):                    # P96: no line is built from it, and no call made
             census.kept(f"an entry for Pit Board in Claude Code's plugin list, "
@@ -1387,7 +1471,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         claude_left(census, went, before)
     unfinished = census.code != 0                             # a read failed or a step failed above
     for h in homes:                                           # last, each home: the running launcher copy goes last
-        blocked = ("a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
+        blocked = ("this run stops at the line above that could not be read" if census.unread
+                   else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
                    else "a step above was not finished" if unfinished else "")
         try:
             line = home_off(h, census, apply, blocked)
@@ -1466,15 +1551,17 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     counted, went_on = {}, False
     if apply:                                                 # P122: the plan is made first, without a change; an
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
-        if p_census.stopped:                                  # there, before anything is changed
+        if p_census.stopped or p_census.unread:               # there, before anything is changed (P128: the plugin
             text = list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + next_step(p_census, p_homes, True)
-            return _say(stdout, as_json, text, p_census, True, extra={"stopped": p_census.stopped, "next": text[-1].strip()})
+            return _say(stdout, as_json, text, p_census, True, extra=dict(      # included, at an unread record or wrapper)
+                {"stopped": p_census.stopped} if p_census.stopped else {}, next=text[-1].strip()))
     if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
         try:                                                  # the delete is said only where there is one to make
             deleting = delete and bool(countable(_homes()))
         except Unread:
             deleting = False                                  # the count, next, says what could not be read and stops
         tell = must_hear(p_census, folder, deleting)
+        tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
             shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
             stdout.write("".join(ln + "\n" for ln in shown + tell_block(tell, here=True)))
@@ -1519,7 +1606,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     if not apply:
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
     tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
-    text += tell_block(tell) if tell else []                  # P28: with no terminal, the last thing printed
+    tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
+    text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
     step = next_step(census, homes, apply)                    # P122: an unfinished uninstall ends with the one step
     text += step
     extra = dict({"tell": tell} if tell else {}, **({"next": step[-1].strip()} if step else {}),

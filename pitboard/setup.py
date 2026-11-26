@@ -649,6 +649,22 @@ def link_item(home):
     return Item("the count as a link", os.path.join(home, *page.PLACE), "\n".join(page.passing()), name_only=True)
 
 
+def record_fault(home):
+    """P128: why setup's own record in this home cannot hold what setup is about to change: "" when it is not there
+    or reads as an object; else the reason, a record of 0 bytes included (a whole record is never empty)."""
+    path = os.path.join(home, leave.SETUP_RECORD)
+    try:
+        raw = leave.read_bytes(path)
+        if raw is None:
+            return ""
+        if not raw.strip():
+            return "it is empty"
+        leave.read_object(path)
+    except leave.Unread as e:
+        return str(e).replace(path, "it", 1) if str(e).startswith(path) else str(e)
+    return ""
+
+
 def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=None, made_home=False):
     """G18.3: the record of what setup did, `setup-record.json` in the home, for `pitboard uninstall`.
     settings = (path, bytes before or None, mode before or None, bytes after): the earliest `before` stays while the
@@ -656,10 +672,9 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
     the backups listed here, because other tools name theirs the same way (P29). made_home: setup made the home itself
     (P48); once said, it stays. A record that cannot be read is never written over."""
     path = os.path.join(home, leave.SETUP_RECORD)
-    try:
-        rec = leave.read_object(path) or {}
-    except leave.Unread:
+    if record_fault(home):                                    # P128: 0 bytes included; setup stops before it gets here
         return
+    rec = leave.read_object(path) or {}
     rec["version"] = __version__
     if made_home:
         rec["made_home"] = True

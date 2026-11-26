@@ -907,6 +907,14 @@ def cmd_setup(args):
             raise Fail(2, "pitboard: setup refused: Pit Board's home is not a folder for Pit Board alone.\n"
                           f"  why: {why}\n  home: {leave._short(h)}\n"
                           "Unset PITBOARD_HOME, or set it to a new, empty folder. Nothing changed.")
+    if not (args.folder and args.undo):                       # P128: setup makes no change it cannot record
+        fault = setup_mod.record_fault(store.home())
+        if fault:
+            rec = os.path.join(store.home(), leave.SETUP_RECORD)
+            raise Fail(6, "pitboard: setup: stopped: its own record of what it changed cannot be read.\n"
+                          f"  where: {leave._short(rec)}\n  why: {fault}\n"   # short lines: none is cut
+                          "Setup makes no change it cannot record. Nothing changed.\n"
+                          "Next step: move that file out of Pit Board's home (do not delete it), " + setup_mod.NEXT)
     if args.folder:
         return _setup_folder(args)
     if args.undo:

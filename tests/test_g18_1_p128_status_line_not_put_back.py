@@ -1,0 +1,423 @@
+"""P128 (#209, G18.1): uninstall never ends 0 having taken the status line entry out without one of two things in its
+last lines: the person's own status line is back, or it could not be put back, why, and each backup of the settings
+file by name as the place to look. Those words are in the numbered block for the person, the last thing printed.
+
+Seen 2026-11-26 in made homes with the 0.1.3 release head: in a home with no setup record (first set up before 0.1.3,
+or the record gone or empty) and a status line wrapper that was not there, uninstall ended 0, took Pit Board's entry
+out, left no status line entry and said nothing; the backups of the settings file, which held the person's command,
+were called "yours to keep or delete". With an unreadable record `--apply` took the plugin off before it stopped.
+
+Each test builds its own home; the stand-in for Claude Code's own command notes every call."""
+import io
+import json
+import os
+import subprocess
+
+import pytest
+
+from conftest import NO_CLAUDE_PATH
+from pitboard import cli, leave as L
+
+MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kept"}
+MINE_TEXT = json.dumps(MINE, indent=4) + "\n"
+OURS = "# Written by pitboard setup"                     # the wrapper's own second line
+COMMAND_LINE = "# pitboard-original-command: "
+CLOSED = []
+CUT_MARK = "\u2026"                                           # where the CLI cut a line at its width
+
+
+@pytest.fixture(autouse=True)
+def reopen():
+    yield
+    while CLOSED:
+        p = CLOSED.pop()
+        if os.path.lexists(p):
+            os.chmod(p, 0o600)
+
+
+def world(root, monkeypatch, record="gone"):
+    """A made HOME that setup set up over the person's own status line, with Pit Board in Claude Code's plugin list.
+    record: "gone" (as a home first set up before 0.1.3), "empty" (0 bytes) or "whole"."""
+    home = root / "home"
+    (home / ".claude" / "plugins").mkdir(parents=True)
+    (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(root / "nowhere"), "version": "0"}]}}))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    out, err = io.StringIO(), io.StringIO()
+    assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+    pb = home / ".pitboard"
+    assert COMMAND_LINE + json.dumps("echo mine") in (pb / "statusline.sh").read_text()
+    if record == "gone":
+        os.remove(pb / "setup-record.json")
+    elif record == "empty":
+        (pb / "setup-record.json").write_bytes(b"")
+    return home, pb
+
+
+def damage(pb, how):
+    w = pb / "statusline.sh"
+    if how == "not there":
+        os.remove(w)
+    elif how == "empty":
+        w.write_bytes(b"")
+    elif how == "Pit Board's own, without the line for the command":
+        w.write_text("".join(ln for ln in w.read_text().splitlines(True) if not ln.startswith(COMMAND_LINE)))
+        assert OURS in w.read_text() and COMMAND_LINE not in w.read_text()
+    elif how == "the person's own file":
+        w.write_text("#!/bin/sh\necho a line of my own\n")
+    elif how == "cannot be opened":
+        os.chmod(w, 0)
+        CLOSED.append(str(w))
+    elif how == "the line for the command cut":
+        t = w.read_text()
+        assert t.count(COMMAND_LINE + json.dumps("echo mine")) == 1
+        w.write_text(t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + '"echo mi'))
+    else:
+        assert how == "whole", how
+
+
+def run(*argv, stdin=None, out=None):
+    out, err, calls = io.StringIO() if out is None else out, io.StringIO(), []
+
+    def claude(args, **kw):
+        calls.append(" ".join(args[1:]))
+        if args[1:3] == ["plugin", "uninstall"]:          # as Claude Code does: its list no longer names the install
+            path = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")
+            with open(path, "w") as f:
+                json.dump({"version": 2, "plugins": {}}, f)
+        return subprocess.CompletedProcess(args, 0, "", "")
+    code = L.main(list(argv), stdin=io.StringIO("") if stdin is None else stdin, stdout=out, stderr=err, run=claude)
+    return code, out.getvalue() + err.getvalue(), [c for c in calls if "uninstall" in c]
+
+
+def settings(home):
+    return json.loads((home / ".claude" / "settings.json").read_text())
+
+
+def backups(home):
+    d = home / ".claude"
+    return {n: (d / n).read_bytes() for n in sorted(os.listdir(d)) if n.startswith("settings.json.bak-")}
+
+
+def block(text):
+    """The numbered block for the person when it is the last thing printed: its lines joined, else ""."""
+    lines = text.rstrip("\n").split("\n")
+    starts = [i for i, ln in enumerate(lines) if ln.startswith("Give the person the ")]
+    if not starts:
+        return ""
+    rest = lines[starts[-1] + 1:]
+    if not rest or not all(ln.startswith(("tell the person ", "  ")) for ln in rest):
+        return ""
+    return " ".join(ln.strip() for ln in rest)
+
+
+def stop_words(name, text):
+    """A run that stops before anything changes says so of each thing: nothing "would go", no backup is called
+    the person's to delete, and the step is not "fix that file"."""
+    faults = []
+    if "would go: " in text or "gone: " in text:
+        faults.append(f"{name}: a line says that something goes, in a run that takes nothing off")
+    if "yours to keep or delete" in text:
+        faults.append(f"{name}: a backup of the settings file is called \"yours to keep or delete\"")
+    if "fix that file" in text:
+        faults.append(f"{name}: \"fix that file\" with no word on which file or how")
+    if "Nothing changed." not in text:
+        faults.append(f"{name}: does not say that nothing changed")
+    return faults
+
+
+CANNOT_TELL = ("not there", "empty", "Pit Board's own, without the line for the command")
+
+
+@pytest.mark.parametrize("record", ("gone", "empty"))
+@pytest.mark.parametrize("wrapper", CANNOT_TELL)
+def test_G18_1_P128_a_status_line_that_could_not_be_put_back_is_said_in_the_block_with_each_backup_by_name(
+        tmp_path, monkeypatch, record, wrapper):
+    home, pb = world(tmp_path, monkeypatch, record)
+    damage(pb, wrapper)
+    kept_before, faults = backups(home), []
+    assert kept_before and all(json.loads(b)["statusLine"] == MINE["statusLine"] for b in kept_before.values())
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        if code != 0:
+            faults.append(f"{name}: exit {code}, not 0: uninstall goes on and says so")
+        last = block(text)
+        if "could not be put back" not in last and "cannot be put back" not in last:
+            faults.append(f"{name}: the numbered block, the last thing printed, does not say that the person's own "
+                          "status line could not be put back")
+        row = [ln for ln in text.split("\n") if "status line setting in" in ln]
+        if not any("be put back: " in ln for ln in row):
+            faults.append(f"{name}: the line for the status line setting does not say that it was not put back, and why")
+        for b in kept_before:
+            if b not in last:
+                faults.append(f"{name}: the block does not name the backup {b[:22]}...")
+        if "yours to keep or delete" in text:
+            faults.append(f"{name}: a backup of the settings file is called \"yours to keep or delete\"")
+        if "your own status line is back" in text:
+            faults.append(f"{name}: says the person's own status line is back")
+        if apply:
+            now = settings(home)
+            if "statusLine" in now or now.get("model") != "kept":
+                faults.append(f"--apply: the settings file holds {sorted(now)}: the entry out, the rest kept")
+            if calls != ["plugin uninstall windstorm-pit-board@thewindstorm --scope user"]:
+                faults.append(f"--apply: Claude Code's own uninstall was called {len(calls)} time(s)")
+        elif settings(home)["statusLine"]["command"] != str(pb / "statusline.sh"):
+            faults.append("the plan changed the settings file")
+        if backups(home) != kept_before:
+            faults.append(f"{name}: a backup of the settings file was changed, renamed or removed")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("record", ("gone", "empty"))
+def test_G18_1_P128_a_file_at_the_wrappers_path_that_is_the_persons_own_stays_with_its_entry_and_that_is_said(
+        tmp_path, monkeypatch, record):
+    home, pb = world(tmp_path, monkeypatch, record)
+    damage(pb, "the person's own file")
+    file_before, settings_before, faults = (pb / "statusline.sh").read_bytes(), (home / ".claude" / "settings.json").read_bytes(), []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        if "Traceback" in text:
+            faults.append(f"{name}: a Python error")
+        if not os.path.exists(pb / "statusline.sh") or (pb / "statusline.sh").read_bytes() != file_before:
+            faults.append(f"{name}: the person's own file at the wrapper's path is gone or changed")
+        if (home / ".claude" / "settings.json").read_bytes() != settings_before:
+            faults.append(f"{name}: the settings file changed, though its entry runs the person's own file")
+        said = [ln for ln in text.split("\n") if "statusline.sh" in ln and "yours" in ln]
+        if not said:
+            faults.append(f"{name}: no line says that the file at the wrapper's path is the person's and stays")
+        if "your own status line is back" in text:
+            faults.append(f"{name}: says the person's own status line is back")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("wrapper", ("cannot be opened", "the line for the command cut"))
+def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing_taken_off_and_one_next_step(
+        tmp_path, monkeypatch, wrapper):
+    if wrapper == "cannot be opened" and os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    whole = (pb / "statusline.sh").read_bytes()
+    damage(pb, wrapper)
+    settings_before, faults = (home / ".claude" / "settings.json").read_bytes(), []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        if code != L.INCOMPLETE:
+            faults.append(f"{name}: exit {code}, not {L.INCOMPLETE}")
+        if calls:
+            faults.append(f"{name}: Claude Code's own uninstall was called, though the plan already stops")
+        if (home / ".claude" / "settings.json").read_bytes() != settings_before:
+            faults.append(f"{name}: the settings file changed")
+        if "statusline.sh" not in text:
+            faults.append(f"{name}: the wrapper is not named")
+        row = [ln for ln in text.split("\n") if "status line setting in" in ln]
+        if not any("(do not delete it" in ln for ln in row):
+            faults.append(f"{name}: the line for the status line setting gives no step that keeps the file")
+        if wrapper != "cannot be opened" and any("Let your account read" in ln for ln in row):
+            faults.append(f"{name}: the step is to let the account read a file it can read")
+        faults += stop_words(name, text)
+        lines = text.rstrip("\n").split("\n")
+        if not (len(lines) >= 2 and lines[-2].startswith("Next step: ") and "uninstall" in lines[-1]):
+            faults.append(f"{name}: the last two lines are not the one next step and its line to type")
+        if not os.path.exists(pb / "bin" / "pitboard"):
+            faults.append(f"{name}: the home's launcher, which the step needs, is gone")
+    if wrapper == "cannot be opened":
+        os.chmod(pb / "statusline.sh", 0o755)             # put right what the lines name; then the step finishes
+    else:
+        (pb / "statusline.sh").write_bytes(whole)
+    code, text, calls = run("--apply")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+    assert code == 0 and settings(home) == MINE, text
+
+
+class Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+@pytest.mark.parametrize("keys", ("", "\n"))
+def test_G18_1_P128_at_the_persons_own_terminal_the_lines_are_read_before_anything_changes(tmp_path, monkeypatch, keys):
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    damage(pb, "not there")
+    kept_before, settings_before, faults = backups(home), (home / ".claude" / "settings.json").read_bytes(), []
+    seen = {}
+
+    class Keys(Tty):                                      # what stands on disk when the key is asked for
+        def readline(self, *a):
+            seen["settings"] = (home / ".claude" / "settings.json").read_bytes()
+            seen["shown"] = out.getvalue()
+            return super().readline(*a)
+    out = Tty()
+    code, text, calls = run("--apply", stdin=Keys(keys), out=out)
+    if not seen:
+        pytest.fail("uninstall --apply at a terminal did not ask for a key:\n" + text)
+    if seen["settings"] != settings_before:
+        faults.append("the settings file changed before the key")
+    head = "numbered lines below before anything changes:"
+
+    def after_head(shown):                                # the lines under the last such head, joined
+        return " ".join(ln.strip() for ln in shown.rsplit(head, 1)[-1].split("\n")) if head in shown else ""
+    if "cannot be put back" not in after_head(seen["shown"]):
+        faults.append("before the key: the numbered lines do not say that the person's own status line cannot be put back")
+    for b in kept_before:
+        if b not in after_head(seen["shown"]):
+            faults.append(f"before the key: the numbered lines do not name the backup {b[:22]}...")
+    if keys == "":                                        # no Enter: nothing changes
+        if (home / ".claude" / "settings.json").read_bytes() != settings_before or backups(home) != kept_before or calls:
+            faults.append("no Enter was given, and something changed")
+    else:
+        tail = " ".join(ln.strip() for ln in text[len(seen["shown"]):].split("\n"))
+        if "could not be put back" not in tail:
+            faults.append("after Enter: what is printed after the change does not say that the status line could not "
+                          "be put back")
+        for b in kept_before:
+            if b not in tail:
+                faults.append(f"after Enter: the lines after the change do not name the backup {b[:22]}...")
+        if "statusLine" in settings(home):
+            faults.append("after Enter: the entry is still in the settings file")
+    assert code == 0 and not faults, f"exit {code}; {len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("how", ("cut short", "not JSON", "a list", "cannot be opened"))
+def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plugin_is_taken_off_and_names_the_step(
+        tmp_path, monkeypatch, how):
+    if how == "cannot be opened" and os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "whole")
+    rec = pb / "setup-record.json"
+    whole = rec.read_bytes()
+    if how == "cut short":
+        rec.write_bytes(whole[: len(whole) * 2 // 3])
+    elif how == "not JSON":
+        rec.write_bytes(b"{not json at all,\n")
+    elif how == "a list":
+        rec.write_bytes(b'["a list"]\n')
+    else:
+        os.chmod(rec, 0)
+        CLOSED.append(str(rec))
+    settings_before, faults = (home / ".claude" / "settings.json").read_bytes(), []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        if code != L.INCOMPLETE:
+            faults.append(f"{name}: exit {code}, not {L.INCOMPLETE}")
+        if calls:
+            faults.append(f"{name}: Claude Code's own uninstall was called, though the plan already stops at the record")
+        if (home / ".claude" / "settings.json").read_bytes() != settings_before:
+            faults.append(f"{name}: the settings file changed")
+        if "setup-record.json" not in text:
+            faults.append(f"{name}: the record is not named")
+        faults += stop_words(name, text)
+        if "do not delete it" not in text:
+            faults.append(f"{name}: no line says to move the record out of Pit Board's home and not to delete it")
+        lines = text.rstrip("\n").split("\n")
+        if not (len(lines) >= 2 and lines[-2].startswith("Next step: ") and "uninstall" in lines[-1]):
+            faults.append(f"{name}: the last two lines are not the one next step and its line to type")
+    os.rename(rec, home / "setup-record.json.moved-aside")    # the step as the line names it: moved, never deleted
+    code, text, calls = run("--apply")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+    assert code == 0 and settings(home) == MINE, text        # the wrapper is whole: the person's command is back
+    assert "your own status line is back" in text and len(calls) == 1
+
+
+@pytest.mark.parametrize("how", ("0 bytes", "cut short", "not JSON", "a list"))
+def test_G18_1_P128_the_record_is_never_written_over(tmp_path, monkeypatch, how):
+    """Below the command's own stop: the one function that writes the record leaves such a file as it is."""
+    from pitboard import setup as setup_mod
+    home, pb = world(tmp_path, monkeypatch, "whole")
+    rec = pb / "setup-record.json"
+    damaged = {"0 bytes": b"", "cut short": rec.read_bytes()[:40], "not JSON": b"{not json at all,\n",
+               "a list": b'["a list"]\n'}[how]
+    rec.write_bytes(damaged)
+    setup_mod.note(str(pb), made=["config.json"])
+    setup_mod.note(str(pb), made_home=True)
+    setup_mod.note(str(pb), folder=str(home / "proj"))
+    assert rec.read_bytes() == damaged
+
+
+def snapshot(home):
+    """Every file under the made home: its bytes (or that it cannot be opened) and its mode."""
+    out = {}
+    for d, dirs, files in os.walk(home):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            try:
+                body = open(p, "rb").read() if os.path.isfile(p) else None
+            except OSError:
+                body = "cannot be opened"
+            out[os.path.relpath(p, home)] = (body, os.lstat(p).st_mode)
+    return out
+
+
+@pytest.mark.parametrize("how", ("0 bytes", "cut short", "not JSON", "a list", "cannot be opened"))
+@pytest.mark.parametrize("to_change", ("the config file", "the wrapper", "nothing"))
+def test_G18_1_P128_setup_makes_no_change_it_cannot_record(tmp_path, monkeypatch, how, to_change):
+    if how == "cannot be opened" and os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "whole")
+    rec = pb / "setup-record.json"
+    whole = rec.read_bytes()
+    if how == "0 bytes":
+        rec.write_bytes(b"")
+    elif how == "cut short":
+        rec.write_bytes(whole[: len(whole) * 2 // 3])
+    elif how == "not JSON":
+        rec.write_bytes(b"{not json at all,\n")
+    elif how == "a list":
+        rec.write_bytes(b'["a list"]\n')
+    else:
+        os.chmod(rec, 0)
+        CLOSED.append(str(rec))
+    if to_change == "the config file":                        # something for setup to make, were it to go on
+        os.remove(pb / "config.json")
+    elif to_change == "the wrapper":
+        os.remove(pb / "statusline.sh")
+    (home / "proj").mkdir()
+    before, faults = snapshot(home), []
+    for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"], ["setup", "--folder", str(home / "proj")],
+                 ["setup", "--folder", str(home / "proj"), "--apply"], ["setup", "--minimal", "--apply", "--json"]):
+        out, err = io.StringIO(), io.StringIO()
+        code = cli.main(argv, stdout=out, stderr=err)
+        text, name = out.getvalue() + err.getvalue(), " ".join(argv).replace(str(home), "~")
+        if argv[-1] == "--json":
+            text = json.loads(text)["message"]
+        if code != 6:
+            faults.append(f"{name}: exit {code}, not 6")
+        if "setup-record.json" not in text:
+            faults.append(f"{name}: the record is not named")
+        if "Nothing changed." not in text:
+            faults.append(f"{name}: does not say that nothing changed")
+        if "Next step: " not in text or "do not delete it" not in text:
+            faults.append(f"{name}: no next step that says to move the record and not to delete it")
+        if "unexpected error" in text or "Traceback" in text:
+            faults.append(f"{name}: an error setup does not know")
+        if argv[-1] != "--json" and (CUT_MARK in text or "once more." not in text):
+            faults.append(f"{name}: a line is cut, or the next step does not reach its end")
+        after = snapshot(home)
+        if after != before:
+            changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+            faults.append(f"{name}: changed on disk: {', '.join(changed[:6])}")
+            before = after
+    os.rename(rec, home / "setup-record.json.moved-aside")    # the step as printed: moved, never deleted
+    out, err = io.StringIO(), io.StringIO()
+    code = cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err)
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+    assert code == 0, out.getvalue() + err.getvalue()
+    if to_change != "nothing":
+        assert isinstance(json.loads(rec.read_text()), dict)   # what it changed now is recorded anew
+
+
+@pytest.mark.parametrize("wrapper", ("whole",) + CANNOT_TELL + ("the person's own file",))
+def test_G18_1_P128_with_setups_record_whole_the_settings_file_goes_back_byte_for_byte_whatever_the_wrapper(
+        tmp_path, monkeypatch, wrapper):
+    home, pb = world(tmp_path, monkeypatch, "whole")
+    damage(pb, wrapper)
+    code, text, calls = run("--apply")
+    assert code == 0, text
+    assert (home / ".claude" / "settings.json").read_text() == MINE_TEXT
+    assert "could not be put back" not in text
