@@ -1467,12 +1467,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for name, scope, project in rows or []:
         if scope == "local" and project:
             folders.append(project)
+
+    def named_in(rec):                                        # the folders a home's record names
+        return [f for f in (rec or {}).get("folders", []) if isinstance(f, str)]
     for rec in records.values():
-        for f in (rec or {}).get("folders", []):
-            if isinstance(f, str):
-                folders.append(f)
+        folders += named_in(rec)
     seen_folders, unseen = set(), set()
     for f in folders:                                         # the folders first: each holds its own settings
+        # (P131: the list grows while it is walked, by the folders of each home met on the way)
         real = os.path.realpath(f)
         if real in seen_folders or real in unseen:
             continue
@@ -1494,7 +1496,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             if h not in homes:
                 homes.append(h)
                 record_of(h)                                  # P23: a home that only a folder's record names: its
-                                                              # setup record is read too, before anything changes
+                folders += named_in(records[h])               # setup record is read too, before anything changes;
+                                                              # P131: and the folders it names are gone through
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
     settings_ok = {}
