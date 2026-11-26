@@ -42,7 +42,7 @@ STEP_MAX = 200
 STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
-MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops")
+MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours")
 MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
 YOURS = ("card", "signature", "login", "device", "account")
@@ -360,6 +360,8 @@ def errors_of(ev):
         if "steps" in data:
             _steps(data, errors, True)
         _deadline(data, errors)
+        if "yours" in data and not yours_ok(data["yours"]):        # P93: said later, by update, for a hand ask
+            errors.append("yours must be one of " + YOURS_SAID)
         _stopped(data, errors)
     elif t == "answered":
         _text(data, "answer", errors, True)

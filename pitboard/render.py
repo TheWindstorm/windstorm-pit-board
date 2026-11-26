@@ -144,8 +144,8 @@ def _title(a, tz, now, lists=False):
         t = "YOUR HAND: " + t
     if a.get("status") == "open":
         t = contract.stops_said(a) + " · " + t
-    if a.get("kind") == "hand" and a.get("yours"):           # P93: why it is the person's, on the ask's own line
-        t += " · needs " + YOURS_SAID.get(a["yours"], a["yours"][len("other: "):])
+    if yours_said(a):                                        # P93: why it is the person's, on the ask's own line
+        t += " · " + yours_said(a)
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
     return t
@@ -159,6 +159,18 @@ def _second_line(a):
     return None
 
 
+def yours_said(a):
+    """P93: why a hand ask is the person's, as its line shows it. An open one that does not say it (an older copy's,
+    or an add without the option: recorded all the same, by the maintainer's ruling) says so; its place on the
+    hands list is the same."""
+    if a.get("kind") != "hand":
+        return ""
+    if a.get("yours"):
+        return "needs " + YOURS_SAID.get(a["yours"], a["yours"][len("other: "):])
+    return YOURS_NOT_SAID if a.get("status") == "open" else ""
+
+
+YOURS_NOT_SAID = "why yours: not said"
 YOUR_WORD, YOUR_HANDS = "YOUR WORD", "YOUR HANDS"
 YOURS_SAID = {"card": "your card or money", "signature": "your signature or consent", "login": "your own login",
               "device": "your own device or presence", "account": "a new account in your name"}      # P93
@@ -470,6 +482,11 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
                         f"{'it stops' if unsaid == 1 else 'they stop'}. Say it for each: `pitboard update <ID> --stops "
                         "'the piece of work'` (or `--stops-all 'the work'` for all of this lane's work, or "
                         "`--stops-nothing`).")
+        no_why = sum(1 for a in open_asks if yours_said(a) == YOURS_NOT_SAID)               # P93: counted, never refused
+        if no_why:
+            more.append(f"{no_why} of the hand asks do{'es' if no_why == 1 else ''} not say why only a person can do "
+                        f"{'it' if no_why == 1 else 'them'}. Say it for each: `pitboard update <ID> --yours login` (or "
+                        "card, signature, device, account, or 'other: <a few words>').")
         text = "\n".join([head] + note + items + more + page_lines + [rules_add, rules_more])
         if len(text) < REMINDER_MAX_CHARS or shown == 0:
             break

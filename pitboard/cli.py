@@ -63,9 +63,9 @@ def _fields(p, kind=True):
     if kind:
         p.add_argument("--kind", choices=contract.KINDS, default="question")
         p.add_argument("--severity", choices=contract.SEVERITIES, default="blocking")
-        p.add_argument("--yours", metavar="WHY")     # P93: with --kind hand, why only a person can do it
     else:
         p.add_argument("--severity", choices=contract.SEVERITIES)
+    p.add_argument("--yours", metavar="WHY")         # P93: for a hand ask, why only a person can do it
     p.add_argument("--suggested")
     p.add_argument("--why")
     p.add_argument("--detail")
@@ -370,6 +370,7 @@ def _can_answer(a, by, ask_id):
 
 # ---------------------------------------------------------------- write commands
 
+YOURS_PLACE = "WHY"        # P93: the same for a hand ask's reason
 STOPS_PLACE = "WORDS"      # P94: what a printed line shows where the lane's own few words go; never taken as words
 
 
@@ -404,19 +405,27 @@ def _stops_of(args):
     return {}, notes
 
 
-def _stops_lines(ctx, a):
-    """P94: what add and update say after the ask is on the list, when what it stops is not said or does not agree
-    with its severity: one sentence and the one line that says it, the ask's ID and lane in it."""
+def _unsaid_lines(ctx, a):
+    """P94, P93: what add and update say after the ask is on the list, when what it stops or (a hand ask) why it is a
+    person's is not said, or when what it stops does not agree with its severity: what is missing, and the ONE line
+    that says it, the ask's ID and lane in it."""
     line = f"  pitboard update {a['ask']} --lane {ctx.key} "
     level = contract.stopped(a)
+    out, options = [], []
+    if render.yours_said(a) == render.YOURS_NOT_SAID:
+        out += [f'{a["ask"]} does not say why only a person can do it: every list shows "{render.YOURS_NOT_SAID}". To say it',
+                "(" + contract.YOURS_SAID + "):"]
+        options.append(f"--yours {YOURS_PLACE}")
     if level == contract.NOT_SAID:
-        return [f'{a["ask"]} does not say what work it stops, so every list shows "stops: not said". To say it',
-                f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):',
-                f'{line}--stops "{STOPS_PLACE}"']
+        out += [f'{a["ask"]} does not say what work it stops, so every list shows "stops: not said". To say it',
+                f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):']
+        options.append(f'--stops "{STOPS_PLACE}"')
+    if options:
+        out.append(line + " ".join(options))
     if a.get("severity") == "can-wait" and level in ("all", "one"):
-        return [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
+        out += [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
                 "If nothing is stopped yet:", line + "--stops-nothing"]
-    return []
+    return out
 
 
 def cmd_add(args):
@@ -425,18 +434,19 @@ def cmd_add(args):
         raise Fail(6, "pitboard: --kind hand needs at least one --step")
     if args.kind in ("question", "decision") and not args.suggested:
         raise Fail(6, f"pitboard: --kind {args.kind} needs --suggested (the answer you recommend)")
-    if args.kind != "hand" and args.yours is not None:        # P93: short lines, none is cut
-        raise Fail(6, "pitboard: --yours is for --kind hand: it says why only a person can do the thing")
-    if args.kind == "hand" and not contract.yours_ok(args.yours):
-        raise Fail(6, ("pitboard: --kind hand needs --yours: why only a person can do this, as one of\n"
-                       if args.yours is None else "pitboard: --yours takes one of\n") + contract.YOURS_SAID + ".\n"
-                      "A thing you could do yourself with their word is --kind permission, not a hand ask.")
+    yours, yours_notes = None, []        # P93 (c) as ruled 2026-11-25: an ask is never refused for what it does not say
+    if args.yours is not None and args.kind != "hand":
+        yours_notes = [f"--yours is for --kind hand and was not recorded: this ask is a {args.kind}."]
+    elif contract.yours_ok(args.yours):
+        yours = args.yours
+    elif args.yours is not None:
+        yours_notes = ["--yours was not read: what came is not one of the list below."]
     data = {"kind": args.kind, "severity": args.severity, "title": args.title, "source": "agent",
             "where": where()}
     stops, stops_notes = _stops_of(args)                       # P94: recorded as said; never a reason to refuse
     data.update({k: v for k, v in stops.items() if v})
-    if args.kind == "hand":
-        data["yours"] = args.yours
+    if yours:
+        data["yours"] = yours
     for k in ("suggested", "why", "detail", "steps"):
         if getattr(args, k) is not None:
             data[k] = getattr(args, k)
@@ -455,7 +465,7 @@ def cmd_add(args):
                    urgent_deadline_hours=ctx.cfg["urgent_deadline_hours"]) if ask else flags.RED
     msg = (f'{ev["ask"]} recorded in lane {ctx.key} ({flags.word(f)}). '            # P39: the lane, always
            f'Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"')
-    more = stops_notes + (_stops_lines(ctx, ask[0]) if ask else [])                 # P94: after the ask is on the list
+    more = yours_notes + stops_notes + (_unsaid_lines(ctx, ask[0]) if ask else [])  # P94, P93: once it is on the list
     return Out("\n".join([msg] + more), [ev["ask"]], ask)
 
 
@@ -474,6 +484,11 @@ def cmd_update(args):
         data["deadline"] = _deadline(args.deadline, ctx.cfg)
     stops, stops_notes = _stops_of(args)                       # P94
     data.update(stops)
+    if args.yours is not None:                                 # P93: an update refused loses no ask
+        if not contract.yours_ok(args.yours):
+            raise Fail(2, "pitboard: update: --yours takes one of\n" + contract.YOURS_SAID + ",\n"
+                          f"in place of {YOURS_PLACE} where a printed line shows it.")
+        data["yours"] = args.yours
     if not data:
         if stops_notes:                                        # the place for words was typed as it was printed
             raise Fail(2, "pitboard: update: put the stopped work's own few words in place of " + STOPS_PLACE)
@@ -481,13 +496,15 @@ def cmd_update(args):
 
     def build(view):
         a = _target(view, ref, ("open", "answered"), "update", ctx)
+        if "yours" in data and a.get("kind") != "hand":
+            raise Fail(2, f"pitboard: update: --yours is for a hand ask, and {a['ask']} is a {a.get('kind')}")
         if not any(k in data for k in contract.MUTABLE_BEFORE_P94):
             data["severity"] = a["severity"]      # P94: unchanged, so a copy from before 0.1.5 still reads the event
         return ctx.event("updated", a, "agent", data)
     written, state = _write(ctx, build)
     a = written[0]
     now = _asks_by_uid(state, [a["uid"]])
-    more = stops_notes + (_stops_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
+    more = stops_notes + (_unsaid_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
     return Out(_said(ctx, "\n".join([f"{a['ask']} updated."] + more)), [a["ask"]], now)
 
 

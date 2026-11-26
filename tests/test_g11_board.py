@@ -43,7 +43,8 @@ def test_G11_1_open_view_matches_the_plan_example():
         "A15 🟡 YELLOW  3 h     stops nothing yet · Keep the old pricing page?",
         "                       → no, redirect it to /pricing",
         "YOUR HANDS · 1 · only you can do these",
-        "A14 🔵 BLUE    5 h     stops nothing yet · create a Stripe account · due Thu 5:00 PM ET",
+        # P93: the plan's hand ask is from before a hand ask said why it is a person's; an open one says so
+        "A14 🔵 BLUE    5 h     stops nothing yet · create a Stripe account · why yours: not said · due Thu 5:00 PM ET",
         "                       1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
         "Answer: ok A12 A15 · no A15 · or just reply · pb all = history",
     ]
