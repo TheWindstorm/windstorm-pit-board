@@ -130,7 +130,7 @@ def test_G21_10_pin_json_has_the_version_object(world):
     code, out, _ = run("self-update", "--pin", "0.1.0", "--json")
     d = json.loads(out)
     assert code == 0 and d["ok"] and d["data"]["pinned"] == "0.1.0" and set(d["data"]) == {
-        "running", "installed", "pinned", "generation", "plugin_list"}
+        "running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
 
 
 @pytest.mark.parametrize("argv", [["self-update"], ["self-update", "--check"], ["self-update", "--now"]])

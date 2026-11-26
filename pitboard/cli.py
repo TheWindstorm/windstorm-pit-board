@@ -1295,15 +1295,20 @@ def _installed_words(claude_dir):
 def cmd_version(args):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     words, under, newest, state = _installed_words(launch._claude_dir())
-    pin = (launch._lines(os.path.join(store.home(), "update", "pin")) or [None])[0]
+    pin_path = os.path.join(store.home(), "update", "pin")
+    got, pin_why = _read3(pin_path)                          # P23: a pin that could not be read is never "no pin"
+    pin = (got or [None])[0]
+    pin_file = "could not be read" if pin_why else "read" if os.path.lexists(pin_path) else "not there"
     gen = _generation(root)
-    data = {"running": __version__, "installed": newest, "pinned": pin, "generation": gen, "plugin_list": state}
+    data = {"running": __version__, "installed": newest, "pinned": pin, "pin_file": pin_file, "generation": gen,
+            "plugin_list": state}
     parts = [words]
-    if pin:
-        parts.append(f"pinned {pin}")
+    if pin or pin_why:
+        parts.append(f"pinned {pin}" if pin else "pin not read")
+        under = list(under) + ([] if pin else [f"  update/pin could not be read ({pin_why})"])
     parts.append(f"hooks gen {gen if gen is not None else '?'}")
     try:                                         # the refresh's own check runs `version`: this line never fails it
-        copy = _copy_line(store.home(), pin)
+        copy = None if pin_why else _copy_line(store.home(), pin)       # a pin not known: nothing said of the refresh
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
@@ -1453,6 +1458,12 @@ def _status_line(home):
     """P15 (plan 1.25): what the status line runs. It calls the home's launcher copy, which writes no log line, so
     this asks that copy's own choose() which folder it picks now and by which G21.4 step. Never fails `version`."""
     path = os.path.join(home, "pitboard", "launch.py")
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return "status line runs: no launcher copy in this home"
+    except OSError as e:                                     # P23: there, and could not be looked at
+        return f"status line runs: not known: the launcher copy could not be looked at ({type(e).__name__})"
     if not os.path.isfile(path):
         return "status line runs: no launcher copy in this home"
     try:
@@ -1463,6 +1474,9 @@ def _status_line(home):
     except (Exception, SystemExit) as e:  # noqa: BLE001 - an old or broken copy
         return f"status line runs: unknown ({type(e).__name__})"
     if root is None:
+        unread = getattr(copy, "UNREAD", None)               # P23: the reads the copy's own choice could not make (P19)
+        if unread:
+            return _unread_row(home, *unread[0])
         return "status line runs nothing: the launcher copy finds no installed version"
     try:
         with open(os.path.join(root, "pitboard", "__init__.py"), encoding="utf-8") as f:
@@ -1472,17 +1486,42 @@ def _status_line(home):
     return f"status line runs {m.group(1) if m else '?'} (step {step})"
 
 
+def _read3(path):
+    """P23: launch._read with the reason of its third answer: (lines, None); ([], None) when the file is not there;
+    (None, why) when it is there and could not be read. The launcher's own list of notes is left as it was."""
+    n = len(launch.UNREAD)
+    got = launch._read(path)
+    why = None if got is not None else (launch.UNREAD[n:] or [(path, "?")])[-1][1]
+    del launch.UNREAD[n:]
+    return got, why
+
+
+def _unread_row(home, what, why):
+    """P23: the status row for a read the launcher copy could not make. A file is named from Pit Board's home, never
+    by its whole path; the reason is left off a row it would make longer than a line."""
+    if os.path.isabs(what):
+        rel = os.path.relpath(what, home)
+        what = ("Claude Code's plugin list" if os.path.basename(what) == "installed_plugins.json"
+                else os.path.basename(what) if rel.startswith("..") else rel)
+    row = f"status line runs nothing: {what} could not be read"
+    return row + f" ({why})" if len(row) + len(why) + 3 <= WIDTH else row
+
+
 def _copy_line(home, pin):
     """G6.2 (plan 1.19): the second version line, when the home's launcher copy came from a version older than
     the newest installed one that is not bad, and no pin holds the home (in either case no start refreshes it)."""
     if pin or not all(os.path.isfile(os.path.join(home, rel)) for rel, _ in stablecopy.LAUNCHER):
         return None
-    bad = set(launch._lines(os.path.join(home, "update", "bad-versions")))
+    listed, bad_why = _read3(os.path.join(home, "update", "bad-versions"))
+    bad = set(listed or [])
     good = [v for _, v in launch._installed(launch._claude_dir()) if launch._vkey(v) and v not in bad]
     newest = max(good, key=launch._vkey) if good else None
     if newest is None or launch._vkey(newest) < (0, 1, 2):      # no release before 0.1.2 refreshes a copy
         return None
-    was = stablecopy.copied_from(home)
+    was, why = stablecopy.marker(home)
+    unread = ("update/bad-versions", bad_why) if bad_why else ("pitboard/copied-from", why) if why else None
+    if unread:                                   # P23: the session start leaves such a copy as it is, and logs why
+        return "launcher copy: no start refreshes it: {} could not be read ({})".format(*unread)
     if was is not None and launch._vkey(was) >= launch._vkey(newest):
         return None
     how = ("self_update is off, so no start refreshes it" if store.config().get("self_update") is False
@@ -1503,15 +1542,34 @@ def cmd_self_update(args):
         raise Fail(2, "pitboard: the updater itself comes in 0.2.0 (G21.3); self-update has only --pin VER and --unpin")
     pin_path = os.path.join(store.home(), "update", "pin")
     if args.unpin:
-        if os.path.exists(pin_path):
+        word = "looked at"
+        try:                                                 # P23: a pin that could not be looked at is not "no pin"
+            os.lstat(pin_path)
+            word = "removed"
             os.remove(pin_path)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            raise Fail(1, f"pitboard: update/pin could not be {word} ({type(e).__name__}),\n"
+                          "so the pin is not released. Nothing changed.")
         return cmd_version(args)
     ver = args.pin.strip()
     if not launch._vkey(ver):
         raise Fail(2, f"pitboard: not a version: {args.pin} (they look like 0.1.2). Nothing changed.")
-    if ver in launch._lines(os.path.join(store.home(), "update", "bad-versions")):
+    listed, why = _read3(os.path.join(store.home(), "update", "bad-versions"))
+    if why:                                                  # P23: a list that could not be read may list it
+        raise Fail(1, f"pitboard: update/bad-versions could not be read ({why}), and it may list {ver},\n"
+                      f"so {ver} is not pinned. Nothing changed.")
+    if ver in listed:
         raise Fail(2, f"pitboard: {ver} is in update/bad-versions, so it is not pinned. Nothing changed.")
-    if not launch._runnable(launch._cached(launch._claude_dir()).get(ver)):
+    n = len(launch.UNREAD)
+    runs = launch._runnable(launch._cached(launch._claude_dir()).get(ver), [])
+    notes = launch.UNREAD[n:]
+    del launch.UNREAD[n:]
+    if not runs and notes:                                   # P23: a cache that could not be read is not "no runnable"
+        raise Fail(1, f"pitboard: {notes[0][0]} could not be read ({notes[0][1]}),\n"
+                      f"so {ver} is not pinned. Nothing changed.")
+    if not runs:
         raise Fail(2, f"pitboard: no runnable {ver} in the plugin cache, so it is not pinned. Nothing changed.")
     _write_whole(pin_path, ver + "\n")
     return cmd_version(args)

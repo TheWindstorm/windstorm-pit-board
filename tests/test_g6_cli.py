@@ -82,7 +82,7 @@ def test_G6_2_json_shape_for_every_command():
         obj = js(*argv, "--lane", "api")
         assert obj["ok"] is True, (argv, obj)
     assert js("lane", "--lane", "api")["data"] == {"lane": "api", "lane_name": "api"}
-    assert set(js("version")["data"]) == {"running", "installed", "pinned", "generation", "plugin_list"}
+    assert set(js("version")["data"]) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
     bad = js("done", "A9", "--lane", "api")
     assert bad["ok"] is False and bad["exit"] == 4
 

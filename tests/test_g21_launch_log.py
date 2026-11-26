@@ -81,7 +81,7 @@ def test_G21_4_version_names_what_the_status_line_runs(copy_home):
     (copy_home / "update" / "good-versions").write_text(V + "\n")
     assert last(cli.cmd_version(None)) == f"status line runs {V} (step 3)"     # a version that passed its check
     out = cli.cmd_version(None)
-    assert out.code == 0 and set(out.data) == {"running", "installed", "pinned", "generation", "plugin_list"}
+    assert out.code == 0 and set(out.data) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
 
 
 def test_G21_4_the_status_line_line_never_fails_version(copy_home):
