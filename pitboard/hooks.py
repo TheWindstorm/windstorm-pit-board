@@ -2,7 +2,8 @@
 
 Every handler is wrapped so that any exception means no output and exit 0 (INV6).
 Each handler appends one line to logs/pitboard.log: time, hook name, lane key, what it
-did (never ask text). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
+did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
+key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
 user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8).
 Standard library only.
 """

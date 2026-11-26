@@ -19,9 +19,10 @@ WIDTH = 100
 
 
 class Fail(Exception):
-    def __init__(self, code, message):
+    def __init__(self, code, message, refusal=None):
         super().__init__(message)
         self.code = code
+        self.refusal = refusal           # P124: a short code for Pit Board's own log; never a word of an ask
 
 
 class Doubled(Fail):
@@ -257,13 +258,14 @@ def _deadline(text, cfg):
     try:
         return timefmt.parse_deadline(text, timefmt.zone(cfg["display_tz"]))
     except timefmt.DeadlineError as e:
-        raise Fail(6, f"pitboard: {e}")
+        raise Fail(6, f"pitboard: {e}", refusal="deadline")
 
 
 def _busy(key):
     """P70: the lane-busy stop says what the next run does differently: it waits for the other command again."""
     return Fail(7, f"pitboard: lane busy: {key}\n"                    # two short lines: neither is cut (G6.8)
-                   "Another Pit Board command is writing this lane's log now; the next run waits for it again.")
+                   "Another Pit Board command is writing this lane's log now; the next run waits for it again.",
+                refusal="lane-busy")
 
 
 class _Ctx:
@@ -280,7 +282,7 @@ class _Ctx:
             try:
                 self.key = lane.find(getattr(args, "lane", None))
             except lane.NoLane as e:
-                raise Fail(3, str(e))
+                raise Fail(3, str(e), refusal="no-lane")
         self.name = name or _lane_name(self.key)
         self.session_id = session_id if key else _session_id()
 
@@ -336,9 +338,39 @@ def _write(ctx, build, full=False):
             return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=True,
                                 lock_timeout=ctx.lock_timeout)
     except contract.ContractError as e:
-        raise Fail(6, f"pitboard: {e}")
+        raise Fail(6, f"pitboard: {e}", refusal=_contract_code(e))
     except store.LaneBusy:
         raise _busy(ctx.key)
+
+
+# P124: the names a contract refusal's code may hold: the first word of each rule's line, from this list only
+CONTRACT_FIELDS = ("kind", "severity", "source", "title", "detail", "why", "suggested", "step", "steps", "deadline",
+                   "stopped", "stops", "yours", "where")
+
+
+def _contract_code(e):
+    """P124: the short code of a refusal by the contract: `contract:` and the fields it names, in its order
+    (`contract:title+why`), or `too-big` for a line over the limit in bytes. Made of names from a closed list:
+    nothing an ask holds can come into it."""
+    text = str(e)
+    if text.startswith("the event is "):
+        return "too-big"
+    fields = []
+    for rule in text.split("; "):
+        first = rule.split(" ", 1)[0]
+        if first in CONTRACT_FIELDS and first not in fields:
+            fields.append(first)
+    return "contract:" + "+".join(fields) if fields else "contract"
+
+
+def _refused_add(key, e):
+    """P124: one line in Pit Board's own log for an add that was refused: the time, the lane's key (`-` where no
+    lane is known) and the refusal's short code. The log is never a reason for another exit or for other words."""
+    try:
+        from . import hooks
+        hooks.log("add", key, "refused=" + (e.refusal or f"exit-{e.code}"))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _asks_by_uid(state, uids):
@@ -429,11 +461,22 @@ def _unsaid_lines(ctx, a):
 
 
 def cmd_add(args):
-    ctx = _Ctx(args)
+    """P124: a refusal goes on as it was, after one line for it in Pit Board's own log."""
+    ctx = None
+    try:
+        ctx = _Ctx(args)
+        return _add(ctx, args)
+    except Fail as e:
+        _refused_add(ctx.key if ctx else None, e)
+        raise
+
+
+def _add(ctx, args):
     if args.kind == "hand" and not args.steps:
-        raise Fail(6, "pitboard: --kind hand needs at least one --step")
+        raise Fail(6, "pitboard: --kind hand needs at least one --step", refusal="no-step")
     if args.kind in ("question", "decision") and not args.suggested:
-        raise Fail(6, f"pitboard: --kind {args.kind} needs --suggested (the answer you recommend)")
+        raise Fail(6, f"pitboard: --kind {args.kind} needs --suggested (the answer you recommend)",
+                   refusal="no-suggested")
     yours, yours_notes = None, []        # P93 (c) as ruled 2026-11-25: an ask is never refused for what it does not say
     if args.yours is not None and args.kind != "hand":
         yours_notes = [f"--yours is for --kind hand and was not recorded: this ask is a {args.kind}."]
