@@ -190,3 +190,19 @@ def test_G6_3_P20_a_setting_not_read_back_ends_with_one_block(armed, monkeypatch
     code, out, more = run("uninstall", "--apply")             # the step: the way back it names, taken
     faults += [] if code == 0 and not pb.exists() else [f"uninstall after the stop: exit {code}\n{out}{more}"]
     assert not faults, "\n".join(faults) + "\n" + err
+
+
+def test_G6_3_P20_a_read_for_the_plan_that_fails_ends_with_one_block(armed, monkeypatch):
+    home, pb = armed
+    real = S.plan_minimal
+    where = str(home / ".claude" / "settings.json")
+
+    def refused(*a, **kw):                                    # made by hand: a read the plan makes, refused
+        raise PermissionError(13, "Permission denied", where)
+    monkeypatch.setattr(S, "plan_minimal", refused)
+    code, out, err = run("setup", "--minimal", "--apply")
+    faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
+    if "~/.claude/settings.json" not in err.split("tell the person 1 of 1: ", 1)[-1]:
+        faults.append("the block does not name the file it could not read")
+    monkeypatch.setattr(S, "plan_minimal", real)              # the step: put that right
+    assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err

@@ -30,6 +30,15 @@ class Refused(Exception):
         self.tell = list(tell)
 
 
+class NotUndone(RuntimeError):
+    """P23: a setup for one folder that stopped, and whose undo could not put the folder back; its record stays.
+    `tell`: the person's step, for the numbered block printed last (P20)."""
+
+    def __init__(self, text, tell=()):
+        super().__init__(text)
+        self.tell = list(tell)
+
+
 class Unusable(RuntimeError):
     """P23: a read that setup --folder hangs a step on gave the third answer: there, and it could not be read or
     looked at. That is never taken for "not there". The text: what, then where, then why, each on a line of its own."""
@@ -405,15 +414,14 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             left = True
         if left:                                   # P23: "undone" is said only when the folder was put back
             copy = os.path.join(home, "bin", "pitboard")
-            stop = RuntimeError(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+            raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
                 "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
-                f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]))
-            stop.tell = [f"Pit Board's setup for {leave._short(folder)} stopped ({first}), and its undo could not put "
-                         f"that folder's settings back. Put right what stops {leave._short(ls)} or its record, "
-                         f"{leave._short(rec)}, being read, then run:\n"
-                         f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
-                         f"{leave._shell(folder)} --apply"]       # P20: the person's step, the block printed last
-            raise stop
+                f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+                f"Pit Board's setup for {leave._short(folder)} stopped ({first}), and its undo could not put "
+                f"that folder's settings back. Put right what stops {leave._short(ls)} or its record, "
+                f"{leave._short(rec)}, being read, then run:\n"
+                f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
+                f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
         raise RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
     setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]

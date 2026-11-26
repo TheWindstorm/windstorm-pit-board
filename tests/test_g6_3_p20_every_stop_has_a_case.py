@@ -1,0 +1,227 @@
+"""P20 (#144, G6.3), the guard for a stop site that is new: every place the product stops, found by how its code
+stops (a raise of one of its stop classes, sys.exit, an Out with a code that is not 0, and the exits of each main),
+never by the words "Next step", has one line below. A site whose step is the person's names the P20 test that makes
+it happen and reads its block; every other site says why it has no block. A site that is new, or a line whose site
+is gone, is red here. This is a guard and never the proof: the proof is each named test, made to happen and read.
+
+A site's key: the file, the function it is in (dotted when nested), how it stops, and its place among the sites of
+that kind in that function, so a line moved within a file does not change it.
+"""
+import ast
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STOPS = {"Fail", "Doubled", "Unsuggested", "Stop", "Stopped", "Refused", "NotUndone", "Uncounted", "NoRecord",
+         "Unread", "MapUnread", "NoLane", "LaneBusy"}
+STOP_CALLS = {"floor_stop", "_say"}                 # a main's return of these is an exit with its own words
+
+S = "test_g6_3_p20_one_block.py::test_G6_3_P20_"
+U = "test_g6_3_p20_one_block_uninstall.py::test_G6_3_P20_"
+FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
+BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
+AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
+ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
+READ = "none: a read or a count that could not be made, said; no step is named"
+BUSY = "none: a lane or the page being written by another command; the same command again in a moment"
+PASS = "none: passes on a code whose words were printed where it was made"
+
+CASES = {
+    # ---------------------------------------------------------------- cli.py
+    "cli.py error raise Fail 1": ARGS,
+    "cli.py _ask_id raise Fail 1": ARGS,
+    "cli.py _deadline raise Fail 1": ARGS,
+    "cli.py __init__ raise Fail 1": "none: the lane is not known; the lane's own map says which (P103 is the hook's)",
+    "cli.py _target raise Fail 1": ARGS,
+    "cli.py _target raise Fail 2": ARGS,
+    "cli.py _target raise Doubled 1": "agent: the same command again with the uid it names",
+    "cli.py _target raise Fail 3": ARGS,
+    "cli.py _write raise Fail 1": ARGS,
+    "cli.py _can_answer raise Fail 1": "asked: close call g (only the operator can replace an agent's answer)",
+    "cli.py _add raise Fail 1": ARGS,
+    "cli.py _add raise Fail 2": ARGS,
+    "cli.py cmd_update raise Fail 1": ARGS,
+    "cli.py cmd_update raise Fail 2": ARGS,
+    "cli.py cmd_update raise Fail 3": ARGS,
+    "cli.py cmd_update raise Fail 4": ARGS,
+    "cli.py cmd_update.build raise Fail 1": ARGS,
+    "cli.py answer_line.build raise Unsuggested 1": ARGS,
+    "cli.py cmd_board raise Fail 1": ARGS,
+    "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 3": ARGS,
+    "cli.py cmd_setup raise Fail 4": ARGS,
+    "cli.py cmd_setup raise Fail 5": BEFORE,
+    "cli.py cmd_setup raise Fail 6": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 7": AFTER,
+    "cli.py cmd_setup raise Fail 8": S + "a_home_that_cannot_be_made_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 9": S + "a_setting_not_read_back_ends_with_one_block",
+    "cli.py _own_eyes raise Fail 1": "none: the person's own no at their terminal; nothing changed",
+    "cli.py _setup_folder raise Fail 1": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
+    "cli.py _setup_folder raise Fail 2": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
+    "cli.py cmd_show raise Fail 1": ARGS,
+    "cli.py cmd_page Out(code) 1": FP + "a_page_that_cannot_be_written_over_what_is_not_pit_boards_ends_with_one_block",
+    "cli.py cmd_page Out(code) 2": "agent: the same asks read in this terminal, pitboard list --all-lanes",
+    "cli.py cmd_self_update raise Fail 1": ARGS,
+    "cli.py cmd_self_update raise Fail 2": READ,
+    "cli.py cmd_self_update raise Fail 3": ARGS,
+    "cli.py cmd_self_update raise Fail 4": READ,
+    "cli.py cmd_self_update raise Fail 5": ARGS,
+    "cli.py cmd_self_update raise Fail 6": READ,
+    "cli.py cmd_self_update raise Fail 7": ARGS,
+    "cli.py main return 1": "asked: the launcher's floor (layer 4, a question to Boss)",
+    "cli.py main return 2": PASS,
+    # ---------------------------------------------------------------- folder.py
+    "folder.py _asked raise Uncounted 1": READ,
+    "folder.py _asked raise Uncounted 2": READ,
+    "folder.py _ps_lines raise Uncounted 1": READ,
+    "folder.py _cwd_of raise Uncounted 1": READ,
+    "folder.py _cwd_of raise Uncounted 2": READ,
+    "folder.py _load raise Refused 1": "none: the folder's settings are not a JSON object; nothing changed, no step named",
+    "folder.py installed_here raise Unread 1": READ,
+    "folder.py installed_here raise Unread 2": READ,
+    "folder.py installed_here raise Unread 3": READ,
+    "folder.py check raise Refused 1": ARGS,
+    "folder.py check raise Refused 2": READ,
+    "folder.py check raise Refused 3": ARGS,
+    "folder.py check raise Refused 4": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
+    "folder.py check raise Refused 5": READ,
+    "folder.py check raise Refused 6": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
+    "folder.py check raise Refused 7": "agent: undo it first, the agent's own command",
+    "folder.py check raise Refused 8": READ,
+    "folder.py check raise Refused 9": "none: the folder sets its own statusLine; nothing changed, no step named",
+    "folder.py check raise Refused 10": "none: the plugin is already set there; nothing changed",
+    "folder.py check raise Refused 11": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
+    "folder.py check raise Refused 12": READ,
+    "folder.py check raise Refused 13": READ,
+    "folder.py precheck raise Refused 1": READ,
+    "folder.py apply raise NotUndone 1": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
+    "folder.py undo raise Refused 1": READ,
+    # ---------------------------------------------------------------- hooks.py, lane.py, page.py, store.py
+    "hooks.py user_prompt_submit raise LaneBusy 1": BUSY,
+    "hooks.py user_prompt_submit raise LaneBusy 2": BUSY,
+    "lane.py read_map raise MapUnread 1": "none: out of P20's scope, the hook's text (P103, close call b)",
+    "lane.py read_map raise MapUnread 2": "none: out of P20's scope, the hook's text (P103, close call b)",
+    "lane.py find raise NoLane 1": ARGS,
+    "lane.py find raise NoLane 2": ARGS,
+    "lane.py find raise NoLane 3": READ,
+    "page.py __enter__ raise LaneBusy 1": BUSY,
+    "store.py __enter__ raise LaneBusy 1": BUSY,
+    "store.py read_from raise Unread 1": READ,
+    "store.py log_size raise Unread 1": READ,
+    "store.py log_there raise Unread 1": READ,
+    "store.py lane_keys raise Unread 1": READ,
+    # ---------------------------------------------------------------- launch.py (layer 4, a question to Boss)
+    "launch.py main return 1": "asked: the launcher's floor (G21.15), on a Python older than leave.py's helper",
+    "launch.py main return 2": PASS,
+    "launch.py main return 3": PASS,
+    "launch.py main return 4": READ,
+    "launch.py main return 5": "agent: P64's line to put the plugin back, a claude command",
+    "launch.py main return 6": "asked: P63's 'then, in a new Claude Code session' (layer 4, a question to Boss)",
+    "launch.py main return 7": "none: no installed version found; said",
+    "launch.py - sys.exit 1": PASS,
+    # ---------------------------------------------------------------- leave.py (uninstall)
+    "leave.py read_bytes raise Unread 1": READ + " (uninstall's census keeps it; its step is in the block below)",
+    "leave.py _object_of raise Unread 1": READ + " (as above)",
+    "leave.py _object_of raise Unread 2": READ + " (as above)",
+    "leave.py _installs raise Unread 1": READ + " (as above)",
+    "leave.py listed_after raise Unread 1": READ + " (as above)",
+    "leave.py folder_undo raise NoRecord 1": READ + " (as above)",
+    "leave.py _original_from_wrapper raise Unread 1": READ + " (as above)",
+    "leave.py _original_from_wrapper raise Unread 2": READ + " (as above)",
+    "leave.py wrapper_read raise Unread 1": READ + " (as above)",
+    "leave.py count_asks raise Unread 1": READ + " (as above)",
+    "leave.py lock_holder raise Unread 1": READ + " (as above)",
+    "leave.py lock_holder raise Unread 2": READ + " (as above)",
+    "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
+    "leave.py registry raise Unread 1": READ + " (as above)",
+    "leave.py main return 1": ARGS,
+    "leave.py main return 2": "asked: close call f (--delete-asks-and-log away from the person's own terminal)",
+    "leave.py main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
+    "leave.py main return 4": READ,
+    "leave.py main return 5": "none: the person's own no at their terminal; nothing changed",
+    "leave.py main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
+    "leave.py - sys.exit 1": PASS,
+    # ---------------------------------------------------------------- setup.py
+    "setup.py ask_first raise Stop 1": BEFORE,
+    "setup.py _file_item raise Stop 1": S + "a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block",
+    "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
+    "setup.py plan_minimal raise Stop 2": BEFORE,
+    "setup.py plan_minimal raise Stop 3": BEFORE,
+    "setup.py plan_minimal raise Stop 4": BEFORE,
+    "setup.py plan_minimal raise Stop 5": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py apply raise Stopped 1": AFTER,
+}
+
+
+def sites(root):
+    """Every stop site under root/pitboard, as its key."""
+    keys = []
+    for fn in sorted(os.listdir(os.path.join(root, "pitboard"))):
+        if not fn.endswith(".py"):
+            continue
+        with open(os.path.join(root, "pitboard", fn), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        found, stack = [], []
+
+        class Find(ast.NodeVisitor):
+            def visit_FunctionDef(self, n):
+                stack.append(n.name)
+                self.generic_visit(n)
+                stack.pop()
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def visit_Raise(self, n):
+                c = n.exc.func if isinstance(n.exc, ast.Call) else None
+                name = c.attr if isinstance(c, ast.Attribute) else getattr(c, "id", None)
+                if name in STOPS:
+                    found.append((n.lineno, "raise " + name))
+                self.generic_visit(n)
+
+            def visit_Return(self, n):
+                v = n.value
+                called = getattr(v.func, "id", getattr(v.func, "attr", "")) if isinstance(v, ast.Call) else None
+                if stack and stack[-1] == "main" and v is not None and not (
+                        isinstance(v, ast.Constant) and v.value in (0, None)) and called in (None,) + tuple(STOP_CALLS):
+                    found.append((n.lineno, "return"))
+                self.generic_visit(n)
+
+            def visit_Call(self, n):
+                if isinstance(n.func, ast.Attribute) and n.func.attr == "exit" and getattr(n.func.value, "id", "") == "sys":
+                    found.append((n.lineno, "sys.exit"))
+                elif getattr(n.func, "id", None) == "Out" and any(
+                        k.arg == "code" and not (isinstance(k.value, ast.Constant) and k.value.value == 0)
+                        for k in n.keywords):
+                    found.append((n.lineno, "Out(code)"))
+                self.generic_visit(n)
+
+            def generic_visit(self, n):
+                for child in ast.iter_child_nodes(n):
+                    child._in = ".".join(stack) or "-"
+                super().generic_visit(n)
+
+        Find().visit(tree)
+        func_of = {}
+        for n in ast.walk(tree):
+            if hasattr(n, "lineno") and hasattr(n, "_in"):
+                func_of.setdefault(n.lineno, n._in)
+        seen = {}
+        for line, kind in sorted(found):
+            k = (fn, func_of.get(line, "-"), kind)
+            seen[k] = seen.get(k, 0) + 1
+            keys.append(f"{fn} {k[1]} {kind} {seen[k]}")
+    return keys
+
+
+def test_G6_3_P20_every_stop_site_has_its_case_or_says_why_it_has_no_block():
+    found = sites(ROOT)
+    faults = [f"a stop site with no line here: {k}" for k in found if k not in CASES]
+    faults += [f"a line here whose stop site is gone: {k}" for k in CASES if k not in found]
+    for k, case in CASES.items():
+        if "::" in case:                                  # a block: the test that makes it happen is there
+            path, name = case.split("::")
+            with open(os.path.join(ROOT, "tests", path), encoding="utf-8") as f:
+                if f"def {name}(" not in f.read():
+                    faults.append(f"{k}: its test is not there: {case}")
+        elif case.split(":")[0] not in ("agent", "none", "asked"):
+            faults.append(f"{k}: neither a test nor a reason: {case!r}")
+    assert not faults, "\n".join(faults)
