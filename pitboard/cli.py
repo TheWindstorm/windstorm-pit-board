@@ -986,9 +986,18 @@ def cmd_setup(args):
         why = "it is your home folder" if leave.is_home_folder(h) else (
             "it holds things that are not Pit Board's: " + leave.foreign_text(leave.foreign(h)) if leave.foreign(h) else "")
         if why:                                               # short lines: the reason is never cut off
+            named = bool(os.environ.get("PITBOARD_HOME"))     # P132: the next step fits the home that was refused,
+            if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
+                step = ("Unset PITBOARD_HOME, or set it to a new, empty folder." if named
+                        else "Pit Board's home must be a folder of its own.")
+            else:
+                step = "Move what the lines above name out of that folder, then run setup once more."
+                if named:
+                    step += ("\nOr unset PITBOARD_HOME, or set it to a new, empty folder: asks kept in the refused\n"
+                             "folder stay in it and are not shown from another folder.")
             raise Fail(2, "pitboard: setup refused: Pit Board's home is not a folder for Pit Board alone.\n"
                           f"  why: {why}\n  home: {leave._short(h)}\n"
-                          "Unset PITBOARD_HOME, or set it to a new, empty folder. Nothing changed.")
+                          f"{step} Nothing changed.")
     if not (args.folder and args.undo):                       # P128: setup makes no change it cannot record
         fault = setup_mod.record_fault(store.home())
         if fault:
