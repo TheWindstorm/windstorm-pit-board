@@ -734,8 +734,8 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
         dirs = [x for x in (old or {}).get("made_dirs") or [] if isinstance(x, str)]
         if made_dirs or dirs:                                 # P46: folders setup made for this file, deepest first
             entry["made_dirs"] = dirs + [x for x in made_dirs or [] if x not in dirs]
-        made = [b for b in (old or {}).get("backups") or [] if isinstance(b, str)]
-        entry["backups"] = made + ([os.path.basename(backup)] if backup and os.path.basename(backup) not in made else [])
+        baks = [b for b in (old or {}).get("backups") or [] if isinstance(b, str)]    # P135: its own name, not "made"
+        entry["backups"] = baks + ([os.path.basename(backup)] if backup and os.path.basename(backup) not in baks else [])
         rec["files"] = [e for e in files if e.get("path") != spath] + [entry]
     if folder:
         folders = [f for f in rec.get("folders") or [] if isinstance(f, str)]
