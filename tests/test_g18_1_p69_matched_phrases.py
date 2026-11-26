@@ -14,7 +14,7 @@ What is held:
 - every place in pitboard/*.py that runs another program is in the page's second table, with how its answer is read,
   so a new one cannot come in unlisted;
 - the last column is one of the three values, and from 0.1.5 on none is "believed" any more (the read on a computer
-  set to German comes before that version);
+  set to German comes before that version); the read was made on 2026-11-26, so the page as it stands holds none;
 - the `claude plugin` call runs with the person's own environment while no phrase is listed as translated.
 """
 import ast
@@ -29,6 +29,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join("docs", "MATCHED-PHRASES.md")
 PHRASES_HEAD = ["Program", "Phrase", "Version seen", "In another language", "What it decides"]
 PLACES_HEAD = ["Where", "Program", "How its answer is read"]
+SEEN = "| not translated, seen on Ubuntu 24.04 set to German |"       # what the read of 2026-11-26 left in a row
 LANGUAGE = re.compile(r"translated|not translated, seen on \S.*\S|believed not translated")
 RUNS = {"run", "Popen", "check_output", "call", "check_call", "getoutput", "getstatusoutput"}
 OS_RUNS = ("system", "popen", "exec", "spawn", "posix_spawn", "fork", "startfile")
@@ -181,7 +182,10 @@ def test_G18_1_P69_the_page_of_matched_phrases_is_held_against_the_code(tmp_path
                       "of its retry are texts inside error_text, where no list can be held against them")
     elif leave.PROGRESS[1] != leave.RETRIED + ":":
         faults.append("PROGRESS's second line is not RETRIED with its colon: two phrases where the page lists one")
-    assert not faults, "\n".join(faults)
+    if page is not None and ("| believed not translated |" in page or SEEN not in page):
+        faults.append("a phrase is still \"believed not translated\", or no row says what the read of 2026-11-26 on a "
+                      "computer set to German saw")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
     # the gate cannot go soft: each planted fault is refused, by its own line
     def planted(why, want, page=page, version=version, **change):
@@ -197,21 +201,21 @@ def test_G18_1_P69_the_page_of_matched_phrases_is_held_against_the_code(tmp_path
     planted("a text of its own inside error_text", "compares the error with a text of its own, 'fatal'",
             own_texts=["fatal"])
     planted("another word in the language column", "the language column says",
-            page=page.replace("| believed not translated |", "| probably fine |", 1))
-    planted("still believed in 0.1.5", "comes before 0.1.5", version=(0, 1, 5))
+            page=page.replace(SEEN, "| probably fine |", 1))
+    planted("still believed in 0.1.5", "comes before 0.1.5", version=(0, 1, 5),
+            page=page.replace(SEEN, "| believed not translated |", 1))
     planted("a new place that runs a program", "pitboard/hooks.py: log runs another program",
             code_places=args["code_places"] | {"pitboard/hooks.py: log"})
     planted("a place that is gone", "and no program is run there",
             code_places=args["code_places"] - {"pitboard/cli.py: _tmux"})
     planted("the call moved with nothing seen translated", "does not run with the person's own environment",
             call_env=[{"LC_ALL": "C.UTF-8"}, None])
-    seen = page.replace("| believed not translated |", "| translated |", 1)
+    seen = page.replace(SEEN, "| translated |", 1)
     planted("a phrase seen translated, the call not moved", "is not moved to the C language", page=seen)
     planted("moved to plain C", "is not moved to the C language", page=seen, call_env=[{"LC_ALL": "C"}] * 2)
     planted("LANGUAGE left in", "is not moved to the C language", page=seen,
             call_env=[{"LC_ALL": "C.UTF-8", "LANGUAGE": "de"}] * 2)
-    filled = page.replace("| believed not translated |", "| not translated, seen on Ubuntu 24.04 set to German |")
-    assert faults_of(filled, (0, 1, 5), **args) == []          # the page as the read on a German computer leaves it
+    assert faults_of(page, (0, 1, 5), **args) == []            # the page as the read on a German computer left it
 
 
 def test_G18_1_P69_the_scan_finds_a_program_run_in_every_form(tmp_path):

@@ -18,11 +18,11 @@ output (or of all it printed, when the error output is empty), 12 lines at most,
 
 | Program | Phrase | Version seen | In another language | What it decides |
 |---|---|---|---|---|
-| Claude Code | `✘` | 2.1.280 and 2.1.330 | believed not translated | The first line that starts with it is where the shown error starts. |
-| Claude Code | `SSH not configured, cloning via HTTPS:` | 2.1.330 | believed not translated | A line that starts with it is a progress line and is left out. |
-| Claude Code | `HTTPS clone failed, retrying with SSH` | 2.1.330 | believed not translated | With its colon at the start of a line: a progress line, left out. Anywhere in the output: the plain-words lines say that HTTPS was tried first. |
-| ssh | `Host key verification failed` | OpenSSH, its version not noted; inside Claude Code's error on 2.1.280 (Linux) and 2.1.330 (macOS) | believed not translated | Anywhere in the output: the plain-words lines are put above the error (GitHub accepted no key from this account, and what to do). |
-| ssh | `Permission denied (publickey)` | OpenSSH, its version not noted; inside Claude Code's error on 2.1.280 | believed not translated | The same as the line above. |
+| Claude Code | `✘` | 2.1.280, 2.1.330 and 2.1.332 | not translated, seen on Ubuntu 24.04 set to German | The first line that starts with it is where the shown error starts. |
+| Claude Code | `SSH not configured, cloning via HTTPS:` | 2.1.330 and 2.1.332 | not translated, seen on Ubuntu 24.04 set to German | A line that starts with it is a progress line and is left out. |
+| Claude Code | `HTTPS clone failed, retrying with SSH` | 2.1.330 and 2.1.332 | not translated, seen on Ubuntu 24.04 set to German | With its colon at the start of a line: a progress line, left out. Anywhere in the output: the plain-words lines say that HTTPS was tried first. |
+| ssh | `Host key verification failed` | OpenSSH 9.6p1 (Ubuntu 24.04), inside Claude Code's error on 2.1.332; before that, its version not noted, on 2.1.280 (Linux) and 2.1.330 (macOS) | not translated, seen on Ubuntu 24.04 set to German | Anywhere in the output: the plain-words lines are put above the error (GitHub accepted no key from this account, and what to do). |
+| ssh | `Permission denied (publickey)` | OpenSSH 9.6p1 (Ubuntu 24.04), inside Claude Code's error on 2.1.332; before that, its version not noted, on 2.1.280 | not translated, seen on Ubuntu 24.04 set to German | The same as the line above. |
 
 The column "In another language" takes one of three values:
 
@@ -30,8 +30,11 @@ The column "In another language" takes one of three values:
 - `not translated, seen on <system>`: read on that system, set to another language, and printed in the same words.
 - `believed not translated`: not yet read on a computer set to another language.
 
-From 0.1.5 on the test refuses `believed not translated`: before that version each phrase is read once on a computer
-set to German, and the column says what was seen.
+The read was made on 2026-11-26: a stock Ubuntu 24.04 set to German (`de_DE.UTF-8`; `ls` answered in German there,
+and `git` typed by hand printed `Klone nach`), Claude Code 2.1.332, OpenSSH 9.6p1, no key and no sign-in. A
+`claude plugin install` of a repository that is not there, once with no host key known for github.com and once with
+it known, printed all five phrases in the same words as with the stock language; Claude Code's own run of git
+printed `Cloning into` in English there too. The test now refuses `believed not translated` in every version.
 
 The `claude plugin` command runs with the person's own language settings, and the same test holds that. If a phrase
 is ever seen translated, that one command, and nothing else, is moved to the C language (`LC_ALL=C.UTF-8`, with
