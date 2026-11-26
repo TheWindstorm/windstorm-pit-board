@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import stat
 import time
 from datetime import timedelta
 
@@ -119,6 +120,39 @@ def read_json(path, default=None):
 def write_json_atomic(path, obj):
     from . import leave                                  # P41: one way to write a private file (opened new, 600)
     leave.write_atomic(path, json.dumps(obj, ensure_ascii=False, separators=(",", ":")), 0o600)
+
+
+TMP_LEFT_SECONDS = 60
+_TMP_LEFT = re.compile(r"(.+)\.[0-9]+\.tmp")
+
+
+def clear_leftovers():
+    """P62: a run cut between its write and its rename (Claude Code cancels a status line run still going) leaves
+    `<name>.<pid>.tmp`. Nothing reads such a file; this takes away those older than a minute, in the two folders the
+    status line writes (the home and state/). Only a plain file whose name is one Pit Board gives a file there, with a
+    process id before `.tmp`; never a link, never a folder. A younger one may be a writer's at work: it stays (a writer
+    held longer than that loses its rename, and its run prints nothing, as any failed run does)."""
+    cut, gone = time.time() - TMP_LEFT_SECONDS, []
+    for sub in ("", "state"):
+        d = os.path.join(home(), sub) if sub else home()
+        try:
+            with os.scandir(d) as it:
+                found = [e for e in it if e.name.endswith(".tmp")]
+        except OSError:
+            continue
+        if not found:
+            continue
+        from . import leave                              # its table of Pit Board's own names; read only when needed
+        for e in found:
+            m = _TMP_LEFT.fullmatch(e.name)
+            try:
+                st = e.stat(follow_symlinks=False)
+                if m and leave.OWN_NAMES[sub].fullmatch(m.group(1)) and stat.S_ISREG(st.st_mode) and st.st_mtime < cut:
+                    os.unlink(e.path)
+                    gone.append(e.path)
+            except OSError:
+                continue
+    return gone
 
 
 def config_fault(path=None):

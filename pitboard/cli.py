@@ -733,6 +733,11 @@ def cmd_status(args, stdin=None):
                 pass
     except Exception:  # noqa: BLE001
         out.message, out.ids, out.asks = "", [], []
+    finally:
+        try:
+            store.clear_leftovers()                       # P62: what a run cut at a write left, once it is old
+        except Exception:  # noqa: BLE001
+            pass
     return out
 
 
