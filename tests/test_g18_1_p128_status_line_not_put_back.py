@@ -533,3 +533,70 @@ def test_G18_1_P128_a_stop_says_if_you_had_one_only_where_the_wrappers_line_was_
             if "what is left of your command is in it" not in text:
                 faults.append(f"{name}: does not say that what is left of the command is in the file")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+OPEN_STEP = "Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete it)"
+
+
+@pytest.mark.parametrize("half", ("made readable", "moved out"))
+def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_and_each_half_holds_as_printed(
+        tmp_path, monkeypatch, half):
+    if os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, "gone")
+    w = pb / "statusline.sh"
+    whole = w.read_bytes()
+    damage(pb, "cannot be opened")
+    faults = []
+    for apply in (False, True):
+        code, text, calls = run(*(["--apply"] if apply else []))
+        name = "--apply" if apply else "the plan"
+        row = " ".join(ln for ln in text.split("\n") if "status line setting in" in ln)
+        if code != L.INCOMPLETE or OPEN_STEP not in row:
+            faults.append(f"{name}: exit {code}; the stop's line does not name the one step: first to let the account "
+                          "read the file, and where that cannot be, to move it out")
+        if "could not be read (PermissionError)" not in row:
+            faults.append(f"{name}: the stop's line does not say that the file could not be read, with the error's "
+                          "class")
+        if "Look for a statusLine entry" in text or "is not there" in text:
+            faults.append(f"{name}: the words send the person to a backup, or say that the wrapper is not there")
+    if half == "made readable":
+        os.chmod(w, 0o600)
+        code, text, calls = run("--apply")
+        if code != 0 or settings(home) != MINE or "your own status line is back" not in text:
+            faults.append(f"made readable: exit {code}; the person's own status line is not back")
+    else:
+        aside = home / "the-wrapper-moved-out.sh"
+        os.rename(w, aside)
+        code, text, calls = run("--apply")
+        last = block(text)
+        if code != 0 or "is not there" not in last or "could not be put back" not in last:
+            faults.append(f"moved out: exit {code}; the block does not say that the wrapper is not there and that the "
+                          "person's own status line could not be put back")
+        if "Look for a statusLine entry in " not in last:
+            faults.append("moved out: the block does not name the look in the backup")
+        if os.stat(aside).st_mode & 0o777 != 0:
+            faults.append(f"moved out: the moved file's mode is {os.stat(aside).st_mode & 0o777:o}, it was 0")
+        os.chmod(aside, 0o600)
+        if aside.read_bytes() != whole:
+            faults.append("moved out: the moved file is not byte for byte what the person moved")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+@pytest.mark.parametrize("record", ("gone", "whole"))
+def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path, monkeypatch, record):
+    if os.geteuid() == 0:
+        pytest.skip("root opens every file")
+    home, pb = world(tmp_path, monkeypatch, record)
+    w = pb / "statusline.sh"
+    whole = w.read_bytes()
+    damage(pb, "cannot be opened")
+    faults = []
+    for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"]):
+        cli.main(argv, stdout=io.StringIO(), stderr=io.StringIO())
+        if not os.path.isfile(w) or os.stat(w).st_mode & 0o777 != 0:
+            faults.append(f"{' '.join(argv)}: the wrapper is gone, or its mode changed")
+    os.chmod(w, 0o600)
+    if w.read_bytes() != whole:
+        faults.append("the wrapper's bytes changed")
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)

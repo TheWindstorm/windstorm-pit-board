@@ -907,7 +907,8 @@ def settings_back(path, home, entry, census, apply):
                 census.unread = census.failed = True
                 step = ("Move that file out of Pit Board's home (do not delete it: what is left of your command "
                         "is in it)" if os.access(wpath, os.R_OK) else
-                        "Let your account read that file, or move it out of Pit Board's home (do not delete it)")
+                        "Let your account read that file; if you cannot, move it out of Pit Board's home (do not "
+                        "delete it)")
                 census.kept(f"status line setting in {_short(path)}", f"{e}, and it holds your own status line "
                             f"command{'' if os.access(wpath, os.R_OK) else ' ' + IF_ONE}; the settings file was not "
                             f"touched. {step}", INCOMPLETE)
