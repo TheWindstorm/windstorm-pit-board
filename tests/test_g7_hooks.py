@@ -178,7 +178,11 @@ def test_G7_7_reminder_with_and_without_asks(home):
                                 "dollar sign in them. That includes an ask only the operator can "
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
                                 "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
-                                "chat as usual and say nothing to the operator about the tool."]
+                                "chat as usual and say nothing to the operator about the tool.",
+                                "This lane has recorded nothing yet. If something already waits on the operator "  # P81
+                                "from before now (a question, a decision, an approval, or a step only they can take, "
+                                "asked and not yet answered), record each with `pitboard add` too: the rule is not "
+                                "only for new asks."]
     add("api-server")
     add("api-server", title="create a Stripe account", kind="hand", step=["Go to stripe.com"],
         deadline="2026-12-31 17:00")

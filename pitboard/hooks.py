@@ -118,7 +118,8 @@ def _reminder(key, name, cfg):
     except store.LaneBusy:
         asks = []
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
-                                 home_note=store.home_note()),
+                                 home_note=store.home_note(),
+                                 no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
             sum(a["status"] == "open" for a in asks))
 
 
