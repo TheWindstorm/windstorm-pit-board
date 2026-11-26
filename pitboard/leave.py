@@ -943,6 +943,7 @@ def home_off(home, census, apply, blocked=""):
     why_top = "your home folder" if yours_folder else ", ".join(top_foreign[:3]) + (" and more" if len(top_foreign) > 3 else "")
     left = False
     going = set()
+    theirs = {f.rstrip("/") for f in found}                  # P121: by path, as foreign() names them
     for name in names:
         path = os.path.join(home, name)
         if name in top_foreign:
@@ -967,7 +968,10 @@ def home_off(home, census, apply, blocked=""):
             gone_all = True
             for rel in _files_in(home, name):
                 full = os.path.join(home, rel)
-                if os.path.isdir(full):
+                if os.path.islink(full) or rel in theirs or rel.startswith(tuple(t + os.sep for t in theirs)):
+                    gone_all = False                          # P121: what the home's own read names as not Pit
+                    continue                                  # Board's never goes, empty or not, and nothing is
+                if os.path.isdir(full):                       # asked of what a link points to
                     if mine_only or not os.listdir(full) and not yours_folder:
                         gone_all = _remove(full, census, apply) and gone_all
                     else:
