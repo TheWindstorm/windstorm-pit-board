@@ -90,8 +90,23 @@ def _self_update(home):
         return True
 
 
-def _runnable(root):
-    return bool(root) and os.path.isfile(os.path.join(root, "pitboard", "cli.py"))
+def _runnable(root, unseen=None):
+    """Three answers (P23): yes; no (its code is not there); could not be looked at: no, with the folder added to
+    `unseen` and a note in UNREAD by its version, never its path (P68); P108's note for that folder stands for it."""
+    if not root:
+        return False
+    path = os.path.join(root, "pitboard", "cli.py")
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as e:
+        v, why = os.path.basename(os.path.normpath(root)), type(e).__name__
+        if ("Claude Code's plugin cache", why) not in UNREAD:
+            UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(v) if _vkey(v) else "Pit Board's own code", why))
+        (unseen if unseen is not None else []).append(root)
+        return False
+    return os.path.isfile(path)
 
 
 def _vkey(v):
@@ -169,6 +184,16 @@ def _ls(folder):
 
 
 def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
+    """G21.4: (folder, step) for the version to run, or (None, 7); the steps are _choose's. P23: when a version folder
+    on the way could not be looked at, no other version starts on this pass: the launcher's own folder, or nothing."""
+    unseen = []
+    got = _choose(home, claude_dir, own_root, skip_pin, unseen)
+    if unseen:
+        return (own_root, 5) if _runnable(own_root) and not _orphaned(own_root) else (None, 7)
+    return got
+
+
+def _choose(home, claude_dir, own_root, skip_pin, unseen):
     """G21.4: (folder, step) for the version to run, or (None, 7).
 
     A version in update/bad-versions is never picked (G21.10), except by step 2:
@@ -190,22 +215,22 @@ def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
     for path, _ in installed:                          # P108: the folder the list names, there and not read
         _ls(path)
 
-    if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin)):      # 1
+    if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin), unseen):      # 1
         return cached[pin], 1
     if not _self_update(home):                                                      # 2
         for path, _ in installed:
-            if _runnable(path):
+            if _runnable(path, unseen):
                 return path, 2
     for path, v in installed:                                                       # 3
-        if v in good and v not in bad and _runnable(path):
+        if v in good and v not in bad and _runnable(path, unseen):
             return path, 3
     for v in sorted(cached, key=_vkey, reverse=True):                               # 4
-        if v in good and v not in bad and _runnable(cached[v]):
+        if v in good and v not in bad and _runnable(cached[v], unseen):
             return cached[v], 4
     if _runnable(own_root) and os.path.basename(own_root) not in bad and not _orphaned(own_root):   # 5
         return own_root, 5
     for path, v in sorted(installed, key=lambda r: _vkey(r[1]) or (-1,), reverse=True):  # 6
-        if v not in bad and _runnable(path):                # the highest version, never the first entry (P8)
+        if v not in bad and _runnable(path, unseen):        # the highest version, never the first entry (P8)
             return path, 6
     return None, 7
 

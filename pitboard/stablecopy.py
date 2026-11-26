@@ -7,6 +7,8 @@ replaces a working one: the new files are written whole into a temporary folder 
 copy's layout, that folder's `bin/pitboard version` must answer, and only then are those same files
 renamed over the copy, the old copy kept as one `.prev` backup, `copied-from` written last.
 Any number of hooks doing this at once leave one whole copy (same content, the last rename wins).
+P23: every read here has three answers. A file that is there and could not be read is never taken for one that is
+not there: the refresh writes nothing, starts nothing, and its one log line names the file.
 Standard library only.
 """
 import os
@@ -27,12 +29,36 @@ LEFTOVER_SECONDS = 600
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # this version's folder
 
 
-def _read(path):
+LEFT = "stable launcher: this hook left the copy as it was: {} could not be read ({})"
+
+
+def _read3(path):
+    """Three answers (P23): (the bytes, None); (None, None) when the file is not there; (None, why) when it is there
+    and could not be read."""
     try:
         with open(path, "rb") as f:
-            return f.read()
-    except OSError:
-        return None
+            return f.read(), None
+    except (FileNotFoundError, NotADirectoryError):
+        return None, None
+    except OSError as e:
+        return None, type(e).__name__
+
+
+def _read(path):
+    return _read3(path)[0]
+
+
+def marker(home):
+    """Three answers (P23) for the version the home's copy came from: (version, None); (None, None) when there is no
+    file (a copy from before 0.1.2); (None, why) when the file is there and names no version that could be read."""
+    raw, why = _read3(os.path.join(home, MARKER))
+    if why or raw is None:
+        return None, why
+    try:
+        v = raw.decode("utf-8").strip()
+    except UnicodeDecodeError as e:
+        return None, type(e).__name__
+    return (v, None) if launch._vkey(v) else (None, "no version in it")
 
 
 def _write_whole(path, data, mode):
@@ -52,10 +78,9 @@ def _write_whole(path, data, mode):
 
 
 def copied_from(home):
-    """The version the home's copy came from, or None (a copy from before 0.1.2, or unreadable)."""
-    raw = _read(os.path.join(home, MARKER))
-    v = raw.decode("utf-8", "replace").strip() if raw else ""
-    return v if launch._vkey(v) else None
+    """The version the home's copy came from, or None (a copy from before 0.1.2, or unreadable). Two answers: the
+    refresh decides on marker(), never on this."""
+    return marker(home)[0]
 
 
 def write_marker(home, version=__version__):
@@ -106,13 +131,29 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
     claude_dir = claude_dir or launch._claude_dir()
     if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
         return None
-    if version in launch._lines(os.path.join(home, "update", "bad-versions")):
+    raw, why = _read3(os.path.join(home, "update", "bad-versions"))
+    try:
+        bad = [ln.strip() for ln in (raw or b"").decode("utf-8").splitlines()]
+    except UnicodeDecodeError as e:
+        why = type(e).__name__
+    if why:                                                  # P23: could not be read is not an empty list
+        return LEFT.format("update/bad-versions", why)
+    if version in bad:
         return None
-    new = {rel: _read(os.path.join(root, rel)) for rel, _ in FILES}
-    cur = {rel: _read(os.path.join(home, rel)) for rel, _ in FILES}
+    new, cur = {}, {}
+    for rel, _ in FILES:
+        new[rel], why = _read3(os.path.join(root, rel))
+        if why:
+            return LEFT.format("this version's " + rel.replace(os.sep, "/"), why)
+    for rel, _ in FILES:
+        cur[rel], why = _read3(os.path.join(home, rel))
+        if why:                                              # P23: never replaced unseen, never "new here"
+            return LEFT.format(rel.replace(os.sep, "/"), why)
     if any(v is None for v in new.values()) or any(cur[rel] is None for rel, _ in LAUNCHER):
         return None                                          # never makes a copy; setup does (leave.py may be new)
-    was = copied_from(home)
+    was, why = marker(home)
+    if why:                                                  # P23: never "before 0.1.2": no older over a newer copy
+        return LEFT.format(MARKER.replace(os.sep, "/"), why)
     if was is not None and launch._vkey(was) > launch._vkey(version):
         return None                                          # never older over newer
     same = cur == new
@@ -132,9 +173,14 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
         if not ok:
             # plan 1.19: what this hook did and what it read; another hook may already have refreshed the copy
             return f"stable launcher: this hook left the copy as it was (it read {was_text} when it started): the {version} launcher {why}"
+        olds = {}
+        for rel, _ in FILES:                                 # P23: each read again, all before the first write
+            olds[rel], why = _read3(os.path.join(home, rel))
+            if why:
+                return LEFT.format(rel.replace(os.sep, "/"), why)
         for rel, mode in FILES:
             dst = os.path.join(home, rel)
-            old = _read(dst)
+            old = olds[rel]
             if old is not None and old != new[rel]:          # back up the replaced copy, never our own
                 _write_whole(dst + ".prev", old, mode)
             os.replace(os.path.join(tmp, rel), dst)
