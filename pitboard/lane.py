@@ -169,6 +169,47 @@ def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
         store.write_json_atomic(map_path(), m)
 
 
+def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P31 (G3.3): at its end a session that recorded nothing leaves nothing of its own. Returns (key, words for the
+    hook log), or (None, None) when the map holds no row for the session: nothing is written then, not even the home.
+    Whether the session's lane has a log has three answers. There: the lane keeps all it has, as before. Could not be
+    read: nothing goes. Not there: the row goes out of the map, and the lane's lock file and its two state files with
+    it unless another session's row names the lane. The lane's lock is held while that is done, taken in one try: a
+    lane in use just then keeps everything. MapUnread and LaneBusy (the map's lock) are the caller's to say."""
+    if not os.path.lexists(map_path()):
+        return None, None
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
+            return None, None
+        key = row["lane"]
+        try:
+            if store.log_there(key):
+                return key, "lane kept (it has a log)"
+            with store.LaneLock(key, timeout=0):
+                if store.log_there(key):                 # recorded while this waited for the map
+                    return key, "lane kept (it has a log)"
+                del m[session_id]
+                store.write_json_atomic(map_path(), m)
+                if any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
+                    return key, "no ask recorded: row out, the lane's files stay (another session's too)"
+                out = 0
+                for p in (store.state_path(key), store.activity_path(key), store.lock_path(key)):
+                    try:
+                        os.unlink(p)
+                        out += 1
+                    except OSError:
+                        pass
+                return key, f"no ask recorded: row out, {out} file(s) out"
+        except store.Unread as e:
+            return key, f"nothing taken out: the {e.what} could not be read ({e.why})"
+        except store.LaneBusy:
+            return key, "nothing taken out: the lane is in use"
+        except OSError as e:
+            return key, f"nothing taken out: the lane's lock could not be opened ({type(e).__name__})"
+
+
 # ---------------------------------------------------------------- G3.7
 
 def which():

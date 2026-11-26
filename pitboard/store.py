@@ -147,6 +147,10 @@ def state_path(key):
     return os.path.join(home(), "state", key + ".json")
 
 
+def activity_path(key):
+    return os.path.join(home(), "state", key + ".activity")
+
+
 # ---------------------------------------------------------------- config (G2.10)
 
 def clean_machine(name):
@@ -249,6 +253,15 @@ class LaneLock:
         self.timeout = timeout
         self.fd = None
 
+    def _at_path(self):
+        """P31: the file this holds is the one at the path. A lock file goes with a session that recorded nothing;
+        a program that waited for it would else hold a file no other program can find."""
+        try:
+            a, b = os.fstat(self.fd), os.stat(self.path)
+        except OSError:
+            return False
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
     def __enter__(self):
         _mkdir(os.path.dirname(self.path))
         self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -258,15 +271,20 @@ class LaneLock:
                 if IS_WINDOWS:  # pragma: no cover
                     os.lseek(self.fd, 0, 0)
                     msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return self
+                    return self
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if self._at_path():
+                    return self
             except OSError:
                 if time.monotonic() >= deadline:
                     os.close(self.fd)
                     self.fd = None
                     raise LaneBusy(f"lane busy: {os.path.basename(self.path)}")
                 time.sleep(0.02)
+                continue
+            os.close(self.fd)                          # P31: taken away while this waited: lock the file at the path
+            self.fd = None
+            self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
 
     def __exit__(self, *exc):
         if self.fd is not None:
@@ -319,6 +337,18 @@ def log_size(key):
         return twice(lambda: os.path.getsize(path))
     except FileNotFoundError:
         return 0
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
+
+
+def log_there(key):
+    """P31: whether a lane has a log, in three answers: True, False (not there), Unread (could not be read)."""
+    path = log_path(key)
+    try:
+        twice(lambda: os.lstat(path))
+        return True
+    except FileNotFoundError:
+        return False
     except OSError as e:
         raise Unread("lane's log", path, type(e).__name__)
 

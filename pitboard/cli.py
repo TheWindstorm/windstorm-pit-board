@@ -830,6 +830,23 @@ def _same_name(cut, inp):
         return False
 
 
+def drop_segment(sid):
+    """P31: a session's kept segment goes when the session ends. Only a file of the name and first line Pit Board
+    gives it (as _prune_segments); a link, or a file that cannot be read, stays. Never raises, makes no folder."""
+    if not _SEG_SID.fullmatch(sid or ""):
+        return
+    p = segment_path(sid)
+    try:
+        if os.path.islink(p):
+            return
+        with open(p, encoding="utf-8", errors="replace") as f:
+            first = f.readline()
+        if first.startswith(SEG_MARK + " "):
+            os.unlink(p)
+    except OSError:
+        pass
+
+
 def _prune_segments(folder, now_ns):
     """P54: a session's segment file goes when another version wrote it, or when it is older than SEG_KEEP_DAYS (its
     session is long over; if it is not, the next redraw writes it again). So the folder holds about one small file per

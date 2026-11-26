@@ -158,7 +158,7 @@ def add_env_line(key):
 
 def mark_activity(key, word):
     """G16.4: state/<key>.activity = 'busy <ts>' or 'idle <ts>'."""
-    path = os.path.join(store.home(), "state", key + ".activity")
+    path = store.activity_path(key)
     store.own_dir(os.path.dirname(path))
     from . import leave                                  # P41: opened new, 600 (it was 666 under umask 000)
     leave.write_atomic(path, f"{word} {contract.now_ts()}\n", 0o600)
@@ -557,8 +557,32 @@ def cwd_changed(inp, cfg):
     return None
 
 
+def session_end(inp, cfg):
+    """P31 (G3.3): a session that recorded nothing leaves nothing of its own behind (lane.leave_nothing); its kept
+    status-line segment goes in every case. A session the lane map holds no row for gets no log line either: Claude
+    Code sends this event for sessions that never started here (seen on 2.1.332), and those write nothing."""
+    sid = inp.get("session_id")
+    if not isinstance(sid, str) or not sid:
+        return None
+    from . import cli
+    cli.drop_segment(sid)
+    try:
+        key, what = lane.leave_nothing(sid)
+    except lane.MapUnread as e:
+        log("session-end", None, f"nothing taken out: the lane map could not be read ({e.why})")
+        return None
+    except store.LaneBusy:
+        log("session-end", None, "nothing taken out: the lane map is in use")
+        return None
+    if key is not None:
+        reason = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("reason"))[:20])
+        sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", sid[:8])
+        log("session-end", key, f"reason={reason} {what} sid={sid8}")
+    return None
+
+
 HANDLERS = {"session-start": session_start, "user-prompt-submit": user_prompt_submit, "stop": stop,
-            "cwd-changed": cwd_changed}
+            "cwd-changed": cwd_changed, "session-end": session_end}
 
 
 def handle(name, raw):

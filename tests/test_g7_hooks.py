@@ -89,7 +89,7 @@ def ctx_of(out):
 # ---------------------------------------------------------------- G7.0, G21.6, G21.1
 
 HOOK_TABLE = {"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "stop": "Stop",
-              "cwd-changed": "CwdChanged"}
+              "cwd-changed": "CwdChanged", "session-end": "SessionEnd"}       # P31: the fifth event
 
 
 def test_G7_0_every_command_has_the_exact_shape():
@@ -126,7 +126,8 @@ def test_G7_0_command_runs_through_the_launcher(home):
 
 # The hooks.json each generation was released with. Changing hooks.json means raising
 # hooks/generation.json and adding its hash here (G21.6).
-GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc"}
+GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
+               2: "1b5693be4276ec294948743c8e637852bee37bb2b0c851880672cc7a3f8ee3fe"}        # P31: SessionEnd
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
