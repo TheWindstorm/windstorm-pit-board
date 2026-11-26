@@ -156,6 +156,9 @@ def parser():
     p = sub.add_parser("lane", help="this session's lane")
     _common(p)
 
+    p = sub.add_parser("lanes", help="every lane on this computer, by key and name")
+    _common(p)
+
     p = sub.add_parser("export", help="every event (jsonl) or every ask (csv)")
     _common(p)
     p.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
@@ -866,6 +869,25 @@ def cmd_lane(args):
     return Out(f"{ctx.key} ({ctx.name})", [], [], {"lane": ctx.key, "lane_name": ctx.name})
 
 
+def cmd_lanes(args):
+    """P24: every lane on this computer, by key and name. The one command that names them: no other line does."""
+    names = {}
+    try:
+        for row in lane.read_map().values():
+            if isinstance(row, dict) and row.get("lane") and row.get("lane_name"):
+                names[row["lane"]] = row["lane_name"]
+    except lane.MapUnread:                                # the names then come from each lane's own state
+        pass
+    rows = []
+    for key in store.lane_keys():
+        st = store.read_json(store.state_path(key))
+        rows.append({"lane": key, "lane_name": names.get(key) or (isinstance(st, dict) and st.get("lane_name")) or key})
+    if not rows:
+        return Out("no lane yet", data={"lanes": []})
+    return Out("\n".join([f"{len(rows)} lane{'' if len(rows) == 1 else 's'} on this computer:"]
+                         + [f"{r['lane']} ({r['lane_name']})" for r in rows]), data={"lanes": rows})
+
+
 CSV_COLUMNS = ("lane", "lane_name", "machine", "ask", "uid", "status", "kind", "severity", "title",
                "suggested", "steps", "deadline", "detail", "why", "asked_at", "answered_at", "answer",
                "answered_by", "answered_via", "done_at", "done_note", "withdrawn_at", "withdrawn_reason",
@@ -1105,7 +1127,7 @@ def cmd_self_update(args):
 COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cmd_ok, "no": cmd_no,
             "done": cmd_done, "withdraw": cmd_withdraw, "reopen": cmd_reopen, "list": cmd_list,
             "board": cmd_board, "status": cmd_status, "setup": cmd_setup, "hook": cmd_hook, "show": cmd_show,
-            "lane": cmd_lane, "export": cmd_export, "version": cmd_version,
+            "lane": cmd_lane, "lanes": cmd_lanes, "export": cmd_export, "version": cmd_version,
             "self-update": cmd_self_update}
 
 

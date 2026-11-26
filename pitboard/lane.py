@@ -145,6 +145,17 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
 
 # ---------------------------------------------------------------- G3.7
 
+def which():
+    """P24: the stop of a command with no lane. It says how many lanes this computer has and names none: their keys
+    are made from other sessions' names and folders, and this line lands in the transcript of whichever agent ran the
+    command. The next step leads the agent to its own key, from where it was told it. Short lines: none is cut."""
+    n = len(store.lane_keys())
+    has = f"{n} lane{'' if n == 1 else 's'}" if n else "no lane yet"
+    return (f"pitboard: which lane? Pass --lane KEY. This computer has {has}.\n"
+            'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+            "and the session start set it as PITBOARD_LANE. `pitboard lanes` names them all: the person's to ask.")
+
+
 def find(flag=None, environ=None):
     """G3.7: --lane, then PITBOARD_LANE, then CLAUDE_CODE_SESSION_ID in lanes.json; else NoLane."""
     env = os.environ if environ is None else environ
@@ -154,13 +165,11 @@ def find(flag=None, environ=None):
                 raise NoLane(f"pitboard: not a lane key: {value}")
             return value
     sid = env.get("CLAUDE_CODE_SESSION_ID")
-    keys = ", ".join(store.lane_keys()) or "none yet"
     if sid:
         try:
             row = read_map().get(sid)
         except MapUnread as e:                            # P103: said in the command's own line; short lines
-            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n"
-                         f"Pass --lane KEY. Lanes on this machine: {keys}")
+            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n" + which())
         if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
             return row["lane"]
-    raise NoLane(f"pitboard: which lane? Pass --lane KEY. Lanes on this machine: {keys}")
+    raise NoLane(which())

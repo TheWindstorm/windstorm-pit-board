@@ -149,10 +149,10 @@ def test_G3_7_order_flag_env_session_then_error(monkeypatch):
     with pytest.raises(L.NoLane) as e:
         L.find(None, {"CLAUDE_CODE_SESSION_ID": "unknown"})
     assert e.value.exit_code == 3
-    assert str(e.value) == "pitboard: which lane? Pass --lane KEY. Lanes on this machine: none yet"
+    assert str(e.value).startswith("pitboard: which lane? Pass --lane KEY. This computer has no lane yet.\n")   # P24
 
 
-def test_G3_7_error_lists_the_lanes_and_reads_os_environ(monkeypatch):
+def test_G3_7_error_counts_the_lanes_and_reads_os_environ(monkeypatch):
     for k in ("b-lane", "a-lane"):
         s.append(k, lambda v, k=k: c.make_event(
             "asked", uid=c.new_id(), ask=v.next_ask_id(), lane=k, lane_name=k, machine="m", session_id=None,
@@ -160,7 +160,7 @@ def test_G3_7_error_lists_the_lanes_and_reads_os_environ(monkeypatch):
                               "source": "agent"}))
     with pytest.raises(L.NoLane) as e:
         L.find()
-    assert str(e.value).endswith("Lanes on this machine: a-lane, b-lane")
+    assert "This computer has 2 lanes.\n" in str(e.value) and "a-lane" not in str(e.value)   # P24: none is named
     monkeypatch.setenv("PITBOARD_LANE", "a-lane")
     assert L.find() == "a-lane"
     with pytest.raises(L.NoLane):
