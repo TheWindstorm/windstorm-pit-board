@@ -237,13 +237,13 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
     except FileNotFoundError:
         return False
     except (OSError, ValueError) as e:
-        raise leave.Unread(f"Claude Code's plugin list could not be read ({type(e).__name__}): {leave._short(registry)}")
+        raise leave.Unread(f"Claude Code's plugin list could not be read ({type(e).__name__}):\n  {leave._short(registry)}")
     plugins = d.get("plugins", {}) if isinstance(d, dict) else None
     if not isinstance(plugins, dict):
-        raise leave.Unread(f"Claude Code's plugin list could not be read (no object of plugins): {leave._short(registry)}")
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no object of plugins):\n  {leave._short(registry)}")
     entries = plugins.get(plugin) or []
     if not isinstance(entries, list):
-        raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}): {leave._short(registry)}")
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}):\n  {leave._short(registry)}")
     return any(isinstance(e, dict) and e.get("scope") == "local"
                and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder) for e in entries)
 
@@ -304,9 +304,9 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(f"{e}\nNothing changed.")
     named = leave.other_config()
     if named:                                             # P56: claude plugin acts only on the list Pit Board reads
-        raise Refused(f"Claude Code here uses the config folder {leave._short(named)} (CLAUDE_CONFIG_DIR).\n"
-                      f"Pit Board reads Claude Code's plugin list in {leave._short(leave.claude_dir())}, so it does "
-                      "not run\nclaude plugin, which would act on a list it does not read.\nNothing changed.")
+        raise Refused(f"Claude Code here runs under another config folder: {leave._short(named)} "
+                      "(CLAUDE_CONFIG_DIR).\nPit Board does not work there in this version: it works with Claude "
+                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.")
     return folder, text, d
 
 
@@ -339,7 +339,8 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
                       "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",
                       "   Pit Board never edits or removes that file, and uninstall names it as kept."]
     except leave.Unread as e:                                # P106: said in a line of its own, never "not installed"
-        lines += [f"   {e}", "   so setup cannot tell whether the plugin is installed here;",
+        lines += [f"   {ln}" for ln in str(e).split("\n")] + [   # P56: the path on a line of its own (G6.8)
+                  "   so setup cannot tell whether the plugin is installed here;",
                   "   --apply changes nothing in this folder until that list can be read"]
     n = 3
     if not _home_made(home):
@@ -401,13 +402,19 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                 raise RuntimeError(f"claude plugin install failed\n{tail}")
             try:                                             # P56: read what it did (C13); go on only on "as set"
                 listed = installed_here(folder, plugin)
-            except leave.Unread as e:
-                raise RuntimeError("claude plugin install ended without an error, and what it did could not be "
-                                   f"read\n  {e}")
-            if not listed:
-                raise RuntimeError("claude plugin install ended without an error, and its list does not name it\n"
-                                   "  Claude Code's plugin list, read after, does not name it for this folder\n"
-                                   f"  the list: {leave._short(_registry_path())}")
+            except leave.Unread as e:                        # P106's own stop for that list, and undone
+                raise RuntimeError(f"claude plugin install ended without an error\n{e}\n"
+                                   "Setup cannot tell whether the plugin is installed for this folder.")
+            if not listed:                                   # the person's own read is the one step
+                e = RuntimeError("claude plugin install ended without an error\n"
+                                 "  Claude Code's plugin list, read after, does not name it for this folder\n"
+                                 f"  the list: {leave._short(_registry_path())}")
+                e.tell = ["Pit Board's setup for this folder was undone and the folder's settings were put back. "
+                          "Claude Code's install ended without an error, but its plugin list, read after, does not "
+                          "name Pit Board for this folder, so what Claude Code did with the install is not known to "
+                          "Pit Board. To see what Claude Code has installed, run this in that folder:\n"
+                          "claude plugin list"]
+                raise e
             out.append(f"plugin {plugin}: installed for {folder} only")
             if gi_before is False and os.path.lexists(gi):   # P109: said when it is true, as Claude Code's doing
                 out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",
@@ -449,7 +456,9 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                 f"{leave._short(rec)}, being read, then run:\n"
                 f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
                 f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
-        raise RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
+        undone = RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
+        undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
+        raise undone
     setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
     return out

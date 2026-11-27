@@ -9,6 +9,7 @@ The person's environment is handed to `claude plugin` whole (the first part's te
   - after it runs, Pit Board reads the plugin list (C13) and goes on only on "as set": "not as set" and "could not be
     read" are said, and nothing is done on them.
 """
+import io
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import shutil
 import pytest
 
 from conftest import NO_CLAUDE_PATH
+from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave
 
@@ -115,6 +117,7 @@ def test_G21_4_P56_another_config_folder_stops_setup_for_a_folder_before_anythin
         F.plan(str(lane)) if step == "plan" else F.apply(str(lane), run=run)
     said = str(e.value)
     assert "CLAUDE_CONFIG_DIR" in said and "other-claude" in said and said.endswith("Nothing changed.")
+    assert "Pit Board does not work there in this version" in said and not getattr(e.value, "tell", None)   # no step
     assert max(len(ln) for ln in said.replace(str(home), "~").splitlines()) <= 100, said   # G6.8: no line is cut
     assert run.calls == [] and not (lane / ".claude").exists() and not (home / ".pitboard").exists()
 
@@ -148,9 +151,34 @@ def test_G21_4_P56_an_install_not_read_back_as_set_goes_no_further(world, lists)
         F.apply(str(lane), run=run)
     said = str(e.value)
     assert ("does not name it for this folder" if lists == "not as set" else "could not be read") in said, said
-    assert max(len(ln) for ln in (said.splitlines()[0] + "; undone").replace(str(home), "~").splitlines()) <= 100
+    if lists == "unreadable":                         # P106's own words for that list
+        assert "Setup cannot tell whether the plugin is installed for this folder." in said
+    assert len("pitboard: setup --folder: " + said.splitlines()[0] + "; undone") <= 100   # as the command prints it
     ls = lane / ".claude" / "settings.local.json"
     assert not ls.exists() or "statusLine" not in json.loads(ls.read_text() or "{}")
+
+
+@pytest.mark.parametrize("lists", ["not as set", "unreadable"])
+def test_G21_4_P56_setup_for_a_folder_whose_install_is_not_read_back_says_it_and_its_one_step(world, lists):
+    """Through the command, with a claude that ends 0: one that leaves the list as it was, one that leaves it not
+    readable. Undone and put back, and, where the list was read and does not name it, the person's own read of
+    what Claude Code did as the one step: the list command, last on its line, no value of the person's in it."""
+    home, lane, bindir = world
+    if lists == "unreadable":
+        (bindir / "claude").write_text(f"#!/bin/sh\nprintf '{{not json' > '{home}/.claude/plugins/installed_plugins.json'\n")
+    fresh()
+    out, err = io.StringIO(), io.StringIO()
+    code = cli.main(["setup", "--folder", str(lane), "--apply"], stdout=out, stderr=err)
+    text = err.getvalue()
+    assert code == 6 and "; undone" in text.splitlines()[0] and "…" not in text, text   # G6.8: nothing is cut
+    assert not (lane / ".claude" / "settings.local.json").exists() and not (lane / ".claude" / F.RECORD).exists()
+    if lists == "unreadable":
+        assert "Setup cannot tell whether the plugin is installed for this folder." in text
+        assert "tell the person" not in text, text                      # P106's stop names no step
+    else:
+        assert text.rstrip().splitlines()[-1] == "    claude plugin list", text
+        block = text[text.index("tell the person 1 of 1"):]
+        assert str(home) not in block and str(lane) not in block and "~" not in block, block
 
 
 def test_G21_4_P56_an_install_read_back_as_set_goes_on(world):
