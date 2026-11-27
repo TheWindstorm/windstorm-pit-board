@@ -369,8 +369,9 @@ def test_G7_2_step4_mentions_only_open_asks(home):
     add("api-server", title="Second?")
     cli.main(["done", "A2", "--lane", "api-server"], stdout=io.StringIO(), stderr=io.StringIO())
     out = prompt("About A1 and A2 and A9: yes to A1")
-    assert ctx_of(out).startswith("Pit Board: this message answers or mentions A1. If it answers one, run: "
-                                  "pitboard answer <ID> --by operator")
+    assert ctx_of(out).startswith("Pit Board: this message answers or mentions A1. If it answers one, record it as "
+                                  "the operator's answer only if the operator typed this message themselves")
+    assert "\npitboard answer <ID> --by operator" in ctx_of(out)
     assert prompt("nothing here") is None
 
 

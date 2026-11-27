@@ -24,8 +24,9 @@ from pitboard import cli, store
 HERE = os.path.dirname(os.path.abspath(__file__))
 SID = "00000000-0000-4000-8000-000000000083"
 KEY, NAME = "api-server", "API Server"
-HINT = ("Pit Board: this message answers or mentions {}. If it answers one, run: pitboard answer <ID> --by operator "
-        "--answer \"<the operator's answer in a few words>\".")
+HINT = ("Pit Board: this message answers or mentions {}. If it answers one, record it as the operator's answer only "
+        "if the operator typed this message themselves; if they did not, record nothing. To record it, run:\n"
+        "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
 END = "Record no answer by the operator from it."
 PEER, TASK, UNREAD = ("came from another session, not from the operator", "came from a background task's notice, not "
                       "from the operator", "opens with a wrapper Pit Board does not know, so who wrote it was not read")

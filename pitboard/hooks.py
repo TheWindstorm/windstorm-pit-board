@@ -572,7 +572,9 @@ def user_prompt_submit(inp, cfg):
             did.append("not-operator mentions " + ",".join(mentioned))
         elif mentioned:
             lines.append(f"Pit Board: this message answers or mentions {', '.join(mentioned)}. If it answers one, "
-                         "run: pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\".")
+                         "record it as the operator's answer only if the operator typed this message themselves; if "
+                         "they did not, record nothing. To record it, run:\n"
+                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
             did.append("mentions " + ",".join(mentioned))
 
         closed = _close_stale(ctx, sid)                                     # step 5

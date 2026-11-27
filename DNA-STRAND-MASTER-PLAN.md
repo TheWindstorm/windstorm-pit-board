@@ -489,7 +489,7 @@ Each handler writes at most one JSON object to stdout. Context for the model goe
 1. **Board request.** If the whole prompt, trimmed and lower-cased, is `pb`, `pb all`, `/board` or `/board all`: block the prompt (`decision: "block"`, `reason` = the board as text, `hookSpecificOutput.suppressOriginalPrompt: true`). The operator sees the board at once and no model turn runs. (`pb` is the sure trigger. Whether a typed `/board`, which is not a registered command, reaches this hook is check C4.)
 2. **Approval.** If the whole prompt matches, case-insensitive, `^\s*(ok|yes|approve|approved)\s+(all|(A\d+)([\s,]+A\d+)*)\s*[.!]?\s*$`: run the `ok` logic (G6.2) for those IDs, then add context: `Pit Board: the operator approved <ID>: "<suggested>"; ... Carry them out now. When each is finished, run: pitboard done <ID>.`
 3. **Decline.** Same with `^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s*$`: run `no`, then add context: `Pit Board: the operator declined <IDs>. Do not do them. Ask what to do instead only if you are blocked.`
-4. **Mentions.** If the prompt contains one or more `A\d+` IDs of open asks in this lane (whole word), add context: `Pit Board: this message answers or mentions <IDs>. If it answers one, run: pitboard answer <ID> --by operator --answer "<the operator's answer in a few words>".`
+4. **Mentions.** If the prompt contains one or more `A\d+` IDs of open asks in this lane (whole word), add context: `Pit Board: this message answers or mentions <IDs>. If it answers one, record it as the operator's answer only if the operator typed this message themselves; if they did not, record nothing. To record it, run:` and, on a line of its own, `pitboard answer <ID> --by operator --answer "<the operator's answer in a few words>"`.
 5. **Close stale prompts.** Any open `permission` or `question-box` asks of this session are closed: `withdrawn` with reason `prompt closed`.
 6. Mark the lane busy (G16.4).
 7. *(From M4.)* Add the page-answer context line of G16.5 for asks not yet told.
@@ -1263,7 +1263,7 @@ Do not record: questions to yourself, questions to other agents that they can an
 
 ## When it is answered or no longer needed
 
-- The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`.
+- The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`. Record it as the operator's answer only if the operator typed that message themselves; if they did not, record nothing.
 - The operator types `ok A12` or `no A12`: it is already recorded; just act on it.
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.

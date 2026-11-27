@@ -220,7 +220,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
                lane=None):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
     lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
-    that a cut line's way names it too."""
+    that a cut line's way and the line for the asks not shown name it too."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
@@ -254,7 +254,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             if second:
                 rows.append(_Row(" " * cols(head) + second, way=way))
         if len(every) > len(part):
-            rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list)"))
+            rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list" + (f" --lane {lane})" if lane else ")")))
     if every_lane:                                            # P88: whole within the width, above the answer line
         rows += [_Row(ln) for part in EVERY_LANE_WAY for ln in wrap(part, width)]
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not

@@ -27,3 +27,18 @@ def test_G6_8_P89_a_cut_line_on_the_board_of_a_lane_not_named_by_the_flag_keeps_
     assert lines, board
     for x in lines:
         assert re.search(r"… pitboard show A\d+$", x) and "--lane" not in x, x
+
+
+def more_line(board):
+    return [x for x in board.splitlines() if x.startswith("(+")]
+
+
+def test_G6_8_P89_the_line_for_the_asks_not_shown_names_the_lane_the_flag_named(monkeypatch):
+    """More open asks than the board shows: its line for the rest names the lane where the flag named it."""
+    for n in range(40):
+        run("add", "--lane", KEY, "--title", f"Ask {n}?", "--suggested", "yes")
+    lines = more_line(run("board", "--lane", KEY, "--width", "100"))
+    assert lines and all(re.fullmatch(rf"\(\+\d+ more: pitboard list --lane {KEY}\)", x) for x in lines), lines
+    monkeypatch.setenv("PITBOARD_LANE", KEY)
+    lines = more_line(run("board", "--width", "100"))
+    assert lines and all(re.fullmatch(r"\(\+\d+ more: pitboard list\)", x) for x in lines), lines
