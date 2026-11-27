@@ -89,6 +89,8 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-11-17 Plan 1.5: G7.5 ignores PermissionRequest for AskUserQuestion (C7 finding, docs/CONTRACTS.md); before G7.5 is built (M2).
 
 ## Later
+- [ ] Seen 2026-11-27 once, in a whole run on a loaded machine, filed by the maintainer's ruling of 2026-11-27 to wait for a real report (no row): test_G2_5_concurrent_writers_get_unique_ids was red once, one of three writers saying "lane busy" and ending non-zero at the end of its 10 s wait (the lane's lock is tried every 20 ms with no queue, and each append fsyncs). A second red in a run that counts (CI on a pull request or on main, the release step) makes it a row.
+- [ ] Seen 2026-11-27 on a stock Linux guest, filed by the maintainer's ruling of 2026-11-27 to wait for a real report (no row, no hold): where Claude Code's own uninstall for one folder fails, the census's kept row gives the reason and no next step, and Pit Board's record is gone, so a second uninstall for that folder finds nothing to do.
 - [ ] Seen 2026-11-25 by the skills' department head, making an ask smaller (no row, no date): `pitboard update` took a new title, why, steps and deadline in place and kept the ID, which the operator needed. A step is held to 200 characters (contract.py STEP_MAX); a pre-filled link of 188 left five characters for words. If links in steps grow, that limit is the first thing they meet.
 - [ ] M2 every lane, updating itself · M3 master list (view only), with the harness matrix (G17.4 to G17.10) · M4 answers from the page · M5 public release and other harnesses.
 
