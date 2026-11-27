@@ -1,8 +1,10 @@
-"""P144 (G18.1, G18.3): where Claude Code's settings file is a symbolic link (the account's settings.json, or a
-folder's .claude/settings.local.json), setup writes its change into the file the link leads to and the link stays a
-link; uninstall puts the bytes back the same way. The plan names that file before anything is written. Where the file
-the link leads to is not there, is not a plain file, is not the person's own or cannot be written, setup stops with
-nothing changed and names the link and the file.
+"""P144 (G18.1, G18.3): where the account's settings.json is a symbolic link, setup writes its change into the file
+the link leads to and the link stays a link; uninstall puts the bytes back the same way (for a folder's
+.claude/settings.local.json too, where the person made it a link since setup). The plan names that file before anything
+is written. Where the file the link leads to is not there, is not a plain file, is not the person's own or cannot be
+written, setup stops with nothing changed and names the link and the file. Where a folder's settings.local.json is a
+link at setup, setup for that folder stops before any write: Claude Code's own install for one folder was seen to
+refuse to write through a link.
 
 Each test makes a home of its own; the settings are kept in a folder of the person's elsewhere, as a dotfiles folder
 keeps them, and the link and both files are read after setup and after the way back. Paths are compared resolved: on
@@ -107,26 +109,61 @@ def test_G18_1_P144_the_accounts_settings_file_as_a_link_stays_a_link_and_its_fi
     assert target.read_text() == MINE and dots(home) == was, target.read_text()
 
 
+def _the_folders(lane, home):
+    """What a stop at the folder's link must leave as it was: the folder's names, Pit Board's home, Claude Code's list."""
+    lst = home / ".claude" / "plugins" / "installed_plugins.json"
+    return (sorted(os.listdir(str(lane / ".claude"))), (home / ".pitboard").exists(),
+            lst.read_bytes() if lst.exists() else None)
+
+
 @pytest.mark.parametrize("how", HOWS)
-def test_G18_1_P144_a_folders_settings_file_as_a_link_stays_a_link_and_its_file_gets_the_change(world, how):
+def test_G18_1_P144_a_folders_settings_file_that_is_a_link_stops_setup_before_any_write_and_before_claude(
+        world, how, monkeypatch):
+    """Claude Code's own install for one folder was seen to refuse to write through a link (2.1.332), so setup for one
+    folder never promises that write: plan and apply stop before the record, Pit Board's home or Claude Code's own
+    install, name the link and the file it leads to, say what was seen as seen, and give one step, a move."""
     home = world
     lane = home / "work" / "lane"
     target, ls = home / "dots" / "lane-local.json", lane / ".claude" / "settings.local.json"
     target.write_text(LOCAL)
+    os.chmod(str(target), 0o664)
     says = link(ls, target, how)
-    was = dots(home)
-    code, plan = run("setup", "--folder", str(lane))
-    assert code == 0 and L._short(os.path.realpath(str(target))) in plan, plan
-    code, said = run("setup", "--folder", str(lane), "--apply")
-    assert code == 0, said
+    was, there = dots(home), _the_folders(lane, home)
+    started = []
+    monkeypatch.setattr(F, "_claude", lambda *a, **k: started.append(a) or (False, "a stand-in: never to be started"))
+    monkeypatch.setattr(L, "claude", lambda *a, **k: started.append(a) or (False, "never", False))
+    faults = []
+    for argv in (["setup", "--folder", str(lane)], ["setup", "--folder", str(lane), "--apply"]):
+        code, said = run(*argv)
+        one = " ".join(said.split())
+        f = [] if code != 0 else [f"exit {code}"]
+        if L._short(str(ls)) not in one:
+            f.append("the link is not named")
+        if L._short(os.path.realpath(str(target))) not in one:
+            f.append("the file it leads to is not named")
+        if "Nothing changed" not in one or "changed nothing" not in one:
+            f.append("it does not say that nothing changed, in the error and in the person's line")
+        if "refused to write through a link" not in one or "seen with Claude Code 2.1.332" not in one:
+            f.append("what was seen is not said as seen")
+        if "Claude Code refuses" in one:
+            f.append("a refusal said as what the product does")
+        if "move the file the link leads to into the link's place" not in one.lower():
+            f.append("the one step is not the move")
+        if any(w in one.lower() for w in ("remove", "delete", " rm ", "unlink")):
+            f.append("a removal is named")
+        if "Setup for your whole account goes through a link." not in one or "--minimal" in one:
+            f.append("the account's road is not a sentence of fact, or it is a second command")
+        if L.LINK_PLAN in one:
+            f.append("the plan still promises the write through the link")
+        faults += [f"{' '.join(argv[:2])}{' --apply' if '--apply' in argv else ''}: {x}" for x in f]
     held(ls, says)
-    now = json.loads(target.read_text())
-    assert now["statusLine"]["command"].endswith("statusline.sh") and now["model"] == "y", now
-    assert dots(home) == was
-    code, said = run("uninstall", "--folder", str(lane), "--apply")
-    assert code == 0, said
-    held(ls, says)
-    assert target.read_text() == LOCAL and dots(home) == was, target.read_text()
+    if target.read_text() != LOCAL or os.stat(str(target)).st_mode & 0o777 != 0o664:
+        faults.append("the file the link leads to changed (bytes or mode)")
+    if dots(home) != was or _the_folders(lane, home) != there:
+        faults.append(f"something changed: {_the_folders(lane, home)}")
+    if started:
+        faults.append(f"Claude Code was started: {started}")
+    assert not faults, "\n".join(faults) + "\n" + said
 
 
 def _absent(target):

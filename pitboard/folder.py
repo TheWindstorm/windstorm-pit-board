@@ -286,10 +286,13 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         if _looked(rec, NO_RECORD, link=False):
             raise Refused(f"already set up here: {rec}\nUndo it first.")
         try:
-            leave.through_link(ls)                        # P144: a link's file, before the first write anywhere
+            to = leave.through_link(ls)                   # P144: a link's file, before the first write anywhere
         except leave.LinkStop as e:
             if e.found != leave.LINK_FOUND["absent"][0]:
                 raise
+        else:
+            if to != ls:                                  # P144: Claude Code's own install for one folder was seen
+                raise leave.LinkStop(ls, to, *leave.LINK_FOUND["folder"])   # not to write through a link
         text, d = _load(ls)                               # P23's own refusal for a link to nothing stands
     except Unusable as e:
         raise Refused(f"{e}\nNothing changed.")
@@ -356,7 +359,6 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
         n += 1
     lines += [f"{n}. folder status line: {ls}",
               "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
-    lines += ["   " + ln for ln in leave.link_plan(ls)]           # P144: a link's file is named before any write
     lines += [f"   the wrapper: {setup_mod.wrapper_path(home)}"]
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
@@ -440,7 +442,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
             now.setdefault("env", {})["PITBOARD_HOME"] = home
-        leave.write_settings(ls, json.dumps(now, indent=2) + "\n")    # P144: a link's file gets it; the link stays
+        leave.write_settings(ls, json.dumps(now, indent=2) + "\n", leave.mode_of(ls))   # P26: its mode kept
         if setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is not True:   # P99 (b): said only after the read
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         out.append(f"folder status line: {ls}")

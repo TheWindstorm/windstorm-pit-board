@@ -246,7 +246,7 @@ class LinkStop(OSError):
         short, _, more = found.partition("; ")               # short lines: none is cut at the CLI's width
         super().__init__(f"the settings file is a link, and the file it leads to {short}.\n"
                          f"  the link: {_short(link)}\n  the file it leads to: {_short(target)}"
-                         + (f"\n{more[0].upper()}{more[1:]}." if more else ""))
+                         + "".join(f"\n{m[0].upper()}{m[1:]}." for m in more.split("; ") if m))
 
 
 LINK_STEP = "Point the link at your settings file"
@@ -259,6 +259,12 @@ LINK_FOUND = {   # what the file a link leads to was found to be: (the words, th
     "theirs": ("is another account's; Pit Board writes nothing into another account's file", None),
     "shut": ("cannot be written; there is no write permission on it or in its folder",
              "Give yourself write permission there"),
+    # a folder's settings file at setup: Claude Code's own install for one folder writes it, and was seen not to
+    # write through a link, so setup for one folder stops before that install (said as seen, never as the product)
+    "folder": ("is there; Claude Code's own install for one folder refused to write through a link; seen with "
+               "Claude Code 2.1.332",
+               "Setup for your whole account goes through a link. For this folder, move the file the link leads to "
+               "into the link's place"),
 }
 
 
@@ -296,6 +302,29 @@ def write_settings(path, data, mode=0o600):
     """P144: a settings file written whole or not at all, as write_atomic writes it; where it is a symbolic link,
     into the file the link leads to, and the link stays as it was."""
     write_atomic(through_link(path), data, mode)
+
+
+def mode_of(path, none=0o600):
+    """P26: the mode a settings file has now (the file a link leads to); `none` where there is no file."""
+    try:
+        return stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        return none
+
+
+def keep_writing(path, data):
+    """P26, the folder road: a settings file written with the mode it has now, and not written at all where its bytes
+    already are `data`. Returns whether it was written."""
+    to = through_link(path)
+    b = data if isinstance(data, bytes) else data.encode("utf-8")
+    try:
+        with open(to, "rb") as f:
+            if f.read() == b:
+                return False
+    except FileNotFoundError:
+        pass
+    write_atomic(to, b, mode_of(to))
+    return True
 
 
 LINK_PLAN = "it is a link: the change goes into the file it leads to, and the link stays:"
@@ -1010,13 +1039,12 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                 os.remove(ls)
             how = "removed (there was none before)"
         elif before is None:                                  # P144: a link made since setup is the person's
-            write_settings(ls, json.dumps(mine, indent=2) + "\n")
+            keep_writing(ls, json.dumps(mine, indent=2) + "\n")     # P26: its mode kept
             how = "Pit Board's entries removed; the link is yours and stays"
-        else:
-            write_settings(ls, before)
-            how = "put back byte for byte"
+        else:                                                 # P26: its mode kept; nothing written where already so
+            how = "put back byte for byte" if keep_writing(ls, before) else "already as before, byte for byte"
     else:
-        write_settings(ls, json.dumps(mine, indent=2) + "\n")
+        keep_writing(ls, json.dumps(mine, indent=2) + "\n")         # P26: its mode kept
         how = "Pit Board's entries removed; other changes made since setup are kept"
     how += f"; {via}" if via else ""
     os.remove(rec)

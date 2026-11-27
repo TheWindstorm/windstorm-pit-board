@@ -49,7 +49,7 @@ git clone --depth 1 --branch v0.1.4 https://github.com/TheWindstorm/windstorm-pi
 windstorm-pit-board/bin/pitboard setup --folder /path/to/your/project --apply
 ```
 
-Put your project's folder in place of `/path/to/your/project`; until you do, setup refuses it. `--undo` in place of `--apply` takes it out of that folder again. From 0.1.3, `pitboard uninstall --folder /path/to/your/project --apply` does too.
+Put your project's folder in place of `/path/to/your/project`; until you do, setup refuses it. `--undo` in place of `--apply` takes it out of that folder again. From 0.1.3, `pitboard uninstall --folder /path/to/your/project --apply` does too. Where that folder's `.claude/settings.local.json` is a symbolic link, setup for the folder stops before it changes anything, because Claude Code's own install for one folder was seen to refuse to write through a link (Claude Code 2.1.332).
 
 **To update:**
 
