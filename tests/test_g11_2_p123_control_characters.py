@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from pitboard import cli, flags
+from pitboard import cli, flags, page
 
 SID = "00000000-0000-4000-8000-000000000001"
 MARK = "�"
@@ -109,6 +109,10 @@ def world(tmp, monkeypatch, c):
     see("board", ok(run("board")), "lane", "title", "suggested", "hand", "step")
     see("board --plain", ok(run("board", "--plain")), "lane", "title", "suggested", "hand", "step")
     see("list", ok(run("list")), "title", "hand")
+    see("list --all-lanes", ok(run("list", "--all-lanes")), "lane", "title", "hand")
+    ok(run("page"))
+    with open(page.path(), encoding="utf-8") as f:
+        see("the page", f.read(), "lane", "title", "suggested", "why", "detail", "hand", "step")
     see("show A1", ok(run("show", "A1")), "lane", "title", "suggested", "why", "detail")
     see("show A2", ok(run("show", "A2")), "hand", "step")
     see("the reminder", said(hook("session-start", tmp, source="resume", session_title=text("lane", c))),
