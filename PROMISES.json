@@ -1792,10 +1792,11 @@
    "first_ship_in": "0.1.5",
    "ship_in": "0.1.5",
    "seen": "Seen 2026-11-26 in a person's own use of 0.1.3: a hand ask whose deadline had passed, set to can-wait and retitled, stayed first on the board, and no command took the deadline off (an empty value was refused).",
-   "promise": "`pitboard update ID --deadline none` takes a deadline off, recorded as an update event; an empty value stays refused and its refusal names none. A passed deadline keeps the ask first until the lane moves it or takes it off, and the skill's text for agents says so. A test makes the case that was seen, seen red first.",
+   "promise": "`pitboard update ID --deadline none` takes a deadline off, recorded as an update event; an empty value stays refused and its refusal names none. A passed deadline marks the ask urgent and puts it first among the asks that stop as much of the lane's work as it does, never above one that stops more, until the lane moves it or takes it off, and the skill's text for agents says so. A test makes the case that was seen, seen red first.",
    "test": "",
    "proven": "",
-   "issue": 227
+   "issue": 227,
+   "promise_changed": "Part (b) (its second sentence) changed on 2026-11-27 by the maintainer's ruling: where the row said that a passed deadline keeps the ask first, it now says what the order does: the ask is first among the asks that stop as much of the lane's work, never above one that stops more."
   },
   {
    "id": "P144",
