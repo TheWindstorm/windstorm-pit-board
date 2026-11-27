@@ -281,12 +281,15 @@ def _ask(a, names, tz, now, cfg, shared):
             + "".join(f"<dt>{k}</dt><dd>{v}</dd>\n" for k, v in rows) + "</dl>\n</section>\n")
 
 
-def build(now=None, cfg=None):
-    """The page's whole text, read from every lane now. Nothing is written."""
+def build(now=None, cfg=None, seen=None):
+    """The page's whole text, read from every lane now. Nothing is written. `seen`, a dict: given the lanes' names and
+    the keys of the lanes that could not be read, from this same read."""
     cfg = cfg or store.config()
     now = now or datetime.now(timezone.utc)
     tz = timefmt.zone(cfg["display_tz"])
     names, asks, unread = collect(cfg)
+    if seen is not None:
+        seen.update(names=names, unread=unread)
     ordered, _ = render.every_lane(asks, names, tz, now=now, cfg=cfg)      # P84's order: one view, built once
     word, hands = render.two_lists(ordered)                                 # P92: two lists, never mixed
     shared = {}
@@ -348,12 +351,13 @@ def _lanes_now():
     return seen
 
 
-def rebuild(wait=LOCK_WAIT):
+def rebuild(wait=LOCK_WAIT, seen=None):
     """Write the page anew: whole or not at all, mode 600, one writer at a time. The lanes are read once more after
     the page is written, and it is written once more when a lane changed meanwhile: so a writer that finds another
     one at it leaves the page to that one (None is returned), and its own change is still on the page. Returns the
     page's path. Whatever stops the write is raised: the caller decides who hears of it. Nothing is written through
-    a link named views, nor over a file there that is not a page Pit Board wrote (NotOurs)."""
+    a link named views, nor over a file there that is not a page Pit Board wrote (NotOurs). `seen`: as build's, from
+    the read of the page that was written last."""
     p = path()
     folder = os.path.dirname(p)
     if os.path.lexists(folder) and (os.path.islink(folder) or not os.path.isdir(folder)):
@@ -368,7 +372,7 @@ def rebuild(wait=LOCK_WAIT):
             _clear_cut_writes(folder)
             for _ in range(ROUNDS):
                 before = _lanes_now()
-                _write(p, build())
+                _write(p, build(seen=seen))
                 if _lanes_now() == before:
                     break
     except store.LaneBusy:

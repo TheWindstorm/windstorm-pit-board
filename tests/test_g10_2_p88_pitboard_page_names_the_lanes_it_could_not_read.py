@@ -28,3 +28,28 @@ def test_G10_2_P88_pitboard_page_says_nothing_of_the_kind_when_every_lane_was_re
     ask(b, "Second ask?")
     code, out, err = run("page")
     assert code == 0 and "could not be read" not in out, (out, err)
+
+
+@NOT_ROOT
+def test_G10_2_P88_pitboard_page_names_what_its_own_write_read_never_a_second_read(home, monkeypatch):
+    """The lane is shut at the page's read and open again right after it: the command's line names it as the page
+    does, from that one read; the lanes are not read a second time."""
+    from pitboard import page
+    from test_g21_4_p23_the_lists_and_the_pages_reads import page_text, reopen
+    a, b = lane_of(A), lane_of(B)
+    ask(a, "First ask?")
+    ask(b, "Second ask?")
+    shut_log(home, b)
+    real, calls = page.collect, []
+
+    def collect(cfg):
+        calls.append(1)
+        got = real(cfg)
+        reopen(home)                                                    # read: the lane is open again after it
+        return got
+    monkeypatch.setattr(page, "collect", collect)
+    code, out, err = run("page")
+    assert code == 0, (out, err)
+    assert "1 lane could not be read" in page_text(home)[2]
+    assert "1 lane could not be read: Beta. Its asks are not on the page." in " ".join(out.split()), out
+    assert len(calls) == 1, f"the lanes were read {len(calls)} times"

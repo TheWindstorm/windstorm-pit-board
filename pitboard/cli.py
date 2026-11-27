@@ -1180,9 +1180,9 @@ def cmd_page(args):
     print whole, so they are marked here: the home's path and the names found beside the page are not Pit Board's."""
     from . import leave, page
     p, address, width = page.path(), page.url(), render.width_of()
-    data = {"page": p, "link": address}
+    data, seen = {"page": p, "link": address}, {}
     try:
-        done = page.rebuild(wait=store.LOCK_WAIT_COMMAND)
+        done = page.rebuild(wait=store.LOCK_WAIT_COMMAND, seen=seen)
     except page.NotOurs as e:                              # nothing is written over what is not shown to be ours
         out = Out(contract.shown("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: "
                                                         f"{e.what}:", width)
@@ -1205,7 +1205,7 @@ def cmd_page(args):
         out.raw = True
         return out
     how = "written anew just now" if done else "being written by another Pit Board command at this moment"
-    names, _, unread = page.collect(store.config()) if done else ({}, [], [])   # what the page says, said here too
+    names, unread = seen.get("names", {}), (seen.get("unread", []) if done else [])   # the page's own read, said too
     shut = render.wrap(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: "
                        f"{', '.join(names.get(k) or k for k in unread)}. {'Its' if len(unread) == 1 else 'Their'} "
                        "asks are not on the page.", width) if unread else []
