@@ -1541,7 +1541,7 @@ def home_off(home, census, apply, blocked=""):
             left = True
     rec = os.path.join(home, SETUP_RECORD)                   # P48 (rule 8): setup's record is Pit Board's; it goes
     record_goes = alone and os.path.lexists(rec) and census.code == 0     # last, once every step above was done
-    # rule 23: a home a setting names is Pit Board's only when setup made it, or it is the default (P23: the record
+    # a home a setting names is Pit Board's only when setup made it, or it is the default (P23: the record
     ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())     # was read above, first)
     if record_goes and _remove(rec, census, apply):
         census.gone(_short(rec), "setup's record; last, once every step above was done")

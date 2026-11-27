@@ -313,7 +313,7 @@ def _seat(own, argv):
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as e:
-        if argv[:1] == ["hook"]:                       # a hook never breaks the session (rule 6)
+        if argv[:1] == ["hook"]:                       # a hook never breaks the session
             return 0
         if argv[:1] == ["status"]:                     # an error is never shown as nothing
             sys.stdout.write("Pit Board cannot read its files")

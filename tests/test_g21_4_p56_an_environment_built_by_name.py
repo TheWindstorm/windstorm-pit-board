@@ -1,6 +1,6 @@
 """P56 (#156, G21.4): Pit Board's own programs get an environment Pit Board built, by name.
 
-Seen 2026-11-24 (the family's rule 2, parts 1 and 2): Pit Board's own short programs were handed the whole environment
+Seen 2026-11-24: Pit Board's own short programs were handed the whole environment
 Claude Code gave the hook or the status line, and everything they started (tmux, ps, lsof, another Pit Board) was
 handed it again.
 
