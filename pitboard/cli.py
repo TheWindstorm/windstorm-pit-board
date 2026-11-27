@@ -253,13 +253,19 @@ def where():
     return contract.clean_where(w)
 
 
-def _deadline(text, cfg):
-    if text is None:
+OFF = "none"       # P143: `update ID --deadline none` takes the deadline off
+
+
+def _deadline(text, cfg, off=False):
+    """The stored UTC form of a typed deadline, or None. With `off` (update), the word none, in any case, is None:
+    the deadline taken off."""
+    if text is None or (off and text.strip().lower() == OFF):
         return None
     try:
         return timefmt.parse_deadline(text, timefmt.zone(cfg["display_tz"]))
     except timefmt.DeadlineError as e:
-        raise Fail(6, f"pitboard: {e}", refusal="deadline")
+        more = f"\npitboard: update: to take the deadline off, give --deadline {OFF}" if off else ""
+        raise Fail(6, f"pitboard: {e}{more}", refusal="deadline")
 
 
 def _busy(key):
@@ -525,7 +531,7 @@ def cmd_update(args):
     data = {k: getattr(args, k) for k in ("severity", "title", "suggested", "why", "detail", "steps")
             if getattr(args, k) is not None}
     if args.deadline is not None:
-        data["deadline"] = _deadline(args.deadline, ctx.cfg)
+        data["deadline"] = _deadline(args.deadline, ctx.cfg, off=True)     # P143: none takes it off (null)
     stops, stops_notes = _stops_of(args)                       # P94
     data.update(stops)
     if args.yours is not None:                                 # P93: an update refused loses no ask
