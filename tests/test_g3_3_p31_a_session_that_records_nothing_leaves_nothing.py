@@ -166,7 +166,7 @@ def test_G3_3_P31_a_session_that_recorded_an_ask_keeps_its_lane_as_before(home, 
     if answered:
         assert run("answer", "A1", "--lane", key, "--by", "operator", "--answer", "yes")[0] == 0
     segment(home, A)
-    before = listing(home)
+    before, row = listing(home), json.loads((home / "lanes.json").read_text())[A]
     out = end(A, name)
     after = listing(home)
     faults = []
@@ -174,8 +174,11 @@ def test_G3_3_P31_a_session_that_recorded_an_ask_keeps_its_lane_as_before(home, 
     if gone != [f"state/{A}.seg"]:                        # the session's own kept segment, and nothing else
         faults.append(f"gone: {gone}")
     changed = sorted(k for k in after if before.get(k) != after[k])
-    if changed:
+    if changed != ["lanes.json"]:                         # P80: the session's row is marked ended, and only that
         faults.append(f"changed or new: {changed}")
+    marked = json.loads((home / "lanes.json").read_text())[A]
+    if set(marked) - set(row) != {"ended"} or {k: marked[k] for k in row} != row:
+        faults.append(f"the row: {sorted(marked)}")
     if out != "":
         faults.append(f"the hook printed {out!r}")
     want = f"session-end {key} reason=other lane kept (it has a log) sid=00000000"

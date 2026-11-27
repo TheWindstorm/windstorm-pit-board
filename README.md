@@ -22,6 +22,8 @@ When you run many coding agents at once, they often need you: a decision, an app
 
 Colours: blinking red (urgent), red (blocking you), blue (only you can do it: pay, sign, log in), yellow (can wait), chequered (done).
 
+**What a session leaves behind.** Each session has a row in `lanes.json` in Pit Board's home; a lane with no asks also has a lock file and two small state files. A session that ends without recording an ask takes its row and those files with it at its end. A session whose lane has asks keeps its row until it has ended and no ask on its lane is open (an answered ask not yet marked done is still open); the row then goes the next time a new session starts, and the lane's log and files stay. A row whose session's end cannot be read stays. Pit Board reads a session's end from its own end hook or, on Linux, from Claude Code's own list of running sessions (the session's id, process number and start time, nothing else). So these rows stay: a row whose lane has an open ask; a row seen in the last hour; a row holding an answer its agent has not yet been told; and, where that list cannot be read, the row of a session killed before its end hook ran: on macOS, on a Claude Code whose list is of another form, and for a session under another `CLAUDE_CONFIG_DIR` until a new session under that folder starts. Lane logs are never touched.
+
 ## Install and update
 
 Pit Board is installed from The Windstorm's plugin catalog, which lives in the Windstorm Pit Stop repository.
@@ -126,7 +128,6 @@ Each line is something this version does today, and when that is wrong. The fix 
 - When uninstall keeps your asks, its census does not say that setting Pit Board up again takes them up again, in the same lanes (0.1.4).
 - Setup's "Done: N change(s)." counts the steps it applied; it does not check afterwards that Pit Board's commands run (0.1.4).
 - With no asks, uninstall's census says "kept: 0 asks" when what it keeps is the lane map and the log (0.1.4).
-- A session that starts and ends without an ask leaves a row in `lanes.json` and a few small state files behind, which nothing removes (0.1.4). Measured on one machine, a hook call took about as long with 5000 such rows in the map as with none, under a tenth of a second.
 - The status line and each hook start more slowly than in 0.1.2, because 0.1.3 keeps no compiled Python code: `pitboard status` took 48 ms against 0.1.2's 30 ms, seen on one loaded shared machine (0.1.4).
 - `logs/pitboard.log` is not rotated: every hook in every session adds a line (seen: about 21 KB in an hour and a half on a busy shared machine) (0.1.4).
 - In a session where Pit Board was installed after it started (`/reload-plugins`), the session reminder was not given (seen once, on Claude Code 2.1.331); asks were still caught (0.1.4).
