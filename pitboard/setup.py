@@ -97,20 +97,20 @@ def ask_first(items):
         elif os.path.lexists(it.path):
             if not _can_write(it.path):
                 mine.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
-                spots.append(leave._short(it.path))
+                spots.append(leave.path_in(it.path))                  # P28: the spots are said in the block only
             if not _can_write(d):
                 mine.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
-                spots.append(leave._short(d))
+                spots.append(leave.path_in(d))
         else:
             d, gone = _nearest(d)
             if not (os.path.isdir(d) and _can_write(d)):
                 mine.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
                             f"{leave._short(d)}{_mode(d)}" if gone else
                             f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
-                spots.append(leave._short(d))
+                spots.append(leave.path_in(d))
     if mine or home:
         what = " and ".join((["the settings file"] if mine else []) + (["Pit Board's home"] if home else []))
-        spots += [leave._short(d) for d in home]
+        spots += [leave.path_in(d) for d in home]
         raise Stop(f"stopped before any write: {what} cannot be written.\n"
                    + "".join(f"  {n}\n" for n in mine + list(home.values())) + "Nothing changed.",
                    tell=[told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
@@ -129,7 +129,7 @@ def stopped_text(e, home, made_home=False):
     rec = os.path.join(home, leave.SETUP_RECORD)
     if (left or made_home) and os.path.exists(rec):
         left.append(f"  the record of what setup did: {leave._short(rec)}")
-    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave._short(e.at.path)}"
+    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave.path_in(e.at.path)}"
     if not left and not e.kept:
         return "\n".join(lines + ["Nothing changed."]), [told(refused + ", and it changed nothing", "Put that right")]
     if left:
@@ -142,7 +142,7 @@ def stopped_text(e, home, made_home=False):
     if own is not None and own not in e.done:                 # a write is whole or not at all (leave.write_atomic)
         lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
     if not left:
-        return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave._short(p) for p in e.kept)
+        return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     return "\n".join(lines), [f"Pit Board's setup {refused}, and the steps before it are left on disk. Put that right "
                               "and run setup once more; `pitboard uninstall --apply` takes "
@@ -161,7 +161,7 @@ def home_stop_text(e, home, fresh):
     return (("stopped at its first write: Pit Board's home could not be made ready.\n"
              f"  home: {leave._short(home)}\n  why: {why(e)}\n"
              + ("Left on disk: that folder, new and not whole." if left else "Nothing changed.")),
-            [told(f"could not make its home ready, {leave._short(home)} ({why(e)})"
+            [told(f"could not make its home ready, {leave.path_in(home)} ({why(e)})"
                   + (", and left that folder there, new and not whole" if left else ", and it changed nothing"),
                   "Put that right")])
 
@@ -333,7 +333,7 @@ def _file_item(name, path, content, mode):
     except OSError as e:
         raise Stop(f"a file of Pit Board's own could not be read: the {name}.\n  file: {leave._short(path)}\n"
                    f"  why: {why(e)}\nSetup writes nothing over a file it could not read. Nothing changed.",
-                   tell=[told(f"changed nothing: it could not read a file of its own, {leave._short(path)}",
+                   tell=[told(f"changed nothing: it could not read a file of its own, {leave.path_in(path)}",
                               "Give yourself read permission on that file" if isinstance(e, PermissionError)
                               else "Put right what stops that file being read")])
     if old == content:
@@ -633,7 +633,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
                             f"{__version__}\n".encode("utf-8"), 0o644))       # copied-from (G21.4)
 
     where = f"  file: {leave._short(settings_path)}\n"       # P65: every stop says what happened and the next step
-    correct, yours = "Nothing changed.", f"your settings file, {leave._short(settings_path)},"
+    correct, yours = "Nothing changed.", f"your settings file, {leave.path_in(settings_path)},"   # P28: the block's
 
     def fix(what):                                            # P20: the person's step, in the block
         return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
@@ -854,13 +854,13 @@ def must_hear(items, home):
     if not changing:
         return []
     st = next((it for it in changing if it.name == "status line setting"), None)
-    where = leave._short(home)
+    where = leave.path_in(home)                                # P28: these lines are the block's
     if st is None:
         lines = [f"Pit Board's setup changes Pit Board's own files only, in {where}: no setting of Claude Code "
                  "changes."]
     else:
         lines = [f"Pit Board's setup sets one Claude Code setting for your account: the status line, in "
-                 f"{leave._short(st.path)}. "
+                 f"{leave.path_in(st.path)}. "
                  + ("Your own status line keeps running, with Pit Board's count of open asks in front of it."
                     if "your own status line command is kept" in st.action else
                     "It shows Pit Board's count of open asks."),

@@ -266,7 +266,7 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     if folder == os.path.realpath(os.path.expanduser("~")):
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
                       "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
-                          f"Pit Board's setup for one folder changed nothing: {leave._short(folder)} is your home "
+                          f"Pit Board's setup for one folder changed nothing: {leave.path_in(folder)} is your home "
                           "folder, and the plugin set up there would reach every Claude Code session started from "
                           "it. Give the lane its own folder first."])
     try:
@@ -279,7 +279,7 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(f"{n} Claude Code sessions run in {folder}.\nLocal scope would reach all of them. "
                       "Nothing changed.", tell=[            # P20: as above
                           f"Pit Board's setup for one folder changed nothing: {n} Claude Code sessions run in "
-                          f"{leave._short(folder)}, and the plugin set up there would reach all of them. Give this "
+                          f"{leave.path_in(folder)}, and the plugin set up there would reach all of them. Give this "
                           "lane its own folder first."])
     _, ls, rec = _paths(folder)
     try:                                                  # P23: each read has its third answer, said as that
@@ -361,15 +361,15 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     home = home or store.home()
     folder = os.path.realpath(folder)
     here = installed_here(folder, plugin)
-    lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave._short(folder)} only: "
+    lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
              + ("the plugin is already installed for that folder, and" if here else
                 "Claude Code installs the plugin for that folder, and")
              + " the folder's own settings file gets Pit Board's status line."]
     if not here:                                             # P109
-        lines.append(f"Claude Code's own install makes {leave._short(leave.git_ignore())}, or adds a line to it, so "
+        lines.append(f"Claude Code's own install makes {leave.path_in(leave.git_ignore())}, or adds a line to it, so "
                      "that git does not list the folder's settings file. Pit Board never edits or removes that file.")
     if not _home_made(home):
-        lines.append(f"Pit Board's own files go in {leave._short(home)}; your account's own status line setting "
+        lines.append(f"Pit Board's own files go in {leave.path_in(home)}; your account's own status line setting "
                      "is not touched.")
     copy = leave._shell(os.path.join(home, "bin", "pitboard"))
     return lines + ["The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
@@ -451,9 +451,9 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
                 "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
                 f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
-                f"Pit Board's setup for {leave._short(folder)} stopped ({first}), and its undo could not put "
-                f"that folder's settings back. Put right what stops {leave._short(ls)} or its record, "
-                f"{leave._short(rec)}, being read, then run:\n"
+                f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo could not put "
+                f"that folder's settings back. Put right what stops {leave.path_in(ls)} or its record, "
+                f"{leave.path_in(rec)}, being read, then run:\n"
                 f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
                 f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
         undone = RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))

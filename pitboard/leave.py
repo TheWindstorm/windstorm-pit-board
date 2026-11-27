@@ -582,19 +582,74 @@ NOT_GONE_ON = "No Enter alone was read. Nothing changed."
 INTERRUPTED = 130                                        # what a shell reports for a command ended by Ctrl-C
 
 
+PATH_MARK = "\x1e"   # P28: around a path in a "tell the person" line, where the line is made; tell_lines alone reads it
+_BREAK = re.compile(r"\s")   # what a line of text can be broken at
+
+
+def path_in(path):
+    """P28: a path of the person's in a "tell the person" line: said as _short says it, so by the one rule (P123),
+    which shows the mark's own character in a value as the visible mark; then marked, so that the block can keep it
+    whole. The mark never leaves Pit Board: every road out of a tell line is tell_lines."""
+    return PATH_MARK + _short(path) + PATH_MARK
+
+
+def tell_lines(text, width=None, head="", in_sentence=False):
+    """P28: the one function that reads the marks of a "tell the person" line: its sentence, then each command it
+    names after a line feed, as lines to print. Every text is shown by the one rule (P123), and no mark is left.
+    - With a width (the printed block): the sentence, `head` first, wrapped at the width with a continued line two
+      spaces in, never cut. A marked path that holds a space, or would not fit on a line, stands whole on a line of
+      its own, two spaces in, and the sentence goes on below it, two spaces in. Each command is four spaces in.
+    - With none (an item of a JSON answer's "tell"): the same, except that only a space puts a path on a line of
+      its own, so one call gives the same answer on every terminal; a command follows its line feed with no indent.
+    - in_sentence (uninstall's one "next" line): each path stays inside its sentence.
+    The mark is never counted in a width. A sentence with an odd mark has every mark taken out and goes out plain."""
+    said, *commands = text.split("\n")
+    pieces = said.split(PATH_MARK)
+    if in_sentence or len(pieces) % 2 == 0:
+        pieces = ["".join(pieces)]
+    chunks, prose = [], ""                                    # (True, a path alone) or (False, the sentence's words)
+    for i, piece in enumerate(pieces):
+        piece = _shown(piece)
+        if i % 2 and (_BREAK.search(piece) or (width and len(piece) > width - 2)):
+            chunks += [(False, prose), (True, piece)]
+            prose = ""
+        else:
+            prose += piece
+    chunks.append((False, prose))
+    lines = []
+    for alone, piece in chunks:
+        first = not lines
+        if alone:
+            lines += ([head.rstrip()] if first and head.strip() else []) + ["  " + piece]
+            continue
+        piece = head + piece.rstrip() if first else piece.strip()
+        if not piece.strip():
+            continue
+        if width:
+            lines += textwrap.wrap(piece, width, initial_indent="" if first else "  ", subsequent_indent="  ",
+                                   break_on_hyphens=False, break_long_words=False)
+        else:
+            lines.append(piece if first else "  " + piece)
+    return lines + [("    " if width else "") + _shown(c.replace(PATH_MARK, "")) for c in commands]
+
+
+def tell_items(lines):
+    """P28: a tell list as a JSON answer gives it: each item one text, as tell_lines makes it with no width."""
+    return ["\n".join(tell_lines(text)) for text in lines]
+
+
 def tell_block(lines, here=False):
     """P28: what a person must hear, as one numbered block: "tell the person 1 of N: ..." to "N of N", so a line
     dropped or merged on its way to the person shows. Above it, one line that says what to do with it: for an agent,
     to hand it on whole; at the person's own terminal (`here`), to read it. A sentence is wrapped at 100 columns
-    (a continued line starts with two spaces) and never cut; a command it names comes after a line feed in the
-    text and stands alone on a line of its own under its sentence, four spaces in, whole however long it is."""
+    (a continued line starts with two spaces) and never cut; a path of the person's in it is never broken (where it
+    holds a space or does not fit, it stands whole on a line of its own, two spaces in); a command it names comes
+    after a line feed in the text and stands alone on a line of its own under its sentence, four spaces in, whole
+    however long it is (tell_lines)."""
     n = len(lines)
     out = [(TELL_HERE if here else TELL_PASTE).format(what="numbered line" if n == 1 else f"{n} numbered lines")]
     for i, text in enumerate(lines, 1):
-        said, *commands = text.split("\n")
-        out += textwrap.wrap(f"tell the person {i} of {n}: {said}", WRAP, subsequent_indent="  ",
-                             break_on_hyphens=False, break_long_words=False)
-        out += ["    " + c for c in commands]
+        out += tell_lines(text, WRAP, head=f"tell the person {i} of {n}: ")
     return out
 
 
@@ -637,7 +692,7 @@ def must_hear(census, folder=None, delete=False):
     if not any(state in ("gone", "would go") for state, _, _ in census.rows):
         return []
     if folder:
-        return [f"Pit Board's uninstall for one folder takes Pit Board off {_short(os.path.realpath(folder))} only: "
+        return [f"Pit Board's uninstall for one folder takes Pit Board off {path_in(os.path.realpath(folder))} only: "
                 "it takes back what setup changed in that folder (the plugin's install for it and the folder's "
                 "status line setting).",
                 "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
@@ -944,14 +999,14 @@ def not_back_lines(census):
     out = []
     for path, why, baks in census.not_back:
         d = os.path.dirname(path)
-        where = ("Look for a statusLine entry in " + ", ".join(_short(os.path.join(d, b)) for b in baks)
-                 + f", and if there is one, put it into {_short(path)} yourself; delete no backup before you have "
+        where = ("Look for a statusLine entry in " + ", ".join(path_in(os.path.join(d, b)) for b in baks)
+                 + f", and if there is one, put it into {path_in(path)} yourself; delete no backup before you have "
                  "looked."
                  if baks else "No backup of that file is beside it." if baks is not None
-                 else f"Whether a backup of that file is beside it could not be seen: {_short(d)} could not be "
+                 else f"Whether a backup of that file is beside it could not be seen: {path_in(d)} could not be "
                  f"listed. Look there yourself for files named {os.path.basename(path)}.bak- and a date and time, "
                  "and for a statusLine entry in each; delete none before you have looked.")    # P23
-        out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {_short(path)}: "
+        out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {path_in(path)}: "
                    f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
     return out
 
@@ -1231,9 +1286,9 @@ def next_step(census, homes, apply):
         if line:
             return lines, [f"{what}. Put that right, then run:\n{line}"], line
         if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
-            settings = _short(os.path.join(claude_dir(), "settings.json"))
+            settings = path_in(os.path.join(claude_dir(), "settings.json"))          # P28: said in the block
             return lines, [f"Pit Board's uninstall changed nothing: the status line setting in {settings} runs the "
-                           f"wrapper of {_short(h)}, and nothing of Pit Board's that runs is left there. Take that "
+                           f"wrapper of {path_in(h)}, and nothing of Pit Board's that runs is left there. Take that "
                            f"wrapper out of statusLine.command in {settings} yourself, then run uninstall once more."], \
                 None
     return lines, [f"{what}, and nothing of Pit Board's that runs is left here. What it could not take off stays: "
@@ -1839,8 +1894,9 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
             text = (list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + step
                     + (tell_block(tell) if tell else []))
             return _say(stdout, as_json, text, p_census, True, extra=dict(
-                {"stopped": p_census.stopped} if p_census.stopped else {}, **({"tell": tell} if tell else {}),
-                next=line or (tell or step)[-1].split("\n")[0].strip()))
+                {"stopped": p_census.stopped} if p_census.stopped else {},
+                **({"tell": tell_items(tell)} if tell else {}),     # P28: "next", a path inside its sentence
+                next=line or (tell_lines(tell[-1], in_sentence=True)[0] if tell else step[-1].split("\n")[0]).strip()))
     if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
         try:                                                  # the delete is said only where there is one to make
             deleting = delete and bool(countable(_homes()))
@@ -1897,8 +1953,9 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     text += step                                              # P20: the person's is in the one block, printed last
     tell += todo
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
-    nxt = line or (todo[-1] if todo else step[-1].strip() if step else None)
-    extra = dict({"tell": tell} if tell else {}, **({"next": nxt} if nxt else {}),
+    nxt = line or ("\n".join(tell_lines(todo[-1], in_sentence=True)) if todo   # P28: a path inside its sentence
+                   else step[-1].strip() if step else None)
+    extra = dict({"tell": tell_items(tell)} if tell else {}, **({"next": nxt} if nxt else {}),
                  **({"stopped": census.stopped} if census.stopped else {}))
     return _say(stdout, as_json, text, census, apply, extra)
 

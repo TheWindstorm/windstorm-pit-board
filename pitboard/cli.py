@@ -996,7 +996,8 @@ def cmd_setup(args):
             named = (bool(os.environ.get("PITBOARD_HOME"))    # P132: the next step fits the home that was refused,
                      and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
             # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
-            said = f"Pit Board's setup changed nothing: its home, {leave._short(h)}, is not a folder for Pit Board alone"
+            said = (f"Pit Board's setup changed nothing: its home, {leave.path_in(h)}, "
+                    "is not a folder for Pit Board alone")
             if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
                 tell = [f"{said}: it is your home folder. " + ("Unset PITBOARD_HOME, or set it to a new, empty folder."
                                                                if named else "Pit Board's home must be a folder of its own.")]
@@ -1014,7 +1015,7 @@ def cmd_setup(args):
             raise Fail(6, "pitboard: setup: stopped: its own record of what it changed cannot be read.\n"
                           f"  where: {leave._short(rec)}\n  why: {fault}\n"   # short lines: none is cut
                           "Setup makes no change it cannot record. Nothing changed.",
-                      tell=[setup_mod.told(f"changed nothing: its own record of what it changed, {leave._short(rec)}, "
+                      tell=[setup_mod.told(f"changed nothing: its own record of what it changed, {leave.path_in(rec)}, "
                                            "cannot be read", "Move that file out of Pit Board's home (do not delete it)")])
     if args.folder:
         return _setup_folder(args)
@@ -1033,7 +1034,7 @@ def cmd_setup(args):
                       + (f"  where: {leave._short(e.filename)}\n" if isinstance(e.filename, str) else "")
                       + f"  why: {setup_mod.why(e)}\nNothing changed.",
                    tell=[setup_mod.told("changed nothing: it could not read "
-                                        + (leave._short(e.filename) if isinstance(e.filename, str) else "a file")
+                                        + (leave.path_in(e.filename) if isinstance(e.filename, str) else "a file")
                                         + f" for its plan ({setup_mod.why(e)})", "Put that right")])
     applied = None
     tell = setup_mod.must_hear(items, store.home())           # P28
@@ -1060,7 +1061,8 @@ def cmd_setup(args):
             how = (" could not be read back" if back is None else
                    " was read back, and it is not taken as the path of Pit Board's wrapper")
             raise Fail(6, said + "\nNOT done: the status line setting in " + where + how + ".\nThe steps above were applied.",
-                       tell=[f"Pit Board's setup applied its steps, but the status line setting in {where}{how}. "
+                       tell=[f"Pit Board's setup applied its steps, but the status line setting in "
+                             f"{leave.path_in(setup_mod.claude_settings_path())}{how}. "
                              "`pitboard uninstall` shows how to take them back."])
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
@@ -1184,7 +1186,7 @@ def cmd_page(args):
                                         width)
                             + ["  " + e.where, "Pit Board writes nothing there."]), data=dict(data, written=False), code=1)
         out.raw = True
-        out.tell = [f"Pit Board's page of every lane's open asks was not written: {e.what} ({leave._short(e.where)}), "
+        out.tell = [f"Pit Board's page of every lane's open asks was not written: {e.what} ({leave.path_in(e.where)}), "
                     "and Pit Board writes nothing there. Move it somewhere else, then run:\npitboard page"]    # P20
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
@@ -1631,7 +1633,8 @@ def _emit(out, as_json, code, stdout, stderr):
     if as_json:
         stdout.write(json.dumps({"ok": code == 0 and getattr(out, "ok", True), "exit": code,   # P66: status's unread
                                  "message": out.message + block, "ids": out.ids,
-                                 "asks": out.asks, "data": dict(out.data, tell=tell) if tell else out.data},
+                                 "asks": out.asks, "data": dict(out.data, tell=leave.tell_items(tell)) if tell
+                                 else out.data},                                     # P28: the one road for its marks
                                 ensure_ascii=False) + "\n")
         return
     if not out.message:
