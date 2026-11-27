@@ -493,9 +493,20 @@ def _home_dir():
     return os.path.expanduser("~")
 
 
+# P123: the one rule for a text shown to the person, contract.shown's: each control character (every C0 but tab and
+# line feed, DEL, every C1) as the visible mark, and nothing else turned. Written here too because this file imports
+# nothing else of Pit Board; a test holds the two the same for every character there is.
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def _shown(text):
+    return _CONTROL.sub("\ufffd", text) if isinstance(text, str) else text
+
+
 def _short(path):
+    """A path as Pit Board prints it to the person: ~ for their home folder, and shown by the one rule (P123)."""
     h = _home_dir()
-    return "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
+    return _shown("~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path)
 
 
 def git_ignore():
@@ -551,9 +562,10 @@ def _n(count, word):
 
 
 def _shell(path):
-    """The path as a person types it in a shell: ~/... when it is under the home folder and needs no quoting."""
+    """The path as a person types it in a shell: ~/... when it is under the home folder and needs no quoting; shown
+    by the one rule (P123), as _short is."""
     short = _short(path)
-    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else shlex.quote(path)
+    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else _shown(shlex.quote(path))
 
 
 def default_home():
@@ -613,7 +625,7 @@ def own_eyes(shown, lines, stdin, stdout):
     """P28: the person's own eyes. What the command will do (`shown`) and the block are printed by the command the
     person runs, in their own terminal, before it changes anything, and it goes on only on Enter alone. Returns as
     enter() does."""
-    stdout.write("".join(ln + "\n" for ln in list(shown) + tell_block(lines, here=True)))
+    stdout.write("".join(_shown(ln) + "\n" for ln in list(shown) + tell_block(lines, here=True)))    # P123
     return enter(stdin, stdout)
 
 
@@ -1836,13 +1848,13 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
             shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
-            stdout.write("".join(ln + "\n" for ln in shown + tell_block(tell, here=True)))
+            stdout.write("".join(_shown(ln) + "\n" for ln in shown + tell_block(tell, here=True)))   # P123
             went_on = True
     if delete:                                                # the count first: a wrong one changes nothing at all
         try:
             counted = ask_count(_homes(), stdin, stdout)
         except Unread as e:
-            stderr.write(f"pitboard: {e}.\nNothing changed.\n")
+            stderr.write(_shown(f"pitboard: {e}.\nNothing changed.\n"))                  # P123
             return INCOMPLETE
         if counted is None:
             stdout.write("\nYou did not type the count. Nothing changed.\n")
@@ -1890,6 +1902,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
 
 
 def _say(stdout, as_json, text, census, apply, extra=None):
+    text = [_shown(ln) for ln in text]                        # P123: what is printed, by the one rule; the data as read
     if as_json:
         stdout.write(json.dumps({"ok": census.code == 0, "exit": census.code, "message": "\n".join(text), "ids": [],
                                  "asks": [], "data": dict({"applied": apply, "census": [

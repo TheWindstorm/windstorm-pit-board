@@ -1688,7 +1688,8 @@ def main(argv=None, stdout=None, stderr=None):
         out, code = Out(f"pitboard: {e}"), 1
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
-    if argv[:1] and argv[0] in ASK_TEXT_COMMANDS and not getattr(out, "raw", False):
-        out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words
+    if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):
+        out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words,
+                                                       # and the paths setup names of the person's (it prints no colour)
     _emit(out, as_json, code, stdout, stderr)
     return code
