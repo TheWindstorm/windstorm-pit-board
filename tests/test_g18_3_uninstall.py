@@ -15,6 +15,7 @@ import threading
 import pytest
 
 from conftest import NO_CLAUDE_PATH
+from claude_list import LIST, found_only
 from pitboard import cli, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +40,8 @@ def world(tmp_path, monkeypatch):
     os.chmod(st, 0o644)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
-    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)         # no `claude` here unless a test puts one
+    monkeypatch.setenv("PATH", found_only(tmp_path) + os.pathsep + NO_CLAUDE_PATH)   # P56: a claude to be found;
+    # the run is the test's own stand-in, and a test that wants no claude at all sets NO_CLAUDE_PATH
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     pb = home / ".pitboard"
     (pb / "lanes").mkdir(exist_ok=True)
@@ -336,8 +338,8 @@ def test_G18_3_the_user_scope_install_is_uninstalled_after_the_settings(world):
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     calls = []
     code, out, _ = run("--apply", calls=calls)
-    assert code == 0 and calls == [(["claude", "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope",
-                                     "user"], str(home))]
+    assert code == 0 and calls == [([os.path.join(found_only(home.parent), "claude"), "plugin", "uninstall",
+                                     "windstorm-pit-board@thewindstorm", "--scope", "user"], str(home))]   # P56: its path
     rows = census(out)
     assert rows.index("  gone: plugin windstorm-pit-board@thewindstorm (user scope)") > rows.index(
         "  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude Code's own "
@@ -368,7 +370,7 @@ def test_G18_3_a_project_scope_install_is_kept_and_named(world):
 
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-with open(os.environ["STAND_IN_LOG"], "a") as f:
+''' + LIST + r'''with open(os.environ["STAND_IN_LOG"], "a") as f:
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
@@ -380,6 +382,8 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"), indent=2)
+if sys.argv[2] == "install":
+    as_claude_code_does()                 # P56: an install puts its row in the list, as Claude Code's own does
 reg = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")   # and its list: the row goes
 if sys.argv[2] == "uninstall" and os.path.exists(reg):
     r = json.load(open(reg))

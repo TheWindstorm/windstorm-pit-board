@@ -93,6 +93,8 @@ CASES = {
     "folder.py check raise Refused 11": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
     "folder.py check raise Refused 12": READ,
     "folder.py check raise Refused 13": READ,
+    "folder.py check raise Refused 14": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
+                                        "nothing changed, no step named",
     "folder.py precheck raise Refused 1": READ,
     "folder.py apply raise NotUndone 1": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
     "folder.py undo raise Refused 1": READ,

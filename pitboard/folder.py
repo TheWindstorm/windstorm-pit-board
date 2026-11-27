@@ -206,20 +206,31 @@ NOT_SET_UP, ERROR_LINES, WRAP, PROGRESS = leave.NOT_SET_UP, leave.ERROR_LINES, l
 
 
 def _claude(args, folder, run=None):
-    """Run `claude plugin ...` in the folder; (ok, Claude Code's error when it failed, G18.1 step 6)."""
+    """Run `claude plugin ...` in the folder; (ok, Claude Code's error when it failed, G18.1 step 6). P56: as
+    leave.claude, by the full path found once, in the person's own environment, never under another config folder."""
     run = run or subprocess.run
+    named = leave.other_config()
+    if named:
+        return False, leave.other_config_line(named)
+    exe = leave.claude_path()
+    if exe is None:
+        return False, leave.NO_CLAUDE
     try:
-        r = run(["claude"] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        r = run([exe] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                 timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr))
 
 
+def _registry_path():
+    return os.path.join(leave.claude_dir(), "plugins", "installed_plugins.json")
+
+
 def installed_here(folder, plugin=PLUGIN, registry=None):
     """True when Claude Code's plugin list has the plugin with local scope for this folder; False when it has not, or
     when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
-    registry = registry or os.path.join(os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
+    registry = registry or _registry_path()
     try:
         with open(registry, encoding="utf-8") as f:
             d = json.load(f)
@@ -291,6 +302,11 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         _home_made(home)                                  # P23: asked here, before the first write anywhere
     except Unusable as e:
         raise Refused(f"{e}\nNothing changed.")
+    named = leave.other_config()
+    if named:                                             # P56: claude plugin acts only on the list Pit Board reads
+        raise Refused(f"Claude Code here uses the config folder {leave._short(named)} (CLAUDE_CONFIG_DIR).\n"
+                      f"Pit Board reads Claude Code's plugin list in {leave._short(leave.claude_dir())}, so it does "
+                      "not run\nclaude plugin, which would act on a list it does not read.\nNothing changed.")
     return folder, text, d
 
 
@@ -316,7 +332,9 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
             lines.append("   already installed here: kept")
         else:                                                # P109: what that install leaves outside the folder
             gi = leave._short(leave.git_ignore())
-            lines += ["   claude plugin install --scope local",
+            exe = leave.claude_path()                        # P56: the claude it runs, named
+            lines += [f"   {leave._shell(exe)} plugin install --scope local" if exe else
+                      f"   claude plugin install --scope local: {leave.NO_CLAUDE}, so --apply stops at this step",
                       f"   Claude Code's own install for one folder makes {gi}, or adds a line to it,",
                       "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",
                       "   Pit Board never edits or removes that file, and uninstall names it as kept."]
@@ -381,6 +399,15 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
             if not ok:
                 raise RuntimeError(f"claude plugin install failed\n{tail}")
+            try:                                             # P56: read what it did (C13); go on only on "as set"
+                listed = installed_here(folder, plugin)
+            except leave.Unread as e:
+                raise RuntimeError("claude plugin install ended without an error, and what it did could not be "
+                                   f"read\n  {e}")
+            if not listed:
+                raise RuntimeError("claude plugin install ended without an error, and its list does not name it\n"
+                                   "  Claude Code's plugin list, read after, does not name it for this folder\n"
+                                   f"  the list: {leave._short(_registry_path())}")
             out.append(f"plugin {plugin}: installed for {folder} only")
             if gi_before is False and os.path.lexists(gi):   # P109: said when it is true, as Claude Code's doing
                 out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",

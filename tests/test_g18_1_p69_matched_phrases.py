@@ -161,7 +161,7 @@ def envs_of_the_calls(tmp_path):
     got = []
 
     def run(argv, **kw):
-        assert argv[0] == "claude", argv
+        assert os.path.basename(argv[0]) == "claude", argv           # P56: by the full path it found
         got.append(kw.get("env"))
         return Failed()
 

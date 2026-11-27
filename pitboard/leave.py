@@ -287,16 +287,52 @@ def person_env():
     return dict(env) if isinstance(env, dict) else None
 
 
+NO_CLAUDE = "the claude command is not on the PATH"
+_FOUND = {}     # P56: the claude found on a PATH, once in a run
+
+
+def claude_path():
+    """P56: Claude Code's own `claude`, by its full path, found once on the person's PATH; None when it is not there."""
+    path = (person_env() or os.environ).get("PATH") or os.defpath
+    if path not in _FOUND:
+        found = shutil.which("claude", path=path)
+        _FOUND[path] = os.path.abspath(found) if found else None
+    return _FOUND[path]
+
+
+def other_config():
+    """P56: the config folder the person's environment names for Claude Code (CLAUDE_CONFIG_DIR) when it is not the
+    one whose plugin list Pit Board reads (claude_dir); else None. `claude plugin` is never run where it is set."""
+    named = (person_env() or os.environ).get("CLAUDE_CONFIG_DIR")
+    if not named:
+        return None
+    named = os.path.abspath(os.path.expanduser(named))
+    return None if os.path.realpath(named) == os.path.realpath(claude_dir()) else named
+
+
+def other_config_line(named):
+    return (f"Claude Code here uses the config folder {_short(named)} (CLAUDE_CONFIG_DIR), and Pit Board reads "
+            f"Claude Code's plugin list in {_short(claude_dir())}, so it does not run claude plugin, which would "
+            "act on a list it does not read")
+
+
 def claude(args, cwd, run=None, said=None):
     """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing). A list given
     as `said` receives what it printed when it ended without an error (P105), its last lines. P56: in the person's
-    own environment (person_env)."""
+    own environment (person_env), by the full path found once (claude_path), and never where that environment names
+    another config folder (other_config)."""
     run = run or subprocess.run
+    named = other_config()
+    if named:
+        return False, other_config_line(named), False
+    exe = claude_path()
+    if exe is None:
+        return False, NO_CLAUDE, True
     try:
-        r = run(["claude"] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        r = run([exe] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                 timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
     except FileNotFoundError:
-        return False, "the claude command is not on the PATH", True
+        return False, NO_CLAUDE, True
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e), False
     if r.returncode == 0 and said is not None:
@@ -770,14 +806,25 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.kept(f"status line setting in {ls}", "statusLine.command could not be read; nothing in this folder "
                     "was changed, and the record stays for the next run", INCOMPLETE)
         return [], home
+    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
+    named = other_config()                                    # P56: claude is not run; said as that, in both runs
     if not apply:
-        census.gone(f"Pit Board in {folder}", f"claude plugin uninstall {shlex.quote(plugin)} --scope local there, "
+        exe = claude_path()                                   # P56: the claude it runs, named
+        census.gone(f"Pit Board in {folder}", "its settings back" if named else
+                    f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back")
+        if named:
+            census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run yourself: {by_hand}",
+                        INCOMPLETE)
         return [], home
     out, said = [], []
-    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
-    ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
-    if ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
+    ok = tail = missing = None
+    if not named:
+        ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
+    if named:
+        census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run yourself: {by_hand}",
+                    INCOMPLETE)
+    elif ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
         pass                                                  # P105: the kept row is written; the settings still go back
     elif ok:
         out.append(f"plugin {plugin}: removed from this folder")
@@ -1657,8 +1704,15 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
                         f"settings; to take it off there: cd {_shell(project)} && {cmd}")
             continue
+        named = other_config()                                # P56: claude is not run; said as that
+        if named:
+            census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run yourself: "
+                        f"{cmd}", INCOMPLETE)
+            continue
         if not apply:
-            census.gone(f"plugin {name} ({scope or 'user'} scope)", cmd)
+            exe = claude_path()                               # P56: the claude it runs, named
+            census.gone(f"plugin {name} ({scope or 'user'} scope)", f"{_shell(exe)}{cmd[len('claude'):]}" if exe
+                        else cmd)                     # a line to type as it is (P96); the apply says what is not found
             continue
         said = []
         ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)

@@ -12,6 +12,7 @@ import pytest
 
 import modes
 from conftest import NO_CLAUDE_PATH
+from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -644,7 +645,8 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     (claude / "settings.json").write_text("{}")
     proj.mkdir()
     own.mkdir()
-    (own / "claude").write_text("#!/bin/sh\nexit 0\n")              # `claude plugin install` for the folder mode
+    (own / "claude").write_text(f"#!{sys.executable} -I\n" + LIST + "as_claude_code_does()\n")   # `claude plugin
+    # install` for the folder mode; P56: it puts its row in the list (left out of the read below), as Claude Code does
     os.chmod(own / "claude", 0o755)
     env = {"HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(ver), "PITBOARD_MACHINE": "studio-1",
            "PATH": os.pathsep.join([str(ver / "bin"), str(own), NO_CLAUDE_PATH])}

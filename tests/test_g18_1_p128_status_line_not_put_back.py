@@ -16,6 +16,7 @@ import subprocess
 import pytest
 
 from conftest import NO_CLAUDE_PATH
+from claude_list import found_only
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -46,8 +47,8 @@ def world(root, monkeypatch, record="gone", own=True):
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(root / "nowhere"), "version": "0"}]}}))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
-    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
-    out, err = io.StringIO(), io.StringIO()
+    monkeypatch.setenv("PATH", found_only(root) + os.pathsep + NO_CLAUDE_PATH)       # P56: a claude to be found; the
+    out, err = io.StringIO(), io.StringIO()                                          # run is the test's own stand-in
     assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
     pb = home / ".pitboard"
     assert COMMAND_LINE + json.dumps("echo mine" if own else "") in (pb / "statusline.sh").read_text()

@@ -15,12 +15,13 @@ import os
 import pytest
 
 from conftest import NO_CLAUDE_PATH
+from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
 LINE = "**/.claude/settings.local.json\n"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
+''' + LIST + r'''ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
 if sys.argv[2] == "install":
@@ -34,6 +35,7 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"))
+as_claude_code_does()                     # P56: and its plugin list, as Claude Code does
 '''
 
 

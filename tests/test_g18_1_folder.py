@@ -7,6 +7,7 @@ import stat
 import subprocess
 
 import pytest
+from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
 
@@ -17,7 +18,7 @@ PLUGIN = F.PLUGIN
 # removes) the plugin's key under enabledPlugins in the folder's .claude/settings.local.json.
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-log = os.environ["STAND_IN_LOG"]
+''' + LIST + r'''log = os.environ["STAND_IN_LOG"]
 with open(log, "a") as f:
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
 if os.environ.get("STAND_IN_FAIL"):
@@ -37,6 +38,7 @@ if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
         if not ep: d.pop("enabledPlugins")
     os.makedirs(os.path.dirname(ls), exist_ok=True)
     json.dump(d, open(ls, "w"), indent=2)
+    as_claude_code_does()                 # P56: and its plugin list, as Claude Code does
 '''
 
 
@@ -363,5 +365,6 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
     assert not pb.exists() and not (tmp_path / "calls.log").exists()
     reg.unlink()                                                  # a list that is not there: still "not installed"
     rc, out, err = run("setup", "--folder", str(lane))
-    assert rc == 0 and "   claude plugin install --scope local" in out and said not in out
+    assert rc == 0 and said not in out and any(      # P56: by the claude it runs (a long path is cut, as any line)
+        ln.startswith(f"   {tmp_path / 'bin'}") and " plugin install " in ln for ln in out.splitlines()), out
 

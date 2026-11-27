@@ -21,6 +21,7 @@ import os
 import pytest
 
 from conftest import NO_CLAUDE_PATH
+from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -28,7 +29,7 @@ NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mo
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-home = os.path.expanduser("~")
+''' + LIST + r'''home = os.path.expanduser("~")
 open(os.path.join(home, "claude-calls.log"), "a").write(" ".join(sys.argv[1:]) + "\n")
 how = os.environ.get("P23_STAND_IN", "")
 if sys.argv[2] == "install" and how in ("idle", "fail"):     # it touches nothing: ends 0, or ends 1
@@ -45,6 +46,7 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"))
+as_claude_code_does()                     # P56: and its plugin list, as Claude Code does
 if sys.argv[2] == "install" and how.startswith("shut"):      # the file cannot be opened once the install is done
     os.chmod(ls, 0)
     sys.exit(int(how[4:]))

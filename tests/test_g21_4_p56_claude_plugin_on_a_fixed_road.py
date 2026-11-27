@@ -1,0 +1,221 @@
+"""P56 (#156, G21.4), the second part: Claude Code's own `claude plugin` runs in the person's own environment, on a
+road Pit Board fixes.
+
+The person's environment is handed to `claude plugin` whole (the first part's test). What Pit Board fixes around it:
+  - the program: `claude` by its full path, found once on the person's PATH, and named in the plan;
+  - the config folder: the one whose plugin list Pit Board reads. Where the environment names another
+    (CLAUDE_CONFIG_DIR), `claude plugin` would act on a list Pit Board does not read, so it is not run, and that is said;
+  - the working folder: the folder the call is for;
+  - after it runs, Pit Board reads the plugin list (C13) and goes on only on "as set": "not as set" and "could not be
+    read" are said, and nothing is done on them.
+"""
+import json
+import os
+import shutil
+
+import pytest
+
+from conftest import NO_CLAUDE_PATH
+from pitboard import folder as F
+from pitboard import leave
+
+PLUGIN = "windstorm-pit-board@thewindstorm"
+
+
+def fresh():
+    """Each test is a run of its own: what the last one found is not kept."""
+    getattr(leave, "_FOUND", {}).clear()
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    home, lane, bindir = tmp_path / "home", tmp_path / "work" / "lane", tmp_path / "bin"
+    (home / ".claude" / "plugins").mkdir(parents=True)
+    lane.mkdir(parents=True)
+    bindir.mkdir()
+    (bindir / "claude").write_text("#!/bin/sh\nexit 0\n")
+    (bindir / "claude").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
+    return home, lane, bindir
+
+
+class Run:
+    """A stand-in for subprocess.run: records each call; `lists` says what Claude Code's plugin list holds after."""
+
+    def __init__(self, home, lists="as set", code=0):
+        self.home, self.lists, self.code, self.calls = home, lists, code, []
+
+    def __call__(self, argv, cwd=None, env=None, **kw):
+        self.calls.append((list(argv), cwd))
+        reg = self.home / ".claude" / "plugins" / "installed_plugins.json"
+        if argv[1:3] == ["plugin", "install"] and self.lists == "as set":
+            reg.write_text(json.dumps({"version": 2, "plugins": {argv[3]: [
+                {"scope": "local", "projectPath": cwd, "version": "0.1.5"}]}}))
+        elif argv[1:3] == ["plugin", "install"] and self.lists == "unreadable":
+            reg.write_text("{not json")
+
+        class R:
+            returncode, stdout, stderr = self.code, "", ""
+        return R()
+
+
+def test_G21_4_P56_claude_runs_by_its_full_path_found_once_in_the_folder_it_is_for(world, monkeypatch):
+    home, lane, bindir = world
+    looked = []
+    real = shutil.which
+    monkeypatch.setattr(leave.shutil, "which", lambda *a, **k: looked.append(a) or real(*a, **k))
+    fresh()
+    run = Run(home)
+    leave.claude(["plugin", "list"], str(lane), run=run)
+    F._claude(["plugin", "list"], str(lane), run=run)
+    assert [a for a, _ in run.calls] == [[str(bindir / "claude"), "plugin", "list"]] * 2
+    assert [c for _, c in run.calls] == [str(lane)] * 2
+    assert len([a for a in looked if a[:1] == ("claude",)]) == 1
+
+
+def test_G21_4_P56_no_claude_on_the_path_is_said_and_nothing_is_started(world, monkeypatch):
+    home, lane, _ = world
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    fresh()
+    run = Run(home)
+    assert leave.claude(["plugin", "list"], str(lane), run=run) == (False, "the claude command is not on the PATH",
+                                                                    True)
+    assert F._claude(["plugin", "list"], str(lane), run=run) == (False, "the claude command is not on the PATH")
+    assert run.calls == []
+
+
+def test_G21_4_P56_the_plan_names_the_claude_it_will_run(world):
+    home, lane, bindir = world
+    fresh()
+    text = "\n".join(F.plan(str(lane)))
+    assert f"{bindir / 'claude'} plugin install --scope local" in text
+
+
+def test_G21_4_P56_the_plan_says_when_there_is_no_claude_to_run(world, monkeypatch):
+    home, lane, _ = world
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    fresh()
+    text = "\n".join(F.plan(str(lane)))
+    assert "the claude command is not on the PATH" in text
+
+
+@pytest.mark.parametrize("step", ["plan", "apply"])
+def test_G21_4_P56_another_config_folder_stops_setup_for_a_folder_before_anything_changes(world, monkeypatch, step):
+    home, lane, _ = world
+    other = home / "other-claude"
+    other.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
+    fresh()
+    run = Run(home)
+    with pytest.raises(F.Refused) as e:
+        F.plan(str(lane)) if step == "plan" else F.apply(str(lane), run=run)
+    said = str(e.value)
+    assert "CLAUDE_CONFIG_DIR" in said and "other-claude" in said and said.endswith("Nothing changed.")
+    assert max(len(ln) for ln in said.replace(str(home), "~").splitlines()) <= 100, said   # G6.8: no line is cut
+    assert run.calls == [] and not (lane / ".claude").exists() and not (home / ".pitboard").exists()
+
+
+@pytest.mark.parametrize("named", ["the same folder", "nothing"])
+def test_G21_4_P56_the_same_config_folder_named_is_no_other(world, monkeypatch, named):
+    home, lane, _ = world
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude") + os.sep if named == "the same folder" else "")
+    fresh()
+    run = Run(home)
+    assert leave.claude(["plugin", "list"], str(lane), run=run)[0] and len(run.calls) == 1
+
+
+def test_G21_4_P56_claude_is_never_run_where_its_config_folder_is_not_the_one_read(world, monkeypatch):
+    home, lane, _ = world
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "other-claude"))
+    fresh()
+    run = Run(home)
+    ok, why, _ = leave.claude(["plugin", "uninstall", PLUGIN, "--scope", "local"], str(lane), run=run)
+    assert not ok and "CLAUDE_CONFIG_DIR" in why and run.calls == []
+    ok, why = F._claude(["plugin", "install", PLUGIN, "--scope", "local"], str(lane), run=run)
+    assert not ok and "CLAUDE_CONFIG_DIR" in why and run.calls == []
+
+
+@pytest.mark.parametrize("lists", ["not as set", "unreadable"])
+def test_G21_4_P56_an_install_not_read_back_as_set_goes_no_further(world, lists):
+    home, lane, _ = world
+    fresh()
+    run = Run(home, lists=lists)
+    with pytest.raises(RuntimeError) as e:
+        F.apply(str(lane), run=run)
+    said = str(e.value)
+    assert ("does not name it for this folder" if lists == "not as set" else "could not be read") in said, said
+    assert max(len(ln) for ln in (said.splitlines()[0] + "; undone").replace(str(home), "~").splitlines()) <= 100
+    ls = lane / ".claude" / "settings.local.json"
+    assert not ls.exists() or "statusLine" not in json.loads(ls.read_text() or "{}")
+
+
+def test_G21_4_P56_an_install_read_back_as_set_goes_on(world):
+    home, lane, _ = world
+    fresh()
+    run = Run(home)
+    F.apply(str(lane), run=run)
+    assert "statusLine" in json.loads((lane / ".claude" / "settings.local.json").read_text())
+
+
+# ---------------------------------------------------------------- uninstall: the same road
+
+def set_up(world):
+    home, lane, _ = world
+    fresh()
+    F.apply(str(lane), run=Run(home))
+    return home, lane
+
+
+def rows(census):
+    return [f"{st}: {w} ({y})" for st, w, y in census.rows]
+
+
+@pytest.mark.parametrize("apply", [False, True], ids=["plan", "apply"])
+def test_G21_4_P56_uninstall_of_a_folder_under_another_config_folder_runs_no_claude_and_says_why(world, monkeypatch,
+                                                                                                 apply):
+    home, lane = set_up(world)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "other-claude"))
+    run, census = Run(home), leave.Census(apply)
+    leave.folder_undo(str(lane), run=run, census=census, apply=apply)
+    kept = [r for r in rows(census) if r.startswith("kept: plugin ")]
+    assert run.calls == [] and len(kept) == 1 and "run yourself: cd " in kept[0], rows(census)
+    assert "CLAUDE_CONFIG_DIR" in " ".join(rows(census)) and "failed" not in " ".join(rows(census))
+    if apply:                                         # the folder's settings still go back (there were none)
+        assert not (lane / ".claude" / "settings.local.json").exists()
+
+
+def test_G21_4_P56_uninstalls_plan_names_the_claude_it_will_run(world):
+    home, lane = set_up(world)
+    _, _, bindir = world
+    census = leave.Census(False)
+    leave.folder_undo(str(lane), run=Run(home), census=census, apply=False)
+    assert any(f"{bindir / 'claude'} plugin uninstall {PLUGIN} --scope local there" in r for r in rows(census)), \
+        rows(census)
+
+
+@pytest.mark.parametrize("apply", [False, True], ids=["plan", "apply"])
+def test_G21_4_P56_the_whole_uninstall_under_another_config_folder_runs_no_claude(world, monkeypatch, apply):
+    home, lane, bindir = world
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
+        {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / "other-claude"))
+    fresh()
+    run = Run(home)
+    _, _, census, _ = leave.uninstall(apply=apply, run=run)
+    kept = [r for r in rows(census) if r.startswith(f"kept: plugin {PLUGIN} (user scope)")]
+    assert run.calls == [] and len(kept) == 1 and "CLAUDE_CONFIG_DIR" in kept[0], rows(census)
+    assert f"run yourself: claude plugin uninstall {PLUGIN} --scope user" in kept[0]
+
+
+def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world):
+    home, lane, bindir = world
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
+        {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
+    fresh()
+    _, _, census, _ = leave.uninstall(apply=False, run=Run(home))
+    assert f"would go: plugin {PLUGIN} (user scope) ({bindir / 'claude'} plugin uninstall {PLUGIN} --scope user)" \
+        in rows(census), rows(census)
