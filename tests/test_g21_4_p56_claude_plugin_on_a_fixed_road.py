@@ -210,7 +210,7 @@ def test_G21_4_P56_uninstall_of_a_folder_under_another_config_folder_runs_no_cla
     run, census = Run(home), leave.Census(apply)
     leave.folder_undo(str(lane), run=run, census=census, apply=apply)
     kept = [r for r in rows(census) if r.startswith("kept: plugin ")]
-    assert run.calls == [] and len(kept) == 1 and "run yourself: cd " in kept[0], rows(census)
+    assert run.calls == [] and len(kept) == 1 and "run it yourself:\ncd " in kept[0], rows(census)
     assert "CLAUDE_CONFIG_DIR" in " ".join(rows(census)) and "failed" not in " ".join(rows(census))
     if apply:                                         # the folder's settings still go back (there were none)
         assert not (lane / ".claude" / "settings.local.json").exists()
@@ -236,7 +236,7 @@ def test_G21_4_P56_the_whole_uninstall_under_another_config_folder_runs_no_claud
     _, _, census, _ = leave.uninstall(apply=apply, run=run)
     kept = [r for r in rows(census) if r.startswith(f"kept: plugin {PLUGIN} (user scope)")]
     assert run.calls == [] and len(kept) == 1 and "CLAUDE_CONFIG_DIR" in kept[0], rows(census)
-    assert f"run yourself: claude plugin uninstall {PLUGIN} --scope user" in kept[0]
+    assert f"run it yourself:\nclaude plugin uninstall {PLUGIN} --scope user" in kept[0]
 
 
 def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world):

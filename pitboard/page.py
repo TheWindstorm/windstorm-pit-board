@@ -204,7 +204,7 @@ def stranger_lines(found, width):
             + [f"  {os.path.join(folder, n)} ({what})" for n, what in found[:NAMES]]
             + ([f"  and {len(found) - NAMES} more"] if len(found) > NAMES else [])
             + render.wrap(f"Pit Board leaves {'it as it is' if one else 'them as they are'}. Next step: look at "
-                          f"{'it' if one else 'each'}, then move it somewhere else or delete it.", width))
+                          f"{'it' if one else 'each'}, then move it somewhere else.", width))
 
 
 def url(p=None):

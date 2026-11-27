@@ -143,7 +143,7 @@ def test_G18_1_P60_the_command_stops_and_says_so_with_a_real_ps_that_does_not_an
         said = err.getvalue()
         assert code == 2 and out.getvalue() == "", (argv, code, out.getvalue(), said)
         assert "the Claude Code sessions in this folder could not be counted" in said and "Nothing changed." in said, said
-        assert ("`ps` ended with exit 1" if kind == "exit 1" else "`ps` could not be started") in said, said
+        assert ("why: ps ended with exit 1" if kind == "exit 1" else "why: ps could not be started") in said, said
         assert max(len(ln) for ln in said.splitlines()) <= 100, said
         assert "again" not in said
         assert not (lane / ".claude").exists() and not (home / ".pitboard").exists()

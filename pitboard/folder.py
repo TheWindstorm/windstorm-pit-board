@@ -103,16 +103,16 @@ def _asked(argv, name):
     try:
         return subprocess.run(argv, capture_output=True, text=True, timeout=20)
     except subprocess.TimeoutExpired:
-        raise Uncounted(f"`{name}` did not answer in 20 seconds")
+        raise Uncounted(f"{name} did not answer in 20 seconds")
     except (OSError, subprocess.SubprocessError) as e:
-        raise Uncounted(f"`{name}` could not be started ({type(e).__name__})")
+        raise Uncounted(f"{name} could not be started ({type(e).__name__})")
 
 
 def _ps_lines():
     """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read."""
     r = _asked(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], "ps")
     if r.returncode != 0:
-        raise Uncounted(f"`ps` ended with exit {r.returncode}")
+        raise Uncounted(f"ps ended with exit {r.returncode}")
     return r.stdout.split("\n")            # P75: a line ends at a line feed only (args can hold U+2028)
 
 
@@ -150,7 +150,7 @@ def _cwd_of(pid):
                 return os.path.realpath(line[1:])
     if not _lives(pid):
         return None
-    raise Uncounted(f"`lsof` did not give the folder of process {pid} (exit {r.returncode})")
+    raise Uncounted(f"lsof did not give the folder of process {pid} (exit {r.returncode})")
 
 
 def sessions_in(folder, ps_lines=None, cwd_of=None):
@@ -401,7 +401,8 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     os.makedirs(cd, exist_ok=True)
     _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                                    "settings_local_before": text, "claude_dir_existed": had, "home": home,
-                                   "git_ignore": {"path": gi, "was_there": gi_before}}, indent=1) + "\n")
+                                   "git_ignore": {"path": gi, "was_there": gi_before},
+                                   "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
     out = []
     try:
         if here:
@@ -448,7 +449,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         out.append(f"folder status line: {ls}")
     except Exception as e:
         try:
-            undo(folder, run=run)
+            undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
         except NoUndo:                             # P23: said below as NOT undone, with the one next step
             pass
         first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
@@ -474,13 +475,13 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     return out
 
 
-def undo(folder, run=None, envhome=None):
+def undo(folder, run=None, envhome=None, by_setup=False):
     """Uninstall the plugin from the folder and put its settings back: G18.3's `uninstall --folder DIR`, which
     is leave.folder_undo. Returns the lines to print; raises Refused when the folder has no record, and NoUndo (a
     Refused) when its record is there and could not be read (P23)."""
     rec = _paths(os.path.realpath(folder))[2]
     try:
-        lines, _ = leave.folder_undo(folder, run=run, envhome=envhome or store.home())
+        lines, _ = leave.folder_undo(folder, run=run, envhome=envhome or store.home(), by_setup=by_setup)
     except leave.NoRecord as e:
         raise Refused(f"no readable record at {rec}: setup --folder did not set up here ({e})")
     except leave.Unread as e:

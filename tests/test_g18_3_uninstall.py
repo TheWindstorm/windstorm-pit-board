@@ -1340,8 +1340,9 @@ def test_G18_3_P105_a_plugin_is_said_gone_only_when_the_list_read_after_no_longe
     assert not [r for r in rows if r.startswith(f"  gone: {name}")], rows
     assert (pb / "bin" / "pitboard").exists()                 # the way to run uninstall again stays
     if after == "the row left":
-        assert (f"  kept: {name} (Claude Code's uninstall ended without an error, and its plugin list still names it; "
-                f"run yourself: {P105_CMD})") in rows
+        row = (f"  kept: {name} (Claude Code's uninstall ended without an error, and its plugin list still names it; "
+               "run it yourself:)")
+        assert row in rows and rows[rows.index(row) + 1] == f"      {P105_CMD}", rows   # the command on its own line
         assert f"{name}: Claude Code's uninstall ended without an error and said:\nstand-in: done, it says\n" in text
     else:
         assert [r for r in rows if r.startswith(f"  kept: {name} (Claude Code's uninstall ended without an error, but its "

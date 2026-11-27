@@ -194,7 +194,8 @@ def gone(rows):
     top = max(named, key=lambda r: _vkey(r[1])) if named else None          # of equal versions, the user row
     if top is None or os.path.isdir(top[0]):
         return None
-    return top[1], "claude plugin list" + (", run in " + top[3] if top[2] in ("local", "project") and isinstance(top[3], str) else "")
+    where = " in " + top[3] if top[2] in ("local", "project") and isinstance(top[3], str) else ""
+    return top[1], f"run{where}:\n    claude plugin list"                   # the command alone on its own line
 
 
 def _cached(claude_dir):
@@ -370,7 +371,7 @@ def main(argv=None):
             return 0
         if gone(rows):                                     # P64: said as that, with the one next step
             sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
-                             "  to put it back: {}\n".format(*gone(rows)))
+                             "  to put it back, {}\n".format(*gone(rows)))
             return 1
         if argv[:1] == ["setup"] and not rows:             # P63: what was found, and the one way in
             sys.stderr.write(NOT_HERE.format("its plugin list has no Pit Board in it" if removed else "it has no plugin list"))

@@ -145,8 +145,8 @@ def stopped_text(e, home, made_home=False):
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     return "\n".join(lines), [f"Pit Board's setup {refused}, and the steps before it are left on disk. Put that right "
-                              "and run setup once more; `pitboard uninstall --apply` takes "
-                              f"{'the rest' if e.kept else 'these'} back."]
+                              f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
+                              "pitboard uninstall --apply"]
 
 
 def home_stop_text(e, home, fresh):
@@ -638,6 +638,14 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     def fix(what):                                            # P20: the person's step, in the block
         return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
     if setting:
+        named = leave.other_config()          # Claude Code reads another folder's settings: this one's would be unread
+        if named:
+            raise Stop(f"Claude Code here runs under another config folder: {leave._short(named)} "
+                       "(CLAUDE_CONFIG_DIR).\nPit Board does not work there in this version: it works with Claude "
+                       f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.",
+                       tell=["Pit Board's setup changed nothing: Claude Code here runs under another config folder, "
+                             f"{leave.path_in(named)}, and Pit Board works only with Claude Code's default one in this "
+                             "version. There is no step for Pit Board to name."])
         try:                                                  # P144: a link's file, before anything is written
             leave.through_link(settings_path)
         except leave.LinkStop as e:

@@ -244,9 +244,15 @@ class LinkStop(OSError):
     def __init__(self, link, target, found, step):
         self.link, self.target, self.found, self.step = link, target, found, step
         short, _, more = found.partition("; ")               # short lines: none is cut at the CLI's width
-        super().__init__(f"the settings file is a link, and the file it leads to {short}.\n"
-                         f"  the link: {_short(link)}\n  the file it leads to: {_short(target)}"
+        super().__init__((f"the settings file {short}.\n  the file: {_short(link)}" if link == target else
+                          f"the settings file is a link, and the file it leads to {short}.\n"
+                          f"  the link: {_short(link)}\n  the file it leads to: {_short(target)}")
                          + "".join(f"\n{m[0].upper()}{m[1:]}." for m in more.split("; ") if m))
+
+    def said(self):
+        """The words for a row: what was found, of the file itself or of the file the link leads to."""
+        return (f"it {self.found}" if self.link == self.target else
+                f"it is a link, and the file it leads to, {_short(self.target)}, {self.found}")
 
 
 LINK_STEP = "Point the link at your settings file"
@@ -279,6 +285,12 @@ def through_link(path):
     LinkStop where that file is not there, is not a plain file, is reached by links that loop, is another account's,
     or it or its folder cannot be written; never an absence. Read at each run: no record decides where it goes."""
     if not os.path.islink(path):
+        try:
+            theirs = _owner(path) != os.geteuid()
+        except OSError:                                   # not there, or out of reach: the write's own answer
+            theirs = False
+        if theirs:                                        # a plain file of another account: nothing is written
+            raise LinkStop(path, path, *LINK_FOUND["theirs"])
         return path
     target = os.path.realpath(path)
     try:
@@ -343,7 +355,8 @@ def link_plan(path):
 
 def link_told(e, who="setup"):
     """P144, P20: the person's one line for a stop at a link: the link and its file, what was found, the step."""
-    said = (f"Pit Board's {who} changed nothing: {path_in(e.link)} is a link, and the file it leads to, "
+    said = (f"Pit Board's {who} changed nothing: {path_in(e.link)} {e.found}." if e.link == e.target else
+            f"Pit Board's {who} changed nothing: {path_in(e.link)} is a link, and the file it leads to, "
             f"{path_in(e.target)}, {e.found}.")
     return f"{said} {e.step}, then run {who} once more." if e.step else f"{said} There is no step for Pit Board to name."
 
@@ -491,7 +504,7 @@ def gone_after(census, out, what, cmd, said, name, scope, project=""):
     if still:
         out.append(f"{what}: Claude Code's uninstall ended without an error and said:\n{said[-1] if said else 'nothing'}")
         census.kept(what, "Claude Code's uninstall ended without an error, and its plugin list still names it; "
-                          f"run yourself: {cmd}", INCOMPLETE)
+                          f"run it yourself:\n{cmd}", INCOMPLETE)
         return False
     return True
 
@@ -598,7 +611,12 @@ class Census:
         self.code = max(self.code, code)
 
     def lines(self):
-        return [f"  {state}: {what}" + (f" ({why})" if why else "") for state, what, why in self.rows]
+        """A row's reason in brackets; a command in it (after a line feed) stands alone on a line of its own below."""
+        out = []
+        for state, what, why in self.rows:
+            head, *cmds = (why or "").split("\n")
+            out.append(f"  {state}: {what}" + (f" ({head})" if head else "") + "".join(f"\n      {c}" for c in cmds))
+        return out
 
 
 def _home_dir():
@@ -959,7 +977,7 @@ def _drop(d, home, plugin, strip_env=True):
     return d
 
 
-def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None):
+def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False):
     """Uninstall the plugin from one folder and put its settings back (G18.1 folder mode, now G18.3's).
     Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read.
     P23: the folder's settings are read before anything is started; where the file, or its statusLine.command, could
@@ -990,9 +1008,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     try:
         through_link(ls)                                      # P144: where its bytes go back, read at this run
     except LinkStop as e:
-        census.kept(f"status line setting in {ls}", f"it is a link, and the file it leads to, {_short(e.target)}, "
-                    f"{e.found}; nothing in this folder was changed, and the record stays for the next run",
-                    INCOMPLETE)
+        census.kept(f"status line setting in {ls}", f"{e.said()}; nothing in this folder was changed, and the "
+                    "record stays for the next run", INCOMPLETE)
         return [], home
     via = f"through the link, into {_short(link_target(ls))}" if link_target(ls) else ""
     by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
@@ -1003,15 +1020,20 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back") + (f"; {via}" if via else ""))
         if named:
-            census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run yourself: {by_hand}",
+            census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
         return [], home
     out, said = [], []
     ok = tail = missing = None
-    if not named:
+    kept_before = by_setup and r.get("installed_before") is True     # setup's own undo: an install it did not make
+    if not named and not kept_before:
         ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
-    if named:
-        census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run yourself: {by_hand}",
+    if kept_before:
+        out.append(f"plugin {plugin}: installed for {folder} before this setup; kept")
+        census.kept(f"plugin {plugin} in {folder}", "it was installed for this folder before this setup, which "
+                    "leaves it as it was")
+    elif named:
+        census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                     INCOMPLETE)
     elif ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
         pass                                                  # P105: the kept row is written; the settings still go back
@@ -1022,7 +1044,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             went.append(plugin)
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
-        census.kept(f"plugin {plugin} in {folder}", f"run yourself: {by_hand}" if missing
+        census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
                     else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
     try:
         now = read_object(ls) or {}
@@ -1253,8 +1275,9 @@ def settings_back(path, home, entry, census, apply, plan=None):
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
         return False
     except LinkStop as e:                                     # P144: nothing written, the link and its file named
-        census.kept(f"status line setting in {_short(path)}", f"it is a link, and the file it leads to, "
-                    f"{_short(e.target)}, {e.found}; the link and that file were not touched", INCOMPLETE)
+        census.kept(f"status line setting in {_short(path)}", f"{e.said()}; "
+                    + ("the file was" if e.link == e.target else "the link and that file were") + " not touched",
+                    INCOMPLETE)
         return False
     except OSError as e:
         census.kept(f"status line setting in {_short(path)}", f"could not be written ({type(e).__name__})", INCOMPLETE)
@@ -1550,7 +1573,7 @@ def home_off(home, census, apply, blocked=""):
                     census.kept(_short(path), "Pit Board's, left because " + ", ".join(   # empty file may be ours
                         f"{f} ({entry_word(os.path.join(home, f.rstrip('/')))})" for f in inside[:3])
                         + (" and more" if len(inside) > 3 else "") + " in it is not known as Pit Board's own (a file "
-                        "of yours, or a page write that was cut); look inside, then delete this folder or keep it")
+                        "of yours, or a page write that was cut); look inside, then move what is yours somewhere else")
                     left = True
                     continue
                 census.kept(_short(path), "Pit Board's, left because " + (
@@ -1904,8 +1927,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue
         named = other_config()                                # P56: claude is not run; said as that
         if named:
-            census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run yourself: "
-                        f"{cmd}", INCOMPLETE)
+            census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run it yourself:"
+                        f"\n{cmd}", INCOMPLETE)
             continue
         if not apply:
             exe = claude_path()                               # P56: the claude it runs, named

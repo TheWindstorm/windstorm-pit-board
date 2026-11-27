@@ -145,7 +145,7 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
                    + "".join(ln + "\n" for ln in leave.tell_block([
                        "Pit Board's setup stopped at step 7 of 8: the system refused its write to "
                        "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
-                       "setup once more; `pitboard uninstall --apply` takes these back."]))), err
+                       "setup once more. To take these back, run:\npitboard uninstall --apply"]))), err
     assert max(len(ln) for ln in err.splitlines()) <= 100
     assert sp.read_bytes() == before[".claude/settings.json"][1]
     after = listing(home)

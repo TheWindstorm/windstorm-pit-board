@@ -134,7 +134,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - When `pitboard add` itself is refused (a harness that blocks the call), the reminder does not tell the agent to ask in the chat without mentioning the tool (0.1.5).
 - The reminder speaks of new asks, so an ask that already waited on you before Pit Board came to a lane is not asked for. And where a team keeps another list for you, lanes were seen sending your steps to that list over a shared board and recording no ask (seen on one shared machine) (0.1.5).
 - Pit Board's own programs get the whole environment Claude Code hands a hook or the status line, not one built for them (0.1.5).
-- Pit Board reads Claude Code's default config folder, `~/.claude`. Where `CLAUDE_CONFIG_DIR` names another one, `setup --folder` refuses with nothing changed, and uninstall leaves the plugin's entry in Claude Code's list, with the line to run yourself (no version named yet).
+- Pit Board reads Claude Code's default config folder, `~/.claude`. Where `CLAUDE_CONFIG_DIR` names another one, setup, for the whole account and for one folder, refuses with nothing changed, and uninstall leaves the plugin's entry in Claude Code's list, with the line to run yourself (no version named yet).
 - A stop that says "lane busy ... (try again)" does not say what will differ at the next try (0.1.5).
 - When a Claude Code plugin command fails, setup and uninstall recognize its error lines in English only; in another language the hint for a failed clone may not show, though the error itself still does (0.1.5).
 - tmux names with letters outside ASCII can be kept as `_` in an ask's place when Pit Board runs without a UTF-8 language (0.1.5).

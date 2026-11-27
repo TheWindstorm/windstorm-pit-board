@@ -149,11 +149,14 @@ CASES = {
     "setup.py ask_first raise Stop 1": BEFORE,
     "setup.py _file_item raise Stop 1": S + "a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
-    "setup.py plan_minimal raise Stop 2": P144 + "a_link_whose_file_setup_cannot_use_stops_setup_with_nothing_changed",
-    "setup.py plan_minimal raise Stop 3": BEFORE,
+    "setup.py plan_minimal raise Stop 2": "test_g21_4_p56_account_setup_under_another_config_folder.py::test_G21_4_P56_"
+                                          "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"
+                                          "written",
+    "setup.py plan_minimal raise Stop 3": P144 + "a_link_whose_file_setup_cannot_use_stops_setup_with_nothing_changed",
     "setup.py plan_minimal raise Stop 4": BEFORE,
     "setup.py plan_minimal raise Stop 5": BEFORE,
-    "setup.py plan_minimal raise Stop 6": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py plan_minimal raise Stop 6": BEFORE,
+    "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
     "setup.py apply raise Stopped 1": AFTER,
 }
 

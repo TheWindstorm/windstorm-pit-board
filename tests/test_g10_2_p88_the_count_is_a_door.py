@@ -213,11 +213,12 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     # (4) one step from the count, for a terminal that passes no link: the board names the command; the command
     # gives the page's place and its address on lines of their own
     board = run("board", "--lane", a, "--plain").splitlines()
-    way = [ln for ln in board if "pitboard page" in ln and "pitboard list --all-lanes" in ln]
+    way = [i for i, ln in enumerate(board) if ln.endswith(": pitboard list --all-lanes") or ln.endswith(": pitboard page")]
     answer = [i for i, ln in enumerate(board) if ln.startswith("Answer:")]
-    if len(way) != 1 or len(answer) != 1 or board.index(way[0]) != answer[0] - 1:
-        faults.append(f"the open board does not name the two commands for every lane on one line, the line above "
-                      f"the answer line: {board[-4:]}")
+    if len(answer) != 1 or way != [answer[0] - 2, answer[0] - 1] \
+            or not board[way[0]].endswith("pitboard list --all-lanes"):    # each command last on a line of its own
+        faults.append(f"the open board does not name the two commands for every lane, each last on a line of its "
+                      f"own, the two lines above the answer line: {board[-4:]}")
     narrow = run("board", "--lane", a, "--plain", "--width", "30").splitlines()
     if "pitboard page" not in " ".join(narrow) or "pitboard list --all-lanes" not in " ".join(narrow):
         faults.append(f"a board 30 columns wide cuts a command for every lane: {narrow}")
@@ -383,7 +384,7 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
             if not any(ln.startswith(p + " (") for ln in lines):
                 faults.append(f"{which}: `pitboard page` does not name {w} with what it is: {said!r}")
         if "not known as Pit Board's own (a file of yours, or a page write that was cut)" not in " ".join(lines) \
-                or "move it somewhere else or delete it" not in " ".join(lines):
+                or "then move it somewhere else." not in " ".join(lines):
             faults.append(f"{which}: `pitboard page` does not say what the entries are, or gives no step: {said!r}")
     found = leave.foreign(str(home))
     for w, p in mine.items():

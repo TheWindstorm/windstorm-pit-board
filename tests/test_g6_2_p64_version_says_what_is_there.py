@@ -31,7 +31,8 @@ from pitboard import cli, launch, stablecopy
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = cli.__version__
 KEY = "windstorm-pit-board@thewindstorm"
-STEP = "  to put it back: claude plugin list"
+STEP = "  to put it back, run:\n    claude plugin list"          # the command alone on its own line
+STEPS = STEP.splitlines()
 NO_FOLDER = "its key for Pit Board names no folder"
 REMOVED = "Pit Board was removed by Claude Code"
 
@@ -109,8 +110,8 @@ def test_P64_the_folder_gone_and_the_row_left_version_by_the_code_names_the_list
         faults.append(f"the first line is {first(out)!r}, wanted {want!r}")
     if f"installed {V}" in out:
         faults.append(f'"installed {V}" is said while its folder is gone')
-    if lines[1:2] != [STEP]:
-        faults.append(f"the line under it is {lines[1:2]!r}, wanted {[STEP]!r}")
+    if lines[1:3] != STEPS:
+        faults.append(f"the lines under it are {lines[1:3]!r}, wanted {STEPS!r}")
     d = data("version")
     if d.get("installed") is not None or d.get("plugin_list") != "folder gone":
         faults.append(f"the JSON says installed={d.get('installed')!r}, plugin_list={d.get('plugin_list')!r}")
@@ -138,14 +139,14 @@ def test_P64_the_step_for_a_local_or_project_row_names_the_projects_folder(world
     proj = str(home / "work" / "repo")
     listed(reg, [{"scope": scope, "installPath": str(ver), "version": V, "projectPath": proj}])
     os.rename(ver, home / "the-version-folder-moved-away")
-    step = f"{STEP}, run in {proj}"
+    step = [f"  to put it back, run in {proj}:", "    claude plugin list"]
     faults = []
     lines = by_code("version")[1].splitlines()
-    if lines[1:2] != [cli.fit(step)]:
-        faults.append(f"by the code, the line under the first is {lines[1:2]!r}, wanted {[cli.fit(step)]!r}")
+    if lines[1:3] != [cli.fit(step[0]), step[1]]:
+        faults.append(f"by the code, the lines under the first are {lines[1:3]!r}, wanted {[cli.fit(step[0]), step[1]]!r}")
     r = by_copy(home, "version")
-    if r.stderr.splitlines()[1:] != [step]:
-        faults.append(f"by the launcher copy, the error stream is {r.stderr!r}, wanted its second line {step!r}")
+    if r.stderr.splitlines()[1:] != step:
+        faults.append(f"by the launcher copy, the error stream is {r.stderr!r}, wanted its lines after the first {step!r}")
     check(faults)
 
 
@@ -156,10 +157,10 @@ def test_P64_a_user_row_beside_a_local_row_of_the_same_version_gives_the_plain_s
     os.rename(ver, home / "the-version-folder-moved-away")
     faults = []
     lines = by_code("version")[1].splitlines()
-    if lines[1:2] != [STEP]:
-        faults.append(f"by the code, the line under the first is {lines[1:2]!r}, wanted {[STEP]!r}")
+    if lines[1:3] != STEPS:
+        faults.append(f"by the code, the lines under the first are {lines[1:3]!r}, wanted {STEPS!r}")
     r = by_copy(home, "version")
-    if r.stderr.splitlines()[1:] != [STEP]:
+    if r.stderr.splitlines()[1:] != STEPS:
         faults.append(f"by the launcher copy, the error stream is {r.stderr!r}")
     check(faults)
 
@@ -177,8 +178,8 @@ def test_P64_an_older_version_still_there_runs_and_says_the_newer_ones_folder_is
         faults.append(f"exit {r.returncode}, error stream {r.stderr!r}")
     if first(r.stdout) != want:
         faults.append(f"the first line is {first(r.stdout)!r}, wanted {want!r}")
-    if lines[1:2] != [STEP]:
-        faults.append(f"the line under it is {lines[1:2]!r}, wanted {[STEP]!r}")
+    if lines[1:3] != STEPS:
+        faults.append(f"the lines under it are {lines[1:3]!r}, wanted {STEPS!r}")
     if "installed 98.7.6" in r.stdout:
         faults.append('"installed 98.7.6" is said while its folder is gone')
     check(faults)

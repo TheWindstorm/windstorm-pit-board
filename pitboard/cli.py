@@ -754,9 +754,10 @@ def cmd_board(args):
     if args.all:
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
-        text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True)
+        text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
+                                 lane=ctx.key if args.lane else None)
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
-        text += "\n" + "\n".join(render.wrap_whole(store.home_note(), width))
+        text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True
     return out
@@ -1175,19 +1176,22 @@ def cmd_show(args):
 
 def cmd_page(args):
     """P88: write the page of every lane's open asks anew, and say where it is: its place and its address, each on a
-    line of its own. A page that could not be written is said with the age of the one there, exit 1."""
+    line of its own. A page that could not be written is said with the age of the one there, exit 1. P123: its lines
+    print whole, so they are marked here: the home's path and the names found beside the page are not Pit Board's."""
     from . import leave, page
     p, address, width = page.path(), page.url(), render.width_of()
     data = {"page": p, "link": address}
     try:
         done = page.rebuild(wait=store.LOCK_WAIT_COMMAND)
     except page.NotOurs as e:                              # nothing is written over what is not shown to be ours
-        out = Out("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: {e.what}:",
-                                        width)
-                            + ["  " + e.where, "Pit Board writes nothing there."]), data=dict(data, written=False), code=1)
+        out = Out(contract.shown("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: "
+                                                        f"{e.what}:", width)
+                                            + ["  " + e.where, "Pit Board writes nothing there."])),
+                  data=dict(data, written=False), code=1)
         out.raw = True
-        out.tell = [f"Pit Board's page of every lane's open asks was not written: {e.what} ({leave.path_in(e.where)}), "
-                    "and Pit Board writes nothing there. Move it somewhere else, then run:\npitboard page"]    # P20
+        out.tell = [contract.shown(f"Pit Board's page of every lane's open asks was not written: {e.what} "
+                                   f"({leave.path_in(e.where)}), and Pit Board writes nothing there. Move it "
+                                   "somewhere else, then run:\npitboard page")]    # P20
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()
@@ -1197,14 +1201,18 @@ def cmd_page(args):
         lines += ([f"The page there is {old} old:", "  " + p] if old else
                   [f"Whether a page is there could not be seen ({why}):", "  " + p] if why else ["There is no page."])
         lines += ["Next step: read the same asks in this terminal with", "  pitboard list --all-lanes"]
-        out = Out("\n".join(lines), data=dict(data, written=False), code=1)
+        out = Out(contract.shown("\n".join(lines)), data=dict(data, written=False), code=1)
         out.raw = True
         return out
     how = "written anew just now" if done else "being written by another Pit Board command at this moment"
-    out = Out("\n".join(render.wrap(f"The page of every lane's open asks on this computer, {how}:", width)
-                        + ["  " + p, "Its address, for a browser on this computer:", "  " + address]
-                        + page.stranger_lines(page.strangers(), width)),
-              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()]))
+    names, _, unread = page.collect(store.config()) if done else ({}, [], [])   # what the page says, said here too
+    shut = render.wrap(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: "
+                       f"{', '.join(names.get(k) or k for k in unread)}. {'Its' if len(unread) == 1 else 'Their'} "
+                       "asks are not on the page.", width) if unread else []
+    out = Out(contract.shown("\n".join(render.wrap(f"The page of every lane's open asks on this computer, {how}:", width)
+                                        + ["  " + p, "Its address, for a browser on this computer:", "  " + address]
+                                        + shut + page.stranger_lines(page.strangers(), width))),
+              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread))
     out.raw = True
     return out
 
@@ -1321,7 +1329,7 @@ def _installed_words(claude_dir):
         return f"installed not known: the folder of {top[1]} could not be read", [], None, "could not be read"
     lost = launch.gone(rows)
     if lost:
-        return (f"installed folder gone: the plugin list names {lost[0]}", [f"  to put it back: {lost[1]}"],
+        return (f"installed folder gone: the plugin list names {lost[0]}", [f"  to put it back, {lost[1]}"],
                 None, "folder gone")
     return f"installed {top[1]}", [], top[1], "read"
 
@@ -1618,8 +1626,10 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
 
 # P123: the commands whose lines can hold an ask's text, the lane's name or the caller's own words. A control character
 # in such a line is shown as a mark. Not here: `export` (data, as stored), `status` (no text of an ask), and `setup`,
-# `version` and `self-update`, whose lines hold paths and commands a person runs as printed.
-ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show", "lane")
+# `version` and `self-update`, whose lines hold paths and commands a person runs as printed. `board`, `show` and
+# `page` print whole (raw) and mark their own lines.
+ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show", "lane",
+                     "lanes")
 
 
 # ---------------------------------------------------------------- main

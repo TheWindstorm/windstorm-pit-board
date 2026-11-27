@@ -492,16 +492,13 @@ def user_prompt_submit(inp, cfg):
         except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
             pass
     told = [x for x in row.get("untold") or [] if isinstance(x, str)] if isinstance(row.get("untold"), list) else []
-    if told:                                # P98: what a pb line recorded with no turn is told now, once
-        lines += told
+    if told:                                # P98: what a pb line recorded with no turn is told now, once; it is taken
+        lines += told                       # out of the map last (_hand), once this turn's lines are made
         did.append("told-pb")
-        try:
-            lane.untold(sid, told=told)
-        except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
-            pass
     if pb:
         lines += pb_lines
         did.append(pb_did)
+    unrecorded = ""                         # a typed ok or no that met a busy lane: said, never dropped
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
@@ -514,6 +511,7 @@ def user_prompt_submit(inp, cfg):
                 picked, state = [], None
             except cli.Fail as e:
                 if e.code == 7:
+                    unrecorded = "ok"
                     raise store.LaneBusy(str(e))
                 picked, state = [], None
                 if e.code == 4 and ids != ["all"]:         # P82: an ID this lane does not hold is said, never dropped
@@ -542,6 +540,7 @@ def user_prompt_submit(inp, cfg):
                 done_ids = []
             except cli.Fail as e:
                 if e.code == 7:
+                    unrecorded = "no"
                     raise store.LaneBusy(str(e))
                 done_ids = []
                 if e.code == 4:                            # P82
@@ -580,11 +579,34 @@ def user_prompt_submit(inp, cfg):
         if closed:
             did.append("closed " + ",".join(closed))
     except store.LaneBusy:
-        log("user-prompt-submit", key, f"lane-busy user-prompt-submit {key} {by_prompt}".rstrip())
+        if unrecorded:
+            lines.append(f"{where}: the operator's {unrecorded} was not recorded: another Pit Board command was "
+                         "writing this lane's log, and the wait for it ran out. Ask the operator to type it once more.")
+        log("user-prompt-submit", key,
+            f"lane-busy user-prompt-submit {key} {by_prompt}{' not-recorded ' + unrecorded if unrecorded else ''}"
+            .rstrip())
+        return _hand(key, sid, told, lines)
+    except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
+        if not lines:
+            raise
+        log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
+        return _hand(key, sid, told, lines)
+    log("user-prompt-submit", key, " ".join(did) or "nothing")                 # step 6 in _hand
+    return _hand(key, sid, told, lines)
+
+
+def _hand(key, sid, told, lines):
+    """P98: the prompt hook's last act. The lane is marked busy and the lines told now are taken out of the map, each
+    on its own: a failure of either keeps this turn's lines, and a line not taken out is told once more, never none."""
+    try:
         mark_activity(key, "busy")
-        return _context("UserPromptSubmit", lines)
-    mark_activity(key, "busy")                                              # step 6
-    log("user-prompt-submit", key, " ".join(did) or "nothing")
+    except Exception:  # noqa: BLE001 - the mark is not what the agent needs to hear
+        pass
+    if told:
+        try:
+            lane.untold(sid, told=told)
+        except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
+            pass
     return _context("UserPromptSubmit", lines)
 
 
