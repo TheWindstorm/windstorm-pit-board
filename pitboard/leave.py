@@ -493,9 +493,11 @@ def _home_dir():
     return os.path.expanduser("~")
 
 
-# P123: the one rule for a text shown to the person, contract.shown's: each control character (every C0 but tab and
-# line feed, DEL, every C1) as the visible mark, and nothing else turned. Written here too because this file imports
-# nothing else of Pit Board; a test holds the two the same for every character there is.
+# P123: the one rule for a text shown to the person: each control character (every C0 but tab and line feed, DEL,
+# every C1) as the visible mark, and nothing else turned. The rule's home is contract.shown; it is written here too
+# because this file imports nothing else of Pit Board, so the way back runs alone. Change one, change the other; the
+# test that holds the two the same for every character there is, in tests/test_g11_2_p123_a_persons_path_as_printed.py:
+# test_G11_2_P123_the_rule_leave_py_writes_for_itself_is_contract_shown_for_every_character
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 

@@ -21,6 +21,8 @@ STATUSES = ("open", "answered", "done", "withdrawn")
 
 MAX_LINE_BYTES = 16384
 CUT_MARK = "…"
+# P123: the rule's home. pitboard/leave.py holds its own copy (it imports nothing else of Pit Board): change one,
+# change the other; tests/test_g11_2_p123_a_persons_path_as_printed.py holds the two the same.
 CONTROL_MARK = "\ufffd"
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")    # every C0 but tab and line feed, DEL, every C1
 
