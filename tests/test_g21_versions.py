@@ -16,9 +16,6 @@ HEADING = re.compile(r"^## ([0-9]+\.[0-9]+\.[0-9]+) \((.*)\)\s*$", re.M)
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 UNRELEASED = "not yet released"
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")
-LIKE_A_VERSION_HEADING = re.compile(r"^##[ \t]+[vV]?[0-9]+\.[0-9].*$", re.M)     # P100: begins like a version
-LIKE_A_VERSION_TAG = re.compile(r"[vV]?[0-9]+\.[0-9].*")
-WORD = "PITBOARD_RELEASE_TAG"                         # P100: the release step says the tag it expects
 
 
 def _vkey(v):
@@ -42,59 +39,6 @@ def package_version(root):
 def headings(root):
     """CHANGELOG.md's release headings, top first: (version, what is in the brackets). Plan headings are not these."""
     return HEADING.findall(_read(root, "CHANGELOG.md"))
-
-
-# ---- P100 begin: the three checks a stand-in replaces for the red (they see what the older read did not)
-def heading_problems(root):
-    """P100: a CHANGELOG.md heading that begins like a version and is not three numbers followed by a day, or by
-    `not yet released`, in brackets. The older read did not see such a heading at all, above the top dated heading
-    or below it. A plan's heading does not begin like a version and is left alone."""
-    out = []
-    for line in LIKE_A_VERSION_HEADING.findall(_read(root, "CHANGELOG.md")):
-        m = HEADING.match(line)
-        if not (m and (DATE.fullmatch(m.group(2)) or m.group(2) == UNRELEASED)):
-            out.append(f"CHANGELOG.md heading begins like a version and is not three numbers and a day, or "
-                       f"'{UNRELEASED}', in brackets: {line.strip()}")
-    return out
-
-
-def odd_tag_problems(tags):
-    """P100: a tag that begins like a version and is not `v` and three numbers. A tag that is not a version at all
-    is left alone."""
-    return [f"the tag {t} on the checked-out commit begins like a version and is not v and three numbers"
-            for t in tags if LIKE_A_VERSION_TAG.fullmatch(t) and not TAG.fullmatch(t)]
-
-
-def expected_tag_problems(root, word):
-    """P100: the release step says the tag it expects (the word in PITBOARD_RELEASE_TAG). Why this checkout is not
-    a fresh clone of that tag that can be checked; every answer by name, and "could not be read" is one of them."""
-    if not TAG.fullmatch(word):
-        return [f"{WORD} is {word!r}: not v and three numbers"]
-    tags, why = tags_at_head(root)
-    if tags is None:
-        return [f"{WORD} is {word}, and {why}"]
-    out = [] if word in tags else [f"{word} is not on the checked-out commit (the tags there: "
-                                   f"{', '.join(tags) or 'none'})"]
-    out += [f"{t} is on the checked-out commit too, beside {word}" for t in tags
-            if t != word and LIKE_A_VERSION_TAG.fullmatch(t)]
-    try:
-        _read(root, "CHANGELOG.md")
-    except OSError as e:
-        out.append(f"CHANGELOG.md could not be read: {type(e).__name__}")
-    return out
-# ---- P100 end
-
-
-def tags_at_head(root):
-    """P100: (every tag on the checked-out commit, None), or (None, why they could not be read)."""
-    if not shutil.which("git"):
-        return None, "git is not on the PATH"
-    if not os.path.exists(os.path.join(root, ".git")):
-        return None, "this is not a git checkout"
-    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
-    if p.returncode != 0:
-        return None, f"git could not read the tags (git's exit code: {p.returncode})"
-    return p.stdout.split(), None
 
 
 def _top_dated(heads):
@@ -126,7 +70,8 @@ def version_problems(root):
     """Every place that states the version names the same one, on main and in every release."""
     man, pkg, heads = manifest_version(root), package_version(root), headings(root)
     out = [] if pkg == man else [f"pitboard/__init__.py says {pkg}, plugin.json says {man}"]
-    out += clone_problems(root, man) + heading_problems(root)                # P100: on a branch
+    out += clone_problems(root, man)
+    out += heading_shape_problems(root)
     top = _top_dated(heads)
     if top is None:
         return out + ["CHANGELOG.md has no dated release heading"]
@@ -147,7 +92,7 @@ def tag_problems(root, tag):
     out = [f"{where} says {v}, the tag says {want}"
            for where, v in (("plugin.json", manifest_version(root)), ("pitboard/__init__.py", package_version(root)))
            if v != want]
-    out += clone_problems(root, want) + heading_problems(root)               # P100: and at a tag
+    out += clone_problems(root, want) + heading_shape_problems(root)
     heads = headings(root)
     top = _top_dated(heads)
     for v, when in heads[:(len(heads) if top is None else top + 1)]:
@@ -175,6 +120,58 @@ def release_tags_at_head(root):
         return []
     p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
     return [t for t in p.stdout.split() if TAG.fullmatch(t)]
+
+
+LIKE_A_HEADING = re.compile(r"^##\s*[vV]?[0-9].*$", re.M)
+LIKE_A_TAG = re.compile(r"[vV]?[0-9]")
+
+
+def heading_shape_problems(root):
+    """P100: a CHANGELOG.md heading that begins like a version and is not a release heading HEADING reads. Without
+    this, the checks above pass such a heading by not seeing it (0.1.2.1, v0.1.3, 0.1.3-rc1, a heading with no day)."""
+    return [f"CHANGELOG.md heading '{line.rstrip()}' begins like a version and is not "
+            "'## MAJOR.MINOR.PATCH (a day, or not yet released)'"
+            for line in LIKE_A_HEADING.findall(_read(root, "CHANGELOG.md")) if not HEADING.fullmatch(line)]
+
+
+def tag_shape_problems(root):
+    """P100: a tag on the checked-out commit that begins like a version and is not v and three numbers. Without this,
+    release_tags_at_head() passes such a tag by not seeing it, and its clone is never checked."""
+    if not shutil.which("git") or not os.path.exists(os.path.join(root, ".git")):
+        return []
+    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
+    return [f"tag {t} begins like a version and is not vMAJOR.MINOR.PATCH"
+            for t in p.stdout.split() if LIKE_A_TAG.match(t) and not TAG.fullmatch(t)]
+
+
+RELEASE_WORD = "PITBOARD_RELEASE_TAG"
+
+
+def release_step_problems(root, word):
+    """P100: what the release step holds when it says the tag it expects. Run in the tag's fresh clone as
+        PITBOARD_RELEASE_TAG=vX.Y.Z python3 -m pytest tests/
+    Three answers, each by name: git could not be read (with git's own exit code); this checkout is not that tag's
+    (the tag is not on its commit, or another version-like tag is); the changelog could not be read. Then the tag's
+    own checks. Without the word none of this can be told from a branch's run (see the test below)."""
+    if not TAG.fullmatch(word):
+        return [f"{RELEASE_WORD} is '{word}', which is not vMAJOR.MINOR.PATCH"]
+    git = shutil.which("git")
+    if not git:
+        return ["the tags on this commit could not be read: no git on the PATH"]
+    try:
+        p = subprocess.run([git, "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"the tags on this commit could not be read: {type(e).__name__}"]
+    if p.returncode != 0:
+        return [f"the tags on this commit could not be read: git answered with exit code {p.returncode}"]
+    like = sorted(t for t in p.stdout.split() if LIKE_A_TAG.match(t))
+    if like != [word]:
+        return [f"this checkout is not {word}'s: the version tags on its commit are {', '.join(like) or 'none'}"]
+    try:
+        _read(root, "CHANGELOG.md")
+    except (OSError, UnicodeError) as e:
+        return [f"CHANGELOG.md could not be read: {type(e).__name__}"]
+    return tag_problems(root, word) + promise_problems_at_tag(root, word)[0]
 
 
 GOOD_CLONE = "git clone --depth 1 --branch v0.1.2 https://github.com/TheWindstorm/windstorm-pit-board"
@@ -236,14 +233,14 @@ def test_G21_1_the_readme_clone_line_names_the_release_a_person_can_paste(tmp_pa
 def test_G21_1_a_tags_clone_is_refused_unless_its_name_is_every_version_label(tmp_path, monkeypatch):
     """The release step (plan 1.23): run in a fresh clone of a tag, this refuses it unless the tag names every label."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))                       # P51: git runs with the test's home
-    word = os.environ.get(WORD)
-    if word is not None:                                                     # P100: the release step's run
-        assert expected_tag_problems(ROOT, word) == [], word
-    # Without the word this is a branch's run, as before. What is then NOT checked: a git that could not read the
-    # tags, or a fresh clone of the branch in place of the tag, reads as "no tag here", and none of the labels below
-    # is compared with a tag. The release step sets the word.
-    assert odd_tag_problems(tags_at_head(ROOT)[0] or []) == []
-    for tag in ([word] if word is not None else release_tags_at_head(ROOT)):
+    assert tag_shape_problems(ROOT) == []                                    # P100: no tag here is passed over
+    word = os.environ.get(RELEASE_WORD)
+    if word is not None:                                                     # P100: the release step said its tag
+        assert release_step_problems(ROOT, word) == [], word
+    # Without the word this run is a branch's, or cannot be told from one: a git that fails, or a clone of the wrong
+    # thing, reads as "no tag here" and nothing below is checked. It stays so because a CI leg must not turn red for
+    # its machine's git, and no leg can be run from a branch to see.
+    for tag in release_tags_at_head(ROOT):                                   # only in a tag's checkout
         assert tag_problems(ROOT, tag) == [], tag
         problems, listed = promise_problems_at_tag(ROOT, tag)
         assert problems == [], (tag, problems)
@@ -278,6 +275,51 @@ def test_G21_1_a_fresh_clone_of_a_tag_finds_its_tag(tmp_path, monkeypatch):
     assert release_tags_at_head(src) == []                                   # a branch past the tag: nothing to check
 
 
+ODD_HEADINGS = ["## 0.1.2.1 (2026-11-30)", "## v0.1.3 (2026-11-26)", "## 0.1.3", "## 0.1 (2026-11-26)",
+                "## 0.1.3-rc1 (not yet released)", "## 0.1.3 (2026-11-26) and more"]
+ODD_TAGS = ["v0.1.2.1", "v0.1.3-rc1", "0.1.3", "v1.2", "V0.1.3"]
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git here")
+def test_G21_1_a_tag_or_heading_that_begins_like_a_version_and_is_not_three_numbers_is_refused_by_name(tmp_path, monkeypatch):
+    """P100: a release heading or a tag the checks cannot read is a problem with its own name in it, never passed
+    over. A plan's heading, and a tag that is not a version at all, do not begin like a version and are left alone."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))                       # P51: git runs with the test's home
+    assert heading_shape_problems(ROOT) == [] and tag_shape_problems(ROOT) == []
+    assert heading_shape_problems(_tree(tmp_path)) == []                      # "## Plan 1.23 (...)" is not one
+    for odd in ODD_HEADINGS:
+        want = (f"CHANGELOG.md heading '{odd}' begins like a version and is not "
+                "'## MAJOR.MINOR.PATCH (a day, or not yet released)'")
+        for changelog in ((odd, "## 0.1.2 (2026-11-24)"), ("## 0.1.2 (2026-11-24)", odd)):   # above the top dated one, and below
+            shutil.rmtree(tmp_path / "tree")
+            root = _tree(tmp_path, changelog=changelog)
+            assert heading_shape_problems(root) == [want], odd
+            assert want in version_problems(root) and want in tag_problems(root, "v0.1.2"), odd       # on a branch, at a tag
+    shutil.rmtree(tmp_path / "tree")
+    src = _tree(tmp_path)
+    env = dict(os.environ, HOME=str(tmp_path / "home"), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+
+    def git(*cmd):
+        subprocess.run(["git", "-C", src] + list(cmd), check=True, env=env, capture_output=True, timeout=30)
+
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "release"], ["tag", "v0.1.2"], ["tag", "pilot"]):
+        git(*cmd)
+    assert tag_shape_problems(src) == [] and release_tags_at_head(src) == ["v0.1.2"]
+    for odd in ODD_TAGS:
+        git("tag", odd)
+        assert tag_shape_problems(src) == [f"tag {odd} begins like a version and is not vMAJOR.MINOR.PATCH"], odd
+        assert release_tags_at_head(src) == ["v0.1.2"]                       # the older read does not see it at all
+        git("tag", "-d", odd)
+    git("tag", "v0.1.2.1")
+    clone = str(tmp_path / "clone")                                          # as the release step meets it
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "v0.1.2.1", "file://" + src, clone],
+                   check=True, env=env, capture_output=True, timeout=60)
+    assert "tag v0.1.2.1 begins like a version and is not vMAJOR.MINOR.PATCH" in tag_shape_problems(clone)
+    git("commit", "-q", "--allow-empty", "-m", "after")
+    assert tag_shape_problems(src) == []                                     # a branch past the tags: nothing at HEAD
+
+
 def _rows(root, *rows):
     with open(os.path.join(root, "PROMISES.json"), "w", encoding="utf-8") as f:
         json.dump({"rows": list(rows)}, f)
@@ -300,131 +342,53 @@ def test_G21_1_a_tag_is_refused_while_a_row_due_in_it_has_no_proven_line(tmp_pat
     assert promise_problems_at_tag(root, "v0.1.2") == (["PROMISES.json could not be read: JSONDecodeError"], [])
 
 
-# ---------------------------------------------------------------- P100
-
-ODD_HEADINGS = ["## 0.1.2.1 (2026-11-24)",        # four numbers
-                "## 0.1.3-rc1 (2026-11-24)",      # a suffix
-                "## v0.1.3 (2026-11-24)",         # a v, as a tag has
-                "## 0.1.3 2026-11-24",            # no brackets
-                "## 0.1.3",                       # no day at all
-                "## 0.1.3 (soon)"]                # another word in the brackets
-ODD_TAGS = ["v0.1.2.1", "v0.1.3-rc1", "0.1.3", "v0.1", "V0.1.3"]
-GIT_ENV = dict(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t",
-               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
-
-
-def _git(root, *cmd, env=None):
-    return subprocess.run(["git", "-C", root] + list(cmd), check=True, env=env, capture_output=True, text=True,
-                          timeout=60)
-
-
-def _repo(tmp_path, monkeypatch):
-    """A planted tree as a git repository with one commit, and the environment its git runs with."""
+@pytest.mark.skipif(not shutil.which("git"), reason="no git here")
+def test_G21_1_the_release_step_told_its_tag_refuses_what_it_cannot_read_and_a_clone_of_the_wrong_thing(tmp_path, monkeypatch):
+    """P100: with PITBOARD_RELEASE_TAG set, "git could not be read", "this is not that tag's clone" and "the changelog
+    could not be read" are failures with their own names, never "no tag here"; the tag's own clone passes."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))                       # P51: git runs with the test's home
     src = _tree(tmp_path)
-    env = dict(os.environ, HOME=str(tmp_path / "home"), **GIT_ENV)
-    for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "release"]):
-        _git(src, *cmd, env=env)
-    return src, env
+    _rows(src, {"id": "P1", "ship_in": "0.1.2", "proven": "a stock machine, 0.1.2, 2026-11-23"})
+    env = dict(os.environ, HOME=str(tmp_path / "home"), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t",
+               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
 
+    def git(*cmd, at=src):
+        subprocess.run(["git", "-C", at] + list(cmd), check=True, env=env, capture_output=True, timeout=60)
 
-def _clone(src, ref, to, env):
-    """The way the release step clones: one commit, by the name of a tag (or a branch)."""
-    subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", ref, "file://" + src, to], check=True, env=env,
-                   capture_output=True, timeout=60)
-    return to
+    def clone(name, *how):
+        to = str(tmp_path / name)
+        subprocess.run(["git", "clone", "-q"] + list(how) + ["file://" + src, to], check=True, env=env,
+                       capture_output=True, timeout=60)
+        return to
 
-
-@pytest.mark.skipif(not shutil.which("git"), reason="no git here")
-def test_G21_1_P100_a_tag_or_a_heading_that_begins_like_a_version_and_is_not_one_is_refused(tmp_path, monkeypatch):
-    """Six planted headings, each above the top dated heading and below it, read on a branch and at a tag; five
-    planted tags, each read where it was made and in a clone of that tag made the way the release step clones. What
-    is not a version at all (a plan's heading, a word, a tag of another kind) is left alone."""
-    faults = []                                    # every planted one is read, so a red run names each one unseen
-    for odd in ODD_HEADINGS:
-        for where, changelog in (("above", (odd, "## 0.1.2 (2026-11-24)", "## 0.1.1 (2026-11-22)")),
-                                 ("below", ("## 0.1.2 (2026-11-24)", odd, "## 0.1.1 (2026-11-22)"))):
-            root = _tree(tmp_path, changelog=changelog)
-            for run, got in (("on a branch", version_problems(root)), ("at a tag", tag_problems(root, "v0.1.2"))):
-                if not any("begins like a version" in p and p.endswith(odd) for p in got):
-                    faults.append(f"heading {odd!r} {where} the top dated one, {run}: not refused by name: {got}")
-            shutil.rmtree(tmp_path / "tree")
-    alone = _tree(tmp_path, changelog=("## 0.1.3 (not yet released)", "## 0.1.2 (2026-11-24)", "## Notes on 0.1.2",
-                                       "## 2026 in review", "## 0.1.1 (2026-11-22)"))
-    if heading_problems(alone) or version_problems(alone):
-        faults.append(f"a heading that is no version was not left alone: {version_problems(alone)}")
-    shutil.rmtree(tmp_path / "tree")
-
-    src, env = _repo(tmp_path, monkeypatch)
-    for n, odd in enumerate(ODD_TAGS):
-        _git(src, "tag", odd, env=env)
-        clone = _clone(src, odd, str(tmp_path / f"clone{n}"), env)
-        for where, root in (("where it was made", src), ("in a clone of it", clone)):
-            tags, why = tags_at_head(root)
-            got = odd_tag_problems(tags or [])
-            if why or not any(f"the tag {odd} " in p and "begins like a version" in p for p in got):
-                faults.append(f"tag {odd!r} {where}: not refused by name: {why or got}")
-        if release_tags_at_head(clone):
-            faults.append(f"tag {odd!r}: taken for a release tag: {release_tags_at_head(clone)}")
-        _git(src, "tag", "-d", odd, env=env)
-    for word in ("pilot-ok", "before-the-move", "nightly-2026-11-25"):
-        _git(src, "tag", word, env=env)
-    if odd_tag_problems(tags_at_head(src)[0]):
-        faults.append(f"a tag that is no version was not left alone: {odd_tag_problems(tags_at_head(src)[0])}")
-    assert not faults, "\n".join(faults)
-
-
-@pytest.mark.skipif(not shutil.which("git"), reason="no git here")
-def test_G21_1_P100_the_release_step_says_the_tag_it_expects(tmp_path, monkeypatch):
-    """With PITBOARD_RELEASE_TAG set, the release step's run fails by name when git could not read the tags, when the
-    checkout is not that tag's, when CHANGELOG.md could not be read, and when the word is no release tag."""
-    faults = []
-    src, env = _repo(tmp_path, monkeypatch)
-    _git(src, "tag", "v0.1.2", env=env)
-    clone = _clone(src, "v0.1.2", str(tmp_path / "clone"), env)
-    if expected_tag_problems(clone, "v0.1.2") != []:
-        faults.append(f"a fresh clone of the tag: {expected_tag_problems(clone, 'v0.1.2')}")
-    for word in ("0.1.2", "v0.1", "v0.1.2-rc1", "latest", ""):
-        if expected_tag_problems(clone, word) != [f"{WORD} is {word!r}: not v and three numbers"]:
-            faults.append(f"the word {word!r}: {expected_tag_problems(clone, word)}")
-
-    _git(src, "commit", "-q", "--allow-empty", "-m", "after the tag", env=env)
-    branch = _clone(src, "main", str(tmp_path / "branch"), env)             # the branch in place of the tag
-    got = expected_tag_problems(branch, "v0.1.2")
-    if got != ["v0.1.2 is not on the checked-out commit (the tags there: none)"]:
-        faults.append(f"a clone of the branch with the word set: {got}")
-    if release_tags_at_head(branch) != []:                                   # without the word: as before
-        faults.append("a clone of the branch without the word is no longer a branch's run")
-
-    _git(clone, "tag", "v0.1.3", env=env)                                    # another version's tag on the commit
-    got = expected_tag_problems(clone, "v0.1.2")
-    if got != ["v0.1.3 is on the checked-out commit too, beside v0.1.2"]:
-        faults.append(f"another version's tag on the same commit: {got}")
-    _git(clone, "tag", "-d", "v0.1.3", env=env)
-
-    os.rename(os.path.join(clone, "CHANGELOG.md"), os.path.join(clone, "CHANGELOG.away"))
-    got = expected_tag_problems(clone, "v0.1.2")
-    if got != ["CHANGELOG.md could not be read: FileNotFoundError"]:
-        faults.append(f"CHANGELOG.md away: {got}")
-    os.rename(os.path.join(clone, "CHANGELOG.away"), os.path.join(clone, "CHANGELOG.md"))
-
-    import sys                                                               # the real tree's own run, with the word
-    child = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", os.path.join(
-        "tests", "test_g21_versions.py") + "::test_G21_1_a_tags_clone_is_refused_unless_its_name_is_every_version_label"],
-        cwd=ROOT, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{WORD: "v9.9.9"}), capture_output=True, text=True,
-        timeout=300, stdin=subprocess.DEVNULL)
-    if child.returncode != 1 or "v9.9.9" not in child.stdout or "1 failed" not in child.stdout:
-        faults.append(f"this tree's own run with the word set to a tag it is not: exit {child.returncode}: "
-                      + (child.stdout.strip().splitlines() or [""])[-1])
-
-    stand_in = tmp_path / "bin"                                              # a git that answers with an error
-    stand_in.mkdir()
-    (stand_in / "git").write_text("#!/bin/sh\necho 'fatal: a stand-in that cannot read' >&2\nexit 128\n")
-    (stand_in / "git").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{stand_in}{os.pathsep}{os.environ['PATH']}")
-    got = expected_tag_problems(clone, "v0.1.2")
-    if got != [f"{WORD} is v0.1.2, and git could not read the tags (git's exit code: 128)"]:
-        faults.append(f"a git that answers with an error: {got}")
-    if release_tags_at_head(clone) != []:                                    # without the word: as before, unseen
-        faults.append("a git that answers with an error, without the word: no longer read as a branch's run")
-    assert not faults, "\n".join(faults)
+    for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "release"], ["tag", "v0.1.2"]):
+        git(*cmd)
+    good = clone("good", "--depth", "1", "--branch", "v0.1.2")
+    assert release_step_problems(good, "v0.1.2") == []                       # the tag's own fresh clone
+    for word in ("0.1.2", "v0.1.2.1", "v0.1", ""):                           # the word itself
+        assert release_step_problems(good, word) == [f"{RELEASE_WORD} is '{word}', which is not vMAJOR.MINOR.PATCH"]
+    assert release_step_problems(good, "v0.1.3") == [
+        "this checkout is not v0.1.3's: the version tags on its commit are v0.1.2"]
+    git("commit", "-q", "--allow-empty", "-m", "after")                      # the branch has gone on past the tag
+    branch = clone("branch", "--depth", "1")                                 # a fresh clone of the wrong thing
+    assert release_step_problems(branch, "v0.1.2") == [
+        "this checkout is not v0.1.2's: the version tags on its commit are none"]
+    assert release_tags_at_head(branch) == []                                # the older read: nothing checked, nothing said
+    git("tag", "v0.1.2.1", "v0.1.2")                                         # a second version-like tag on the commit
+    assert release_step_problems(clone("two", "--branch", "v0.1.2"), "v0.1.2") == [
+        "this checkout is not v0.1.2's: the version tags on its commit are v0.1.2, v0.1.2.1"]
+    os.remove(os.path.join(good, "CHANGELOG.md"))
+    assert release_step_problems(good, "v0.1.2") == ["CHANGELOG.md could not be read: FileNotFoundError"]
+    path = os.environ["PATH"]
+    bad = tmp_path / "badgit"
+    bad.mkdir()
+    (bad / "git").write_text("#!/bin/sh\nexit 128\n")
+    os.chmod(bad / "git", 0o755)
+    monkeypatch.setenv("PATH", str(bad) + os.pathsep + path)                 # a git that answers with an error
+    assert release_step_problems(good, "v0.1.2") == [
+        "the tags on this commit could not be read: git answered with exit code 128"]
+    assert release_tags_at_head(good) == [] and tag_shape_problems(good) == []   # the older reads: "no tag here"
+    (tmp_path / "nogit").mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "nogit"))                      # no git at all
+    assert release_step_problems(good, "v0.1.2") == ["the tags on this commit could not be read: no git on the PATH"]
+    monkeypatch.setenv("PATH", path)

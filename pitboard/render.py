@@ -114,7 +114,7 @@ class _Row:
     """One output line: plain text, plus the flag label to colour once the line is cut."""
 
     def __init__(self, text, label=None, f=None, way=None):
-        self.text, self.label, self.f, self.way = text, label, f, way      # P89: way, the command for the ask whole
+        self.text, self.label, self.f, self.way = contract.shown(text), label, f, way   # P123: shown before colour; P89
 
     def out(self, width, plain):
         t = cut_show(self.text, width, self.way) if self.way else cut(self.text, width)
@@ -223,7 +223,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks:                                         # P88: the way to every lane's asks, here too
-        return cut(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}", width) + (
+        return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
             "\n" + every_lane_way(width) if every_lane else "")
     ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped

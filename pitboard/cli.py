@@ -1125,7 +1125,7 @@ def cmd_hook(args, stdin=None):
         raw = (sys.stdin if stdin is None else stdin).read()
         obj = hooks.handle(args.event, raw)
         if obj is not None:
-            out.message = json.dumps(obj, ensure_ascii=False)
+            out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
     except Exception:  # noqa: BLE001
         out.message = ""
     return out
@@ -1166,8 +1166,8 @@ def cmd_show(args):
         for e in mine:
             lines += render.wrap(f"  {timefmt.show(e['ts'], tz)}  {e['type']} by {e['by']}  "
                                  f"{json.dumps(e['data'], ensure_ascii=False)}", width, "      ")
-    out = Out("\n".join(lines), [found[0]["ask"]], found, {"events": events})
-    out.raw = True                         # P89: never cut; G6.8's cut is for the short views
+    out = Out(contract.shown("\n".join(lines)), [found[0]["ask"]], found, {"events": events})
+    out.raw = True                         # P89: never cut; G6.8's cut is for the short views. P123: shown, as main()
     return out
 
 
@@ -1614,6 +1614,12 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
             "self-update": cmd_self_update}
 
 
+# P123: the commands whose lines can hold an ask's text, the lane's name or the caller's own words. A control character
+# in such a line is shown as a mark. Not here: `export` (data, as stored), `status` (no text of an ask), and `setup`,
+# `version` and `self-update`, whose lines hold paths and commands a person runs as printed.
+ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show", "lane")
+
+
 # ---------------------------------------------------------------- main
 
 def _emit(out, as_json, code, stdout, stderr):
@@ -1682,5 +1688,7 @@ def main(argv=None, stdout=None, stderr=None):
         out, code = Out(f"pitboard: {e}"), 1
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
+    if argv[:1] and argv[0] in ASK_TEXT_COMMANDS and not getattr(out, "raw", False):
+        out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words
     _emit(out, as_json, code, stdout, stderr)
     return code
