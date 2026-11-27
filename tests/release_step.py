@@ -6,11 +6,13 @@ The check that refuses a release tag acts only where that tag points at the chec
 never has one, and a tag's push starts no run, so a tag could be pushed green and fail its own suite (seen at
 v0.1.3). This step makes a fresh clone of the origin, checks out the commit, makes the tag vX.Y.Z there (X.Y.Z as
 that commit's .claude-plugin/plugin.json says), and runs the suite in that clone as CI runs it: pytest with its
-JUnit report, then tests/report_check.py. The tag is pushed from that clone only with --push and only where both
-ended exit 0; then it is read back from the origin. Without --push the run is a rehearsal and pushes nothing.
-Anything else pushes nothing and ends exit 1 with a line that says why. A tag of that name already at the origin
-is refused before the suite runs: a release tag is never moved or remade. The clone is removed in every case, and
-the tree this file is run from is not touched. --origin names another origin than this checkout's (the tests use it).
+JUnit report, then tests/report_check.py. The suite runs with PITBOARD_RELEASE_TAG set to that tag, so the release
+checks read the tag the step expects by name (row P100). The tag is pushed from that clone only with --push and only
+where both ended exit 0; then it is read back from the origin. Without --push the run is a rehearsal and pushes
+nothing. Anything else pushes nothing and ends exit 1 with a line that says why. A tag of that name already at the
+origin is refused before the suite runs: a release tag is never moved or remade. The clone is removed in every case,
+and the tree this file is run from is not touched. --origin names another origin than this checkout's (the tests use
+it).
 """
 import json
 import os
@@ -44,12 +46,12 @@ def must(where, what, *cmd):
     return out
 
 
-def run(cmd, cwd):
+def run(cmd, cwd, more=None):
     """The command with its lines passed on as they come: (exit code, its last line with words). Its whole process
-    group is ended after MAX_SECONDS, and when this step is interrupted."""
+    group is ended after MAX_SECONDS, and when this step is interrupted. `more` is set in its environment."""
     p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, errors="replace", start_new_session=True,
-                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+                         env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **(more or {})))
 
     def end():
         try:
@@ -91,7 +93,7 @@ def step(commit, origin, push, work):
     print(f"release step: commit {commit}, tag {tag} made in a fresh clone, pushed nowhere; the suite runs there now",
           flush=True)
     rc, last = run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml=" + report, "tests/"],
-                   clone)
+                   clone, {"PITBOARD_RELEASE_TAG": tag})
     print(f"release step: pytest ended exit {rc}; its last line: {last}", flush=True)
     rc2, _ = run([sys.executable, "-I", os.path.join("tests", "report_check.py"), report, "tests/"], clone)
     print(f"release step: report_check ended exit {rc2}", flush=True)
