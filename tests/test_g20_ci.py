@@ -65,7 +65,8 @@ def test_G20_6_python_and_os_matrix_and_triggers():
     text = dict(workflows())["tests.yml"]
     assert re.search(r'python: \["3\.9", "3\.10", "3\.13"\]', text)          # 3.9: the floor (G21.15, plan 1.26)
     assert re.search(r"os: \[ubuntu-24\.04\]", text)
-    assert 'on:\n  push:\n    branches: [main, "release-*"]\n  pull_request:\n' in text   # each commit's checks once
+    assert ('on:\n  push:\n    branches: [main, "release-*"]\n    tags: ["v*"]\n  pull_request:\n'    # P141: and a release tag
+            in text)
 
 
 def _job(text, name):
@@ -90,7 +91,7 @@ def test_G20_6_a_pull_request_runs_one_mac_job_and_main_runs_them_all():
     assert json.loads(m.group(2)) == ["3.9", "3.10", "3.13"]                    # main and release-*: all
     assert _job(text, "test")[_job(text, "test").index("    steps:"):] == job[job.index("    steps:"):]   # same steps
     assert ("concurrency:\n  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, "
-            "github.event.pull_request.number) || format('{0}-push-{1}', github.workflow, github.sha) }}\n"
+            "github.event.pull_request.number) || format('{0}-push-{1}-{2}', github.workflow, github.ref, github.sha) }}\n"
             "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n") in text
 
 
