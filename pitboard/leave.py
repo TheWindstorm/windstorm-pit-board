@@ -279,13 +279,22 @@ def error_text(stdout, stderr):
                                                                      break_on_hyphens=False) or [""])
 
 
+def person_env():
+    """P56: the environment the launcher was handed, which it kept aside for Claude Code's own `claude plugin`, the
+    person's program: it runs as when the person types it. None (inherit) when Pit Board was not started by a launcher
+    that keeps it (a test, or a launcher copy older than 0.1.5). Never given to any other program."""
+    env = getattr(sys.modules.get("__main__"), "HANDED", None)
+    return dict(env) if isinstance(env, dict) else None
+
+
 def claude(args, cwd, run=None, said=None):
     """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing). A list given
-    as `said` receives what it printed when it ended without an error (P105), its last lines."""
+    as `said` receives what it printed when it ended without an error (P105), its last lines. P56: in the person's
+    own environment (person_env)."""
     run = run or subprocess.run
     try:
         r = run(["claude"] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                timeout=CLAUDE_LIMIT_SECONDS)
+                timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
     except FileNotFoundError:
         return False, "the claude command is not on the PATH", True
     except (OSError, subprocess.SubprocessError) as e:

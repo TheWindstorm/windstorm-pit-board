@@ -207,8 +207,9 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # is gone and the key with no folder are said by the copy that runs alone (+21 lines); P23: a version folder that
     # could not be looked at is noted, and no other version starts (+25 lines); P63: setup's own words where nothing
     # is installed, with the two install lines (+7 lines); P134: a home's own copy names the home it sits in for
-    # the call, and stops where its marker could not be looked at (+27 lines)
-    assert len(src.splitlines()) < 365
+    # the call, and stops where its marker could not be looked at (+27 lines); P56: the names of the environment kept,
+    # each with its reader, and the first act that keeps them (+32 lines)
+    assert len(src.splitlines()) < 400
 
 
 def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):

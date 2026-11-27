@@ -5,8 +5,9 @@ $PITBOARD_HOME/pitboard/launch.py runs alone, and an older copy of it must alway
 able to run the newest code. It only picks a folder and calls cli.main(), with one exception
 (plan 1.28): `uninstall` runs leave.py beside it, so what stays on the computer can take itself off.
 
-Its first act is the Python floor check (G21.15). This file must stay readable by Python 3.6's grammar, so an
-older interpreter reaches that check instead of stopping on a syntax error.
+As a program, its first act keeps the named set of the environment (P56); the next is the Python floor check
+(G21.15). This file must stay readable by Python 3.6's grammar, so an older interpreter reaches that check instead of
+stopping on a syntax error.
 """
 import json
 import os
@@ -17,6 +18,37 @@ sys.dont_write_bytecode = True    # P37, rule 23: no .pyc in the version folder,
 PLUGIN = "windstorm-pit-board"
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 FLOOR = (3, 9)          # G21.15: the oldest Python Pit Board runs on; rule 4, the README and CI name the same
+
+# P56 (G21.4): the names of the environment Pit Board keeps; each with what reads it. The launcher's first act drops
+# every other name, so nothing else reaches Pit Board's own code or a program it starts.
+NAMES = frozenset((
+    # read by name in Pit Board's code: the settings the README names, its own marks, and what Claude Code and the
+    # terminal give (tests/test_g2_settings.py finds each of these)
+    "PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE", "PITBOARD_TZ",
+    "PITBOARD_LAUNCH_HOME", "PITBOARD_LAUNCH_NS", "PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD",
+    "PITBOARD_WRAPPER_NAME", "PITBOARD_WRAPPER_SID",
+    "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT",
+    "COLUMNS", "KITTY_WINDOW_ID", "NO_COLOR", "TERM_PROGRAM", "TMUX_PANE", "TZ",
+    # read with no name in the code
+    "HOME",                             # os.path.expanduser
+    "PATH",                             # the programs started: tmux, ps, lsof, python3 for bin/pitboard
+    "LANG", "LC_ALL", "LC_CTYPE",       # the text encoding of a Python started, and of ps and lsof
+    "TMPDIR", "TERM",                   # the programs started (tmux, ps)
+    "TMUX",                             # tmux reaches the pane's server, on whatever socket, only through it
+    "PYTHONTZPATH",                     # zoneinfo reads it when it is imported, -I or not (the time zone)
+))
+HANDED = None   # P56: the environment as it was handed over, kept aside for `claude plugin` alone (leave.person_env)
+
+
+def keep_named():
+    """P56: the launcher's first act as a program (bin/pitboard, the hooks, the status line), before any of Pit Board's
+    own modules is imported and before any program is started; G21.15's floor check comes next. Keep aside the
+    environment as it was handed over, then drop every name not in NAMES. A name kept stays exactly as it is, set to
+    nothing included. Nothing of what is kept aside is printed or logged."""
+    global HANDED
+    HANDED = dict(os.environ)
+    for name in [n for n in os.environ if n not in NAMES]:
+        del os.environ[name]
 
 
 def _found():
@@ -296,7 +328,7 @@ def _seat(own, argv):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
-    refusal = floor_refusal(argv)                      # G21.15: the first act, before anything is read or written
+    refusal = floor_refusal(argv)                      # G21.15: main's first act, before anything is read or written
     if refusal:
         return floor_stop(refusal)
     os.environ["PITBOARD_LAUNCH_NS"] = str(time.time_ns())   # P54: before anything is read; the status line's file
@@ -361,4 +393,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
     sys.exit(main())

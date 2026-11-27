@@ -210,7 +210,7 @@ def _claude(args, folder, run=None):
     run = run or subprocess.run
     try:
         r = run(["claude"] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                timeout=CLAUDE_LIMIT_SECONDS)
+                timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr))
