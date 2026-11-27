@@ -171,6 +171,7 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
 FLOOR_SECONDS = 3600            # a row seen in the last hour is never judged by Claude Code's list
 OPEN = ("open", "answered")     # an answered ask the agent has not yet marked done still waits
 _PID_FILE = re.compile(r"([0-9]{1,10})\.json")
+_KEY_FILE = re.compile(r"[0-9]{1,10}\.[0-9a-f]{64}\.key")   # C19: a key beside each session's file; never opened
 _DIGITS = re.compile(r"[0-9]+")
 
 
@@ -209,8 +210,9 @@ def running(folder, wanted):
     """P80 (contract C19): which of the session ids in `wanted` Claude Code's list in `folder` says are running: a
     file names the id with a process that is alive and started at the time the file says. _Unread unless the list
     was read whole, every file in it is of the recorded form (`<pid>.json`, a JSON object whose `sessionId` is text,
-    whose `pid` is that number and whose `procStart` is digits) and the process table answered. Only those three
-    fields are read; nothing of a file is printed or logged. The one form recorded is Linux's."""
+    whose `pid` is that number and whose `procStart` is digits; beside it `<pid>.<64 hex>.key`, a key, passed over
+    by its name and never opened) and the process table answered. Only those three fields are read; nothing of a
+    file is printed or logged. The one form recorded is Linux's."""
     if not sys.platform.startswith("linux"):
         raise _Unread("no form recorded for this platform")
     if not os.path.isdir("/proc/self"):
@@ -221,6 +223,8 @@ def running(folder, wanted):
         raise _Unread(type(e).__name__)
     files = []
     for n in names:
+        if _KEY_FILE.fullmatch(n):
+            continue
         got = _PID_FILE.fullmatch(n)
         p = os.path.join(folder, n)
         if not got or os.path.islink(p):

@@ -125,8 +125,9 @@ def start_of(pid):
         return f.read().rsplit(")", 1)[1].split()[19]
 
 
-def session_file(sid, pid, start, name=None, form=None):
-    """A running session's file as Claude Code 2.1.332 writes it on Linux (the fixture's keys and value types)."""
+def session_file(sid, pid, start, name=None, form=None, key=True):
+    """A running session's files as Claude Code 2.1.332 writes them on Linux: `<pid>.json` (the fixture's keys and
+    value types) and beside it `<pid>.<64 hex>.key`, a key, here of mode 000 so that a read of it fails (C19)."""
     with open(FIXTURE) as f:
         obj = json.load(f)
     obj.update({"pid": pid, "sessionId": sid, "procStart": start})
@@ -135,6 +136,11 @@ def session_file(sid, pid, start, name=None, form=None):
     os.makedirs(sessions_dir(), exist_ok=True)
     with open(os.path.join(sessions_dir(), name or f"{pid}.json"), "w") as f:
         f.write(obj if isinstance(obj, str) else json.dumps(obj))
+    if key:
+        k = os.path.join(sessions_dir(), f"{pid}.{hashlib.sha256(sid.encode()).hexdigest()}.key")
+        with open(k, "w") as f:
+            f.write("made up")
+        os.chmod(k, 0)
 
 
 def a_pid_that_is_gone():
@@ -192,8 +198,23 @@ def test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep
 
 
 @ON_LINUX
+@NOT_ROOT
+def test_G3_3_P80_the_key_beside_each_session_file_is_passed_over_by_its_name_and_never_opened():
+    ended, run_none = sid_of(1), sid_of(3)
+    plant({ended: "session-e1", run_none: "session-r1"})
+    me = os.getpid()
+    session_file(run_none, me, start_of(me))
+    os.makedirs(sessions_dir(), exist_ok=True)
+    with open(os.path.join(sessions_dir(), f"{a_pid_that_is_gone()}.{'0' * 64}.key"), "w") as f:
+        f.write("a key whose session file is already gone")
+    first_sight()
+    assert keys() == {run_none, NEW}
+
+
+@ON_LINUX
 @pytest.mark.parametrize("fault", ["no folder", "not JSON", "no procStart", "procStart not digits",
-                                   "pid not a number", "no sessionId", "name not its pid", "another file there"])
+                                   "pid not a number", "no sessionId", "name not its pid", "another file there",
+                                   "a key of another shape"])
 def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
     ended, ended_open, run_none = sid_of(1), sid_of(2), sid_of(3)
     plant({ended: "session-e1", ended_open: "session-e4", run_none: "session-r1"})
@@ -204,7 +225,8 @@ def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
         bad = {"not JSON": lambda o: None, "no procStart": lambda o: o.pop("procStart"),
                "procStart not digits": lambda o: o.update(procStart="soon"),
                "pid not a number": lambda o: o.update(pid="4242"), "no sessionId": lambda o: o.pop("sessionId"),
-               "name not its pid": lambda o: None, "another file there": lambda o: None}[fault]
+               "name not its pid": lambda o: None, "another file there": lambda o: None,
+               "a key of another shape": lambda o: None}[fault]
         if fault == "not JSON":
             with open(os.path.join(sessions_dir(), "4242.json"), "w") as f:
                 f.write('{"pid": 42')
@@ -212,6 +234,9 @@ def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
             session_file(sid_of(9), 4242, "1", name="4243.json")
         elif fault == "another file there":
             with open(os.path.join(sessions_dir(), "notes.txt"), "w") as f:
+                f.write("x")
+        elif fault == "a key of another shape":
+            with open(os.path.join(sessions_dir(), f"{me}.{'A' * 64}.key"), "w") as f:
                 f.write("x")
         else:
             session_file(sid_of(9), 4242, "1", form=bad)
