@@ -9,7 +9,6 @@ import os
 import shlex
 import stat
 import subprocess
-import textwrap
 import time
 
 from . import leave
@@ -43,8 +42,9 @@ class Unusable(RuntimeError):
     """P23: a read that setup --folder hangs a step on gave the third answer: there, and it could not be read or
     looked at. That is never taken for "not there". The text: what, then where, then why, each on a line of its own."""
 
-    def __init__(self, said, where, why=None):
-        super().__init__(f"{said}\n  where: {leave._short(where)}" + (f"\n  why: {why}" if why else ""))
+    def __init__(self, said, where, why=None, to=None):
+        super().__init__(f"{said}\n  where: {leave._short(where)}" + (f"\n  why: {why}" if why else "")
+                         + (f"\n  the file it leads to: {leave._short(to)}" if to else ""))
 
 
 NO_READ = 'this folder\'s settings file could not be read; that is never taken for "no settings file".'
@@ -180,7 +180,7 @@ def _load(ls):
             raw = f.read()
     except FileNotFoundError:
         if _looked(ls, NO_READ):
-            raise Unusable(NO_LINK, ls)
+            raise Unusable(NO_LINK, ls, to=leave.link_target(ls))
         return None, {}
     except OSError as e:
         raise Unusable(NO_READ, ls, setup_mod.why(e))
@@ -285,9 +285,16 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
             raise Refused(f"already set up here: {rec}\nUndo it first.")
-        text, d = _load(ls)
+        try:
+            leave.through_link(ls)                        # P144: a link's file, before the first write anywhere
+        except leave.LinkStop as e:
+            if e.found != leave.LINK_FOUND["absent"][0]:
+                raise
+        text, d = _load(ls)                               # P23's own refusal for a link to nothing stands
     except Unusable as e:
         raise Refused(f"{e}\nNothing changed.")
+    except leave.LinkStop as e:
+        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]) from None
     if "statusLine" in d:
         raise Refused("this folder sets its own statusLine; the wrapper wraps only the shared one.\nNothing changed.")
     if (d.get("enabledPlugins") or {}).get(plugin) is not None:
@@ -348,8 +355,9 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
                   "(the user's own status line setting is not touched)"]
         n += 1
     lines += [f"{n}. folder status line: {ls}",
-              "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)"),
-              f"   the wrapper: {setup_mod.wrapper_path(home)}"]
+              "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
+    lines += ["   " + ln for ln in leave.link_plan(ls)]           # P144: a link's file is named before any write
+    lines += [f"   the wrapper: {setup_mod.wrapper_path(home)}"]
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
     return lines
@@ -432,7 +440,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
             now.setdefault("env", {})["PITBOARD_HOME"] = home
-        _write_atomic(ls, json.dumps(now, indent=2) + "\n")
+        leave.write_settings(ls, json.dumps(now, indent=2) + "\n")    # P144: a link's file gets it; the link stays
         if setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is not True:   # P99 (b): said only after the read
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         out.append(f"folder status line: {ls}")

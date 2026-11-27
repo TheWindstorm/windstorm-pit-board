@@ -1,0 +1,350 @@
+"""P144 (G18.1, G18.3): where Claude Code's settings file is a symbolic link (the account's settings.json, or a
+folder's .claude/settings.local.json), setup writes its change into the file the link leads to and the link stays a
+link; uninstall puts the bytes back the same way. The plan names that file before anything is written. Where the file
+the link leads to is not there, is not a plain file, is not the person's own or cannot be written, setup stops with
+nothing changed and names the link and the file.
+
+Each test makes a home of its own; the settings are kept in a folder of the person's elsewhere, as a dotfiles folder
+keeps them, and the link and both files are read after setup and after the way back. Paths are compared resolved: on
+a Mac the temporary folder is itself a link. Another account's file cannot be made in a test: that stop is held by a
+stand-in for the owner read (leave._owner)."""
+import io
+import json
+import os
+
+import pytest
+
+from claude_list import LIST
+from conftest import NO_CLAUDE_PATH
+from pitboard import cli
+from pitboard import folder as F
+from pitboard import leave as L
+
+MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
+LOCAL = json.dumps({"model": "y", "env": {"A": "1"}}, indent=4) + "\n"
+STAND_IN = r'''#!/usr/bin/env python3
+import json, os, sys
+''' + LIST + r'''ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
+as_claude_code_does()
+'''
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude" / "plugins").mkdir(parents=True)
+    (home / "dots").mkdir()
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "claude").write_text(STAND_IN)
+    (bindir / "claude").chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
+    monkeypatch.setenv("COLUMNS", "300")
+    for k in ("PITBOARD_HOME", "PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "NO_COLOR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
+    getattr(L, "_FOUND", {}).clear()
+    return home
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    code = cli.main(list(argv), stdout=out, stderr=err)
+    return code, out.getvalue() + err.getvalue()
+
+
+def link(at, to, how):
+    """`at` made a link that leads to the file `to`: absolute, relative, or by a chain of two links."""
+    at.parent.mkdir(parents=True, exist_ok=True)
+    if how == "absolute":
+        os.symlink(str(to), str(at))
+    elif how == "relative":                  # made from its own folder: the suite's guard reads the text from here
+        was = os.getcwd()
+        os.chdir(str(at.parent))
+        try:
+            os.symlink(os.path.relpath(str(to), str(at.parent)), at.name)
+        finally:
+            os.chdir(was)
+    else:
+        middle = to.parent / ("middle-" + to.name)
+        os.symlink(str(to), str(middle))
+        os.symlink(str(middle), str(at))
+    return os.readlink(str(at))
+
+
+def held(path, says):
+    assert os.path.islink(str(path)) and os.readlink(str(path)) == says, (path, os.path.lexists(str(path)))
+
+
+def dots(home):
+    return sorted(p.name for p in (home / "dots").iterdir())
+
+
+HOWS = ["absolute", "relative", "chain"]
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_G18_1_P144_the_accounts_settings_file_as_a_link_stays_a_link_and_its_file_gets_the_change(world, how):
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    target.write_text(MINE)
+    says = link(settings, target, how)
+    was = dots(home)
+    code, plan = run("setup", "--minimal")
+    assert code == 0 and L._short(os.path.realpath(str(target))) in plan, plan     # the plan names that file
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 0, said
+    held(settings, says)
+    now = json.loads(target.read_text())
+    assert now["statusLine"]["command"].endswith("statusline.sh") and now["model"] == "x", now
+    assert dots(home) == was, "nothing of Pit Board's is left in the person's own folder"
+    assert [p.name for p in settings.parent.iterdir() if p.name.startswith("settings.json.bak-")], \
+        "setup's backup stays beside the link, in Claude Code's folder"
+    code, said = run("uninstall", "--apply")
+    assert code == 0, said
+    held(settings, says)
+    assert target.read_text() == MINE and dots(home) == was, target.read_text()
+
+
+@pytest.mark.parametrize("how", HOWS)
+def test_G18_1_P144_a_folders_settings_file_as_a_link_stays_a_link_and_its_file_gets_the_change(world, how):
+    home = world
+    lane = home / "work" / "lane"
+    target, ls = home / "dots" / "lane-local.json", lane / ".claude" / "settings.local.json"
+    target.write_text(LOCAL)
+    says = link(ls, target, how)
+    was = dots(home)
+    code, plan = run("setup", "--folder", str(lane))
+    assert code == 0 and L._short(os.path.realpath(str(target))) in plan, plan
+    code, said = run("setup", "--folder", str(lane), "--apply")
+    assert code == 0, said
+    held(ls, says)
+    now = json.loads(target.read_text())
+    assert now["statusLine"]["command"].endswith("statusline.sh") and now["model"] == "y", now
+    assert dots(home) == was
+    code, said = run("uninstall", "--folder", str(lane), "--apply")
+    assert code == 0, said
+    held(ls, says)
+    assert target.read_text() == LOCAL and dots(home) == was, target.read_text()
+
+
+def _absent(target):
+    target.unlink()
+
+
+def _a_folder(target):
+    target.unlink()
+    target.mkdir()
+
+
+def _a_loop(target):
+    target.unlink()
+    os.symlink(str(target.parent / "loop-b"), str(target))
+    os.symlink(str(target), str(target.parent / "loop-b"))
+
+
+def _read_only(target):
+    if os.geteuid() == 0:
+        pytest.skip("root writes whatever the mode")
+    os.chmod(str(target.parent), 0o555)
+
+
+STOPS = {"not there": _absent, "a folder": _a_folder, "links that loop": _a_loop, "a folder that cannot be written":
+         _read_only}
+
+
+def stop_faults(code, said, settings, says, target, before):
+    faults = [] if code != 0 else [f"exit {code}"]
+    if os.readlink(str(settings)) != says:
+        faults.append("the link was changed")
+    if L._short(str(settings)) not in said:
+        faults.append("the link is not named")
+    if L._short(os.path.realpath(str(target))) not in said and L._short(str(target)) not in said:
+        faults.append("the file it leads to is not named")
+    if "Nothing changed" not in said and "changed nothing" not in said:
+        faults.append("it does not say that nothing changed")
+    now = {p.name: (p.is_dir(), p.read_bytes() if p.is_file() and not p.is_symlink() else None)
+           for p in target.parent.iterdir()}
+    if now != before:
+        faults.append(f"the person's folder changed: {sorted(now)}")
+    return faults
+
+
+@pytest.mark.parametrize("which", sorted(STOPS))
+def test_G18_1_P144_a_link_whose_file_setup_cannot_use_stops_setup_with_nothing_changed(world, which):
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    target.write_text(MINE)
+    says = link(settings, target, "absolute")
+    STOPS[which](target)
+    before = {p.name: (p.is_dir(), p.read_bytes() if p.is_file() and not p.is_symlink() else None)
+              for p in target.parent.iterdir()}
+    faults = []
+    try:
+        for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"]):
+            code, said = run(*argv)
+            faults += [f"{' '.join(argv)}: {f}" for f in stop_faults(code, said, settings, says, target, before)]
+        assert not (home / ".pitboard").exists() or not (home / ".pitboard" / "statusline.sh").exists(), \
+            "setup wrote its wrapper before it stopped"
+    finally:
+        os.chmod(str(target.parent), 0o755)
+    assert not faults, "\n".join(faults) + "\n" + said
+
+
+@pytest.mark.parametrize("which", sorted(STOPS))
+def test_G18_1_P144_a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed(world, which):
+    home = world
+    lane = home / "work" / "lane"
+    target, ls = home / "dots" / "lane-local.json", lane / ".claude" / "settings.local.json"
+    target.write_text(LOCAL)
+    says = link(ls, target, "absolute")
+    STOPS[which](target)
+    before = {p.name: (p.is_dir(), p.read_bytes() if p.is_file() and not p.is_symlink() else None)
+              for p in target.parent.iterdir()}
+    faults = []
+    try:
+        code, said = run("setup", "--folder", str(lane), "--apply")
+        faults += stop_faults(code, said, ls, says, target, before)
+        if (lane / ".claude" / F.RECORD).exists():
+            faults.append("a record was written")
+    finally:
+        os.chmod(str(target.parent), 0o755)
+    assert not faults, "\n".join(faults) + "\n" + said
+
+
+def test_G18_1_P144_a_file_of_another_account_stops_setup_by_a_stand_in_for_the_owner_read(world, monkeypatch):
+    """Stand-in: another account's file cannot be made in a test, so the owner read answers another account."""
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    target.write_text(MINE)
+    says = link(settings, target, "absolute")
+    real = os.path.realpath(str(target))
+    monkeypatch.setattr(L, "_owner", lambda path: os.geteuid() + 1 if os.path.realpath(path) == real
+                        else os.geteuid(), raising=False)
+    before = {p.name: (p.is_dir(), p.read_bytes()) for p in target.parent.iterdir()}
+    code, said = run("setup", "--minimal", "--apply")
+    faults = stop_faults(code, said, settings, says, target, before)
+    if "another account" not in said:
+        faults.append("it does not say the file is another account's")
+    assert not faults, "\n".join(faults) + "\n" + said
+
+
+def test_G18_1_P144_a_link_at_setup_and_a_plain_file_at_uninstall(world):
+    """Uninstall acts on what is there at its own run: the plain file the person made in place of the link gets the
+    bytes back; the file the link led to is not touched by it."""
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    target.write_text(MINE)
+    link(settings, target, "absolute")
+    assert run("setup", "--minimal", "--apply")[0] == 0
+    changed = target.read_text()
+    settings.unlink()
+    settings.write_text(changed)                              # the person unlinked it, keeping what it held
+    code, said = run("uninstall", "--apply")
+    assert code == 0, said
+    assert not settings.is_symlink() and settings.read_text() == MINE, settings.read_text()
+    assert target.read_text() == changed, "the file the link led to is not touched"
+
+
+def test_G18_1_P144_a_plain_file_at_setup_and_a_link_at_uninstall(world):
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    settings.write_text(MINE)
+    assert run("setup", "--minimal", "--apply")[0] == 0
+    os.rename(str(settings), str(target))                     # the person moved it into their own folder
+    says = link(settings, target, "relative")
+    code, said = run("uninstall", "--apply")
+    assert code == 0, said
+    held(settings, says)
+    assert target.read_text() == MINE, target.read_text()
+
+
+def _made_by_setup(home, where):
+    """Setup where there was no settings file; then the person moves the file it made into their own folder and links
+    it back. Returns (the link, what it says, the file it leads to)."""
+    if where == "account":
+        settings, argv = home / ".claude" / "settings.json", ("setup", "--minimal", "--apply")
+    else:
+        lane = home / "work" / "lane"
+        (lane / ".claude").mkdir(parents=True)
+        settings, argv = lane / ".claude" / "settings.local.json", ("setup", "--folder", str(lane), "--apply")
+    code, said = run(*argv)
+    assert code == 0 and settings.is_file(), said
+    target = home / "dots" / ("made-" + settings.name)
+    os.rename(str(settings), str(target))
+    return settings, link(settings, target, "relative"), target
+
+
+def _uninstall(home, where):
+    return run("uninstall", "--apply") if where == "account" else run("uninstall", "--folder",
+                                                                       str(home / "work" / "lane"), "--apply")
+
+
+@pytest.mark.parametrize("where", ["account", "folder"])
+def test_G18_1_P144_a_link_made_since_setup_where_there_was_no_file_is_the_persons_and_stays(world, where):
+    """No file was there before setup, so the way back would take the file away; the link the person made since is
+    theirs: it stays, and Pit Board's entries are taken out of the file it leads to."""
+    home = world
+    settings, says, target = _made_by_setup(home, where)
+    code, said = _uninstall(home, where)
+    assert code == 0, said
+    held(settings, says)
+    now = json.loads(target.read_text())
+    assert "statusLine" not in now and "PITBOARD_HOME" not in json.dumps(now), now
+
+
+def _link_to_nothing(home, where):
+    if where == "account":
+        settings = home / ".claude" / "settings.json"
+        settings.write_text(MINE)
+        argv = ("setup", "--minimal", "--apply")
+    else:
+        lane = home / "work" / "lane"
+        (lane / ".claude").mkdir(parents=True)
+        settings = lane / ".claude" / "settings.local.json"
+        settings.write_text(LOCAL)
+        argv = ("setup", "--folder", str(lane), "--apply")
+    code, said = run(*argv)
+    assert code == 0, said
+    os.rename(str(settings), str(home / "dots" / "kept-aside.json"))
+    gone = home / "dots" / "not-fetched-yet.json"
+    return settings, link(settings, gone, "absolute"), gone
+
+
+@pytest.mark.parametrize("where", ["account", "folder"])
+def test_G18_1_P144_a_link_whose_file_uninstall_cannot_use_is_named_and_nothing_is_written(world, where):
+    """The person made the settings file a link to a file that is not there (a folder not yet fetched): uninstall
+    writes no file there and leaves the link, names the file it leads to, and says the run did not finish."""
+    home = world
+    settings, says, gone = _link_to_nothing(home, where)
+    was = dots(home)
+    code, said = _uninstall(home, where)
+    faults = [] if code != 0 else [f"exit {code}"]
+    if not os.path.islink(str(settings)) or os.readlink(str(settings)) != says:
+        faults.append("the link was changed")
+    if dots(home) != was:
+        faults.append(f"the person's folder changed: {dots(home)}")
+    if f"the file it leads to, {L._short(str(gone))}, is not there" not in " ".join(said.split()):
+        faults.append("the file it leads to is not named, with what was found there")
+    assert not faults, "\n".join(faults) + "\n" + said
+
+
+def test_G18_1_P144_a_refused_write_leaves_no_temporary_file_beside_the_file_the_link_leads_to(world, monkeypatch):
+    """Stand-in: the rename onto the file the link leads to is refused. Setup's temporary file was made beside that
+    file, and it is taken away there; the link and the file are as they were."""
+    home = world
+    target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
+    target.write_text(MINE)
+    says = link(settings, target, "absolute")
+    real, replace = os.path.realpath(str(target)), os.replace
+
+    def refused(a, b):
+        if os.path.realpath(str(b)) == real:
+            raise PermissionError(13, "Permission denied (a stand-in)")
+        return replace(a, b)
+    monkeypatch.setattr(os, "replace", refused)
+    code, said = run("setup", "--minimal", "--apply")
+    assert code != 0, said
+    held(settings, says)
+    assert dots(home) == ["claude-settings.json"] and target.read_text() == MINE, (dots(home), said)

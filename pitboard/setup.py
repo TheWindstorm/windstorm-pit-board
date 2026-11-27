@@ -637,6 +637,11 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
 
     def fix(what):                                            # P20: the person's step, in the block
         return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
+    if setting:
+        try:                                                  # P144: a link's file, before anything is written
+            leave.through_link(settings_path)
+        except leave.LinkStop as e:
+            raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]) from None
     try:
         with open(settings_path, encoding="utf-8") as f:
             settings = json.load(f)
@@ -691,8 +696,9 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
             more = ["the wrapper keeps running your own command; the command itself also stays in", OWN_KEPT] + more
         else:
             was = "no status line before"
-        items.append(Item("status line setting", settings_path,
-                          "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"] + more), json_obj=new))
+        items.append(Item("status line setting", settings_path,      # P144: a link's file is named first
+                          "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
+                                    + leave.link_plan(settings_path) + more), json_obj=new))
     return items + [link_item(home)] + closing_items(home, settings_path)
 
 
@@ -788,7 +794,8 @@ def apply(items, home=None):
     for it in items:
         if it.action.startswith("keep") or it.name_only:
             continue
-        tmp = f"{it.path}.{os.getpid()}.tmp"                 # write_atomic's own; one found here is not this step's
+        tmp = f"{leave.link_target(it.path) or it.path}.{os.getpid()}.tmp"   # write_atomic's own (P144: where it
+        # writes); one found there is not this step's
         fresh = {"files": [] if os.path.lexists(tmp) else [tmp], "dirs": []}
         try:
             _apply_one(it, stamp, home, done, fresh)
@@ -836,7 +843,10 @@ def _apply_one(it, stamp, home, done, fresh):
         mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
     else:
         content, mode = it.content, it.mode
-    leave.write_atomic(it.path, content, mode)           # P41: opened new at its mode, never narrowed after
+    if it.json_obj is not None:                          # P144: a link's file gets it; the link stays
+        leave.write_settings(it.path, content, mode)     # P41: opened new at its mode, never narrowed after
+    else:
+        leave.write_atomic(it.path, content, mode)
     fresh["files"], fresh["dirs"] = [], []               # written: the backup and the folders stay
     if bak and OWN_KEPT in it.action:                    # where the person's own command is kept, by its path
         it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)

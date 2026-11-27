@@ -18,6 +18,7 @@ STOP_CALLS = {"floor_stop", "_say"}                 # a main's return of these i
 S = "test_g6_3_p20_one_block.py::test_G6_3_P20_"
 U = "test_g6_3_p20_one_block_uninstall.py::test_G6_3_P20_"
 FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
+P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -88,12 +89,13 @@ CASES = {
     "folder.py check raise Refused 6": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
     "folder.py check raise Refused 7": "agent: undo it first, the agent's own command",
     "folder.py check raise Refused 8": READ,
-    "folder.py check raise Refused 9": "none: the folder sets its own statusLine; nothing changed, no step named",
-    "folder.py check raise Refused 10": "none: the plugin is already set there; nothing changed",
-    "folder.py check raise Refused 11": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
-    "folder.py check raise Refused 12": READ,
+    "folder.py check raise Refused 9": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
+    "folder.py check raise Refused 10": "none: the folder sets its own statusLine; nothing changed, no step named",
+    "folder.py check raise Refused 11": "none: the plugin is already set there; nothing changed",
+    "folder.py check raise Refused 12": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
     "folder.py check raise Refused 13": READ,
-    "folder.py check raise Refused 14": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
+    "folder.py check raise Refused 14": READ,
+    "folder.py check raise Refused 15": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
                                         "nothing changed, no step named",
     "folder.py precheck raise Refused 1": READ,
     "folder.py apply raise NotUndone 1": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
@@ -147,10 +149,11 @@ CASES = {
     "setup.py ask_first raise Stop 1": BEFORE,
     "setup.py _file_item raise Stop 1": S + "a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
-    "setup.py plan_minimal raise Stop 2": BEFORE,
+    "setup.py plan_minimal raise Stop 2": P144 + "a_link_whose_file_setup_cannot_use_stops_setup_with_nothing_changed",
     "setup.py plan_minimal raise Stop 3": BEFORE,
     "setup.py plan_minimal raise Stop 4": BEFORE,
-    "setup.py plan_minimal raise Stop 5": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py plan_minimal raise Stop 5": BEFORE,
+    "setup.py plan_minimal raise Stop 6": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
     "setup.py apply raise Stopped 1": AFTER,
 }
 

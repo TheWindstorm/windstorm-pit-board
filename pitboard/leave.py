@@ -236,6 +236,89 @@ def write_atomic(path, data, mode=0o600):
     os.replace(tmp, path)
 
 
+# ------------------------------------------------------------------ a settings file that is a link (P144)
+class LinkStop(OSError):
+    """P144: a settings file is a symbolic link, and the file it leads to is not one Pit Board can write into.
+    Nothing is written. `found`: what was found; `step`: the person's one next step, or None where there is none."""
+
+    def __init__(self, link, target, found, step):
+        self.link, self.target, self.found, self.step = link, target, found, step
+        short, _, more = found.partition("; ")               # short lines: none is cut at the CLI's width
+        super().__init__(f"the settings file is a link, and the file it leads to {short}.\n"
+                         f"  the link: {_short(link)}\n  the file it leads to: {_short(target)}"
+                         + (f"\n{more[0].upper()}{more[1:]}." if more else ""))
+
+
+LINK_STEP = "Point the link at your settings file"
+LINK_FOUND = {   # what the file a link leads to was found to be: (the words, the person's step or None)
+    "absent": ('is not there; that is never taken for "no settings file": no file is made there',
+               "Make the file the link leads to reachable (a folder not yet fetched, a drive not attached), "
+               "or point the link at your settings file"),
+    "loop": ("cannot be reached: the links loop", LINK_STEP),
+    "other": ("is not a plain file", LINK_STEP),
+    "theirs": ("is another account's; Pit Board writes nothing into another account's file", None),
+    "shut": ("cannot be written; there is no write permission on it or in its folder",
+             "Give yourself write permission there"),
+}
+
+
+def _owner(path):
+    """The account that owns the file (a test stands in for another account here)."""
+    return os.stat(path).st_uid
+
+
+def through_link(path):
+    """P144: where a write of a settings file goes: the file itself, or, where it is a symbolic link, the file the
+    link leads to at this run, a chain of links and a relative link followed to their end. The link stays a link.
+    LinkStop where that file is not there, is not a plain file, is reached by links that loop, is another account's,
+    or it or its folder cannot be written; never an absence. Read at each run: no record decides where it goes."""
+    if not os.path.islink(path):
+        return path
+    target = os.path.realpath(path)
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        raise LinkStop(path, target, *LINK_FOUND["absent"]) from None
+    except OSError:
+        if os.path.islink(target):                        # realpath stops on a link only where the links loop
+            raise LinkStop(path, target, *LINK_FOUND["loop"]) from None
+        raise
+    if not stat.S_ISREG(st.st_mode):
+        raise LinkStop(path, target, *LINK_FOUND["other"])
+    if _owner(target) != os.geteuid():
+        raise LinkStop(path, target, *LINK_FOUND["theirs"])
+    if not (os.access(target, os.W_OK) and os.access(os.path.dirname(target), os.W_OK)):
+        raise LinkStop(path, target, *LINK_FOUND["shut"])
+    return target
+
+
+def write_settings(path, data, mode=0o600):
+    """P144: a settings file written whole or not at all, as write_atomic writes it; where it is a symbolic link,
+    into the file the link leads to, and the link stays as it was."""
+    write_atomic(through_link(path), data, mode)
+
+
+LINK_PLAN = "it is a link: the change goes into the file it leads to, and the link stays:"
+
+
+def link_target(path):
+    """P144: the file a settings file that is a link leads to, at this run; None for a plain file."""
+    return os.path.realpath(path) if os.path.islink(path) else None
+
+
+def link_plan(path):
+    """P144: the plan's lines for a settings file that is a link (the path on a line of its own, never cut)."""
+    t = link_target(path)
+    return [LINK_PLAN, "  " + _short(t)] if t else []
+
+
+def link_told(e, who="setup"):
+    """P144, P20: the person's one line for a stop at a link: the link and its file, what was found, the step."""
+    said = (f"Pit Board's {who} changed nothing: {path_in(e.link)} is a link, and the file it leads to, "
+            f"{path_in(e.target)}, {e.found}.")
+    return f"{said} {e.step}, then run {who} once more." if e.step else f"{said} There is no step for Pit Board to name."
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -875,13 +958,21 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.kept(f"status line setting in {ls}", "statusLine.command could not be read; nothing in this folder "
                     "was changed, and the record stays for the next run", INCOMPLETE)
         return [], home
+    try:
+        through_link(ls)                                      # P144: where its bytes go back, read at this run
+    except LinkStop as e:
+        census.kept(f"status line setting in {ls}", f"it is a link, and the file it leads to, {_short(e.target)}, "
+                    f"{e.found}; nothing in this folder was changed, and the record stays for the next run",
+                    INCOMPLETE)
+        return [], home
+    via = f"through the link, into {_short(link_target(ls))}" if link_target(ls) else ""
     by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
     named = other_config()                                    # P56: claude is not run; said as that, in both runs
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
-        census.gone(f"Pit Board in {folder}", "its settings back" if named else
+        census.gone(f"Pit Board in {folder}", ("its settings back" if named else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
-                    "then its settings back")
+                    "then its settings back") + (f"; {via}" if via else ""))
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run yourself: {by_hand}",
                         INCOMPLETE)
@@ -914,16 +1005,20 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
     mine = _drop(now, home, plugin, not keep_env)
     if mine == _drop(old, home, plugin, not keep_env):
-        if before is None:
+        if before is None and not os.path.islink(ls):
             if os.path.exists(ls):
                 os.remove(ls)
             how = "removed (there was none before)"
+        elif before is None:                                  # P144: a link made since setup is the person's
+            write_settings(ls, json.dumps(mine, indent=2) + "\n")
+            how = "Pit Board's entries removed; the link is yours and stays"
         else:
-            write_atomic(ls, before)
+            write_settings(ls, before)
             how = "put back byte for byte"
     else:
-        write_atomic(ls, json.dumps(mine, indent=2) + "\n")
+        write_settings(ls, json.dumps(mine, indent=2) + "\n")
         how = "Pit Board's entries removed; other changes made since setup are kept"
+    how += f"; {via}" if via else ""
     os.remove(rec)
     if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
@@ -1044,20 +1139,22 @@ def settings_back(path, home, entry, census, apply, plan=None):
     wpath = os.path.join(home, WRAPPER)
     planned = plan is not None and path in plan
     try:
+        through_link(path)                                    # P144: where its bytes go back, read at this run
+        via = f"; through the link, into {_short(link_target(path))}" if link_target(path) else ""
         raw = plan[path] if planned else read_bytes(path)
         if raw is None:
             return True
-        if entry and entry.get("after_sha256") == sha256(raw):
-            before = entry.get("before")
+        if entry and entry.get("after_sha256") == sha256(raw) and not (entry.get("before") is None and via):
+            before = entry.get("before")                      # (a link made since setup is the person's: it stays)
             if apply:
                 if before is None:
                     os.remove(path)
                 else:
-                    write_atomic(path, before, entry.get("before_mode") or os.stat(path).st_mode & 0o777)
+                    write_settings(path, before, entry.get("before_mode") or os.stat(path).st_mode & 0o777)
             elif plan is not None:
                 plan[path] = before if before is None or isinstance(before, bytes) else before.encode("utf-8")
             census.gone(f"status line setting in {_short(path)}",
-                        "put back byte for byte" if before is not None else "file removed: there was none before")
+                        ("put back byte for byte" if before is not None else "file removed: there was none before") + via)
             if before is None:
                 made_dirs_off(path, entry, census, apply)
             return True
@@ -1116,16 +1213,20 @@ def settings_back(path, home, entry, census, apply, plan=None):
                 mode_said = (f"; its mode ({now:o}) is neither the {was:o} it had before setup nor the 600 setup gave "
                              "it: you changed it, left as it is")
         if apply:
-            write_atomic(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
+            write_settings(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         elif plan is not None:
             plan[path] = (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
                     + ("; your own status line is back" if old else "")
                     + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
-                    + mode_said)
+                    + mode_said + via)
         return True
     except Unread as e:
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
+        return False
+    except LinkStop as e:                                     # P144: nothing written, the link and its file named
+        census.kept(f"status line setting in {_short(path)}", f"it is a link, and the file it leads to, "
+                    f"{_short(e.target)}, {e.found}; the link and that file were not touched", INCOMPLETE)
         return False
     except OSError as e:
         census.kept(f"status line setting in {_short(path)}", f"could not be written ({type(e).__name__})", INCOMPLETE)
