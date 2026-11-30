@@ -1849,6 +1849,18 @@
    "test": "",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P154",
+   "codon": "G21.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "Seen 2026-11-30 on a shared workstation: the release step was refused with three red tests that CI had never shown. Two tests start a nested test run, and its collection stopped at an entry of another account in the shared temp folder (the third red was the check that reads their results). With the temp folder elsewhere, a long folder name in front of every temp path cut lines held to a width. And a branch whose whole suite passed there went red in CI: the workflow's test step set a terminal width the local run never had.",
+   "promise": "The release step makes its own temp folder (under /var/tmp where it can write there, mode 700, with a short name), names it in its first line, gives it to the suite as TMPDIR and removes it at its end. The suite runs with every environment value the workflow's test step sets, read from the workflow file; two test steps that set one name differently, or a value only CI can give, refuse the run. A test that starts a nested test run gives it a collection that does not walk above its own folder. Tests hold each part, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
