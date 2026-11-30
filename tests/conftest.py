@@ -23,6 +23,9 @@ added to that of the shell that started the run), so a test that calls a command
 sees the modes a real run makes. A test that leaves the process umask changed fails in its own result, and the umask
 is put back for the next one; a fixture that leaves it changed is an error at its test's teardown. The gate test is
 tests/test_g20_3_p116_umask.py.
+
+The width. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never widens a
+test's output (a test that wants a width sets its own).
 """
 import os
 import shutil
@@ -152,6 +155,11 @@ def _guard_says(hits):
     hits = list(dict.fromkeys(hits))
     return ("rule 17: this test reached the home or the tools of the account running the suite: "
             + "; ".join(hits[:5]) + (f"; and {len(hits) - 5} more" if len(hits) > 5 else ""))
+
+
+@pytest.fixture(autouse=True)
+def _no_runners_width(monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
 
 
 @pytest.fixture(autouse=True)
