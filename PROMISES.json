@@ -1825,6 +1825,30 @@
    "proven": "",
    "issue": 229,
    "proof_needed": "Before 0.1.6's tag, on a stock guest: what Claude Code itself does with a hook's start that ends 2."
+  },
+  {
+   "id": "P152",
+   "codon": "G6.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "Seen 2026-11-30 in the project's CI and on a workstation: on Python 3.9 and 3.10 (3.9.25 and 3.10.20), the CSV export wrote a cell holding a carriage return without quotes, and a program reading the file broke its row in two. Python 3.11.15, 3.12, 3.13 and 3.14 quoted it.",
+   "promise": "The CSV export quotes every cell, on every Python Pit Board runs on, and each line ends in a line feed, so a cell holding a carriage return, a line feed or a quote reads back whole. This changes the export's bytes: a cell that had no quotes has them; a program that reads CSV reads the same values. A test builds the expected lines by hand and fails if the writer ever stops quoting every cell, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P153",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-11-30 in the project's CI on a Mac runner, whose temp folder has a long path: in the plan of setup for one folder, the line that names the record file was cut at 100 columns with an ellipsis, so the plan did not show the whole path.",
+   "promise": "A line of a plan that a person says yes to never cuts a path: a path longer than the width wraps onto lines of its own and is shown whole. A test plants a path longer than the width and reads every character of it in the plan, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
