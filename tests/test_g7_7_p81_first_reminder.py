@@ -16,6 +16,8 @@ import pytest
 
 from pitboard import cli, render, store as s
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 A = ("00000000-0000-4000-8000-000000000081", "API Server", "api-server")
 B = ("00000000-0000-4000-8000-000000000082", "Web Shop", "web-shop")
 FIRST = ("This lane has recorded nothing yet. If something already waits on the operator from before now (a question, "
@@ -74,6 +76,12 @@ def test_G7_7_P81_the_first_reminder_of_a_lane_with_no_log_says_to_record_what_a
         faults.append("a lane whose log holds nothing open: said")
     if FIRST not in said("session-start", B):                            # another lane's log is not this lane's
         faults.append("a second lane with no log of its own: not said")
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:   # (b): what was seen, said plainly there
+        text = " ".join(f.read().split())
+    for words in ("where a team keeps another list for you", "sending your steps to that list over a shared board",
+                  "recording no ask"):
+        if words not in text:
+            faults.append(f"the README does not say: {words}")
     assert not faults, "\n".join(faults)
 
 

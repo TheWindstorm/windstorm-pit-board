@@ -59,6 +59,11 @@ def test_G7_P33_the_log_is_rotated_at_1_mb_and_three_old_files_are_kept(logs):
         assert old.read_bytes() == kept[n], (k, n)           # byte for byte what the log held when it was full
         assert stat.S_IMODE(old.stat().st_mode) == 0o600
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:       # the README names it as what stays, and
+        said = " ".join(f.read().split())                                    # says the bound
+    for words in ("the log of what Pit Board did on this computer (`logs/`", "`logs/pitboard.log` is rotated at 1 MB, "
+                  "and the three files before it are kept beside it (`pitboard.log.1` to `pitboard.log.3`)"):
+        assert words in said, words
 
 
 WRITER = """
