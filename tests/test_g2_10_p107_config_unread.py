@@ -37,8 +37,14 @@ def run(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
+def piped(monkeypatch, obj, *argv):
+    """A run as Claude Code makes it: one JSON object on the standard input."""
+    monkeypatch.setattr(cli.sys, "stdin", io.StringIO(json.dumps(obj)))
+    return run(*argv)
+
+
 @pytest.mark.parametrize("fault", ["not JSON", "no read permission", "not an object"])
-def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(made, fault):
+def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(made, fault, monkeypatch):
     home, cfg = made
     if fault == "no read permission" and os.geteuid() == 0:
         pytest.skip("root reads a file with mode 000")
@@ -67,6 +73,17 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
         rc, out, err = run("add", "--lane", "api", "--title", "is an ask kept with a config that cannot be read?",
                            "--suggested", "yes")
         assert rc == 0 and "A1 recorded" in out, (out, err)         # an ask is never lost to a config fault
+        # the hooks and the status line go on with the defaults, and none of them adds a line about the config
+        of = {"session_id": "00000000-0000-4000-8000-000000000107", "session_title": "Api", "cwd": str(home)}
+        rc, out, err = piped(monkeypatch, {**of, "hook_event_name": "SessionStart", "source": "startup"},
+                             "hook", "session-start")
+        assert rc == 0 and "A1" in out and "config file" not in out and SAID not in out, (out, err)
+        for _ in range(2):                                           # every prompt, not only the first
+            rc, out, err = piped(monkeypatch, {**of, "hook_event_name": "UserPromptSubmit",
+                                               "prompt": "go on with the tests"}, "hook", "user-prompt-submit")
+            assert (rc, out, err) == (0, "", "")
+            rc, out, err = piped(monkeypatch, {}, "status", "--lane", "api", "--plain")
+            assert (rc, err) == (0, "") and out.endswith(" 1 ask (word) · oldest under 1 min") and "\n" not in out, out
         assert (os.stat(cfg).st_mode & 0o777, os.stat(cfg).st_size, os.stat(cfg).st_mtime_ns) == before
     finally:
         os.chmod(cfg, 0o600)
