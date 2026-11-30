@@ -186,6 +186,8 @@ def whole_problems(w):
             out.append(f"{r.get('id')}: kind, when given, must be 'guard'")
         if "proven_after_release" in r and not str(r["proven_after_release"] or "").strip():   # plan 1.29, P18
             out.append(f"{r.get('id')}: proven_after_release, when given, names the reason")
+        if r.get("proof_owed") is not None and not isinstance(r["proof_owed"], str):   # P74: words, or nothing
+            out.append(f"{r.get('id')}: proof_owed, when given, is words")
         # a promise whose words changed after the row was written says so in a field of its own: which part, the day,
         # by whose word. `moved_why` keeps its one job, a moved date.
         if "promise_changed" in r and not re.search(r"\bPart \([a-z]\).* changed on 20[0-9]{2}-[0-9]{2}-[0-9]{2} by ",
@@ -240,8 +242,26 @@ def not_run_here(w):
 
 
 def unproven_problems(w):
-    return [f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"
-            for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and not r.get("proven")]
+    """P74: a row due in an earlier version is proven when its proven line is not empty and its proof_owed, what is
+    still to be seen on a real machine, holds nothing (absent, empty or spaces). No word in the proven line decides."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if _v(r["ship_in"]) < w["version"]:
+            owed = r["proof_owed"].strip() if isinstance(r.get("proof_owed"), str) else str(r.get("proof_owed") or "")
+            if not str(r.get("proven") or "").strip():
+                out.append(f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"
+                           + (f"; owed: {owed}" if owed else ""))
+            elif owed:
+                out.append(f"{r['id']} was due in {r['ship_in']} and part of its proof is owed: {owed}")
+    return out
+
+
+def unissued_problems(w):
+    """P77: a row not yet built (it names no test) carries its tracking issue, whatever version it is due in."""
+    return [f"{r['id']} is due in {r['ship_in']}, is not built, and has no issue. Give it its tracking issue."
+            for r in w["doc"]["rows"]
+            if not str(r.get("test") or "").strip()
+            and (isinstance(r.get("issue"), bool) or not str(r.get("issue") or "").strip() or str(r["issue"]).strip() == "0")]
 
 
 def moved_problems(w):
@@ -436,6 +456,50 @@ def test_G21_14_the_version_after_needs_proof_on_a_real_machine():
                if x.startswith("PX ")]
     assert len(planted) == 1                                                     # the next version is refused
     assert unproven_problems(_planted(w, proven="", first_ship_in=now, ship_in=now)) == []   # its own version is not
+
+
+def test_G21_14_P74_a_proven_line_that_still_owes_part_is_not_proof():
+    """P74: the gate after a release reads proof_owed. The file's own rows first: none past due owes unseen, and the
+    gate sees what is set on one. Then rows made here."""
+    w = _world()
+    assert unproven_problems(w) == []
+    past = next(r for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and r.get("proven"))
+    p = copy.deepcopy(w)
+    next(r for r in p["doc"]["rows"] if r["id"] == past["id"])["proof_owed"] = "the Mac half"
+    got = unproven_problems(p)
+    assert len(got) == 1 and got[0].startswith(past["id"] + " ") and "the Mac half" in got[0], got
+    for word in ("", "  ", None):                                 # nothing owed
+        assert unproven_problems(_planted(w, proof_owed=word)) == [], word
+    assert "PX: proof_owed, when given, is words" in whole_problems(_planted(w, proof_owed=["the Mac half"]))
+    assert "PX: proof_owed, when given, is words" not in whole_problems(_planted(w, proof_owed=""))
+    got = unproven_problems(_planted(w, proven="seen on Linux", proof_owed="a round on a Mac"))
+    assert len(got) == 1 and got[0].startswith("PX ") and "a round on a Mac" in got[0], got
+    got = unproven_problems(_planted(w, proven="", proof_owed="a round on a Mac"))
+    assert len(got) == 1 and "a round on a Mac" in got[0] and "no real machine" in got[0], got
+    assert unproven_problems(_planted(w, proven="   ")) != []
+    assert unproven_problems(_planted(w, proven="Seen on Linux; not proven yet on a Mac.")) == []   # words decide nothing
+    now = ".".join(str(n) for n in w["version"])
+    assert unproven_problems(_planted(w, proof_owed="a round on a Mac", first_ship_in=now, ship_in=now)) == []
+
+
+def test_G21_14_P77_a_row_not_yet_built_carries_its_issue():
+    """P77: from 0.1.5, a row that is not built names its issue, in this version and in every later one."""
+    w = _world()
+    assert unissued_problems(w) == []
+    later = dict(test="", proven="", first_ship_in="99.0.0", ship_in="99.0.0")
+    for empty in (None, "", " ", 0, "0"):
+        got = unissued_problems(_planted(w, issue=empty, **later))
+        assert len(got) == 1 and got[0].startswith("PX "), (empty, got)
+    for given in (227, "227"):
+        assert unissued_problems(_planted(w, issue=given, **later)) == [], given
+    now = ".".join(str(n) for n in w["version"])
+    got = unissued_problems(_planted(w, test="", issue="", first_ship_in=now, ship_in=now))      # in this version too
+    assert len(got) == 1 and got[0].startswith("PX "), got
+    p = _planted(w, **later)
+    p["doc"]["rows"][-1].pop("issue", None)                       # no field at all
+    assert len(unissued_problems(p)) == 1
+    assert unissued_problems(_planted(w, issue="", test="test_G10_5_wrapper_joins_the_operator_line_and_the_segment",
+                                      first_ship_in="99.0.0", ship_in="99.0.0")) == []   # built: not looked at here
 
 
 def test_G21_14_a_date_moves_only_with_a_reason_and_a_persons_row_only_by_their_word():
