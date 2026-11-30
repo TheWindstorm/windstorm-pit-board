@@ -1258,8 +1258,9 @@ CSV_TEXT_FIRST = ("=", "+", "-", "@", "\t", "\r", "'")
 
 def csv_cell(value):
     """P125: one cell of the CSV export. A text that begins with one of CSV_TEXT_FIRST gets one ' before it, so that
-    a spreadsheet program shows the words as text; a program that reads the file takes one ' off every cell that
-    begins with one (a text that begins with ' gets one too, so that this one rule gives every text back).
+    a spreadsheet program shows the words as text (the mark may show); a program that reads the file takes one '
+    off every cell that begins with one (a text that begins with ' gets one too, so that this one rule gives every
+    text back).
     A field with nothing in it (None) is left to the writer, which writes an empty cell."""
     if isinstance(value, (list, dict)):
         return json.dumps(value, ensure_ascii=False)
