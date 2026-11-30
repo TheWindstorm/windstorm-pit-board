@@ -24,8 +24,11 @@ sees the modes a real run makes. A test that leaves the process umask changed fa
 is put back for the next one; a fixture that leaves it changed is an error at its test's teardown. The gate test is
 tests/test_g20_3_p116_umask.py.
 
-The width. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never widens a
-test's output (a test that wants a width sets its own).
+The width and the temp path. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never
+widens a test's output (a test that wants a width sets its own). The run's temporary folders sit under a short base
+of the suite's own (the temp folder when its path is short, else /tmp, else the temp folder), so a line a test holds
+to a width is not cut by a long temp path. A run given --basetemp keeps it; when a test fails and the base is longer
+than SHORT_BASE characters, its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
 import shutil
@@ -54,6 +57,17 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
     os.environ.pop(_k, None)
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
+SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
+
+
+def _short_root():
+    """The temp folder when its real path is short, else /tmp when it can be written, else the temp folder."""
+    tmp = os.path.realpath(tempfile.gettempdir())
+    if len(tmp) + 13 <= SHORT_BASE or not os.path.isdir("/tmp") or not os.access("/tmp", os.W_OK | os.X_OK):
+        return tmp
+    return os.path.realpath("/tmp")
+
+
 _SYSTEM = ("claude", "tmux", "crontab", "systemctl", "loginctl", "launchctl")
 _STUBS = os.path.join(_SESSION_TMP, "stubs")
 os.makedirs(_STUBS)
@@ -157,6 +171,14 @@ def _guard_says(hits):
             + "; ".join(hits[:5]) + (f"; and {len(hits) - 5} more" if len(hits) > 5 else ""))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp."""
+    if not config.option.basetemp:
+        config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
+        _seen["made_base"] = os.path.dirname(config.option.basetemp)
+
+
 @pytest.fixture(autouse=True)
 def _no_runners_width(monkeypatch):
     monkeypatch.delenv("COLUMNS", raising=False)
@@ -193,6 +215,12 @@ def pytest_runtest_makereport(item, call):
     if call.when == "call" and _seen["hits"] and rep.passed:
         rep.outcome, rep.longrepr = "failed", _guard_says(_seen["hits"])
         _seen["hits"] = []                              # said once, in the test's own result
+    if rep.failed and call.when == "call":
+        base = os.path.realpath(str(item.config.option.basetemp or ""))
+        if len(base) > SHORT_BASE:
+            rep.sections.append(("the temp path", f"this run's base temp path is {len(base)} characters long, over "
+                                 f"the {SHORT_BASE} the suite is written for: a line held to a width may be cut by "
+                                 "the path alone"))
     if call.when == "call" and _seen["umask"]:
         if rep.passed:
             rep.outcome, rep.longrepr = "failed", _umask_says(*_seen["umask"])
@@ -201,6 +229,8 @@ def pytest_runtest_makereport(item, call):
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)
+    if _seen.get("made_base"):
+        shutil.rmtree(_seen["made_base"], ignore_errors=True)
 
 
 if ROOT not in sys.path:

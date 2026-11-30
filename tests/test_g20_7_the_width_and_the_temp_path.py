@@ -1,6 +1,8 @@
-"""The suite's width and temp path (tests/conftest.py). A CI step sets COLUMNS for its own log; it may not change what
-a test sees. Planted here in a copy of the suite's conftest run by its own pytest: a test sees no COLUMNS of the
-runner's."""
+"""The suite's width and temp path (tests/conftest.py). A CI step sets COLUMNS for its own log, and a Mac's temp
+folder has a long path; neither may change what a test sees. Planted here, each in a copy of the suite's conftest run
+by its own pytest: a test sees no COLUMNS of the runner's; a run with a long temp folder and no --basetemp gets a
+short base of the suite's own; a failed test whose base is long says so in its report, and one whose base is short
+does not."""
 import os
 import shutil
 import subprocess
@@ -13,6 +15,15 @@ PLANTED = '''import os
 
 def test_sees_no_columns_of_the_runners():
     assert "COLUMNS" not in os.environ, os.environ.get("COLUMNS")
+
+
+def test_the_base_is_short(tmp_path_factory):
+    base = os.path.realpath(str(tmp_path_factory.getbasetemp()))
+    assert len(base) <= 32, (len(base), base)
+
+
+def test_fails_on_purpose():
+    assert False, "planted"
 '''
 
 
@@ -41,3 +52,28 @@ def test_G20_7_a_test_sees_no_COLUMNS_of_the_runners(tmp_path):
     out = run(root, dict(os.environ, COLUMNS="4096"), "-k", "columns", "--basetemp", str(tmp_path / "b"))
     assert verdict(out, "test_sees_no_columns_of_the_runners") == ["PASSED"], out[-3000:]
 
+
+def test_G20_7_a_long_temp_folder_gives_a_short_base_of_the_suites_own(tmp_path):
+    root = plant(tmp_path)
+    long_tmp = tmp_path / ("a-temp-folder-whose-path-is-long-as-a-macs-is-" + "x" * 30)
+    long_tmp.mkdir()
+    out = run(root, dict(os.environ, TMPDIR=str(long_tmp)), "-k", "base")
+    assert verdict(out, "test_the_base_is_short") == ["PASSED"], out[-3000:]
+    assert not [p for p in os.listdir(str(long_tmp)) if p.startswith("pb")], os.listdir(str(long_tmp))
+
+
+def test_G20_7_a_failed_test_with_a_long_base_says_so_and_with_a_short_one_does_not(tmp_path):
+    root = plant(tmp_path)
+    long_base = tmp_path / ("a-base-temp-path-longer-than-the-suite-is-written-for-" + "y" * 20) / "b"
+    out = run(root, dict(os.environ), "-k", "on_purpose", "--basetemp", str(long_base))
+    assert verdict(out, "test_fails_on_purpose") == ["FAILED"], out[-3000:]
+    assert "the temp path" in out and "characters long, over the 32 the suite is written for" in out, out[-3000:]
+    short_base = "/var/tmp" if os.path.isdir("/var/tmp") else str(tmp_path)
+    made = os.path.realpath(__import__("tempfile").mkdtemp(prefix="pb", dir=short_base))
+    try:
+        out = run(root, dict(os.environ), "-k", "on_purpose", "--basetemp", os.path.join(made, "b"))
+        assert verdict(out, "test_fails_on_purpose") == ["FAILED"], out[-3000:]
+        if len(os.path.join(made, "b")) <= 32:
+            assert "characters long, over the" not in out, out[-3000:]
+    finally:
+        shutil.rmtree(made, ignore_errors=True)
