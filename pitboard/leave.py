@@ -425,6 +425,66 @@ def claude_path():
     return _FOUND[path]
 
 
+# P58: Claude Code's own install places. Under the home folder: its installer's (its own versions too), the older
+# local install, and npm's with a prefix of the person's. On the system: npm's, a package's, Homebrew's.
+HOME_PLACES = (os.path.join(".local", "bin"), os.path.join(".claude", "local"),
+               os.path.join(".claude", "local", "node_modules", ".bin"), os.path.join(".npm-global", "bin"))
+HOME_VERSIONS = os.path.join(".local", "share", "claude", "versions")      # each entry is the program itself
+HOME_NODES = os.path.join(".nvm", "versions", "node")                      # each entry is a node with its own bin/
+SYSTEM_PLACES = ("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin")
+
+
+def _runs(path):
+    """P58: is a program at this path? True, False (nothing is there), or Unread: a thing there that could not be
+    looked at, or is not a program, or is a link that leads nowhere. Only False is "not here"."""
+    try:
+        st = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        if os.path.islink(path):
+            raise Unread(f"{path} is a link that leads nowhere")
+        return False
+    except OSError as e:
+        raise Unread(f"{path} could not be looked at ({type(e).__name__})")
+    if not stat.S_ISREG(st.st_mode) or not os.access(path, os.X_OK):
+        raise Unread(f"{path} is there and is not a program this account can run")
+    return True
+
+
+def _entries(path):
+    """P58: the names in a folder; none where there is no folder; Unread where it cannot be listed."""
+    try:
+        return sorted(os.listdir(path))
+    except (FileNotFoundError, NotADirectoryError):
+        if os.path.islink(path):
+            raise Unread(f"{path} is a link that leads nowhere")
+        return []
+    except OSError as e:
+        raise Unread(f"{path} could not be read ({type(e).__name__})")
+
+
+def claude_place():
+    """P58: where Claude Code is when it was not run: (its path, None) at one of its own install places or in a folder
+    of the PATH; (None, None) when every place was looked at and it is in none; (None, why) when one could not be
+    looked at. A folder of the PATH that cannot be looked at is such a place: which() passes over it."""
+    here, why = _home_dir(), None
+    path = (person_env() or os.environ).get("PATH") or os.defpath
+    folders = [os.path.abspath(d or os.curdir) for d in path.split(os.pathsep)]
+    folders += [os.path.join(here, d) for d in HOME_PLACES] + list(SYSTEM_PLACES)
+    places = [os.path.join(d, "claude") for d in dict.fromkeys(folders)]
+    for tree, tail in ((HOME_VERSIONS, ()), (HOME_NODES, ("bin", "claude"))):
+        try:
+            places += [os.path.join(here, tree, n, *tail) for n in reversed(_entries(os.path.join(here, tree)))]
+        except Unread as e:
+            why = why or str(e)
+    for place in places:
+        try:
+            if _runs(place):
+                return place, None
+        except Unread as e:
+            why = why or str(e)
+    return None, why
+
+
 def other_config():
     """P56: the config folder the person's environment names for Claude Code (CLAUDE_CONFIG_DIR) when it is not the
     one whose plugin list Pit Board reads (claude_dir); else None. `claude plugin` is never run where it is set."""
@@ -977,7 +1037,7 @@ def _drop(d, home, plugin, strip_env=True):
     return d
 
 
-def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False):
+def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False, homes=None):
     """Uninstall the plugin from one folder and put its settings back (G18.1 folder mode, now G18.3's).
     Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read.
     P23: the folder's settings are read before anything is started; where the file, or its statusLine.command, could
@@ -1016,7 +1076,10 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     named = other_config()                                    # P56: claude is not run; said as that, in both runs
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
-        census.gone(f"Pit Board in {folder}", ("its settings back" if named else
+        not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
+        if not_here:                                          # P58: as --apply says it
+            census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, by_hand.split(" && ", 1)[1], folder))
+        census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back") + (f"; {via}" if via else ""))
         if named:
@@ -1042,6 +1105,9 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.gone(f"plugin {plugin} in {folder}")
         if went is not None:
             went.append(plugin)
+    elif missing and homes is not None:                       # P58: the leave's own three answers
+        out.append(f"plugin {plugin}: {NO_CLAUDE}")
+        census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, by_hand.split(" && ", 1)[1], folder))
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
         census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
@@ -1842,7 +1908,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue
         seen_folders.add(real)
         try:
-            lines, h = folder_undo(real, run=run, census=census, apply=apply, went=went)
+            lines, h = folder_undo(real, run=run, census=census, apply=apply, went=went, homes=homes)
             out += lines
             if h not in homes:
                 homes.append(h)
@@ -1932,6 +1998,10 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue
         if not apply:
             exe = claude_path()                               # P56: the claude it runs, named
+            if exe is None and claude_place() == (None, None):                        # P58: as --apply says it
+                census.kept(f"plugin {name} ({scope or 'user'} scope)",
+                            *no_claude(census, homes, cmd, where if where != _home_dir() else None))
+                continue
             census.gone(f"plugin {name} ({scope or 'user'} scope)", f"{_shell(exe)}{cmd[len('claude'):]}" if exe
                         else cmd)                     # a line to type as it is (P96); the apply says what is not found
             continue
@@ -1949,7 +2019,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             went.append(name)
         elif missing:                                         # P58's first half (0.1.3): a step the person can take
             out.append(f"plugin {name} ({scope or 'user'} scope): the claude command is not on the PATH")
-            census.kept(f"plugin {name} ({scope or 'user'} scope)", _no_claude_line(census, homes), INCOMPLETE)
+            census.kept(f"plugin {name} ({scope or 'user'} scope)",
+                        *no_claude(census, homes, cmd, where if where != _home_dir() else None))
         else:
             out.append(f"plugin {name} ({scope or 'user'} scope): uninstall said:\n{tail}")
             census.kept(f"plugin {name} ({scope or 'user'} scope)", f"run yourself: {cmd}", INCOMPLETE)
@@ -1984,15 +2055,41 @@ def _pass(apply, folder, run):
         return [], [], census, homes
 
 
+def no_claude(census, homes, cmd, where=None):
+    """P58: `claude` did not run. (why, code) of the plugin's kept row, in one of three answers. It is at a place of its
+    own: that path and the one line. It is nowhere: Claude Code is not on the account, so nothing is unfinished; what
+    is Claude Code's stays, with the line for the day it comes back. A place could not be looked at, or it is on the
+    PATH after all: never "not here", and the 0.1.3 line."""
+    place, why = claude_place()
+    path = (person_env() or os.environ).get("PATH") or os.defpath
+    again = _again(homes)
+    cd = f"cd {_shell(where)} && " if where else ""
+    if place and os.path.dirname(place) not in [os.path.abspath(d or os.curdir) for d in path.split(os.pathsep)]:
+        return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
+                f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
+    if place or why:
+        return _no_claude_line(census, homes) + (f". {why}, so Pit Board cannot tell that Claude Code is not here"
+                                                 if why and not place else ""), INCOMPLETE
+    cdir = _short(os.path.join(claude_dir(), "plugins"))
+    return ("Claude Code is not on this account: it is on no folder of the PATH and at none of its install places. Its "
+            f"own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
+            f"Code comes back, take them off with this line:\n{cd}{cmd}", 0)
+
+
+def _again(homes):
+    """P58: the copy to run again: one that is there, of the home this call acted for first, else of another (P96)."""
+    there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
+    mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
+    there.sort(key=lambda h: os.path.realpath(h) != mine)
+    return _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"
+
+
 def _no_claude_line(census, homes):
     """P58 (0.1.3 half): with no `claude` on the PATH the leave cannot take Claude Code's own entry for the plugin
     off, and "run yourself: claude plugin uninstall" would be a step the person cannot take. Say what was not found,
     what is already done, what stays and where, and the one step there is."""
     back = any(st == "gone" and w.startswith("status line setting in ") for st, w, _ in census.rows)
-    there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]   # P58: a copy that is there:
-    mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())         # the home this call acted for
-    there.sort(key=lambda h: os.path.realpath(h) != mine)                              # first, else another that is
-    again = _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"                  # P96
+    again = _again(homes)
     return ("The claude command was not found on the PATH, so Claude Code's own entry for the plugin stays"
             + ("; your status line is already back" if back else "")
             + ", and Pit Board's files stay where the line below says. If Claude Code is still on this account, put "

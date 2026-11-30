@@ -172,6 +172,8 @@ def test_G21_4_P134_and_P58_where_claude_was_not_found_the_sentence_names_a_copy
         tmp_path, monkeypatch, which):
     def line_of(w):
         monkeypatch.setenv("PATH", NO_CLAUDE_PATH)           # no `claude` here: the leave says the one step there is
+        (w.home / ".local" / "bin").mkdir(parents=True, exist_ok=True)
+        os.symlink(w.home / "nowhere", w.home / ".local" / "bin" / "claude")    # P58: and it cannot be told that it is not
         code, said = run("uninstall", "--apply")
         found = re.search(r"put its claude command on the PATH and run (\S+) uninstall --apply ", " ".join(said.split()))
         assert code == L.INCOMPLETE and found, (code, said)

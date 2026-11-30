@@ -185,6 +185,16 @@ def _no_runners_width(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_machines_claude(monkeypatch):
+    """P58: which programs the machine has in its system places is never a test's input (P51)."""
+    try:
+        import pitboard.leave
+    except ModuleNotFoundError:                               # a planted folder of a nested run holds no Pit Board
+        return
+    monkeypatch.setattr(pitboard.leave, "SYSTEM_PLACES", ())
+
+
+@pytest.fixture(autouse=True)
 def _own_home_only(request):
     _seen.update(test=request.node.nodeid, hits=[], umask=None)
     found = _umask_now()
