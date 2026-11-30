@@ -6,6 +6,7 @@ and no next step; one that could not be written (the file 444 in a 555 folder) w
 the config file, the launcher copies, the wrapper and setup's record were written, and setup said "unexpected error".
 Each case here takes the permission away and reads the words and the home.
 """
+import errno
 import io
 import json
 import os
@@ -170,8 +171,12 @@ def test_G18_1_P65_a_settings_file_setup_does_not_write_is_not_asked(world):
 
 def tmp_is_a_folder(home, sp, monkeypatch):
     """The name setup writes its new file under is taken by a folder: the system refuses the write."""
-    os.mkdir(f"{sp}.{os.getpid()}.tmp")
-    return "Is a directory", False
+    tmp = f"{sp}.{os.getpid()}.tmp"
+    os.mkdir(tmp)
+    with pytest.raises(OSError) as e:                      # what setup does first to that name; the system's own word
+        os.unlink(tmp)                                     # for it is not the same on every system
+    assert e.value.errno in (errno.EISDIR, errno.EPERM), e.value      # no third error becomes the expected text
+    return e.value.strerror, False
 
 
 def permission_goes_at_the_write(home, sp, monkeypatch):

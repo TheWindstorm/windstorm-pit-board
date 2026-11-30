@@ -6,6 +6,7 @@ steps, the apply made Pit Board's home and five more things, then stopped with "
 that six steps were done, nor that the settings file was unchanged, nor how to take the steps back. P65's test holds
 the settings file's cases; this one holds Pit Board's home, and the words of a stop after a write.
 """
+import errno
 import io
 import json
 import os
@@ -127,7 +128,11 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
         pytest.skip("root reads and writes whatever the mode")
     home = world
     sp = home / ".claude" / "settings.json"
-    os.mkdir(f"{sp}.{os.getpid()}.tmp")
+    tmp = f"{sp}.{os.getpid()}.tmp"
+    os.mkdir(tmp)
+    with pytest.raises(OSError) as e:                      # what setup does first to that name; the system's own word
+        os.unlink(tmp)                                     # for it is not the same on every system
+    assert e.value.errno in (errno.EISDIR, errno.EPERM), e.value      # no third error becomes the expected text
     before = listing(home)
     plan = [f"{n}. {it['item']}: {it['path']}" for n, it in enumerate(             # the plan's own numbers and names
         json.loads(run("setup", "--minimal", "--json")[1])["data"]["items"], 1)]
@@ -136,7 +141,7 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
     assert (code, out) == (6, ""), (code, out, err)
     assert err == ("pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.\n"
                    "  where: ~/.claude/settings.json\n"
-                   "  why: Is a directory\n"
+                   f"  why: {e.value.strerror}\n"
                    "Written before the stop, and left on disk:\n"
                    + "".join(f"  {ln}\n" for ln in plan[:6]).replace(str(home), "~")
                    + "  the record of what setup did: ~/pb/setup-record.json\n"
