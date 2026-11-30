@@ -7,6 +7,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -16,6 +17,7 @@ from pitboard import cli, leave as L
 NAME = "windstorm-pit-board@thewindstorm"
 OWN_LINE = f"claude plugin uninstall {NAME} --scope user"
 ASKS = "".join(json.dumps(e) + "\n" for e in ({"type": "asked", "uid": "u1"}, {"type": "asked", "uid": "u2"}))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUN = '#!/bin/sh\nexit 0\n'
 
 
@@ -95,7 +97,7 @@ def test_G18_3_P58_with_claude_code_gone_the_leave_is_whole_and_what_is_claude_c
     assert json.loads((home / ".claude" / "settings.json").read_text())["statusLine"]["command"] == "echo mine"
     for text in (plan, out):
         said = flat(text)
-        assert f"kept: plugin {NAME} (user scope) (Claude Code is not on this account" in said, said
+        assert f"kept: plugin {NAME} (user scope) (Claude Code was not found on this account" in said, said
         assert OWN_LINE in said and "comes back" in said and "~/.claude/plugins" in said, said
         assert "run yourself" not in said and "would go: plugin" not in said and "gone: plugin" not in said, said
     assert [r for r in rows_of(out) if r.strip() == OWN_LINE], out                     # the line stands on its own
@@ -103,6 +105,8 @@ def test_G18_3_P58_with_claude_code_gone_the_leave_is_whole_and_what_is_claude_c
 
 
 @pytest.mark.parametrize("place", [".local/bin", ".claude/local", ".claude/local/node_modules/.bin", ".npm-global/bin",
+                                   ".bun/bin", ".volta/bin", "Library/pnpm", ".local/share/pnpm", ".asdf/shims",
+                                   ".nix-profile/bin", "n/bin",
                                    ".local/share/claude/versions", ".nvm/versions/node", "system"])
 def test_G18_3_P58_at_an_install_place_the_path_and_the_one_line_are_named_and_nothing_of_pit_boards_goes(
         home, tmp_path, monkeypatch, place):
@@ -130,7 +134,7 @@ def test_G18_3_P58_at_an_install_place_the_path_and_the_one_line_are_named_and_n
     line = f"{shown} plugin uninstall {NAME} --scope user && ~/.pitboard/bin/pitboard uninstall --apply"
     assert [r for r in rows_of(out) if r.strip() == line], out                         # one line to type, whole
     assert (home / ".pitboard" / "bin" / "pitboard").exists() and asks_kept(home)      # the copy the line runs is there
-    assert "Claude Code is not on this account" not in said
+    assert "Claude Code was not found on this account" not in said
 
 
 def lock(path):
@@ -151,6 +155,13 @@ UNREAD = {
         lambda h: link(h / ".local" / "share" / "claude" / "versions", h / "nowhere"),
     "a file that is not a program": lambda h: plain(h / ".local" / "bin" / "claude"),
     "a folder where the program is": lambda h: (h / ".local" / "bin" / "claude").mkdir(parents=True),
+    "a folder on the way that is a link that leads nowhere: .local/bin": lambda h: link(h / ".local" / "bin", h / "gone"),
+    "a folder on the way that is a link that leads nowhere: .local": lambda h: link(h / ".local", h / "gone"),
+    "a folder on the way that is a link through a file": lambda h: link(h / ".local", h / ".claude" / "settings.json" / "x"),
+    "a tree that is a link that leads nowhere: .nvm": lambda h: link(h / ".nvm", h / "gone"),
+    "a tree that is a link that leads nowhere: .local/share/claude":
+        lambda h: link(h / ".local" / "share" / "claude", h / "gone"),
+    "a link on the way that leads to itself": lambda h: link(h / ".npm-global", h / ".npm-global"),
     "a link that leads to itself": lambda h: link(h / ".local" / "bin" / "claude", h / ".local" / "bin" / "claude"),
 }
 
@@ -168,11 +179,11 @@ def plain(path):
 
 def stays(home, out):
     said = flat(out)
-    assert "Claude Code is not on this account" not in said, said
+    assert "Claude Code was not found on this account" not in said, said
     assert (home / ".pitboard" / "bin" / "pitboard").exists(), out                     # the way to run it again stays
     assert (home / ".pitboard" / "pitboard" / "leave.py").exists(), out
     assert asks_kept(home), out
-    assert "put its claude command on the PATH" in said and "cannot tell that Claude Code is not here" in said, said
+    assert "put its claude command on the PATH" in said and "does not take Claude Code for gone" in said, said
 
 
 @pytest.mark.parametrize("what", sorted(UNREAD))
@@ -188,14 +199,30 @@ def test_G18_3_P58_a_place_that_could_not_be_read_is_never_taken_as_not_here(hom
 
 
 @pytest.mark.parametrize("what", ["a folder of the PATH that may not be entered", "a file on the PATH that is no program",
-                                  "a system place that may not be entered"])
+                                  "a system place that may not be entered", "a folder of the PATH that leads nowhere",
+                                  "a folder on the way to a folder of the PATH leads nowhere",
+                                  "a folder of the PATH through a link and back"])
 def test_G18_3_P58_a_place_outside_the_home_that_could_not_be_read_is_never_taken_as_not_here(
         home, tmp_path, monkeypatch, what):
     at = tmp_path / "at"
     at.mkdir()
     if what.startswith("a file"):
         plain(at / "claude")
-    if what.startswith("a system"):
+    if what.startswith("a folder on the way"):
+        at = tmp_path / "gone-link"
+        os.symlink(tmp_path / "nowhere", at)
+        monkeypatch.setenv("PATH", f"{at / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}")
+    elif what.endswith("leads nowhere"):
+        at = tmp_path / "gone-link"
+        os.symlink(tmp_path / "nowhere", at)
+        monkeypatch.setenv("PATH", f"{at}{os.pathsep}{NO_CLAUDE_PATH}")
+    elif what.endswith("and back"):                          # link/.. is the folder above what the link leads to,
+        (tmp_path / "far" / "deep").mkdir(parents=True)       # not the folder the link stands in
+        (tmp_path / "far" / "bin").mkdir()
+        plain(tmp_path / "far" / "bin" / "claude")
+        os.symlink(tmp_path / "far" / "deep", tmp_path / "lnk")
+        monkeypatch.setenv("PATH", f"{tmp_path / 'lnk'}/../bin{os.pathsep}{NO_CLAUDE_PATH}")
+    elif what.startswith("a system"):
         monkeypatch.setattr(L, "SYSTEM_PLACES", (str(at),))
     else:
         monkeypatch.setenv("PATH", f"{at}{os.pathsep}{NO_CLAUDE_PATH}")                # which() passes over such a one
@@ -206,7 +233,80 @@ def test_G18_3_P58_a_place_outside_the_home_that_could_not_be_read_is_never_take
         assert code == L.INCOMPLETE, out
         stays(home, out)
     finally:
-        at.chmod(0o700)
+        if at.is_dir():
+            at.chmod(0o700)
+
+
+@pytest.mark.parametrize("name", ["CLAUDECODE"])
+@pytest.mark.parametrize("handed", [False, True])
+def test_G18_3_P58_inside_a_claude_code_session_it_is_never_taken_for_gone(home, monkeypatch, name, handed):
+    """A person asks Claude to take Pit Board off and the leave runs in its session: every place is empty, and Claude
+    Code is here all the same. Seen in the environment as it is, and in the one the launcher was handed (P56)."""
+    if handed:
+        monkeypatch.setattr(L, "person_env", lambda: {"PATH": NO_CLAUDE_PATH, "HOME": str(home), name: "1"})
+    else:
+        monkeypatch.setenv(name, "1")
+    code, out = leave("--apply")
+    assert code == L.INCOMPLETE, out
+    stays(home, out)
+    assert f"({name} is set)" in flat(out), out
+
+
+def test_G18_3_P58_a_current_folder_that_is_gone_and_a_path_that_names_it_is_never_not_here(home, tmp_path, monkeypatch):
+    """The PATH holds a relative folder and the current folder has been removed: that place could not be looked at."""
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("PATH", f"bin{os.pathsep}{NO_CLAUDE_PATH}")
+    cwd.rmdir()
+    code, out = leave("--apply")
+    assert code == L.INCOMPLETE, out
+    stays(home, out)
+
+
+def test_G18_3_P58_a_current_folder_that_is_gone_does_not_hide_the_place_claude_code_is_at(home, tmp_path, monkeypatch):
+    exe = program(home / ".local" / "bin" / "claude")
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("PATH", f"bin{os.pathsep}{NO_CLAUDE_PATH}")
+    cwd.rmdir()
+    code, out = leave("--apply")
+    assert code == L.INCOMPLETE and f"it is at {str(exe).replace(str(home), '~')}" in flat(out), out
+    assert "take them off with this line" not in flat(out), out
+
+
+@pytest.mark.parametrize("what", ["a part under a folder that may not be entered", "a link into such a folder"])
+def test_G18_3_P58_a_part_of_the_way_that_cannot_be_looked_at_is_unread(home, tmp_path, what):
+    """The walk itself: a place can change between the first look, which said "not there", and the walk over its parts."""
+    shut = tmp_path / "shut"
+    shut.mkdir()
+    link(tmp_path / "way", shut / "inside")
+    shut.chmod(0)
+    try:
+        with pytest.raises(L.Unread):
+            L._leads_nowhere(str((shut if what.startswith("a part") else tmp_path / "way") / "inside" / "claude"))
+    finally:
+        shut.chmod(0o700)
+
+
+def test_G18_3_P58_the_launcher_drops_the_name_and_the_leave_still_sees_the_session(home):
+    """The launcher keeps only named variables (P56), so the name is gone from the process's own environment by then:
+    it is read in the one the launcher was handed. Every place is empty here, the machine's own ones too."""
+    code = ("import os, sys, __main__\n"
+            f"sys.path.insert(0, {ROOT!r})\n"
+            "from pitboard import launch, leave\n"
+            "leave.SYSTEM_PLACES = ()\n"
+            "launch.keep_named()\n"
+            "__main__.HANDED = launch.HANDED\n"
+            "assert 'CLAUDECODE' not in os.environ\n"
+            "sys.exit(leave.main(['--apply']))\n")
+    env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}
+    for extra, want in (({"CLAUDECODE": "1"}, L.INCOMPLETE), ({}, 0)):      # last: without it the leave is whole
+        r = subprocess.run([sys.executable, "-B", "-c", code],
+                           capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env={**env, **extra})
+        assert r.returncode == want, (extra, r.stdout, r.stderr)
+        assert (home / ".pitboard" / "bin" / "pitboard").exists() == bool(extra) and asks_kept(home), r.stdout
 
 
 def test_G18_3_P58_a_place_is_looked_at_and_never_run(home):
@@ -231,12 +331,12 @@ def test_G18_3_P58_a_folder_install_the_settings_go_back_and_the_line_names_the_
     code, plan = leave()
     line = f"cd ~/lane && claude plugin uninstall {NAME} --scope local"
     if gone:                                                  # the plan names the same: kept, with the line
-        assert code == 0 and line in flat(plan) and "Claude Code is not on this account" in flat(plan), plan
+        assert code == 0 and line in flat(plan) and "Claude Code was not found on this account" in flat(plan), plan
         assert "claude plugin uninstall" not in flat(plan).split("would go: Pit Board in ")[1].split("kept:")[0], plan
     code, out = leave("--apply")
     said = flat(out)
     if gone:
-        assert code == 0 and line in said and "Claude Code is not on this account" in said, said
+        assert code == 0 and line in said and "Claude Code was not found on this account" in said, said
         assert sorted(os.listdir(home / ".pitboard")) == ["lanes", "logs"], said
     else:
         assert code == L.INCOMPLETE and (f"cd ~/lane && ~/.local/bin/claude plugin uninstall {NAME} --scope local && "

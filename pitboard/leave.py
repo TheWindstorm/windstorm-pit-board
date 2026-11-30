@@ -425,23 +425,46 @@ def claude_path():
     return _FOUND[path]
 
 
-# P58: Claude Code's own install places. Under the home folder: its installer's (its own versions too), the older
-# local install, and npm's with a prefix of the person's. On the system: npm's, a package's, Homebrew's.
-HOME_PLACES = (os.path.join(".local", "bin"), os.path.join(".claude", "local"),
-               os.path.join(".claude", "local", "node_modules", ".bin"), os.path.join(".npm-global", "bin"))
+# P58: Claude Code's own install places. Under the home folder: its installer's, the older local install, npm's with a
+# prefix of the person's, and the folders of other package and version managers. On the system: npm's, a package's,
+# Homebrew's, snap's. They are looked at; no package manager is run to ask.
+HOME_PLACES = tuple(p.replace("/", os.sep) for p in (
+    ".local/bin", ".claude/local", ".claude/local/node_modules/.bin", ".npm-global/bin", ".bun/bin", ".volta/bin",
+    "Library/pnpm", ".local/share/pnpm", ".asdf/shims", ".nix-profile/bin", "n/bin"))
 HOME_VERSIONS = os.path.join(".local", "share", "claude", "versions")      # each entry is the program itself
 HOME_NODES = os.path.join(".nvm", "versions", "node")                      # each entry is a node with its own bin/
-SYSTEM_PLACES = ("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin")
+SYSTEM_PLACES = ("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
+IN_SESSION = ("CLAUDECODE",)                                               # Claude Code sets it for what it runs
+
+
+def _leads_nowhere(path):
+    """P58: the path was not there. Is that because a link on the way to it, or itself one, leads nowhere (a folder on
+    a disk that is not mounted, say)? Unread then: what it would hold could not be looked at. Else nothing."""
+    parts, at = path.split(os.sep), os.sep if os.path.isabs(path) else ""
+    for part in [p for p in parts if p]:
+        at = os.path.join(at, part)
+        try:
+            if not stat.S_ISLNK(os.lstat(at).st_mode):
+                continue
+        except (FileNotFoundError, NotADirectoryError):
+            return
+        except OSError as e:
+            raise Unread(f"{at} could not be looked at ({type(e).__name__})")
+        try:
+            os.stat(at)
+        except (FileNotFoundError, NotADirectoryError):
+            raise Unread(f"{at} is a link that leads nowhere")
+        except OSError as e:
+            raise Unread(f"{at} could not be looked at ({type(e).__name__})")
 
 
 def _runs(path):
     """P58: is a program at this path? True, False (nothing is there), or Unread: a thing there that could not be
-    looked at, or is not a program, or is a link that leads nowhere. Only False is "not here"."""
+    looked at, or is not a program, or a link on the way that leads nowhere. Only False is "not here"."""
     try:
         st = os.stat(path)
     except (FileNotFoundError, NotADirectoryError):
-        if os.path.islink(path):
-            raise Unread(f"{path} is a link that leads nowhere")
+        _leads_nowhere(path)
         return False
     except OSError as e:
         raise Unread(f"{path} could not be looked at ({type(e).__name__})")
@@ -455,20 +478,38 @@ def _entries(path):
     try:
         return sorted(os.listdir(path))
     except (FileNotFoundError, NotADirectoryError):
-        if os.path.islink(path):
-            raise Unread(f"{path} is a link that leads nowhere")
+        _leads_nowhere(path)
         return []
     except OSError as e:
         raise Unread(f"{path} could not be read ({type(e).__name__})")
 
 
+def _path_folders():
+    """P58: the folders of the person's PATH, whole: `..` after a link is not taken out, as it would not be."""
+    path = (person_env() or os.environ).get("PATH") or os.defpath
+    here = None
+    if any(not os.path.isabs(d) for d in path.split(os.pathsep)):
+        try:
+            here = os.getcwd()
+        except OSError as e:
+            raise Unread(f"the current folder, which the PATH names, could not be read ({type(e).__name__})")
+    return [d if os.path.isabs(d) else os.path.join(here, d) if d else here for d in path.split(os.pathsep)]
+
+
 def claude_place():
     """P58: where Claude Code is when it was not run: (its path, None) at one of its own install places or in a folder
     of the PATH; (None, None) when every place was looked at and it is in none; (None, why) when one could not be
-    looked at. A folder of the PATH that cannot be looked at is such a place: which() passes over it."""
+    looked at, or this command runs inside a Claude Code session. A folder of the PATH that cannot be looked at is such
+    a place: which() passes over it."""
     here, why = _home_dir(), None
-    path = (person_env() or os.environ).get("PATH") or os.defpath
-    folders = [os.path.abspath(d or os.curdir) for d in path.split(os.pathsep)]
+    handed = person_env() or {}
+    inside = [n for n in IN_SESSION if n in os.environ or n in handed]
+    if inside:
+        why = f"this command runs inside Claude Code ({inside[0]} is set)"
+    try:
+        folders = _path_folders()
+    except Unread as e:
+        folders, why = [], why or str(e)
     folders += [os.path.join(here, d) for d in HOME_PLACES] + list(SYSTEM_PLACES)
     places = [os.path.join(d, "claude") for d in dict.fromkeys(folders)]
     for tree, tail in ((HOME_VERSIONS, ()), (HOME_NODES, ("bin", "claude"))):
@@ -2061,18 +2102,21 @@ def no_claude(census, homes, cmd, where=None):
     is Claude Code's stays, with the line for the day it comes back. A place could not be looked at, or it is on the
     PATH after all: never "not here", and the 0.1.3 line."""
     place, why = claude_place()
-    path = (person_env() or os.environ).get("PATH") or os.defpath
     again = _again(homes)
+    try:
+        on_path = _path_folders()
+    except Unread:
+        on_path = []
     cd = f"cd {_shell(where)} && " if where else ""
-    if place and os.path.dirname(place) not in [os.path.abspath(d or os.curdir) for d in path.split(os.pathsep)]:
+    if place and os.path.dirname(place) not in on_path:
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
                 f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
     if place or why:
-        return _no_claude_line(census, homes) + (f". {why}, so Pit Board cannot tell that Claude Code is not here"
+        return _no_claude_line(census, homes) + (f". {why}, so Pit Board does not take Claude Code for gone"
                                                  if why and not place else ""), INCOMPLETE
     cdir = _short(os.path.join(claude_dir(), "plugins"))
-    return ("Claude Code is not on this account: it is on no folder of the PATH and at none of its install places. Its "
-            f"own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
+    return ("Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install "
+            f"places. Its own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
             f"Code comes back, take them off with this line:\n{cd}{cmd}", 0)
 
 

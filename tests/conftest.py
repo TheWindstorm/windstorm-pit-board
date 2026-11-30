@@ -186,7 +186,10 @@ def _no_runners_width(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_machines_claude(monkeypatch):
-    """P58: which programs the machine has in its system places is never a test's input (P51)."""
+    """P58: which programs the machine has in its system places, and whether the suite runs inside a Claude Code
+    session, are never a test's input (P51)."""
+    for name in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+        monkeypatch.delenv(name, raising=False)
     try:
         import pitboard.leave
     except ModuleNotFoundError:                               # a planted folder of a nested run holds no Pit Board
