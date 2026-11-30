@@ -188,7 +188,7 @@ def _no_runners_width(monkeypatch):
 def _no_machines_claude(monkeypatch):
     """P58: which programs the machine has in its system places, and whether the suite runs inside a Claude Code
     session, are never a test's input (P51)."""
-    for name in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+    for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
         monkeypatch.delenv(name, raising=False)
     try:
         import pitboard.leave

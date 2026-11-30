@@ -434,7 +434,10 @@ HOME_PLACES = tuple(p.replace("/", os.sep) for p in (
 HOME_VERSIONS = os.path.join(".local", "share", "claude", "versions")      # each entry is the program itself
 HOME_NODES = os.path.join(".nvm", "versions", "node")                      # each entry is a node with its own bin/
 SYSTEM_PLACES = ("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
-IN_SESSION = ("CLAUDECODE",)                                               # Claude Code sets it for what it runs
+# Claude Code sets both for what it runs. CLAUDE_CODE_SESSION_ID is on launch.NAMES. CLAUDECODE is not, and no check of
+# the names the code reads sees it here: launch.keep_named() keeps aside the whole environment it was handed and drops
+# the rest, so in the product the name is read from what was kept aside (person_env), and it reaches nothing.
+IN_SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
 
 
 def _leads_nowhere(path):
@@ -496,16 +499,21 @@ def _path_folders():
     return [d if os.path.isabs(d) else os.path.join(here, d) if d else here for d in path.split(os.pathsep)]
 
 
+def in_session():
+    """P58: the name that says this command runs inside a Claude Code session, or None."""
+    handed = person_env() or {}
+    return next((n for n in IN_SESSION if n in os.environ or n in handed), None)
+
+
 def claude_place():
     """P58: where Claude Code is when it was not run: (its path, None) at one of its own install places or in a folder
     of the PATH; (None, None) when every place was looked at and it is in none; (None, why) when one could not be
     looked at, or this command runs inside a Claude Code session. A folder of the PATH that cannot be looked at is such
     a place: which() passes over it."""
     here, why = _home_dir(), None
-    handed = person_env() or {}
-    inside = [n for n in IN_SESSION if n in os.environ or n in handed]
+    inside = in_session()
     if inside:
-        why = f"this command runs inside Claude Code ({inside[0]} is set)"
+        why = f"This command runs inside Claude Code ({inside} is set)"
     try:
         folders = _path_folders()
     except Unread as e:
@@ -2108,12 +2116,17 @@ def no_claude(census, homes, cmd, where=None):
     except Unread:
         on_path = []
     cd = f"cd {_shell(where)} && " if where else ""
-    if place and os.path.dirname(place) not in on_path:
+    if place and os.path.dirname(place) not in [d.rstrip(os.sep) or os.sep for d in on_path]:
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
                 f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
     if place or why:
-        return _no_claude_line(census, homes) + (f". {why}, so Pit Board does not take Claude Code for gone"
-                                                 if why and not place else ""), INCOMPLETE
+        if why and not place:
+            why = f". {why}, so Pit Board does not take Claude Code for gone"
+            if in_session():                                  # a terminal can have the name from what started it
+                why += ": do as above, or run this in a new terminal that Claude Code did not start"
+        else:
+            why = ""
+        return _no_claude_line(census, homes) + why, INCOMPLETE
     cdir = _short(os.path.join(claude_dir(), "plugins"))
     return ("Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install "
             f"places. Its own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "

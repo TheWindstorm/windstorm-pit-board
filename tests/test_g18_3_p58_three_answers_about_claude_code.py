@@ -3,6 +3,7 @@ its own install places, named with the one line to run; it is not on the account
 its record as in a full leave, while Claude Code's own list entry and the plugin's code stay and are named with the
 line for the day it comes back. A place that could not be read is never taken as "not here", and the asks and the
 log stay in every one."""
+import ast
 import io
 import json
 import os
@@ -237,7 +238,7 @@ def test_G18_3_P58_a_place_outside_the_home_that_could_not_be_read_is_never_take
             at.chmod(0o700)
 
 
-@pytest.mark.parametrize("name", ["CLAUDECODE"])
+@pytest.mark.parametrize("name", ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID"])
 @pytest.mark.parametrize("handed", [False, True])
 def test_G18_3_P58_inside_a_claude_code_session_it_is_never_taken_for_gone(home, monkeypatch, name, handed):
     """A person asks Claude to take Pit Board off and the leave runs in its session: every place is empty, and Claude
@@ -249,7 +250,57 @@ def test_G18_3_P58_inside_a_claude_code_session_it_is_never_taken_for_gone(home,
     code, out = leave("--apply")
     assert code == L.INCOMPLETE, out
     stays(home, out)
-    assert f"({name} is set)" in flat(out), out
+    said = flat(out)
+    assert f"This command runs inside Claude Code ({name} is set), so Pit Board does not take Claude Code for gone" in said
+    assert "or run this in a new terminal that Claude Code did not start" in said, said
+
+
+@pytest.mark.parametrize("handed", [False, True])
+def test_G18_3_P58_inside_a_session_a_place_that_holds_it_is_still_the_answer(home, monkeypatch, handed):
+    exe = program(home / ".local" / "bin" / "claude")
+    if handed:
+        monkeypatch.setattr(L, "person_env", lambda: {"PATH": NO_CLAUDE_PATH, "HOME": str(home), "CLAUDECODE": "1"})
+    else:
+        monkeypatch.setenv("CLAUDECODE", "1")
+    code, out = leave("--apply")
+    shown = str(exe).replace(str(home), "~")
+    assert code == L.INCOMPLETE and f"it is at {shown}" in flat(out), out
+    line = f"{shown} plugin uninstall {NAME} --scope user && ~/.pitboard/bin/pitboard uninstall --apply"
+    assert [r for r in rows_of(out) if r.strip() == line], out
+    assert "new terminal" not in flat(out), out
+
+
+def test_G18_3_P58_outside_a_session_no_new_terminal_is_named(home):
+    (home / ".local" / "bin").mkdir(parents=True)
+    link(home / ".local" / "bin" / "claude", home / "nowhere")
+    code, out = leave("--apply")
+    assert code == L.INCOMPLETE and "new terminal" not in flat(out), out
+    assert "leads nowhere, so Pit Board does not take Claude Code for gone" in flat(out), out
+
+
+@pytest.mark.parametrize("tail", ["", os.sep])
+def test_G18_3_P58_a_folder_of_the_path_is_the_same_folder_with_and_without_its_last_slash(
+        home, tmp_path, monkeypatch, tail):
+    """Claude Code is in a folder of the PATH, and it could not be started (its interpreter is gone, say): its own place
+    is not named as one outside the PATH."""
+    exe = program(home / ".local" / "bin" / "claude")
+    monkeypatch.setenv("PATH", f"{home / '.local' / 'bin'}{tail}{os.pathsep}{NO_CLAUDE_PATH}")
+
+    def run(args, **kw):
+        raise FileNotFoundError(args[0])
+    code, out = leave("--apply", run=run)
+    said = flat(out)
+    assert code == L.INCOMPLETE and exe.exists(), out
+    assert "it is at" not in said and "The claude command was not found on the PATH" in said, said
+
+
+def test_G18_3_P58_the_systems_places_are_these_five():
+    """Read from the source: a test never looks at the machine's own places, so the suite empties the list."""
+    with open(os.path.join(ROOT, "pitboard", "leave.py"), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    got = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+           and [getattr(t, "id", "") for t in n.targets] == ["SYSTEM_PLACES"]]
+    assert got == [("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")]
 
 
 def test_G18_3_P58_a_current_folder_that_is_gone_and_a_path_that_names_it_is_never_not_here(home, tmp_path, monkeypatch):
@@ -302,7 +353,7 @@ def test_G18_3_P58_the_launcher_drops_the_name_and_the_leave_still_sees_the_sess
             "assert 'CLAUDECODE' not in os.environ\n"
             "sys.exit(leave.main(['--apply']))\n")
     env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}
-    for extra, want in (({"CLAUDECODE": "1"}, L.INCOMPLETE), ({}, 0)):      # last: without it the leave is whole
+    for extra, want in (({"CLAUDECODE": "1"}, L.INCOMPLETE), ({"CLAUDE_CODE_SESSION_ID": "s-1"}, L.INCOMPLETE), ({}, 0)):      # last: without it the leave is whole
         r = subprocess.run([sys.executable, "-B", "-c", code],
                            capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env={**env, **extra})
         assert r.returncode == want, (extra, r.stdout, r.stderr)
