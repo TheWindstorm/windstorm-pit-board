@@ -15,6 +15,7 @@ import sys
 
 import modes
 import test_g20_ci as gate
+from beside import an_unreadable_entry_beside
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -79,9 +80,11 @@ def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_pat
     (root / "tests" / "test_planted.py").write_text(gate.PLANTED.replace(line, f"REAL = {str(standin)!r}\n"))
 
     def go():
-        r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
-                            "-c", os.devnull, "-k", "test_renames_into_the_home", str(root / "tests")], cwd=str(root),
-                           capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+        with an_unreadable_entry_beside(root):
+            r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
+                                "-c", os.devnull, "--confcutdir", str(root), "-k", "test_renames_into_the_home",
+                                str(root / "tests")],
+                               cwd=str(root), capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
         return r.stdout + r.stderr
 
     out = go()                                                     # the guard in place

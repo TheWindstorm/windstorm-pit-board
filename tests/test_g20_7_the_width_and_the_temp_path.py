@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 
+from beside import an_unreadable_entry_beside
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 PLANTED = '''import os
@@ -36,9 +38,11 @@ def plant(tmp_path):
 
 
 def run(root, env, *extra):
-    r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-rA", "-p", "no:cacheprovider", "--rootdir", str(root),
-                        "-c", os.devnull, *extra, str(root / "tests")], cwd=str(root), env=env, capture_output=True,
-                       text=True, timeout=120, stdin=subprocess.DEVNULL)
+    with an_unreadable_entry_beside(root):
+        r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-rA", "-p", "no:cacheprovider", "--rootdir",
+                            str(root), "-c", os.devnull, "--confcutdir", str(root), *extra, str(root / "tests")],
+                           cwd=str(root), env=env,
+                           capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     return r.stdout + r.stderr
 
 

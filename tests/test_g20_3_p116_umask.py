@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 
+from beside import an_unreadable_entry_beside
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALONE = os.path.join("tests", "test_g6_version_copy.py")      # the file first seen to pass or fail by the umask
 
@@ -77,7 +79,9 @@ def test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_t
     conf = open(os.path.join(ROOT, "tests", "conftest.py"), encoding="utf-8").read()
     (root / "tests" / "conftest.py").write_text(conf + PLANTED_CONF, encoding="utf-8")
     (root / "tests" / "test_planted.py").write_text(PLANTED)
-    code, out = _child(["-v", "--rootdir", str(root), "-c", os.devnull, str(root / "tests")], str(root), 0o002)
+    with an_unreadable_entry_beside(root):
+        code, out = _child(["-v", "--rootdir", str(root), "-c", os.devnull, "--confcutdir", str(root),
+                            str(root / "tests")], str(root), 0o002)
     verdict = {ln.split("::", 1)[1].split()[0]: ln.split()[1] for ln in out.splitlines()
                if "test_planted.py::" in ln and ln.split()[1:2] in (["PASSED"], ["FAILED"], ["ERROR"])}
     want = {"test_a_leaves_the_umask_changed": "FAILED",

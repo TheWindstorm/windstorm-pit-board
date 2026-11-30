@@ -2,6 +2,8 @@
 import os
 import re
 
+from beside import an_unreadable_entry_beside
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WF = os.path.join(ROOT, ".github", "workflows")
 RUNNER = re.compile(r"^(ubuntu|macos|windows)-[0-9]+(\.[0-9]+)?$")       # G20.8 (plan 1.29, P22): an image, never latest
@@ -215,9 +217,10 @@ def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_p
     (root / "tests" / "test_planted.py").write_text(PLANTED)
 
     def go():
-        r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
-                            "-c", os.devnull, str(root / "tests")], cwd=str(root), capture_output=True, text=True,
-                           timeout=120, stdin=subprocess.DEVNULL)
+        with an_unreadable_entry_beside(root):
+            r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
+                                "-c", os.devnull, "--confcutdir", str(root), str(root / "tests")], cwd=str(root),
+                               capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
         return r.stdout + r.stderr
 
     out = go()
@@ -298,8 +301,9 @@ def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
         report = root / "report.xml"
         if report.exists():
             report.unlink()
-        step = run([sys.executable] + cmd[1:3] + ["-p", "no:cacheprovider", "--rootdir", str(root), "-c", os.devnull]
-                   + cmd[3:])
+        with an_unreadable_entry_beside(root):
+            step = run([sys.executable] + cmd[1:3] + ["-p", "no:cacheprovider", "--rootdir", str(root),
+                                                       "-c", os.devnull, "--confcutdir", str(root)] + cmd[3:])
         return step, run([sys.executable, "-I", check, "report.xml", "tests/"])
 
     step, after = ci()
