@@ -1,5 +1,6 @@
-"""P152 (G6.2): the CSV export quotes every cell, so a cell holding any character reads back whole, and the export's
-bytes are the same on every Python the README names.
+"""P152 (G6.2): the CSV export quotes every cell, so a cell holding a carriage return, a line feed or a quote reads back
+whole, and the export's bytes are the same on every Python the README names. Nothing is said of other characters: an
+older Python's csv reader refuses a file that holds a NUL.
 
 Seen 2026-11-30 in CI and on a workstation: on Python 3.9 and 3.10 (3.9.25 and 3.10.20), a cell holding a
 carriage return was written without quotes, and a program reading the file read its row as two. Python 3.11.15, 3.12,
@@ -88,3 +89,5 @@ def test_G6_2_P152_the_plan_says_every_cell_is_quoted():
         rows = [ln for ln in f if ln.startswith("| `export [--format")]
     assert len(rows) == 1, len(rows)
     assert "every cell is quoted and each line ends in a line feed" in rows[0], rows[0]
+    assert "a cell holding a carriage return, a line feed or a quote reads back whole" in rows[0], rows[0]
+    assert "any character" not in rows[0], rows[0]

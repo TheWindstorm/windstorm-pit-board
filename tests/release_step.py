@@ -15,8 +15,10 @@ and the tree this file is run from is not touched. --origin names another origin
 it).
 
 The step's run is CI's run in a folder of its own (P154). It makes its own temp folder, under /var/tmp where it can
-write there, mode 700, with a short name, so the suite's own short base for its temp folders sits inside it; its first
-line names that folder, the suite gets it as TMPDIR, and it is removed at the end. The suite runs with every
+write there, mode 700, with a short name; its first line names that folder, the suite gets it as TMPDIR, and it is
+removed at the end. The suite's own short base sits inside it where the folder's real path leaves room for it. Where
+it does not (/var/tmp can be a link to a longer path), the base is under /tmp, outside this folder, and the suite
+removes it at its own end. The suite runs with every
 environment value the workflow's test step sets, read from the clone's own .github/workflows/tests.yml (the step whose
 run line starts pytest); two such steps that set one name differently, or a value only CI can give, refuse the run.
 """
