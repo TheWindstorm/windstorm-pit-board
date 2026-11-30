@@ -1282,7 +1282,7 @@ def cmd_export(args):
     for k in keys:
         asks += sorted(store.all_asks(k).values(), key=lambda a: contract.ask_number(a["ask"]))
     buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
+    w = csv.writer(buf, lineterminator="\n", quoting=csv.QUOTE_ALL)   # P152: every cell, on every Python
     w.writerow(CSV_COLUMNS)
     for a in asks:
         w.writerow([csv_cell(a.get(c)) for c in CSV_COLUMNS])
