@@ -145,7 +145,7 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
         readme = fh.read()
     part = readme[readme.index("**For one project folder only**"):]
     said = " ".join(part[:part.index("\n**To update:**")].split())
-    for words in ("Claude Code's own install for one folder", "makes `~/.config/git/ignore` in your home, or adds a line",
+    for words in ("Claude Code's own install for one folder", "may also make `~/.config/git/ignore` in your home, or add a line to it",
                   "that is Claude Code's doing", "never edits or removes that file", "names it as kept"):
         if words not in said:
             faults.append(f"the README's part on the one-folder road does not say: {words}")
