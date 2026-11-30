@@ -7,10 +7,12 @@ Seen 2026-11-25 by the skill's owner: with four of one and seven of the other in
 apart is "helpful rather than having them all commingled". The four kinds already held that split; the screen did
 not show it.
 
-The page of P88 is not built yet: it shows the same two lists when it is, and its row's test reads them there.
+The page (P88) shows the same two lists over every lane, each with its count, and is read here too.
 """
+import html
 import io
 import json
+import re
 
 import pytest
 
@@ -116,6 +118,21 @@ def test_G11_2_P92_the_board_the_reminder_and_the_status_line_show_your_word_and
         apart = f"{len(word)} word, {len(hands)} hands" if word and hands else "word" if word else "hands"
         if f" {n} ask{'s' if n != 1 else ''} ({apart}) · oldest " not in seg:
             faults.append(f"{who[1]}, the status line: it does not say the two lists apart: {seg!r}")
+    # the page: every lane's asks under the same two headings, each once, each with its count
+    with open(home / "pb" / "views" / "asks.html", encoding="utf-8") as f:
+        parts = re.split(r"<h2>(.*?)</h2>", f.read())
+    heads, bodies = [html.unescape(h) for h in parts[1::2]], [html.unescape(b) for b in parts[2::2]]
+    asked = {"first": ["Which region first?", "Merge the rewrite now?", "Send the newsletter?",
+                       "PERMISSION: Delete the old branch?", "PERMISSION: Archive the old list?"],
+             "second": ["Sign in to the registry", "Plug in the backup disk", "Pay the invoice"]}
+    if len(heads) != 2 or not heads[0].startswith(f"{WORD} · 5 · ") or not heads[1].startswith(f"{HANDS} · 3 · "):
+        faults.append(f"the page: not two headings, each with its count: {heads}")
+    else:
+        for here, there, titles in ((bodies[0], bodies[1], asked["first"]), (bodies[1], bodies[0], asked["second"])):
+            faults += [f"the page: {t!r} is not under its own heading alone" for t in titles
+                       if t not in here or t.replace("PERMISSION: ", "") in there]
+        if "PERMISSION: " in bodies[1] or bodies[0].count("PERMISSION: ") != 2:
+            faults.append("the page: the permission asks, and they alone, are not marked inside the first list")
     # a lane with nothing open: no heading, no number
     run("done", "--lane", B[2], "A1")
     if WORD in run("board", "--lane", B[2]) or run("status", "--lane", B[2], "--plain", stdin="{}") != "":
