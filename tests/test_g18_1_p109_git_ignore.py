@@ -18,6 +18,7 @@ from conftest import NO_CLAUDE_PATH
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINE = "**/.claude/settings.local.json\n"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -139,4 +140,13 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
     code, text = run("uninstall", "--folder", str(f), "--apply")
     if code != 0 or census_row(text) or ignore.exists():
         faults.append(f"a file that is not there is named, or was made: {census_row(text)!r}")
+    # the README's part on the one-folder road says the same, where a person reads it before they type the line
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as fh:
+        readme = fh.read()
+    part = readme[readme.index("**For one project folder only**"):]
+    said = " ".join(part[:part.index("\n**To update:**")].split())
+    for words in ("Claude Code's own install for one folder", "makes `~/.config/git/ignore` in your home, or adds a line",
+                  "that is Claude Code's doing", "never edits or removes that file", "names it as kept"):
+        if words not in said:
+            faults.append(f"the README's part on the one-folder road does not say: {words}")
     assert not faults, "\n".join(faults)
