@@ -155,6 +155,15 @@ def test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own(home,
     want = f"session-end {key} reason=other no ask recorded: row out, 3 file(s) out sid=00000000"
     if log_tail(home) != want:
         faults.append(f"the log's line: {log_tail(home)!r}, wanted {want!r}")
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:     # the README says what a session writes, and
+        text = " ".join(f.read().split())                                  # when each piece goes
+    for words in ("Each session has a row in `lanes.json` in Pit Board's home; a lane with no asks also has a lock file "
+                  "and two small state files.", "A session that ends without recording an ask takes its row and those "
+                  "files with it at its end.", "the row then goes the next time a new session starts, and the lane's log "
+                  "and files stay.", "it shows what Pit Board kept for that session in its home's `state` folder (one "
+                  "small file per session,", "a file goes after a week or when a new version runs"):
+        if words not in text:
+            faults.append(f"the README does not say: {words}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
 
