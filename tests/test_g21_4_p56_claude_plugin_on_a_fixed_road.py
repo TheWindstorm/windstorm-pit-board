@@ -247,3 +247,43 @@ def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world)
     _, _, census, _ = leave.uninstall(apply=False, run=Run(home))
     assert f"would go: plugin {PLUGIN} (user scope) ({bindir / 'claude'} plugin uninstall {PLUGIN} --scope user)" \
         in rows(census), rows(census)
+
+
+@pytest.mark.parametrize("lists", ["not as set", "unreadable"])
+@pytest.mark.parametrize("road", ["the folder", "the whole"])
+def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_names_its_step(world, road, lists):
+    """A claude that ends 0 and leaves its list naming the install, and one that leaves it not readable."""
+    home, lane, bindir = world
+    if road == "the folder":
+        set_up(world)
+    else:
+        (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
+            {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
+        fresh()
+    reg, calls = home / ".claude" / "plugins" / "installed_plugins.json", []
+
+    def run(argv, cwd=None, env=None, **kw):
+        calls.append(list(argv))
+        if lists == "unreadable":
+            reg.write_text("{not json")
+
+        class R:
+            returncode, stdout, stderr = 0, "", ""
+        return R()
+
+    census = leave.Census(True)
+    if road == "the folder":
+        leave.folder_undo(str(lane), run=run, census=census, apply=True)
+        what, step = f"plugin {PLUGIN} in {lane}", f"cd {lane} && claude plugin uninstall {PLUGIN} --scope local"
+    else:
+        _, _, census, _ = leave.uninstall(apply=True, run=run)
+        what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
+    got = rows(census)
+    assert calls == [[str(bindir / "claude")] + step.split(" && ")[-1].split()[1:]], calls
+    kept = [r for r in got if r.startswith(f"kept: {what} (")]
+    assert len(kept) == 1 and not any(r.startswith(f"gone: {what}") for r in got), got
+    if lists == "unreadable":
+        assert "could not be read" in kept[0] and "Pit Board cannot say that it is gone" in kept[0], kept
+    else:
+        assert kept[0].endswith(f"its plugin list still names it; run it yourself:\n{step})"), kept
+    assert census.code == leave.INCOMPLETE

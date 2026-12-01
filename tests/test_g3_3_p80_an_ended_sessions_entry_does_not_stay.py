@@ -318,6 +318,8 @@ def test_G3_3_P80_a_hook_of_a_session_already_in_the_map_judges_nothing():
     session_file(mine, os.getpid(), start_of(os.getpid()))
     hook("user-prompt-submit", mine, prompt="go on", permission_mode="default")
     assert keys() == {ended, mine}
+    hook("session-start", mine, source="resume")          # this one writes its own row in the map
+    assert keys() == {ended, mine}
     first_sight()
     assert keys() == {mine, NEW}
 

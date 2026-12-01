@@ -256,6 +256,17 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
             faults.append(f"{world_is}: removed: {gone}")
         assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
+    close(rec_of(a))                                     # the record itself is there, and cannot be opened
+    for more in ((), ("--apply",)):
+        code, text = run("uninstall", *more)
+        label = f"the record cannot be opened, uninstall {' '.join(more)}"
+        want = f"  kept: Pit Board in {a} ({rec_of(a)} could not be read (PermissionError); nothing there was changed)"
+        if code != L.INCOMPLETE or want not in text.splitlines():
+            faults.append(f"{label}: exit {code}, or the folder is not named as not read: {text!r}")
+    os.chmod(rec_of(a), 0o600)
+    assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
+    assert rec_of(a).exists() and ls_of(a).exists()
+
     shutil.rmtree(a)                                     # the control: looked at, and not there: passed over
     code, text = run("uninstall", "--apply")
     assert code == 0 and str(a) not in text and not pbh.exists(), text

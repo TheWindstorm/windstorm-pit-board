@@ -141,6 +141,23 @@ def test_G21_4_P23_a_file_of_pit_boards_own_that_could_not_be_read_is_never_plan
 
 
 @NOT_ROOT
+def test_G21_4_P23_a_settings_file_that_could_not_be_read_is_never_no_settings_file(home):
+    faults, sp = [], home / ".claude" / "settings.json"
+    sp.write_text('{"model": "x"}\n')
+    close(sp)
+    shut = tree(home)
+    for label, argv in (("the plan", ("setup", "--minimal")), ("--apply", ("setup", "--minimal", "--apply"))):
+        code, out, err = run(*argv)
+        faults += stop_faults(label, code, out, err, ("could not be read", "~/.claude/settings.json", "Permission denied"))
+        if tree(home) != shut:
+            faults.append(f"{label}: something changed: {sorted(set(shut) ^ set(tree(home)))!r}")
+    reopen()
+    code, out, err = run("setup", "--minimal", "--apply")               # the control: read, it goes on
+    assert code == 0 and '"model": "x"' in sp.read_text(), (out, err)
+    assert not faults, "\n".join(faults)
+
+
+@NOT_ROOT
 def test_G21_4_P23_version_never_says_create_of_a_launcher_copy_it_could_not_read(home):
     """Seen: copied-from at mode 000: under the step `version` prints, "stable launcher copy: create"."""
     faults = []

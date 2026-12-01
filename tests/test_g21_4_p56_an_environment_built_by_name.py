@@ -18,6 +18,7 @@ name in the parent, and reads the NAMES each program received, never a value.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -150,3 +151,17 @@ def test_G21_4_P56_the_list_is_the_one_ruled():
 def test_G21_4_P56_every_name_the_code_reads_is_on_the_list():
     """A new read in the code with no line in launch.NAMES would be dropped at the launcher's first act."""
     assert sorted(settings.code_reads(settings._code()) - getattr(launch, "NAMES", frozenset())) == []
+
+
+def test_G21_4_P56_each_name_on_the_list_stands_with_what_reads_it():
+    """In launch.py's own list: the names read by name in the code stand under one line that says so, and each of the
+    others has what reads it beside it, on its own line."""
+    with open(os.path.join(ROOT, "pitboard", "launch.py"), encoding="utf-8") as f:
+        block = f.read().split("NAMES = frozenset((\n", 1)[1].split("\n))\n", 1)[0]
+    by_name, others = block.split("    # read with no name in the code\n")
+    assert by_name.startswith("    # read by name in Pit Board's code: "), by_name
+    named = set(re.findall(r'"([A-Z_]+)"', by_name))
+    rest = set(re.findall(r'"([A-Z_]+)"', others))
+    assert sorted(named - settings.code_reads(settings._code())) == []      # each of these, a read of it in the code
+    bare = [ln for ln in others.splitlines() if not re.search(r'",?\s+# \S.{9,}', ln)]
+    assert bare == [] and named | rest == set(launch.NAMES), bare

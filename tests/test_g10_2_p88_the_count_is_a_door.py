@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
-from pitboard import cli, lane, leave
+from pitboard import cli, lane, leave, page as page_module
 from told import told
 
 A = ("00000000-0000-4000-8000-000000000188", "API Server")
@@ -199,6 +199,10 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
         faults.append("the page does not show the two lists, each once, each with its count")
     if not re.search(r"Written \w{3} \w{3} \d{1,2} \d{4} \d{1,2}:\d{2} [AP]M E[SD]?T", text):
         faults.append("the page does not say when it was written, with its day")
+
+    odd = page_module.text("a\x1b[31mred\x07\x9b b")           # a control character is a mark, never itself
+    if odd != "a\ufffd[31mred\ufffd\ufffd b":
+        faults.append(f"a control character goes onto the page as itself: {odd!r}")
 
     # (3) written anew on every write, with no other command between
     run("add", "--lane", a, "--kind", "question", "--title", "A fourth ask, just recorded", "--suggested", "ok")   # A4
@@ -532,10 +536,13 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
         return ask
 
     line = "  " + page.TMUX_LINE
+    if page.TMUX_LINE != 'set -as terminal-features ",*:hyperlinks"':                # as tried on that tmux
+        faults.append(f"the one line is not the one that was seen to turn it on: {page.TMUX_LINE!r}")
     for version, feats, want, with_line in (
             ("3.4", "bpaste,ccolour,clipboard,cstyle,focus,title", "does not pass a link", True),
             ("3.4", "bpaste,ccolour,clipboard,hyperlinks,cstyle,focus,title", "tmux 3.4 passes a link", False),
             ("3.6a", "", "does not pass a link", True),
+            ("3.4", "bpaste,hyperlinksx,title", "does not pass a link", True),       # another feature's name
             ("3.3a", "bpaste,hyperlinksx", "passes no link to the terminal", False),
             ("2.9", "", "passes no link to the terminal", False),
             (None, None, "could not be asked", False),

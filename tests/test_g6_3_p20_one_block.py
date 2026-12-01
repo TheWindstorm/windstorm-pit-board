@@ -10,6 +10,7 @@ are read, and then its step is taken as printed, in the state the stop left, and
 """
 import json
 import os
+import re
 
 import pytest
 
@@ -18,6 +19,8 @@ from pitboard import cli, leave, setup as S, store
 from test_g18_1_p65_setup_stops import (CASES, permission_goes_at_the_write, run, tmp_is_a_folder,  # noqa: F401
                                         world)
 
+AFTER_A_WRITE = re.compile(r"pitboard: setup: stopped at step (\d+) of \d+ \(status line setting\): the system refused "
+                           r"the write\.\n")
 MOST = 7                                   # lines of a block: seen pasted whole by the smallest model, 2026-11-23
 
 
@@ -82,10 +85,11 @@ def armed(world):
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G6_3_P20_a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works(armed, case):
     home, pb = armed
-    case(home)
+    want = case(home)                                         # P65's own words for this stop, whole
     faults = []
     for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):
         code, out, err = run(*argv)
+        faults += [] if err == want else [f"{' '.join(argv)}: what happened and the step are not said as:\n{want}"]
         faults += [f"{' '.join(argv)}: {f}" for f in ([f"exit {code}"] if code != 6 else []) + block_faults(err)]
     mended(home, pb)
     faults += settled(home, pb)
@@ -132,6 +136,10 @@ def test_G6_3_P20_a_setup_that_stops_after_a_write_ends_with_one_block(armed, mo
     fault(home, sp, monkeypatch)
     code, out, err = run("setup", "--minimal", "--apply")
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
+    if not AFTER_A_WRITE.match(err):
+        faults.append("the first line does not say at which step it stopped, and that the system refused the write")
+    if err.rstrip("\n").split("\n")[-1] != "    pitboard uninstall --apply":    # the step's own line, whole
+        faults.append("the block does not end with the line that takes the done steps back")
     monkeypatch.setattr(leave, "write_atomic", real)
     os.chmod(home / ".claude", 0o755)
     for n in os.listdir(home / ".claude"):

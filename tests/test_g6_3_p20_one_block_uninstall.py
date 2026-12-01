@@ -50,6 +50,10 @@ def test_G6_3_P20_an_uninstall_stopped_by_an_error_it_does_not_know_ends_with_on
         m.setattr(leave, "count_asks", broken)
         code, err = uninstall("--apply")
     faults = ([f"exit {code}"] if code == 0 else []) + block_faults(err, first="census:")
+    got = told(err)                                           # the block says what happened, by itself
+    if not got or "stopped by an error it does not know (" not in got[0][-1] \
+            or "a fault nobody planned for" not in got[0][-1]:
+        faults.append("the block does not say what stopped it")
     line = step_line(err)
     rc, said = take(line, home) if line else (None, "no line to type")
     faults += [] if rc == 0 and whole(home, pb)[0] else [f"the line taken as printed: exit {rc}\n{said}"]

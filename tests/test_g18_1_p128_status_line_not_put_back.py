@@ -196,6 +196,8 @@ def test_G18_1_P128_a_file_at_the_wrappers_path_that_is_the_persons_own_stays_wi
         said = [ln for ln in text.split("\n") if "statusline.sh" in ln and "yours" in ln]
         if not said:
             faults.append(f"{name}: no line says that the file at the wrapper's path is the person's and stays")
+        if not any("that file is yours, so the entry and the file stay" in ln for ln in said):
+            faults.append(f"{name}: the line does not say whose the file is, and that it and the entry stay: {said}")
         if "your own status line is back" in text:
             faults.append(f"{name}: says the person's own status line is back")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
