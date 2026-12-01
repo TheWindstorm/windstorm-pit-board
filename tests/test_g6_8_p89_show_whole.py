@@ -157,6 +157,12 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
                 short = [ln for ln in lines if "Merge now?" in ln]
                 if not short or any("pitboard show" in ln for ln in short):
                     faults.append(f"{name} at 100: the short ask's line is not as it was: {short}")
+    with open(os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md"), encoding="utf-8") as f:     # G6.8 is amended to say so
+        g68 = [ln for ln in f if ln.startswith("**G6.8**")]
+    for words in ("`pitboard show ID` is never cut: it prints every word of the ask, every field, wrapped at the width, "
+                  "in a terminal and in a pipe alike", "that is cut ends with the way to read that ask whole"):
+        if len(g68) != 1 or words not in g68[0]:
+            faults.append(f"G6.8 in the plan does not say: {words}")
     assert not faults, "\n".join(faults)
 
 
