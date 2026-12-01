@@ -570,7 +570,9 @@ def test_G18_1_P144_every_link_on_the_way_is_looked_at_the_folder_of_claude_code
     (home / ".claude" / "settings.json").unlink()
     os.rename(str(home / ".claude"), str(home / "dots" / "dot-claude"))
     os.symlink(str(home / "dots" / "dot-claude"), str(home / ".claude"))
-    os.symlink("../../work/lane/.claude/settings.local.json", str(home / "dots" / "dot-claude" / "settings.json"))
+    with monkeypatch.context() as m:
+        m.chdir(home / "dots" / "dot-claude")     # the suite's watch reads a relative target from the current folder
+        os.symlink("../../work/lane/.claude/settings.local.json", "settings.json")
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
 
