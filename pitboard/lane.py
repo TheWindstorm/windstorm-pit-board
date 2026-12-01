@@ -171,7 +171,7 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
 FLOOR_SECONDS = 3600            # a row seen in the last hour is never judged by Claude Code's list
 OPEN = ("open", "answered")     # an answered ask the agent has not yet marked done still waits
 _PID_FILE = re.compile(r"([0-9]{1,10})\.json")
-_KEY_FILE = re.compile(r"[0-9]{1,10}\.[0-9a-f]{64}\.key")   # C19: a key beside each session's file; never opened
+_KEY_FILE = re.compile(r"([0-9]{1,10})\.[0-9a-f]{64}\.key")   # C19: a key beside each session's file; never opened
 _DIGITS = re.compile(r"[0-9]+")
 
 
@@ -211,7 +211,8 @@ def running(folder, wanted):
     file names the id with a process that is alive and started at the time the file says. _Unread unless the list
     was read whole, every file in it is of the recorded form (`<pid>.json`, a JSON object whose `sessionId` is text,
     whose `pid` is that number and whose `procStart` is digits; beside it `<pid>.<64 hex>.key`, a key, passed over
-    by its name and never opened) and the process table answered. Only those three fields are read; nothing of a
+    by its name and never opened) and the process table answered, and no such key is alone (no `<pid>.json`) while
+    its process lives: that session may run and not be listed. Only those three fields are read; nothing of a
     file is printed or logged. The one form recorded is Linux's."""
     if not sys.platform.startswith("linux"):
         raise _Unread("no form recorded for this platform")
@@ -221,9 +222,11 @@ def running(folder, wanted):
         names = os.listdir(folder)
     except OSError as e:
         raise _Unread(type(e).__name__)
-    files = []
+    files, keyed = [], []
     for n in names:
-        if _KEY_FILE.fullmatch(n):
+        key = _KEY_FILE.fullmatch(n)
+        if key:
+            keyed.append(int(key.group(1)))
             continue
         got = _PID_FILE.fullmatch(n)
         p = os.path.join(folder, n)
@@ -240,14 +243,15 @@ def running(folder, wanted):
                 and isinstance(start, str) and _DIGITS.fullmatch(start)):
             raise _Unread("a file not of the recorded form")
         files.append((sid, pid, start))
-    out = set()
-    for sid, pid, start in files:
-        if sid in wanted:
-            try:
-                if _proc_start(pid) == start:
-                    out.add(sid)
-            except (OSError, IndexError, UnicodeDecodeError) as e:
-                raise _Unread(type(e).__name__)
+    out, listed = set(), {pid for _, pid, _ in files}
+    try:
+        for sid, pid, start in files:
+            if sid in wanted and _proc_start(pid) == start:
+                out.add(sid)
+        if any(_proc_start(pid) is not None for pid in keyed if pid not in listed):
+            raise _Unread("a key with no session file, of a process that lives")
+    except (OSError, IndexError, UnicodeDecodeError) as e:
+        raise _Unread(type(e).__name__)
     return out
 
 

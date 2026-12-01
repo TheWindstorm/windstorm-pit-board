@@ -222,6 +222,54 @@ def test_G3_3_P80_the_key_beside_each_session_file_is_passed_over_by_its_name_an
     assert keys() == {run_none, NEW}
 
 
+def key_alone(pid):
+    """A key of the recorded shape with no session's file beside it, that nobody may open."""
+    os.makedirs(sessions_dir(), exist_ok=True)
+    p = os.path.join(sessions_dir(), f"{pid}.{'0' * 64}.key")
+    with open(p, "w") as f:
+        f.write("a key")
+    os.chmod(p, 0)
+
+
+@ON_LINUX
+@NOT_ROOT
+def test_G3_3_P80_a_key_of_a_living_process_with_no_session_file_beside_it_takes_nothing_out():
+    ended, run_none = sid_of(1), sid_of(3)
+    plant({ended: "session-e1", run_none: "session-r1"})
+    key_alone(os.getpid())                              # a session Claude Code runs and lists by its key alone
+    first_sight()
+    assert keys() == {ended, run_none, NEW}
+
+
+@ON_LINUX
+@NOT_ROOT
+def test_G3_3_P80_a_living_process_with_its_key_and_its_file_is_judged_as_before_beside_a_gone_ones_key():
+    ended, run_none = sid_of(1), sid_of(3)
+    plant({ended: "session-e1", run_none: "session-r1"})
+    session_file(run_none, os.getpid(), start_of(os.getpid()))
+    key_alone(a_pid_that_is_gone())
+    first_sight()
+    assert keys() == {run_none, NEW}
+
+
+@ON_LINUX
+def test_G3_3_P80_a_lone_key_whose_process_could_not_be_looked_up_takes_nothing_out(monkeypatch):
+    ended, run_none = sid_of(1), sid_of(3)
+    plant({ended: "session-e1", run_none: "session-r1"})
+    me, other = os.getpid(), a_pid_that_is_gone()
+    session_file(run_none, me, start_of(me))
+    key_alone(other)
+    real = L._proc_start
+
+    def unread(pid):
+        if int(pid) == other:
+            raise PermissionError(13, "Permission denied")
+        return real(pid)
+    monkeypatch.setattr(L, "_proc_start", unread)
+    first_sight()
+    assert keys() == {ended, run_none, NEW}
+
+
 @ON_LINUX
 @pytest.mark.parametrize("fault", ["no folder", "not JSON", "no procStart", "procStart not digits",
                                    "pid not a number", "no sessionId", "name not its pid", "another file there",
