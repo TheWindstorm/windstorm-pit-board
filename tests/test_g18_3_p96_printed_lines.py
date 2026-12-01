@@ -64,10 +64,10 @@ def leave(*argv):
 
 def printed(text):
     """Every `claude plugin uninstall` line in the text, as a person would copy it: from its `cd` when it has one,
-    to the end of the census row."""
+    to the end of the census row, or the whole of a row of its own (P28's marks keep a line to type whole there)."""
     found = []
     for ln in text.splitlines():
-        m = re.search(r"((?:cd .* && )?claude plugin uninstall .*)\)$", ln)
+        m = re.search(r"((?:cd .* && )?claude plugin uninstall .*?)\)?$", ln)
         if m:
             found.append(m.group(1).replace(" there, then its settings back", ""))
     return found
@@ -122,7 +122,8 @@ def test_G18_3_P96_every_printed_line_typed_as_printed_does_what_it_says_and_an_
         monkeypatch.delenv("STAND_IN_FAILS")
         lines = [ln for text in texts for ln in printed(text)]
         scopes = {ln.rsplit(" ", 1)[1] for ln in lines}
-        if scopes != {"user", "project", "local"} or len(lines) < 5:
+        if scopes != {"user", "project", "local"} or len(lines) < 5 or not [
+                ln for ln in lines if ln.startswith("cd ") and ln.endswith("local")]:
             faults.append(f"{bad!r}: the lines to type are not all printed: {lines}")
         for ln in lines:
             scope = ln.rsplit(" ", 1)[1]
@@ -194,6 +195,7 @@ def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(
         hint = launch._copy_cmd("version")
         assert hint.startswith(" · run "), hint
         assert words(hint[len(" · run "):], home) == [str(other / "bin" / "pitboard"), "version"], hint
+        assert words(L._shell(str(other / "bin")), home) == [str(other / "bin")], L._shell(str(other / "bin"))
     assert not marks(tmp)
     assert launch._copy_cmd("version") == f" · run {tmp}/plain/bin/pitboard version"      # no quoting where none is needed
     monkeypatch.setenv("HOME", str(tmp / "plain"))

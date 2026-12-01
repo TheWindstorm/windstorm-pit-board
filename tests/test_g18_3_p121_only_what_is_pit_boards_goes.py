@@ -32,7 +32,7 @@ def reopen():
 
 
 PLANTS = ("an empty folder", "a link to an empty folder", "a link to a file", "a link to a folder with a file in it",
-          "a link to a folder that cannot be listed", "a folder that cannot be listed")
+          "a link to a folder that cannot be listed", "a folder that cannot be listed", "a folder with an empty folder in it")
 
 
 def world(root, monkeypatch):
@@ -67,6 +67,8 @@ def plant(pb, outside, folder, what):
     p = pb / folder / "persons-own"
     if what == "an empty folder":
         p.mkdir()
+    elif what == "a folder with an empty folder in it":
+        (p / "empty inside").mkdir(parents=True)
     elif what == "a folder that cannot be listed":
         p.mkdir()
         os.chmod(p, 0)
@@ -117,6 +119,7 @@ def test_G18_3_P121_a_folder_or_a_link_that_is_not_pit_boards_is_never_removed_a
         home, pb, outside = world(tmp_path / f"w{i}", monkeypatch)
         mine = plant(pb, outside, folder, what)
         was, out_was = entry(mine), tree(outside)
+        inside = [] if entry(mine) != "folder" or "cannot" in what else sorted(os.listdir(mine))
         if f"{folder}/persons-own" not in [f.rstrip("/") for f in L.foreign(str(pb))]:
             faults.append(f"{where}: the home's own read does not name it as not Pit Board's")
         try:
@@ -129,6 +132,8 @@ def test_G18_3_P121_a_folder_or_a_link_that_is_not_pit_boards_is_never_removed_a
             continue
         if entry(mine) != was:
             faults.append(f"{where}: --apply left {entry(mine)} where the person's {was} was")
+        elif inside and sorted(os.listdir(mine)) != inside:
+            faults.append(f"{where}: --apply took {inside} out of the person's folder")
         if tree(outside) != out_was:
             faults.append(f"{where}: something outside the home changed")
         said_plan, said = census_rows(plan), census_rows(done)

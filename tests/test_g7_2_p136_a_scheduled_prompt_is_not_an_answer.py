@@ -191,4 +191,5 @@ def test_G7_2_P136_the_hooks_own_command_line_refuses_as_claude_code_runs_it(tmp
 def test_G7_2_P136_the_refusals_words_name_what_was_refused_and_the_step():
     said = hooks.NOT_SCHEDULED.format(tool="CronCreate")
     assert "CronCreate" in said and "Nothing was scheduled" in said and "pitboard board --plain" in said
+    assert "Pit Board refused this CronCreate call: its prompt reads as the operator's answer to an ask" in said
     assert "typed" in said and len(said) < 420 and "\n" not in said
