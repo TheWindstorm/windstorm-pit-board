@@ -98,15 +98,17 @@ def whole(home, pb):
 LISTINGS = (".", "bin", "pitboard", "state", "update", "update/generation-shown", "lanes", "logs")
 
 
+@pytest.mark.parametrize("mode", (0, 0o300), ids=("shut", "entered but not listed"))
 @pytest.mark.parametrize("folder", LISTINGS)
 def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_lines_and_a_step_that_finishes(
-        tmp_path, monkeypatch, folder):
+        tmp_path, monkeypatch, folder, mode):
     if os.geteuid() == 0:
         pytest.skip("root lists every folder")
     home, pb = world(tmp_path, monkeypatch)
     p = str(pb) if folder == "." else str(pb / folder)
     os.makedirs(p, mode=0o700, exist_ok=True)
-    os.chmod(p, 0)
+    was = tree(home)
+    os.chmod(p, mode)
     CLOSED.append(p)
     faults = []
     try:
@@ -130,6 +132,8 @@ def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_
     if "Traceback" in done or "Traceback" in plan:
         faults.append(f"{folder}: a traceback was printed")
     os.chmod(p, 0o700)                                                  # put right what the lines name
+    if tree(home) != was:                                               # never taken for empty: nothing went
+        faults.append(f"{folder}: it went on past the listing that failed: {sorted(set(was) ^ set(tree(home)))}")
     if line:
         rc, said = take(line, home)
         ok, left = whole(home, pb)
@@ -163,7 +167,7 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
     faults = []
     for i, (name, rel) in enumerate(every):
         home, pb = world(tmp_path_factory.mktemp(f"fail{i}"), monkeypatch)
-        target, real = str(pb / rel), getattr(os, name)
+        target, real, tops = str(pb / rel), getattr(os, name), os.listdir(pb)
 
         def fail(path, *a, _real=real, _target=target, **kw):
             if str(path) == _target:
@@ -179,6 +183,11 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
                 continue
         if code == 0:
             faults.append(f"{case}: the exit is 0")
+        for top in sorted(set(tops) - set(os.listdir(pb) if os.path.isdir(pb) else [])):
+            if f"  gone: ~/.pitboard/{top}" not in done:
+                faults.append(f"{case}: the last lines do not say that {top} went: {done}")
+        if "  gone: status line setting in ~/.claude/settings.json" not in done:
+            faults.append(f"{case}: the last lines do not say that the status line setting was put back: {done}")
         if rel not in done.replace("~/.pitboard/", "") and "~/.pitboard (" not in done:
             faults.append(f"{case}: the last lines do not name what stayed: {done}")
         line = step_of(done)
@@ -228,6 +237,57 @@ def test_G18_3_P122_an_error_uninstall_does_not_know_stops_it_before_anything_ch
         assert "Nothing changed." in text and step_of(text), (which, text)
     assert tree(home) == before
     assert step_of(plan).endswith("bin/pitboard uninstall") and step_of(done).endswith("bin/pitboard uninstall --apply")
+    rc, said = take(step_of(done), home)
+    assert rc == 0 and whole(home, pb)[0], said
+
+
+@pytest.mark.parametrize("where", ("_homes", "registry", "_apart"))
+def test_G18_3_P122_an_error_before_the_homes_are_known_still_names_the_copy_that_is_there(tmp_path, monkeypatch, where):
+    """The error comes before uninstall has its list of homes, in the plan and then in `--apply` alone: the launcher is
+    there, so the step names it and no line says that nothing that runs is left."""
+    home, pb = world(tmp_path, monkeypatch)
+    real = L._pass
+
+    def broken(*a, **kw):
+        raise RuntimeError("a fault nobody planned for")
+    before = tree(home)
+    for late in (False, True):
+        with monkeypatch.context() as m:
+            def go(apply, folder, r):
+                if apply or not late:
+                    m.setattr(L, where, broken)
+                return real(apply, folder, r)
+            m.setattr(L, "_pass", go)
+            code, done = run("--apply")
+        assert code != 0 and "Traceback" not in done and done.count("RuntimeError: a fault nobody planned for") == 2, done
+        assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
+        assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply" and "that runs is left" not in done, done
+        assert tree(home) == before, done
+    rc, said = take(step_of(done), home)
+    assert rc == 0 and whole(home, pb)[0], said
+
+
+def test_G18_3_P122_an_error_it_does_not_know_after_a_removal_says_what_went_and_goes_no_further(tmp_path, monkeypatch):
+    """The plan is whole, and the third removal `--apply` makes raises what no line expects: the last lines say what
+    went, what stayed and the step, nothing goes after it, and the step finishes as printed."""
+    home, pb = world(tmp_path, monkeypatch)
+    real, n = L._remove, []
+
+    def third(path, census, apply, label=None):
+        if apply:
+            n.append(path)
+            if len(n) == 3:
+                raise RuntimeError("a fault nobody planned for")
+            assert len(n) < 3, f"it went on past the error: {path}"
+        return real(path, census, apply, label)
+    with monkeypatch.context() as m:
+        m.setattr(L, "_remove", third)
+        code, done = run("--apply")
+    assert code != 0 and len(n) == 3 and not os.path.lexists(n[0]) and not os.path.lexists(n[1]), (n, done)
+    assert "  gone: ~/.pitboard/config.json\n" in done and "  gone: status line setting in " in done, done
+    assert "  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know" in done, done
+    assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
+    assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply", done
     rc, said = take(step_of(done), home)
     assert rc == 0 and whole(home, pb)[0], said
 

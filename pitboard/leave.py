@@ -2099,8 +2099,8 @@ def _pass(apply, folder, run):
         census.stop(e)
         try:
             homes = _homes()
-        except Exception:  # noqa: BLE001
-            homes = []
+        except Exception:  # noqa: BLE001 - the homes it always looks at: a copy there is never said to be gone
+            homes = [h for h in (default_home(), os.environ.get("PITBOARD_HOME")) if h]
         return [], [], census, homes
 
 
