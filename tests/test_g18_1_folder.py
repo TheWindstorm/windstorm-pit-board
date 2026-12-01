@@ -3,10 +3,15 @@ import hashlib
 import io
 import json
 import os
+import pathlib
+import shutil
 import stat
 import subprocess
+import tempfile
 
+import modes
 import pytest
+from conftest import _short_root
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
@@ -43,7 +48,26 @@ if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
 
 
 @pytest.fixture
+def short_tmp():
+    """A short folder at any --basetemp, so a plan line with a path in it is not cut at the CLI's width (P106: the gate
+    runs a named test under a longer folder than the suite's own)."""
+    d = tempfile.mkdtemp(prefix="pb", dir=_short_root())
+    yield pathlib.Path(d)
+    modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
+    shutil.rmtree(d)
+
+
+@pytest.fixture
 def world(tmp_path, monkeypatch):
+    return _world(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def short_world(short_tmp, monkeypatch):
+    return _world(short_tmp, monkeypatch)
+
+
+def _world(tmp_path, monkeypatch):
     home, pb, lane = tmp_path / "home", tmp_path / "home" / ".pitboard", tmp_path / "work" / "lane"
     (home / ".claude").mkdir(parents=True)
     lane.mkdir(parents=True)
@@ -335,14 +359,15 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
 
 
 @pytest.mark.parametrize("fault", ["not JSON", "no read permission"])
-def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(world, tmp_path, fault):
+def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(short_world, short_tmp, fault):
     """P106: "already installed here" and the offer to install are said only when Claude Code's plugin list was read.
     A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
     then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
     still "not installed"."""
     if fault == "no read permission" and os.geteuid() == 0:
         pytest.skip("root reads a file with mode 000")
-    home, pb, lane = world
+    home, pb, lane = short_world
+    tmp_path = short_tmp
     reg = home / ".claude" / "plugins" / "installed_plugins.json"
     reg.parent.mkdir(parents=True)
     reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
