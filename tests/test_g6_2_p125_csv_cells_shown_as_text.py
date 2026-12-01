@@ -134,6 +134,13 @@ def test_G6_2_P125_a_text_cell_that_begins_with_a_first_sign_is_written_with_the
             if undo(cell) != text:
                 faults.append(f"{ask} {col}: one mark taken off the cell gives {undo(cell)!r}, not {text!r}")
     assert seen == set(FIELDS), sorted(set(FIELDS) ^ seen)
+    with open(os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md"), encoding="utf-8") as f:     # the plan says it, one line
+        said = [ln for ln in f if ln.startswith("| `export ")]
+    for words in ("In the csv (P125), a cell whose text begins with a sign that a spreadsheet program takes as a formula's "
+                  "start", "is written with one `'` before it", "a program that reads the file takes one `'` off every cell "
+                  "that begins with one", "The jsonl export and the stored event hold the text as given"):
+        if len(said) != 1 or words not in said[0]:
+            faults.append(f"the plan's export line does not say: {words}")
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 

@@ -102,8 +102,8 @@ def whole(out, width, where, faults):
 def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_the_way_to_read_it_whole(
         home, monkeypatch):
     faults = []
-    # (a) show: at 40 columns, at 100, with no width given, and through a pipe
-    for width in (40, 100):
+    # (a) show: at 40 columns, at 100, wider than the short views' 100, with no width given, and through a pipe
+    for width in (40, 100, 140):
         monkeypatch.setenv("COLUMNS", str(width))
         whole(run("show", "A1", "--lane", KEY), width, f"show at {width} columns", faults)
     monkeypatch.delenv("COLUMNS")

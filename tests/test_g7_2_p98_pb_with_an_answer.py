@@ -160,7 +160,10 @@ def test_G7_2_P98_pb_with_a_whole_answer_records_it_and_shows_the_board_and_anyt
             faults.append(f"{line!r}: a lane that does not hold the IDs is led to record them: {said!r}")
 
     home = homes()
-    refused("pb ok A3 no A4 because the price is wrong", also=['"because"'])     # a word that is no verb and no ID
+    plain = "record it: pitboard answer <ID> --by operator --answer"              # the note says how to record it, or
+    ask = "If it is not, ask them."                                              # to ask
+    refused("pb ok A3 no A4 because the price is wrong", also=['"because"', plain, ask])     # no verb and no ID
+    refused("pb A3 ok A4", also=['"A3" stands before any ok or no', plain, ask])
     refused("pb ok A3 no A3", also=["A3 stands twice"])                          # one ID under both verbs
     refused("pb ok A3 A3", also=["A3 stands twice"])
     refused("pb ok A3 A9", also=["No ask of this lane", "A9", "for A3 neither"])  # a known ID beside an unknown one
