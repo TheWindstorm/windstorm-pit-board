@@ -225,13 +225,13 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
                 "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
                 "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
                 "and the steps before it are left on disk. Put that right and run setup once more. To take the rest "
-                "back, run:\npitboard uninstall --apply"])
+                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
     else:
         tail = ["Nothing from step 7 on was written.",
                 "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
                 "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
                 "and the steps before it are left on disk. Put that right and run setup once more. To take these "
-                "back, run:\npitboard uninstall --apply"])
+                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
         faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
     named = sorted(ln.split(": ", 1)[1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])

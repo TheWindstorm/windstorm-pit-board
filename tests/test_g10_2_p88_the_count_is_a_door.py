@@ -366,6 +366,14 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     blocks = any(w in whats for w in ("a link named views", "asks.html that is the person's own file"))
 
     out = run("add", "--lane", a, "--title", "Second ask?", "--suggested", "yes")       # a write holds, whatever is there
+    if blocks:                                                 # a home with its own copy: the person's line names it
+        copy = os.path.join(str(home), "bin", "pitboard")
+        os.makedirs(os.path.dirname(copy), exist_ok=True)
+        open(copy, "w").close()
+        got = told(run("page", code=1))
+        if not got or got[1] != leave._shell(copy) + " page":
+            faults.append(f"{which}: with the home's own copy there, the step is not typed from it: {got!r}")
+        os.remove(copy)
     if not out.startswith("A2") or "Second ask?" not in run("list", "--lane", a):
         faults.append(f"{which}: an add did not hold: {out!r}")
     seg = run("status", "--lane", a, stdin="{}")

@@ -83,6 +83,8 @@ None is needed. Each one is an environment variable, read when Pit Board runs:
 
 ## Uninstall
 
+In a Claude Code session (at a terminal of your own, type `~/.pitboard/bin/pitboard` in place of `pitboard`):
+
 ```
 pitboard uninstall
 pitboard uninstall --apply
@@ -95,7 +97,7 @@ When a session is writing to a lane at that moment, it waits a moment as every c
 To delete your asks and the log too, at your own terminal (it asks you to type their count; an agent cannot do it for you):
 
 ```
-pitboard uninstall --apply --delete-asks-and-log
+~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log
 ```
 
 **After Claude Code's own `claude plugin uninstall`**, Pit Board's code is gone from the plugin list, but your status line setting and your Pit Board home stay. The status line then shows `Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall`, and that one command takes the rest off; it needs no plugin.

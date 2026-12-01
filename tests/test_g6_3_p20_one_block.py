@@ -138,7 +138,7 @@ def test_G6_3_P20_a_setup_that_stops_after_a_write_ends_with_one_block(armed, mo
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
     if not AFTER_A_WRITE.match(err):
         faults.append("the first line does not say at which step it stopped, and that the system refused the write")
-    if err.rstrip("\n").split("\n")[-1] != "    pitboard uninstall --apply":    # the step's own line, whole
+    if err.rstrip("\n").split("\n")[-1] != "    ~/pb/bin/pitboard uninstall --apply":    # the step's own line, whole
         faults.append("the block does not end with the line that takes the done steps back")
     monkeypatch.setattr(leave, "write_atomic", real)
     os.chmod(home / ".claude", 0o755)

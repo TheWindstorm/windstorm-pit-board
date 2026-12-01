@@ -166,7 +166,7 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
                    + "".join(ln + "\n" for ln in leave.tell_block([
                        "Pit Board's setup stopped at step 7 of 8: the system refused its write to "
                        "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
-                       "setup once more. To take these back, run:\npitboard uninstall --apply"]))), err
+                       "setup once more. To take these back, run:\n~/pb/bin/pitboard uninstall --apply"]))), err
     assert max(len(ln) for ln in err.splitlines()) <= 100
     assert sp.read_bytes() == before[".claude/settings.json"][1]
     after = listing(home)
@@ -207,7 +207,7 @@ def test_G18_1_P87_a_record_that_cannot_be_written_after_its_step_is_not_said_as
                    + "".join(ln + "\n" for ln in leave.tell_block([
                        f"Pit Board's setup stopped at step {step} of 8: the system refused its write to "
                        f"~/pb/setup-record.json, and the steps up to {step} are left on disk. Put that right and run "
-                       "setup once more. To take these back, run:\npitboard uninstall --apply"]))), err
+                       "setup once more. To take these back, run:\n~/pb/bin/pitboard uninstall --apply"]))), err
     assert max(len(ln) for ln in err.splitlines()) <= 100
     monkeypatch.setattr(setup, "note", real)
     changed = json.loads((home / ".claude" / "settings.json").read_text()) != json.loads(before[".claude/settings.json"][1])
