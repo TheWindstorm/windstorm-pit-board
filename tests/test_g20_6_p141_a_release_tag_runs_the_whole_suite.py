@@ -24,7 +24,7 @@ def on_block(t):
     return m.group(1)
 
 
-def test_G20_6_P141_a_push_of_a_tag_that_begins_with_v_starts_the_workflow():
+def test_G21_1_P141_a_push_of_a_tag_that_begins_with_v_starts_the_workflow():
     block = on_block(text())
     assert re.search(r"^  push:\n    branches: \[main, \"release-\*\"\]\n    tags: \[\"v\*\"\]\n", block, re.M), block
     assert re.search(r"^  pull_request:\n", block, re.M), block

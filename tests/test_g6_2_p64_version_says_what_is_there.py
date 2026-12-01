@@ -223,7 +223,7 @@ UNREADABLE = [("not JSON", "{not json", "JSONDecodeError"),
 
 
 @pytest.mark.parametrize("how,text,why", UNREADABLE, ids=[u[0] for u in UNREADABLE])
-def test_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_as_none(world, how, text, why):
+def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_as_none(world, how, text, why):
     home, pb, ver, reg = world
     reg.write_text(text)
     code, out, err = by_code("version")
