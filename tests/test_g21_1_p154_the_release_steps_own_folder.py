@@ -11,6 +11,8 @@ its first line, gives it to the suite as TMPDIR, and removes it at its end. The 
 value the workflow's test step sets, read from the clone's own .github/workflows/tests.yml; two steps that set one
 name differently, or a value only CI can give, refuse the run. The nested runs' own part is in the tests that start
 one (tests/beside.py)."""
+import ast
+import glob
 import os
 import re
 
@@ -117,3 +119,27 @@ def test_G21_1_P154_a_value_only_ci_can_give_refuses_the_run(tmp_path):
     rc, said = m.step()
     assert rc == 1 and "REFUSED" in said and "PB_MADE_WORD" in said and "passed" not in said, said
     assert not m.faults(rc, said, 1, pushed=False), (m.faults(rc, said, 1, pushed=False), said)
+
+
+def test_G21_1_P154_each_nested_run_of_the_suite_collects_under_its_own_folder_alone():
+    """A run given the null device as its configuration takes /dev as the top of its collection, so it walks every
+    folder above its own unless --confcutdir names that folder. Each one in the suite names the folder it was given as
+    its --rootdir."""
+    here, found, faults = os.path.dirname(os.path.abspath(__file__)), [], []
+    for path in sorted(glob.glob(os.path.join(here, "*.py"))):
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for n in ast.walk(tree):
+            if not isinstance(n, ast.List):
+                continue
+            items = [ast.unparse(e) for e in n.elts]
+            if "'-c'" not in items or "os.devnull" not in items:
+                continue
+            where = f"{os.path.basename(path)}:{n.lineno}"
+            found.append(os.path.basename(path))
+            after = {a: b for a, b in zip(items, items[1:])}
+            if "'--rootdir'" not in after or after.get("'--confcutdir'") != after["'--rootdir'"]:
+                faults.append(f"{where}: a nested run that collects above its own folder: {' '.join(items)}")
+    assert not faults, "\n".join(faults)
+    assert sorted(found) == ["test_g20_3_p116_umask.py", "test_g20_3_p79_suite_own_things.py",
+                             "test_g20_7_the_width_and_the_temp_path.py", "test_g20_ci.py", "test_g20_ci.py"], found

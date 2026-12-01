@@ -92,3 +92,13 @@ def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_pat
     conf.write_text(conf.read_text().replace("sys.addaudithook(_audit)", "pass"))
     out = go()                                                     # the guard taken out
     assert "1 passed" in out and os.listdir(target) == [], (os.listdir(target), out[-2000:])
+
+    # aimed at the real home, as the gate test aims it, the guard still sees that write and is red without the guard
+    planted = root / "tests" / "test_planted.py"
+    planted.write_text(gate.PLANTED)
+    assert "test_renames_into_the_home" in gate.CAUGHT
+    out = go()                                                     # the guard still taken out
+    assert "1 passed" in out, out[-2000:]
+    shutil.copy(os.path.join(ROOT, "tests", "conftest.py"), conf)
+    out = go()                                                     # the guard in place
+    assert "1 failed" in out and "os.rename" in out and "-guard-probe-dir" in out, out[-2000:]
