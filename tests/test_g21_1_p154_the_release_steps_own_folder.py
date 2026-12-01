@@ -108,6 +108,7 @@ def test_G21_1_P154_two_test_steps_that_set_one_name_differently_refuse_the_run(
     m = with_workflow(Made(tmp_path, SETS), WORKFLOW.format(more=SECOND_STEP.format(columns="100")))
     rc, said = m.step("--push")
     assert rc == 1 and "REFUSED" in said and "COLUMNS" in said and "passed" not in said, said
+    assert "test steps set COLUMNS to '4096' and to '100'" in said and "pytest ended" not in said, said   # no suite ran
     assert not m.faults(rc, said, 1, pushed=False), (m.faults(rc, said, 1, pushed=False), said)
     _, folder = first_folder(said)
     assert folder and not os.path.exists(folder), said
@@ -118,6 +119,7 @@ def test_G21_1_P154_a_value_only_ci_can_give_refuses_the_run(tmp_path):
     m = with_workflow(Made(tmp_path, SETS), text)
     rc, said = m.step()
     assert rc == 1 and "REFUSED" in said and "PB_MADE_WORD" in said and "passed" not in said, said
+    assert "sets PB_MADE_WORD to a value only CI can give" in said and "pytest ended" not in said, said   # no suite ran
     assert not m.faults(rc, said, 1, pushed=False), (m.faults(rc, said, 1, pushed=False), said)
 
 

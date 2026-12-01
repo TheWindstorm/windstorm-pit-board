@@ -121,7 +121,7 @@ def test_G18_3_P133_in_every_other_case_the_home_is_named_with_the_one_line_and_
         lines = said.rstrip().splitlines()
         faults += [f"uninstall{tail}: {what}" for what, wrong in [
             (f"exit {rc}, not 11", rc != 11),
-            ("it does not name the home", "~/other-pb" not in said),
+            ("it does not name the home", "  kept: Pit Board in ~/other-pb (" not in said),
             (f"it says {NOTHING!r}", NOTHING in said),
             (f"it says {OFF!r}", OFF in said),
             (f"its last line is {lines[-1]!r}, not the one line {step + tail!r}", lines[-1] != step + tail),
