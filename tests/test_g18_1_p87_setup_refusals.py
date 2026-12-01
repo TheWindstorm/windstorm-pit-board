@@ -15,7 +15,7 @@ import stat
 import pytest
 
 import modes
-from pitboard import cli, leave
+from pitboard import cli, leave, setup
 
 
 
@@ -98,7 +98,23 @@ def the_settings_folder_and_the_home_shut(home, monkeypatch):
             "  no write permission in ~/pb (mode 500)\n" + told("~/.claude and ~/pb"))
 
 
-CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the_settings_folder_and_the_home_shut]
+def the_settings_file_shut(home, monkeypatch):
+    os.chmod(home / ".claude" / "settings.json", 0o444)
+    return (HEAD + "the settings file cannot be written.\n"
+            "  no write permission on the file: ~/.claude/settings.json (mode 444)\n" + told("~/.claude/settings.json"))
+
+
+def no_settings_folder_and_none_can_be_made(home, monkeypatch):
+    os.remove(home / ".claude" / "settings.json")
+    (home / ".claude").rmdir()
+    (home / "pb").mkdir(mode=0o700)
+    os.chmod(home, 0o555)
+    return (HEAD + "the settings file cannot be written.\n"
+            "  ~/.claude is not there, and it cannot be made: no write permission in ~ (mode 555)\n" + told("~"))
+
+
+CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the_settings_folder_and_the_home_shut,
+         the_settings_file_shut, no_settings_folder_and_none_can_be_made]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
@@ -159,3 +175,44 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
         [ln.split(": ", 1)[1].replace(str(home) + "/", "") for ln in plan[:6]] + ["pb/setup-record.json"])
     code, out, err = run("uninstall", "--apply")                                    # the one command it names
     assert code == 0 and listing(home) == before, (code, out, err, sorted(set(listing(home)) ^ set(before)))
+
+
+@pytest.mark.parametrize("step", [6, 7])
+def test_G18_1_P87_a_record_that_cannot_be_written_after_its_step_is_not_said_as_that_step_not_written(
+        world, monkeypatch, step):
+    """The step's own file is written, and then the system refuses the write of setup's record (a full disk, say). The
+    step stands under what was written, nothing says it was not, and the settings file is said to be as it was only
+    when it is."""
+    home = world
+    before, real = listing(home), setup.note
+    plan = [f"{n}. {it['item']}: {it['path']}" for n, it in enumerate(
+        json.loads(run("setup", "--minimal", "--json")[1])["data"]["items"], 1)]
+
+    def note(where, **more):
+        if ("settings" in more) if step == 7 else (more.get("made") == ["statusline.sh"]):
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        return real(where, **more)
+    monkeypatch.setattr(setup, "note", note)
+    code, out, err = run("setup", "--minimal", "--apply")
+    assert (code, out) == (6, ""), (code, out, err)
+    name = plan[step - 1].split(". ", 1)[1].split(":", 1)[0]
+    assert err == (f"pitboard: setup: stopped at step {step} of 8 ({name}): the write of setup's record failed.\n"
+                   "  where: ~/pb/setup-record.json\n"
+                   f"  why: {os.strerror(errno.ENOSPC)}\n"
+                   "Written before the stop, and left on disk:\n"
+                   + "".join(f"  {ln}\n" for ln in plan[:step]).replace(str(home), "~")
+                   + "  the record of what setup did: ~/pb/setup-record.json\n"
+                   f"Nothing after step {step} was written.\n"
+                   + ("Your settings file is as it was: ~/.claude/settings.json\n" if step == 6 else "")
+                   + "".join(ln + "\n" for ln in leave.tell_block([
+                       f"Pit Board's setup stopped at step {step} of 8: the system refused its write to "
+                       f"~/pb/setup-record.json, and the steps up to {step} are left on disk. Put that right and run "
+                       "setup once more. To take these back, run:\npitboard uninstall --apply"]))), err
+    assert max(len(ln) for ln in err.splitlines()) <= 100
+    monkeypatch.setattr(setup, "note", real)
+    changed = json.loads((home / ".claude" / "settings.json").read_text()) != json.loads(before[".claude/settings.json"][1])
+    assert changed == (step == 7)
+    code, out, err = run("uninstall", "--apply")                                    # the one command it names
+    assert code == 0 and json.loads((home / ".claude" / "settings.json").read_text()) == json.loads(
+        before[".claude/settings.json"][1]) and "your own status line is back" in out if step == 7 else code == 0, (out, err)
+    assert not (home / "pb" / "statusline.sh").exists(), out

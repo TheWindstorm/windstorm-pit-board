@@ -121,15 +121,17 @@ def stopped_text(e, home, made_home=False):
     """P65, P87: the words for a setup that stopped after the plan was read: the step and what the system said, the
     steps done before it by the plan's own numbers, whether the settings file is as it was, and the one next step
     with the one command that takes the done steps back. Short lines: none is cut at the CLI's width."""
-    n = e.items.index(e.at) + 1
-    lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): the system refused the write.",
-             f"  where: {leave._short(e.at.path)}", f"  why: {why(e.error)}"]
+    n, rec = e.items.index(e.at) + 1, os.path.join(home, leave.SETUP_RECORD)
+    written = e.at in e.done                                  # its own file was written: setup's record was refused
+    at = rec if written else e.at.path
+    lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): "
+             + ("the write of setup's record failed." if written else "the system refused the write."),
+             f"  where: {leave._short(at)}", f"  why: {why(e.error)}"]
     left = [f"  {e.items.index(it) + 1}. {it.name}: {leave._short(it.path)}" for it in e.done]
     own = next((it for it in e.items if it.name == "status line setting"), None)
-    rec = os.path.join(home, leave.SETUP_RECORD)
     if (left or made_home) and os.path.exists(rec):
         left.append(f"  the record of what setup did: {leave._short(rec)}")
-    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave.path_in(e.at.path)}"
+    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave.path_in(at)}"
     if not left and not e.kept:
         return "\n".join(lines + ["Nothing changed."]), [told(refused + ", and it changed nothing", "Put that right")]
     if left:
@@ -138,13 +140,14 @@ def stopped_text(e, home, made_home=False):
         lines += [f"From step {n} on, only this was written; uninstall does not know it (yours to delete):"]
         lines += [f"  {leave._short(p)}" for p in e.kept]
     else:
-        lines.append(f"Nothing from step {n} on was written.")
+        lines.append(f"Nothing after step {n} was written." if written else f"Nothing from step {n} on was written.")
     if own is not None and own not in e.done:                 # a write is whole or not at all (leave.write_atomic)
         lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
     if not left:
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
-    return "\n".join(lines), [f"Pit Board's setup {refused}, and the steps before it are left on disk. Put that right "
+    steps = f"the steps up to {n}" if written else "the steps before it"
+    return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. Put that right "
                               f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
                               "pitboard uninstall --apply"]
 
