@@ -637,3 +637,65 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_could_not_be_read_has_its_words_i
             if code != L.INCOMPLETE or f"({holds}; the settings file was not touched. {step}" not in row:
                 faults.append(f"uninstall {' '.join(args)} (exit {code}) does not print the one place's words")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+# ---- what was put back is Pit Board's own, of another home
+
+def two_homes(root, monkeypatch, how):
+    """Set up for home Y and then for home X, over the person's own status line: in the account's settings file with
+    an edit of the person's since, or by way of a settings file that is a link into a folder set up for Y."""
+    from pitboard import folder as F, setup as S
+    home = root / "home"
+    (home / ".claude").mkdir(parents=True)
+    acct = home / ".claude" / "settings.json"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", found_only(root) + os.pathsep + NO_CLAUDE_PATH)
+
+    def setup(pb, *argv):
+        monkeypatch.setenv("PITBOARD_HOME", str(home / pb))
+        out, err = io.StringIO(), io.StringIO()
+        assert cli.main(["setup", *argv, "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+    if how == "the account's own file":
+        acct.write_text(MINE_TEXT)
+        setup("y-pb", "--minimal")
+        setup("x-pb", "--minimal")
+        acct.write_text(json.dumps(dict(settings(home), theme="dark"), indent=2) + "\n")
+    else:                                                 # as a setup of before this row's stop left it
+        monkeypatch.setattr(S, "ask_folder", lambda *a: None, raising=False)
+        monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
+        monkeypatch.setattr(F, "installed_here", lambda *a, **k: True)
+        lane = home / "work" / "lane"
+        (lane / ".claude").mkdir(parents=True)
+        (lane / ".claude" / "settings.local.json").write_text("{}")
+        os.symlink(str(lane / ".claude" / "settings.local.json"), str(acct))
+        setup("y-pb", "--folder", str(lane))
+        setup("x-pb", "--minimal")
+        os.remove(lane / ".claude" / F.RECORD)            # the folder's own way back was taken
+        os.remove(home / "x-pb" / L.SETUP_RECORD)
+    return home
+
+
+@pytest.mark.parametrize("how", ["the account's own file", "a link into a folder"])
+def test_G18_1_P128_where_what_is_put_back_runs_another_home_the_line_says_so_and_never_your_own(
+        tmp_path, monkeypatch, how):
+    home = two_homes(tmp_path, monkeypatch, how)
+    path = home / ".claude" / "settings.json"
+    was = path.read_bytes()
+    code, plan, _ = run()
+    assert "; the setting then runs Pit Board in ~/y-pb" in plan and "your own status line is back" not in plan, plan
+    assert code == 0 and path.read_bytes() == was, plan
+    code, text, _ = run("--apply")
+    assert "; the setting now runs Pit Board in ~/y-pb" in text and "your own status line is back" not in text, text
+    assert code == 0 and settings(home)["statusLine"]["command"] == str(home / "y-pb" / "statusline.sh"), text
+
+
+def test_G18_1_P128_a_line_of_the_persons_that_is_no_marked_wrapper_is_still_called_their_own(tmp_path, monkeypatch):
+    home, pb = world(tmp_path, monkeypatch)
+    own = home / "mine" / L.WRAPPER
+    own.parent.mkdir()
+    own.write_text("#!/bin/sh\necho mine\n")
+    w = pb / L.WRAPPER
+    w.write_text(w.read_text().replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + json.dumps(str(own))))
+    code, text, _ = run("--apply")
+    assert code == 0 and settings(home)["statusLine"]["command"] == str(own), text
+    assert "your own status line is back" in text and "runs Pit Board in" not in text, text

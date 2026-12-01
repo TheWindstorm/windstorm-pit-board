@@ -1382,7 +1382,8 @@ def settings_back(path, home, entry, census, apply, plan=None):
         elif plan is not None:
             plan[path] = (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
-                    + ("; your own status line is back" if old else "")
+                    + ("" if not old else "; your own status line is back" if not _runs_home(old) else   # P128
+                       f"; the setting {'now' if apply else 'then'} runs Pit Board in {_short(_runs_home(old))}")
                     + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
                     + mode_said + via)
         return True
@@ -1856,6 +1857,11 @@ def _setting_names(path):
         sl = (read_object(path) or {}).get("statusLine")
     except Unread:
         return None
+    return _runs_home(sl)
+
+
+def _runs_home(sl):
+    """_setting_names, of a statusLine already in hand."""
     command = sl.get("command") if isinstance(sl, dict) else None
     if not isinstance(command, str):
         return None
