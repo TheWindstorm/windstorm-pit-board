@@ -595,6 +595,55 @@ def closing_items(home, settings_path):
     return items
 
 
+def ask_folder(settings_path, home):
+    """P144: the account's settings file can be a link into a folder that setup for one folder set up. Where that
+    folder's record names another home, setup would put this home's wrapper into it: a Stop, with nothing written; so
+    for a record that cannot be read. Each file on the way is asked about, every link followed (through_link has
+    refused links that loop): is it its folder's own settings.local.json, and is a record beside it?"""
+    at = settings_path
+    while True:
+        d = os.path.realpath(os.path.dirname(at))
+        at, own, rec = (os.path.join(d, n) for n in (os.path.basename(at), "settings.local.json", leave.FOLDER_RECORD))
+        # the name as the disk knows it (on a Mac upper case is the same one); a link to nothing is a record too
+        if all(map(os.path.lexists, (at, own, rec))) and os.path.samestat(os.lstat(at), os.lstat(own)):
+            break
+        if not os.path.islink(at):
+            return
+        at = os.path.join(d, os.readlink(at))
+    led = f"  the settings file: {leave._short(settings_path)}\n  the folder's file it leads to: {leave._short(at)}\n"
+    try:
+        its = (leave.read_object(rec) or {}).get("home")      # None: a link to nothing; it is never "no record"
+        no = not isinstance(its, str) or not its.strip() or b"\0" in os.fsencode(its)
+        bad = "it names no Pit Board home" if no else None
+    except leave.Unread as e:
+        bad = str(e).replace(rec, "it", 1)
+    except ValueError:                                        # letters no path can hold
+        bad = "it names no Pit Board home"
+    if bad:
+        raise Stop("the settings file leads into a folder whose Pit Board record could not be read.\n" + led
+                   + f"  the record: {leave._short(rec)}\n  why: {bad}\n"
+                   'That is never taken for "not set up there". Nothing changed.',
+                   tell=[told(f"changed nothing: your settings file, {leave.path_in(settings_path)}, leads into a folder "
+                              f"whose Pit Board record, {leave.path_in(rec)}, could not be read", "Put that right")])
+    if os.path.isabs(its) and os.path.realpath(its) == os.path.realpath(home):
+        return
+    folder, copy = os.path.dirname(d), os.path.join(its, "bin", "pitboard")
+    try:                                                      # a .claude that is itself a link: by that home's record
+        known = (leave.read_object(os.path.join(its, leave.SETUP_RECORD)) or {}).get("folders")
+        folder = next((f for f in (known if isinstance(known, list) else [])
+                       if os.path.realpath(os.path.join(str(f), ".claude")) == d), folder)
+    except (leave.Unread, ValueError):
+        pass
+    line = f"{leave._shell(copy) if os.path.isabs(its) else 'pitboard'} uninstall --folder {shlex.quote(folder)} --apply"
+    raise Stop("the settings file leads into a folder that Pit Board is set up in for another home.\n" + led
+               + f"  the folder: {leave._short(folder)}\n  that folder's Pit Board home: {leave._short(its)}\n"
+               f"  the home of this setup: {leave._short(home)}\n"
+               f"Take Pit Board off that folder first:\n  {line}\nNothing changed.",
+               tell=[f"Pit Board's setup changed nothing: your settings file, {leave.path_in(settings_path)}, leads into "
+                     f"{leave.path_in(folder)}, where Pit Board is set up for another home, {leave.path_in(its)}. Take "
+                     f"Pit Board off that folder with the command below, {NEXT}\n{line}"])
+
+
 def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     """The --minimal items, in order (G18.1). setting=False (the one-folder road): the person's own status line
     setting is read for the command the wrapper carries on, and is never an item."""
@@ -653,6 +702,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
             leave.through_link(settings_path)
         except leave.LinkStop as e:
             raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]) from None
+        ask_folder(settings_path, home)
     try:
         with open(settings_path, encoding="utf-8") as f:
             settings = json.load(f)

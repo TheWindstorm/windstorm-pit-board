@@ -13,6 +13,7 @@ stand-in for the owner read (leave._owner)."""
 import io
 import json
 import os
+import subprocess
 
 import pytest
 
@@ -385,3 +386,220 @@ def test_G18_1_P144_a_refused_write_leaves_no_temporary_file_beside_the_file_the
     assert code != 0, said
     held(settings, says)
     assert dots(home) == ["claude-settings.json"] and target.read_text() == MINE, (dots(home), said)
+
+
+# ---- the account's settings file leads into a folder that another home is set up for
+
+def everything(top):
+    """Every file and link under the made home, with its bytes or where it points."""
+    out = {}
+    for d, dirs, files in os.walk(str(top)):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            out[os.path.relpath(p, str(top))] = (os.readlink(p) if os.path.islink(p) else
+                                                 open(p, "rb").read() if os.path.isfile(p) else None)
+    return out
+
+
+def a_folder_of(home, its_home, monkeypatch, at="work/lane"):
+    """A folder of the person's, set up by Pit Board for `its_home` (None: the default one), and the account's
+    settings file made ready to become a link to the folder's own."""
+    lane = home / at
+    (lane / ".claude").mkdir(parents=True)
+    (lane / ".claude" / "settings.local.json").write_text(LOCAL)
+    with monkeypatch.context() as m:
+        m.chdir(str(home))
+        if its_home is not None:
+            m.setenv("PITBOARD_HOME", its_home)
+        code, said = run("setup", "--folder", str(lane), "--apply")
+        assert code == 0, said
+    return lane, lane / ".claude" / "settings.local.json"
+
+
+SPELLED = {"the default home": None, "its full path": "{home}/y-pb", "relative": "y-pb", "with a tilde": "~/y-pb",
+           "through a link": "{home}/a-link-to-y", "with a last slash": "{home}/y-pb/"}
+# the form of setup, and the home it is run for (None: the variable is not set)
+FORMS = {"plan": ["setup", "--minimal"], "apply": ["setup", "--minimal", "--apply"]}
+
+
+@pytest.mark.parametrize("form", sorted(FORMS))
+@pytest.mark.parametrize("how", HOWS)
+@pytest.mark.parametrize("spelled", sorted(SPELLED))
+def test_G18_1_P144_the_accounts_setup_stops_at_a_link_into_a_folder_that_another_home_is_set_up_for(
+        world, spelled, how, form, monkeypatch):
+    home = world
+    (home / "y-real").mkdir(mode=0o700)
+    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
+    its = SPELLED[spelled]
+    lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
+    its_home = json.loads((lane / ".claude" / F.RECORD).read_text())["home"]
+    says = link(home / ".claude" / "settings.json", ls, how)
+    monkeypatch.setenv("PITBOARD_HOME", str(home / "x-pb"))
+    before = everything(home)
+    code, said = run(*FORMS[form])
+    assert code == 6 and "Nothing changed." in said and "Pit Board's setup changed nothing" in said, said
+    assert " ".join(said.split()).count("tell the person 1 of 1: Pit Board's setup changed nothing: your settings file,") == 1, said
+    held(home / ".claude" / "settings.json", says)
+    assert everything(home) == before, "setup wrote before it stopped"
+    for path in (home / ".claude" / "settings.json", os.path.realpath(str(ls)), os.path.realpath(str(lane))):
+        assert f"{L._short(str(path))}\n" in said, (path, said)
+    assert f"  that folder's Pit Board home: {L._short(its_home)}\n" in said, said
+    assert f"uninstall --folder {os.path.realpath(str(lane))} --apply\n" in said, said
+    block = " ".join(said[said.index("tell the person 1 of 1"):].split())           # what an agent passes on whole
+    for word in (L._short(os.path.realpath(str(lane))) + ",", f"for another home, {L._short(its_home)}. Take Pit Board off",
+                 f" uninstall --folder {os.path.realpath(str(lane))} --apply"):
+        assert word in block, (word, said)
+
+
+@pytest.mark.parametrize("its", ["the default home", "its full path"])
+def test_G18_1_P144_the_line_that_stop_prints_taken_as_printed_takes_the_folder_off_and_setup_then_goes_through(
+        world, its, monkeypatch):
+    home = world
+    its = SPELLED[its]
+    lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
+    link(home / ".claude" / "settings.json", ls, "absolute")
+    monkeypatch.setenv("PITBOARD_HOME", str(home / "x-pb"))
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 6 and f" uninstall --folder {lane} --apply" in said, said
+    line = [ln.strip() for ln in said.splitlines() if " uninstall --folder " in ln][-1]
+    assert line.split()[0] == L._shell(os.path.join(its.format(home=home) if its else
+                                                                  str(home / ".pitboard"), "bin", "pitboard")), said
+    r = subprocess.run(["bash", "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, timeout=60, cwd=str(home))
+    assert r.returncode == 0 and not (lane / ".claude" / F.RECORD).exists() and ls.read_text() == LOCAL, r.stdout + r.stderr
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 0 and json.loads(ls.read_text())["statusLine"]["command"] == str(home / "x-pb" / "statusline.sh"), said
+
+
+NO_READ = {"not JSON": lambda r: r.write_text("{"), "a list": lambda r: r.write_text("[]"),
+           "no bytes": lambda r: r.write_bytes(b""), "no home in it": lambda r: r.write_text("{}"),
+           "a home that is no text": lambda r: r.write_text('{"home": 7}'),
+           "a home of no letters": lambda r: r.write_text('{"home": ""}'),
+           "a home of blanks": lambda r: r.write_text('{"home": "  "}'),
+           "a home no path can be": lambda r: r.write_text('{"home": "/a\\u0000b"}'),
+           "a home of half a letter": lambda r: r.write_text('{"home": "/a\\ud800b"}'),
+           "a folder": lambda r: (r.unlink(), r.mkdir()),
+           "a link that leads nowhere": lambda r: (r.unlink(), os.symlink(str(r.parent / "gone"), str(r))),
+           "links that loop": lambda r: (r.unlink(), os.symlink(str(r), str(r))),
+           "no read permission": lambda r: os.chmod(str(r), 0)}
+
+
+@pytest.mark.parametrize("form", sorted(FORMS))
+@pytest.mark.parametrize("which", sorted(NO_READ))
+def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setup_and_is_never_no_record(
+        world, which, form, monkeypatch):
+    if which == "no read permission" and os.geteuid() == 0:
+        pytest.skip("root reads whatever the mode")
+    home = world
+    lane, ls = a_folder_of(home, None, monkeypatch)
+    rec = lane / ".claude" / F.RECORD
+    link(home / ".claude" / "settings.json", ls, "absolute")
+    NO_READ[which](rec)
+    was = {k: v for k, v in everything(home).items()} if which != "no read permission" else None
+    code, said = run(*FORMS[form])
+    assert code == 6 and "Nothing changed." in said and "Pit Board's setup changed nothing" in said, said
+    assert " ".join(said.split()).count("tell the person 1 of 1: Pit Board's setup changed nothing: your settings file,") == 1, said
+    assert f"  the record: {L._short(os.path.realpath(str(rec.parent)) + os.sep + F.RECORD)}\n" in said, said
+    assert 'never taken for "not set up there"' in said and "uninstall" not in said, said
+    assert was is None or everything(home) == was, "setup wrote before it stopped"
+    assert json.loads(ls.read_text())["statusLine"]["command"].endswith(".pitboard/statusline.sh"), ls.read_text()
+
+
+@pytest.mark.parametrize("its,mine", [("the default home", None), ("its full path", "{home}/y-pb"),
+                                      ("with a last slash", "{home}/y-pb"), ("its full path", "{home}/a-link-to-y2"),
+                                      ("through a link", "{home}/y-real")])
+def test_G18_1_P144_the_same_home_by_another_spelling_is_not_stopped(world, its, mine, monkeypatch):
+    home = world
+    (home / "y-real").mkdir(mode=0o700)
+    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
+    os.symlink(str(home / "y-pb"), str(home / "a-link-to-y2"))
+    its = SPELLED[its]
+    lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
+    link(home / ".claude" / "settings.json", ls, "absolute")
+    if mine:
+        monkeypatch.setenv("PITBOARD_HOME", mine.format(home=home))
+    for argv in FORMS.values():
+        code, said = run(*argv)
+        assert code == 0 and "changed nothing" not in said, said
+
+
+def test_G18_1_P144_every_link_on_the_way_is_looked_at_the_folder_of_claude_code_too(world, monkeypatch):
+    """The folder's own file, made a link by the person since setup, stands in the middle of the way; and Claude
+    Code's own folder can itself be the link."""
+    home = world
+    lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
+    elsewhere = home / "dots" / "lane-local.json"
+    os.rename(str(ls), str(elsewhere))
+    os.symlink(str(elsewhere), str(ls))
+    os.symlink(str(ls), str(home / ".claude" / "settings.json"))
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
+    (home / ".claude" / "settings.json").unlink()
+    os.rename(str(home / ".claude"), str(home / "dots" / "dot-claude"))
+    os.symlink(str(home / "dots" / "dot-claude"), str(home / ".claude"))
+    os.symlink("../../work/lane/.claude/settings.local.json", str(home / "dots" / "dot-claude" / "settings.json"))
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
+
+
+def test_G18_1_P144_a_folder_whose_claude_folder_is_itself_a_link_is_named_as_the_person_set_it_up(world, monkeypatch):
+    home = world
+    lane, real = home / "work" / "lane", home / "dots" / "lane-claude"
+    lane.mkdir(parents=True)
+    real.mkdir()
+    (real / "settings.local.json").write_text(LOCAL)
+    os.symlink(str(real), str(lane / ".claude"))
+    with monkeypatch.context() as m:
+        m.setenv("PITBOARD_HOME", str(home / "y-pb"))
+        code, said = run("setup", "--folder", str(lane), "--apply")
+        assert code == 0 and (real / F.RECORD).is_file(), said
+    os.symlink(str(lane / ".claude" / "settings.local.json"), str(home / ".claude" / "settings.json"))
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 6 and f"  the folder: {L._short(os.path.realpath(str(lane)))}\n" in said, said
+    assert f"uninstall --folder {os.path.realpath(str(lane))} --apply\n" in said and not (home / ".pitboard").exists(), said
+
+
+def test_G18_1_P144_a_link_into_a_folder_with_no_record_or_to_another_file_of_the_folder_is_not_stopped(world, monkeypatch):
+    home = world
+    lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
+    other = lane / ".claude" / "settings.json"
+    other.write_text(MINE)
+    os.symlink(str(other), str(home / ".claude" / "settings.json"))
+    code, said = run("setup", "--minimal")
+    assert code == 0, said
+    (home / ".claude" / "settings.json").unlink()
+    free = home / "free" / ".claude" / "settings.local.json"
+    free.parent.mkdir(parents=True)
+    free.write_text(LOCAL)
+    os.symlink(str(free), str(home / ".claude" / "settings.json"))
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 0 and "statusline.sh" in free.read_text(), said
+
+
+def test_G18_1_P144_no_settings_file_yet_and_other_files_of_claude_codes_beside_it_is_not_stopped(world):
+    home = world
+    (home / ".claude" / "settings.local.json").write_text(LOCAL)
+    (home / ".claude" / F.RECORD).write_text("{")
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 0 and (home / ".claude" / "settings.json").is_file(), said
+
+
+@pytest.mark.parametrize("folders", ["[7, null]", '["/a\\u0000b"]', "7", "{}", None])
+def test_G18_1_P144_that_homes_own_record_unread_still_names_the_folder(world, folders, monkeypatch):
+    home = world
+    lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
+    link(home / ".claude" / "settings.json", ls, "absolute")
+    (home / "y-pb" / L.SETUP_RECORD).write_text("{" if folders is None else '{"folders": %s}' % folders)
+    code, said = run("setup", "--minimal", "--apply")
+    assert code == 6 and f"  the folder: {L._short(os.path.realpath(str(lane)))}\n" in said, said
+
+
+def test_G18_1_P144_setup_with_no_form_named_still_changes_nothing_at_such_a_link(world, monkeypatch):
+    """This release has setup --minimal only: setup by itself, with --apply and without, writes nothing anywhere."""
+    home = world
+    lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
+    link(home / ".claude" / "settings.json", ls, "absolute")
+    before = everything(home)
+    for argv in (["setup"], ["setup", "--apply"]):
+        code, said = run(*argv)
+        assert code != 0 and everything(home) == before, said

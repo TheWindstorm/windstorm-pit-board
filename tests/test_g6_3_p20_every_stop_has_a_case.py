@@ -155,6 +155,10 @@ CASES = {
     # ---------------------------------------------------------------- setup.py
     "setup.py ask_first raise Stop 1": BEFORE,
     "setup.py _file_item raise Stop 1": S + "a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block",
+    "setup.py ask_folder raise Stop 1": P144 + "a_folders_record_that_cannot_be_read_stops_the_accounts_setup_and_is_"
+                                        "never_no_record",
+    "setup.py ask_folder raise Stop 2": P144 + "the_accounts_setup_stops_at_a_link_into_a_folder_that_another_home_is_"
+                                        "set_up_for",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
     "setup.py plan_minimal raise Stop 2": "test_g21_4_p56_account_setup_under_another_config_folder.py::test_G21_4_P56_"
                                           "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"
