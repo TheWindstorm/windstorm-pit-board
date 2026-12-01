@@ -11,6 +11,8 @@ The second home's setup found the setting running the first home's wrapper, so w
 home's setup found the person's own. The step that puts a settings file back goes round once for each home, so the
 first home answers in the same run for what the second put back, and the person's own command is the last thing
 written."""
+import builtins
+import io
 import json
 import os
 import shlex
@@ -165,6 +167,33 @@ def test_G18_3_P139_where_the_persons_own_cannot_be_put_back_the_entry_goes_in_t
         ("a wrapper is still there", (w.default / L.WRAPPER).exists() or (w.other / L.WRAPPER).exists()),
     ] if wrong]
     assert not faults, "\n".join(faults) + "\n" + said
+
+
+def test_G18_3_P139_where_it_cannot_be_put_back_no_backup_is_read(tmp_path, monkeypatch):
+    """Each backup of the settings file is named, and none is opened: neither the plan nor the run takes a word of it."""
+    from test_g21_4_p23_the_uninstalls_reads import run
+    w = World(tmp_path, monkeypatch, WORLDS[1])
+    no_record(w.default)
+    no_command_line(w.default)
+    baks = backups(w)
+    assert len(baks) == 2, baks                                                  # the control: the world has two
+    opened, was_open, was_os_open = [], builtins.open, os.open
+
+    def seen(f):
+        def opens(path, *a, **k):
+            if isinstance(path, (str, bytes, os.PathLike)):
+                opened.append(os.fsdecode(path))
+            return f(path, *a, **k)
+        return opens
+    monkeypatch.setattr(builtins, "open", seen(was_open))
+    monkeypatch.setattr(io, "open", seen(was_open))
+    monkeypatch.setattr(os, "open", seen(was_os_open))
+    for argv, words in ((("uninstall",), "cannot be put back"), (("uninstall", "--apply"), NOT_BACK)):
+        code, said = run(*argv)[:2]
+        assert code == 0 and words in said and all(b in said for b in baks), (argv, code, said)
+    assert any(p.endswith("settings.json") for p in opened), opened              # the control: the watch saw its reads
+    assert not [p for p in opened if ".bak-" in p], f"a backup was opened: {[p for p in opened if '.bak-' in p]}"
+    assert setting(w) is None, setting(w)                                        # and no command came out of one
 
 
 def test_G18_3_P139_a_settings_file_that_cannot_be_read_is_said_and_nothing_is_reported_gone(tmp_path, monkeypatch):

@@ -188,8 +188,14 @@ def _read_only(target):
     os.chmod(str(target.parent), 0o555)
 
 
+def _read_only_file(target):
+    if os.geteuid() == 0:
+        pytest.skip("root writes whatever the mode")
+    os.chmod(str(target), 0o444)
+
+
 STOPS = {"not there": _absent, "a folder": _a_folder, "links that loop": _a_loop, "a folder that cannot be written":
-         _read_only}
+         _read_only, "a file that cannot be written": _read_only_file}
 
 
 def stop_faults(code, said, settings, says, target, before):
@@ -249,6 +255,33 @@ def test_G18_1_P144_a_folders_link_whose_file_setup_cannot_use_stops_with_nothin
     finally:
         os.chmod(str(target.parent), 0o755)
     assert not faults, "\n".join(faults) + "\n" + said
+    if which == "not there":                                  # a link to nothing keeps its own stop
+        assert F.NO_LINK in said and L.LINK_FOUND["absent"][0] not in said, said
+
+
+@pytest.mark.parametrize("since", ["nothing else changed", "another key written since"])
+def test_G18_1_P144_uninstall_for_a_folder_goes_through_a_link_made_since_setup(world, since):
+    """The folder's settings file was a plain file at setup and the person moved it into their own folder since, with a
+    link in its place: the bytes go back into the file the link leads to, and the link stays."""
+    home = world
+    lane = home / "work" / "lane"
+    (lane / ".claude").mkdir(parents=True)
+    ls, target = lane / ".claude" / "settings.local.json", home / "dots" / "lane-local.json"
+    ls.write_text(LOCAL)
+    code, said = run("setup", "--folder", str(lane), "--apply")
+    assert code == 0 and ls.read_text() != LOCAL, said
+    os.rename(str(ls), str(target))
+    says = link(ls, target, "relative")
+    if since == "another key written since":
+        target.write_text(json.dumps(dict(json.loads(target.read_text()), later="z"), indent=2) + "\n")
+    code, said = run("uninstall", "--folder", str(lane), "--apply")
+    assert code == 0, said
+    held(ls, says)
+    if since == "nothing else changed":
+        assert target.read_text() == LOCAL, target.read_text()
+    else:
+        assert json.loads(target.read_text()) == dict(json.loads(LOCAL), later="z"), target.read_text()
+    assert dots(home) == ["lane-local.json"], dots(home)
 
 
 def test_G18_1_P144_a_file_of_another_account_stops_setup_by_a_stand_in_for_the_owner_read(world, monkeypatch):

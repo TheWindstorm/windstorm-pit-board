@@ -27,6 +27,10 @@ def test_G5_4_P143_a_passed_deadline_stands_first_inside_its_level_and_never_abo
                                                now=NOW)]
     assert flags.flag(passed, NOW) == flags.BLINK_RED
     assert order == ["A3", "A4", "A1", "A5"], order
+    late = ask(6, "one", deadline="2026-11-26T09:00:00.000Z")             # asked last in its level, and first in it
+    order = [a["ask"] for a in flags.sort_asks([ask(4, "one"), ask(2, "one"), late, ask(5, "none"), ask(3, "all")],
+                                               "stopped", now=NOW)]
+    assert order == ["A3", "A6", "A2", "A4", "A5"], order
 
 
 def test_G5_4_P143_the_skills_words_say_what_the_order_does():

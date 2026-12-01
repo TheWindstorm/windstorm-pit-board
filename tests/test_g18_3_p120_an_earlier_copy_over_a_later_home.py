@@ -194,6 +194,8 @@ def test_G18_3_P120_every_release_since_the_first_uninstall_keeps_its_own_leave_
             faults.append(f"{v}: the kept leave.py has the sum {got}, and this test holds {SUMS.get(v)}")
     assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
     assert KEPT, "no release's leave.py is kept: nothing reads a later home with an earlier copy"
+    # each release that keeps a copy keeps it beside its fixture home, and none drops out of what is run here
+    assert KEPT == sorted(SUMS, key=number), f"the releases that keep a copy beside a fixture home: {KEPT}, not {list(SUMS)}"
     assert sorted(os.listdir(os.path.join(RELEASES, KEPT[-1]))) == ["expected.json", "home", "leave.py"]
 
 
