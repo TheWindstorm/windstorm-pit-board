@@ -22,7 +22,10 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
-RUN_SECONDS = 120
+# The nested run's limit: at least 2 x 113.8 s x after/before, rounded up to a whole minute. 113.8 s is a whole run
+# on a slow Mac with 55 names (the run before it was stopped at the old limit, 120 s). After/before is the largest
+# of three pairs on one Linux machine and one head, 55 names then 115: 46.7/113.0, 62.0/110.0 and 55.0/108.0 s.
+RUN_SECONDS = 600
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
 
