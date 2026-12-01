@@ -302,7 +302,7 @@ def test_G18_1_folder_undo_shows_claude_codes_whole_error(world, monkeypatch):
     rc, out, err = run("setup", "--folder", str(lane), "--undo")
     raw = out.splitlines()
     i = raw.index(f"plugin {PLUGIN}: uninstall said:")
-    j = next(k for k in range(i + 1, len(raw)) if raw[k].startswith("Pit Board is off in")) - 1   # the settings line
+    j = next(k for k in range(i + 1, len(raw)) if raw[k].startswith("Its asks stay in")) - 1   # the settings line
     error = unwrapped(raw[i + 1:j])
     assert error[0] == SSH_ONLY and error[2].startswith("✘ Failed to install plugin") and error[-1] == "and the repository exists."
 

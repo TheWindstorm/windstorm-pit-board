@@ -695,6 +695,8 @@ class Census:
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
         self.apart = None          # P133: a home the account's status line setting names and this run does not undo
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
+        self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
+                                   # (text, line, whether its second half is added, whether it is P58's middle answer)
 
     def stop(self, e, where=None):
         """P122: an error uninstall does not know. It is said, with where; nothing is done after it."""
@@ -1136,6 +1138,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                         INCOMPLETE)
         return [], home
     out, said = [], []
+    left, again = None, False                                 # P158: (what failed, the line to type), the plugin stays
     ok = tail = missing = None
     kept_before = by_setup and r.get("installed_before") is True     # setup's own undo: an install it did not make
     if not named and not kept_before:
@@ -1147,8 +1150,9 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     elif named:
         census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                     INCOMPLETE)
+        left = ("Claude Code's own uninstall of the plugin was not run", by_hand)
     elif ok and not gone_after(census, out, f"plugin {plugin} in {folder}", by_hand, said, plugin, "local", folder):
-        pass                                                  # P105: the kept row is written; the settings still go back
+        left = ("Claude Code's own uninstall of the plugin ended, and we could not see it leave the list", by_hand)
     elif ok:
         out.append(f"plugin {plugin}: removed from this folder")
         census.gone(f"plugin {plugin} in {folder}")
@@ -1156,11 +1160,17 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             went.append(plugin)
     elif missing and homes is not None:                       # P58: the leave's own three answers
         out.append(f"plugin {plugin}: {NO_CLAUDE}")
-        census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, by_hand.split(" && ", 1)[1], folder))
+        why, code = no_claude(census, homes, by_hand.split(" && ", 1)[1], folder)
+        census.kept(f"plugin {plugin} in {folder}", why, code)
+        if code:
+            left = ("Claude Code's own uninstall of the plugin was not run: claude was not found", (why.split("\n") + [""])[1])
+            again = not left[1]                               # P58's middle answer: its own step, the same one
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
         census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
                     else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
+        left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
+                "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
         now = read_object(ls) or {}
     except Unread as e:            # never write a settings file that could not be read
@@ -1189,6 +1199,14 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         os.rmdir(cd)
     census.gone(f"{ls}: Pit Board's settings", how)
     out.append(f"{ls}: {how}")
+    if left:                                                  # P158: never "off" while Claude Code may still list it
+        failed, line = left
+        census.left.append((f"Pit Board's uninstall for {path_in(folder)} did part of its work. Done: that folder's "
+                            f"settings file: {how}. Failed: {failed}. What that leaves: the plugin may still be "
+                            "in Claude Code's list, and a new session in that folder may load it; we have not seen one. ",
+                            line, homes is not None and not missing, again))     # P58's lines carry theirs
+        out.append(f"Its asks stay in {home}.")
+        return out, home
     out += [f"Pit Board is off in {folder}.", f"Its asks stay in {home}.",
             "Restart or resume the session there to drop the hooks."]
     return out, home
@@ -2147,6 +2165,26 @@ def _again(homes):
     return _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"
 
 
+def left_items(census, homes):
+    """P158: [(text, line)] of the block, one for each folder whose plugin may still be in Claude Code's list. On the
+    whole account's uninstall its line ends with the uninstall again (P58's form: the second half only when the first
+    ended well), and says so in words where no copy that runs is left."""
+    out = []
+    copy = any(os.path.isfile(os.path.join(h, "bin", "pitboard")) for h in homes)
+    for text, line, more, again in census.left:
+        if again:
+            line = f"{_again(homes)} uninstall --apply"
+            text += "One next step, if Claude Code is still on this account: put its claude command on the PATH, then run:"
+        else:
+            text += "One next step, to take it off Claude Code's list:"
+            if more and copy:
+                line = f"{line} && {_again(homes)} uninstall --apply"
+            elif more:
+                text = text[:-1] + ". After it, run Pit Board's uninstall once more. The step:"
+        out.append((text, line))
+    return out
+
+
 def _no_claude_line(census, homes):
     """P58 (0.1.3 half): with no `claude` on the PATH the leave cannot take Claude Code's own entry for the plugin
     off, and "run yourself: claude plugin uninstall" would be a step the person cannot take. Say what was not found,
@@ -2263,10 +2301,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
     text += step                                              # P20: the person's is in the one block, printed last
-    tell += todo
+    lefts = left_items(census, homes)
+    tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo     # P158
+    left_line = lefts[-1][1] if lefts else None
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
     nxt = line or ("\n".join(tell_lines(todo[-1], in_sentence=True)) if todo   # P28: a path inside its sentence
-                   else step[-1].strip() if step else None)
+                   else step[-1].strip() if step else left_line)
     extra = dict({"tell": tell_items(tell)} if tell else {}, **({"next": nxt} if nxt else {}),
                  **({"stopped": census.stopped} if census.stopped else {}))
     return _say(stdout, as_json, text, census, apply, extra)
