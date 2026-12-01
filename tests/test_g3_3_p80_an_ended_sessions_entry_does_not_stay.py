@@ -198,6 +198,17 @@ def test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep
 
 
 @ON_LINUX
+def test_G3_3_P80_a_lane_another_sessions_row_names_keeps_its_files():
+    ended, running = sid_of(1), sid_of(3)
+    plant({ended: "session-e1", running: "session-e1"})
+    shared = files_of("session-e1")
+    session_file(running, os.getpid(), start_of(os.getpid()))
+    first_sight()
+    assert keys() == {running, NEW}
+    assert all(os.path.exists(p) for p in shared), "the running session's lane lost its files"
+
+
+@ON_LINUX
 @NOT_ROOT
 def test_G3_3_P80_the_key_beside_each_session_file_is_passed_over_by_its_name_and_never_opened():
     ended, run_none = sid_of(1), sid_of(3)
@@ -214,7 +225,7 @@ def test_G3_3_P80_the_key_beside_each_session_file_is_passed_over_by_its_name_an
 @ON_LINUX
 @pytest.mark.parametrize("fault", ["no folder", "not JSON", "no procStart", "procStart not digits",
                                    "pid not a number", "no sessionId", "name not its pid", "another file there",
-                                   "a key of another shape"])
+                                   "a key of another shape", "a link"])
 def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
     ended, ended_open, run_none = sid_of(1), sid_of(2), sid_of(3)
     plant({ended: "session-e1", ended_open: "session-e4", run_none: "session-r1"})
@@ -226,10 +237,15 @@ def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
                "procStart not digits": lambda o: o.update(procStart="soon"),
                "pid not a number": lambda o: o.update(pid="4242"), "no sessionId": lambda o: o.pop("sessionId"),
                "name not its pid": lambda o: None, "another file there": lambda o: None,
-               "a key of another shape": lambda o: None}[fault]
+               "a key of another shape": lambda o: None, "a link": lambda o: None}[fault]
         if fault == "not JSON":
             with open(os.path.join(sessions_dir(), "4242.json"), "w") as f:
                 f.write('{"pid": 42')
+        elif fault == "a link":                        # to a file of the recorded form, outside the list
+            session_file(sid_of(9), 4242, "1", key=False)
+            at = os.path.join(sessions_dir(), "4242.json")
+            os.rename(at, os.path.join(os.environ["HOME"], "4242.json"))
+            os.symlink(os.path.join(os.environ["HOME"], "4242.json"), at)
         elif fault == "name not its pid":
             session_file(sid_of(9), 4242, "1", name="4243.json")
         elif fault == "another file there":
@@ -369,3 +385,16 @@ def test_G3_3_P80_a_log_with_a_line_that_could_not_be_read_keeps_the_entry():
         f.write("not an event\n")
     first_sight()
     assert a in keys()
+
+
+# ---------------------------------------------------------------- the README
+
+def test_G3_3_P80_the_readme_says_when_an_entry_goes():
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        text = " ".join(f.read().split())
+    for words in ("A session that ends without recording an ask takes its row and those files with it at its end.",
+                  "A session whose lane has asks keeps its row until it has ended and no ask on its lane is open (an "
+                  "answered ask not yet marked done is still open); the row then goes the next time a new session "
+                  "starts, and the lane's log and files stay.",
+                  "A row whose session's end cannot be read stays."):
+        assert words in text, f"the README does not say: {words}"

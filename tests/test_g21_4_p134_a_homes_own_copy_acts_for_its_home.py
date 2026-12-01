@@ -27,7 +27,8 @@ import pytest
 from conftest import NO_CLAUDE_PATH
 from pitboard import __version__, folder as F, leave as L
 from test_g18_1_p99_one_word import older
-from test_g21_4_p23_the_uninstalls_reads import STAND_IN, ls_of, rec_of, run
+from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
+from told import step_line
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "windstorm-pit-board@thewindstorm"
@@ -219,6 +220,23 @@ def test_G21_4_P134_versions_step_for_files_open_to_others_taken_as_printed_ends
         return line
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of)
     assert rc == 0 and not os.stat(w.other / "config.json").st_mode & 0o022, said                             # the control
+    assert not faults, "\n".join(faults)
+
+
+@NOT_ROOT
+@pytest.mark.parametrize("which", WORLDS)
+def test_G21_4_P134_the_line_after_an_uninstall_that_did_not_finish_names_its_home_and_finishes(
+        tmp_path, monkeypatch, which):
+    """The one line that names its home with the variable too. A folder of the home that cannot be changed stops it."""
+    def line_of(w):
+        os.chmod(w.other / "bin", 0o500)
+        code, said = run("uninstall", "--apply")
+        os.chmod(w.other / "bin", 0o700)                     # the person puts that right
+        line = step_line(said)
+        assert code == L.INCOMPLETE and line == f"PITBOARD_HOME={w.other} ~/other-pb/bin/pitboard uninstall --apply", (code, said)
+        return line
+    w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of)
+    assert rc == 0 and not w.other.exists(), said                                                            # the control
     assert not faults, "\n".join(faults)
 
 
