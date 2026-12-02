@@ -1167,10 +1167,18 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             again = not left[1]                               # P58's middle answer: its own step, the same one
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
-        census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
-                    else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
-        left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
-                "Claude Code's own uninstall of the plugin ended with an error", by_hand)
+        try:                                                  # P160: after its error, Claude Code's list read once
+            unlisted = not missing and not listed_after(plugin, "local", folder)
+        except Unread:
+            unlisted = False                                  # could not be read: as before
+        if unlisted:
+            out.append(f"plugin {plugin}: Claude Code's plugin list does not name it for this folder, so nothing "
+                       "was left for it to take off there")
+        else:
+            census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
+                        else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
+            left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
+                    "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
         now = read_object(ls) or {}
     except Unread as e:            # never write a settings file that could not be read
