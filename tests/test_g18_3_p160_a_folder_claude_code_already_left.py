@@ -69,7 +69,7 @@ def uninstalls(log):
     return [ln for ln in log.read_text().splitlines() if ln.startswith("plugin uninstall ")]
 
 
-def test_P160_the_stand_in_refuses_an_install_its_list_does_not_hold(world):
+def test_G18_3_P160_the_stand_in_refuses_an_install_its_list_does_not_hold(world):
     home, lane, claude, log = world
     by_hand = [str(claude), "plugin", "uninstall", PLUGIN, "--scope", "local"]
     assert subprocess.run(by_hand, cwd=lane, capture_output=True).returncode == 0
@@ -80,7 +80,7 @@ LINE = (f"plugin {PLUGIN}: Claude Code's plugin list does not name it for this f
         "to take off there")
 
 
-def test_P160_a_folder_claude_code_already_left_ends_at_the_first_run(world):
+def test_G18_3_P160_a_folder_claude_code_already_left_ends_at_the_first_run(world):
     home, lane, claude, log = world
     rec = lane / ".claude" / L.FOLDER_RECORD
     assert rec.exists()
@@ -96,7 +96,7 @@ def test_P160_a_folder_claude_code_already_left_ends_at_the_first_run(world):
     assert f"Pit Board is off in {lane}." in out
 
 
-def test_P160_a_folder_the_list_still_names_is_as_before(world):
+def test_G18_3_P160_a_folder_the_list_still_names_is_as_before(world):
     home, lane, claude, log = world
     code, out, err = run_cli("uninstall", "--folder", str(lane), "--apply")
     assert code == 0, out + err
@@ -104,7 +104,7 @@ def test_P160_a_folder_the_list_still_names_is_as_before(world):
     assert not (lane / ".claude" / L.FOLDER_RECORD).exists()
 
 
-def test_P160_an_error_with_the_row_still_listed_is_as_before(world, monkeypatch):
+def test_G18_3_P160_an_error_with_the_row_still_listed_is_as_before(world, monkeypatch):
     home, lane, claude, log = world
     monkeypatch.setenv("STAND_IN_FAILS", "1")
     code, out, err = run_cli("uninstall", "--folder", str(lane), "--apply")
@@ -112,7 +112,7 @@ def test_P160_an_error_with_the_row_still_listed_is_as_before(world, monkeypatch
     assert len(uninstalls(log)) == 1 and LINE not in out and "did part of its work" in out
 
 
-def test_P160_an_error_with_a_list_that_cannot_be_read_is_as_before(world, monkeypatch):
+def test_G18_3_P160_an_error_with_a_list_that_cannot_be_read_is_as_before(world, monkeypatch):
     home, lane, claude, log = world
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text("not json")
     monkeypatch.setenv("STAND_IN_FAILS", "1")
