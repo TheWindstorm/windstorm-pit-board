@@ -191,7 +191,8 @@
    "proven": "",
    "proof_needed": "P4's proof (ruled by the skill's owner, 2026-11-23): a wording row is not proven by a test of its words. Proven when P4 is: two calendar days, each with a real ask recorded unprompted in a pilot lane, with all three lanes on 0.1.2.",
    "issue": "",
-   "moved_why": "Moved from 0.1.2 to 0.1.4 on 2026-11-25 by the skill's owner: its words shipped and were kept where a lane had no other list, and not where it had one. Seen in part is not proof (the family's rule 32). No wording change in 0.1.3: what was seen is P81, due 0.1.4. Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. P81, named above as due 0.1.4, is renumbered 0.1.5 the same way."
+   "moved_why": "Moved from 0.1.2 to 0.1.4 on 2026-11-25 by the skill's owner: its words shipped and were kept where a lane had no other list, and not where it had one. Seen in part is not proof (the family's rule 32). No wording change in 0.1.3: what was seen is P81, due 0.1.4. Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. P81, named above as due 0.1.4, is renumbered 0.1.5 the same way.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): its proof is a lane's own asks to another agent or a shared board, recorded by the agent on real days, the same kind of proof as P4's; that can exist only once 0.1.5 runs in real lanes. No record of it stands: P4's proven line (2026-11-25, 0.1.2) says that it does not show this row."
   },
   {
    "id": "P14",
@@ -275,9 +276,10 @@
    "seen": "2026-11-23, reading Pit Board against the family's rule that a tool carries what a person must hear: its stop lines name a next step, but no line is printed as the numbered block an agent pastes whole to the person.",
    "promise": "Every stop and need-you line names what happened and the one next step, and the words for the person are one numbered block printed by the tool (`tell the person 1 of N`), the last thing before the stop. Every clause in a tell line is something the person must hear; what is only good to know stays in the README. A test reads them all.",
    "test": "test_G6_3_P20_a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d): four stops, each naming what happened and the one next step, each ending with one numbered block as the last thing printed: setup stopped at step 7 of 8 (exit 6, part ES); an uninstall of one folder that ended 11 (part CU, sitting part 4l); setup for a folder whose settings file is a link (exit 2, sitting part 4f).",
    "issue": 144,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: every other stop and need-you line."
   },
   {
    "id": "P21",
@@ -312,9 +314,10 @@
    "seen": "2026-11-23, the rest of P19's reading: outside the launcher's choice of version, other reads a decision hangs on (the stable copy's refresh, setup's and the folder installer's reads of settings and records, lane logs) may also treat a file that cannot be read as absent.",
    "promise": "Every other read a decision hangs on has three answers (yes, no, could not be read). Nothing is deleted, emptied, started or reported gone on the third, and one test fails each read in turn. Not held: `pitboard version` says nothing of a failed read of good-versions, bad-versions or a version folder it could not look at; the hook's log names each.",
    "test": "test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empty_or_written_over",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts GL and GN: where the folder's .claude could not be entered by the account, uninstall's plan and --apply ended 11, deleted nothing of the person's, never said Pit Board is off, and named the folder; once it could be entered the same line ended 0. Not walked: files in its home that another account owns.",
    "issue": 145,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: every other read failed in turn on a real machine (the test fails each)."
   },
   {
    "id": "P24",
@@ -327,7 +330,8 @@
    "test": "test_G3_P24_with_no_lane_given_the_count_is_said_and_no_lane_is_named",
    "proven": "",
    "issue": 146,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P25",
@@ -350,9 +354,10 @@
    "seen": "2026-11-23, `setup --minimal --apply` at user scope on a shared Linux workstation and on a cloud server: the person's settings file went from mode 664 to 600. The plan said only that `statusLine.command` would be set. The backup kept 664, and uninstall puts 664 back only on its byte-for-byte path. Seen once 2026-11-27 on a stock Linux guest with Claude Code 2.1.332 on the folder road: a setup for one folder that Claude Code's own install stopped said \"undone\", and the folder's settings file had its bytes back but its mode changed from 664 to 600 (row P144's sighting).",
    "promise": "Setup keeps the mode a settings file had when it changes it. For a file an earlier setup made private (600), uninstall puts the recorded mode back when the file's mode is still 600; when the person changed the mode since, it leaves it and the census says so. Not held: a folder set up by a version before 0.1.5 keeps, at uninstall, the mode that version's setup gave its settings file; no record holds the mode it had before.",
    "test": "test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_600",
-   "proven": "Partial, the folder road only. 2026-11-27 12:54Z, the run of row P144's proven line: a stock Linux guest, Claude Code 2.1.332, not signed in, no session; the run's log has sha256 2a0d52c4aeb889b4. The cure is named by the sums of the files that carry it on this road: pitboard/leave.py 6733c7fa0b84f6cf, pitboard/folder.py c989cb0f7c88d85f. A folder's settings file of mode 664, a plain file at setup: setup kept 664; the person then moved the file and linked it back, and uninstall for the folder, through the link, kept 664. Not walked on a real machine: the account road (where the mode was seen to change on 2026-11-23), uninstall putting back a mode an earlier setup made 600, and the undo of a setup that Claude Code's own install stopped (the tests hold them). This line holds for 0.1.5's tag only while those two files are the same bytes at the final head.",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed): the account's settings file through a link, mode 600 (parts 4aa and 4ar): the plan named the file the link leads to; setup and uninstall kept mode 600. A folder's settings file of mode 664 (part 4l): setup kept 664; the person moved it and linked it back, and uninstall for the folder put its first bytes and mode back through the link.",
    "issue": 147,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a file whose mode the person changed since setup made it 600, and the census saying so."
   },
   {
    "id": "P27",
@@ -365,7 +370,8 @@
    "test": "test_G7_P27_the_session_start_line_names_the_session_next_to_the_version",
    "proven": "",
    "issue": 148,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P28",
@@ -376,9 +382,10 @@
    "seen": "2026-11-23, reading the family's rule 7 (the person's own eyes) against the code: `setup --apply` and `uninstall --apply` change things at once and wait for no key; only `--delete-asks-and-log` asks at the person's terminal.",
    "promise": "What a person must hear before `setup --apply` or `uninstall --apply` changes anything is printed by that command, and at a real terminal it goes on only when they press a key. With no terminal (an agent's tool call) it does not wait and does not hang, and the must-hear block is still the last thing it prints.",
    "test": "test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal_goes_on_only_on_a_key",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d): with no terminal, setup --apply and uninstall --apply did not wait and did not hang, and the numbered block was the last thing each printed.",
    "issue": 149,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the key a person presses at a real terminal before setup --apply or uninstall --apply goes on."
   },
   {
    "id": "P29",
@@ -413,9 +420,10 @@
    "seen": "2026-11-24, the plugin at user scope on a shared workstation: in an hour and a half, eighteen headless or harness sessions started and ended without an ask. Each left a nameless `session-<id>` row in `lanes.json` an empty `lanes/session-<id>.lock`, and `state/session-<id>.json` and `state/session-<id>.activity`, none of which anything removed. Seen again 2026-11-24 on a stock machine: one `claude -p` with no sign-in and no ask left `lanes.json`, `lanes.json.lock`, `lanes/<key>.lock`, `state/<key>.json`, `state/<key>.activity` and a log line.",
    "promise": "A session that starts and ends without recording an ask leaves nothing of its own behind: no row in the lane map, no lock file, no state files. A session that does record one keeps its lane as before. The README says what a session writes and when each piece goes.",
    "test": "test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own",
-   "proven": "",
+   "proven": "Seen 2026-11-26 on a stock Ubuntu 24.04 guest (log sha256 5e90594d3f6a3054): a headless session of Claude Code fired SessionStart, UserPromptSubmit and SessionEnd, a plugin's hooks and the settings' hooks alike. That is Claude Code's behaviour; Pit Board's cure was not run there.",
    "issue": 150,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a session that records nothing, with the cure, leaving nothing of its own."
   },
   {
    "id": "P32",
@@ -428,7 +436,8 @@
    "test": "test_G7_7_P32_the_rules_line_says_what_to_do_when_add_itself_is_refused_or_fails",
    "proven": "",
    "issue": 151,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P33",
@@ -441,7 +450,8 @@
    "test": "test_G7_P33_the_log_is_rotated_at_1_mb_and_three_old_files_are_kept",
    "proven": "",
    "issue": 152,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P34",
@@ -467,7 +477,8 @@
    "test": "test_G7_2_P35_a_session_that_never_ran_session_start_gets_the_reminder_from_its_first_prompt_once",
    "proven": "",
    "issue": 154,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P36",
@@ -514,9 +525,10 @@
    "seen": "2026-11-24, reading every environment read in the code for the family's rule 27 (every setting a released tool reads has an owner, and none is only for tests): none is only for tests, but the settings a person may set were named only in the plan, `PITBOARD_HUB_URL` was read for a hub that is not built, and three commands give no sign when a setting changed their result.",
    "promise": "A command whose result a setting changed says so: `pitboard add` always names the lane it wrote to (an ask filed in the wrong lane by a `PITBOARD_LANE` left in a shell is otherwise the one mistake a person cannot see); `pitboard board` and the reminder name the home when it is not `~/.pitboard`; `pitboard version` says self-update is off whenever it is off.",
    "test": "test_G6_P39_the_board_and_the_reminder_name_a_home_that_is_not_the_default",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d): every pitboard add named the lane it wrote to, in the default home and in a home PITBOARD_HOME names.",
    "issue": 155,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the board and the reminder naming a home that is not ~/.pitboard; pitboard version saying self-update is off."
   },
   {
    "id": "P40",
@@ -719,7 +731,7 @@
    "seen": "2026-11-24, the family's rule 2, parts 1 and 2: Pit Board starts no long-running program, but its own short ones (the launcher from the wrapper and the cap, python3 -I) are handed the whole environment Claude Code gave the hook or the status line; and setup and uninstall run Claude Code's own `claude plugin` commands, a program of the person's whose road their settings can move.",
    "promise": "Pit Board's own programs get an environment Pit Board built, by name: the launcher's first act keeps only the names on its list, each with what reads it (HOME, PATH, the locale, the time zone, the temporary folder, the terminal and tmux's socket; the settings the README names, Pit Board's own marks, the facts Claude Code and the terminal give), so a program Pit Board starts as its own receives no other name of the person's. The `claude plugin` commands setup and uninstall run in the person's own environment, kept aside in memory for them alone, by the full path found once and named in the plan, in the folder the call is for, and only where Claude Code's config folder is the one whose plugin list Pit Board reads; after the command Pit Board reads that list, does not act on \"not as set\" or \"could not be read\", and says so with the one next step. Where Claude Code runs under another config folder, a folder's setup says that Pit Board does not work there in this version and that nothing changed, and names no step, because there is none.",
    "test": "test_G21_4_P56_every_program_pit_board_starts_gets_the_named_set_and_claude_the_persons_own",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 6: the launcher's list held 30 names and not the one the person made; tmux (4 times) and ps (7 times), started by Pit Board, received no name off the list; claude, run for a folder's install and uninstall, received the person's own environment, the made name included; the plan named the claude it runs by its full path. Under another config folder (CLAUDE_CONFIG_DIR), a folder's setup, plan and --apply, said that Pit Board does not work there in this version and that nothing changed, named no step, made nothing and started no claude. Stand-ins of tmux, ps and claude wrote down what they received.",
    "issue": 156,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
    "promise_changed": "Part (a) changed on 2026-11-27 by the maintainer's ruling: the environment is the launcher's list by name, and the `claude plugin` commands run only where the config folder is the one whose list Pit Board reads."
@@ -747,7 +759,8 @@
    "test": "test_G18_3_P58_at_an_install_place_the_path_and_the_one_line_are_named_and_nothing_of_pit_boards_goes",
    "proven": "",
    "issue": 157,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): the row's own words ask for a Mac round with and without Claude Code; no Mac could be reached before the tag, so that round is owed and is made when a Mac answers. The round on Linux was made: the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, at 415af4b, 2026-12-03 (log sha256 60fa29deaacf633d), parts CP (claude not on the PATH, at one of Claude Code's own install places: the path and the one line were named), CA (Claude Code not on the account: the line for the day it comes back was printed) and CU (claude not on the PATH while the installer's versions folder was there: exit 11, not taken as Claude Code not here); each printed line, typed as printed, ended 0."
   },
   {
    "id": "P59",
@@ -758,7 +771,7 @@
    "seen": "2026-11-24, on a real Mac's test account with a real Claude Code: after a session had run and nobody had asked anything, `uninstall --apply` printed `kept: 0 asks (0 open) in 0 lane logs, and the log of what Pit Board did in ~/.pitboard (yours)`. True as printed, but what it keeps under the word asks is the lane map (`lanes.json`) and an empty `lanes/`, so a reader sees \"0 asks\" and does not learn what stays.",
    "promise": "When there are no asks, the census line names what it keeps by what it is: the lane map and the log, not asks. A count of asks is printed only when there is an ask.",
    "test": "test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_asks",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 6: an uninstall that kept no ask named what it keeps as the lane map (lanes.json) and the log of what Pit Board did, and printed no count of asks.",
    "issue": 123,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
   },
@@ -771,9 +784,10 @@
    "seen": "2026-11-24, read in the code, not seen on a machine (the family's rule 6: an exit code can say \"no\" for \"could not ask\"): `setup --folder` counts the Claude Code sessions in the folder with `ps -U <uid> -o pid=,args=` and, on macOS, `lsof` for each session's folder. When `ps` cannot start or times out the list is empty and the count is 0; when `lsof` cannot read a session's folder that session is not counted; `ps`'s exit code is not read. So the guard that refuses a folder where more than one session runs fails open when the program that would tell it cannot answer.",
    "promise": "A `ps` or `lsof` that did not answer makes `setup --folder` say that it could not count the sessions there, and stop; it never reads that as \"no sessions\". What `lsof` prints when it cannot read a session's folder is seen on a real Mac before it is encoded.",
    "test": "test_G18_1_P60_a_ps_or_lsof_that_did_not_answer_stops_setup_folder",
-   "proven": "",
+   "proven": "Seen 2026-11-25 on two Macs, macOS 27.2.1 (arm64) and 13.7.8 (x86_64): what /usr/sbin/lsof prints for a live process in a plain folder, a folder with a space, a folder removed, renamed or with the folder above made mode 000 after the start, a folder under privacy protection, an ended process and pid 1; and that ps for an account with no process ends 1 with nothing printed (logs sha256 347f7d262b8877d7, 791896b1246c46c6). Pit Board's cure was not run there.",
    "issue": 125,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: setup --folder on a Mac where ps or lsof did not answer."
   },
   {
    "id": "P61",
@@ -799,7 +813,8 @@
    "test": "test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and_its_leftover_goes",
    "proven": "",
    "issue": 129,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P63",
@@ -837,9 +852,10 @@
    "seen": "2026-11-24, in scratch homes on Linux (the code of 0.1.2 and of main that day), the family's rule 11 (WHAT WILL REFUSE IS ASKED BEFORE THE FIRST WRITE): `setup --minimal --apply` writes config.json first (making ~/.pitboard), then the launcher copies and the wrapper, and the settings file last. A settings file that cannot be read is refused at the plan, before any write, but in a bare system error (\"pitboard: setup: [Errno 13] Permission denied: <path>\", exit 6) with no next step. A settings file that cannot be written (the file 444 in a 555 ~/.claude) is found only at the last step: everything else was already written, including setup's record, and setup says \"pitboard: unexpected error: PermissionError: [Errno 13] Permission denied: <path>\", exit 1, naming nothing it left and no next step. The settings file is untouched; `version` then says \"installed none\" and \"status line runs nothing\", which is true there.",
    "promise": "Setup asks before its first write whether the settings file and its folder can be read and written, read from the thing itself, and on a seen no stops having made nothing, saying what it found and the one next step. A setup that stops after a write names what it left on disk and the one next step (uninstall clears it, or fix the mode and run setup again). Every stop line, the unreadable case included, names what happened and the one next step, never a bare system error. A test for each case takes the permission away and reads the words and the home. Due 0.1.5, not 0.1.3, by the maintainer's ruling: the words are bare, not untrue; nothing is lost (the settings file is untouched); and the case is rare.",
    "test": "test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part ES: a setup stopped after a write (the system refused its write to the settings file, exit 6) named what it left on disk and the one next step, said the settings file was as it was, and the step, typed as printed, cleared it.",
    "issue": 132,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a settings file or folder that cannot be read or written, before the first write."
   },
   {
    "id": "P66",
@@ -850,9 +866,10 @@
    "seen": "2026-11-24, in a scratch home on Linux (the code of 0.1.2 and of main that day), the family's rules 6 and 30 (A MISSING FIELD IS NOT AN ANSWER): with Pit Board's lanes folder unreadable (mode 000) and one open ask in it, the status line printed nothing, exit 0, byte for byte what it prints when nothing is open; `pitboard board --plain` said \"which lane? Pass --lane KEY. Lanes on this machine: none yet\" (exit 3). By the code: `pitboard status` catches every error and prints nothing (cli.py, cmd_status's last except), and the list of lanes reads an unreadable folder as none (store.lane_keys). Seen the same day, two more ways to that last except, each with asks open (code of the 0.1.3 release head, a scratch home on Linux): when the lane's cache must be built again and cannot be written (its state folder made unwritable, the path a full disk takes too), the status line printed nothing with two open asks, and `pitboard status --json` said none; and a value of the wrong type in config.json (`\"escalate_after_hours\": \"abc\"` or `null`, as a hand edit could leave) printed nothing with one can-wait ask open, while `pitboard board` failed loudly (exit 1, TypeError). Not reached by: a torn last log line (skipped), a cache of another version (built again), a half-written JSON file (every JSON file is written by rename). No version from 0.1.0 to 0.1.3 changed a setting's type.",
    "promise": "A read Pit Board cannot make is never shown as nothing. The status line shows a short could-not-read segment (as the launcher already does for its own files) when the lane's log, its state or Pit Board's home cannot be read, and nothing only when it read them and nothing is open; the board says the lanes folder could not be read, never \"none yet\". `pitboard status --json` says the same: that it could not read, never an empty list of asks. Every read the status line and the board decide on has a test that makes it fail (no permission, a missing field, an empty answer with exit 0) and reads the words. The cure's design: a read that fails once is read again before anything is said, so a file caught mid-write is not shown as could-not-read; the could-not-read segment is seen under the 30-second lap of the status line on a machine with lanes at work before the tag. Due 0.1.5, not 0.1.3, by the maintainer's ruling: it is 0.1.2's behaviour on every machine; 0.1.3 does not make it worse; and the cure changes what every status line shows on every prompt, which gets its own round. 0.1.3's README says it as a known edge. The same holds where Pit Board cannot start at all: when the PATH the status line is given has no python3 and no python, the wrapper, which itself needs only sh, cat and date, shows one short line saying Pit Board could not start and why, in place of the segment, never nothing (seen 2026-11-25 in a made home with the release head's code: inside the kept segment's minute the segment still showed; after it, only the person's own line, an open ask gone from the status line and nothing said; with python3 back, the segment again). A test runs the wrapper with such a PATH after the kept segment's time and reads the line.",
    "test": "test_G10_4_P66_the_status_line_says_a_read_it_cannot_make",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part F: lanes stood in for by a loop of the tool's own commands, 1071 adds, 1071 answers and 1071 done lines in 3 lanes, each ending 0, while the status line was drawn once a second, 300 draws in 300 seconds: no draw showed a could-not-read segment, none was empty, none ended not 0. With the lanes folder made unreadable, one draw showed \"Pit Board could not read its asks (lane's log: PermissionError)\" with its step, exit 0; readable again, the count came back.",
    "issue": 133,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: an unreadable store on a person's own machine; the board's and status --json's words, and the wrapper with no python, are held by the tests."
   },
   {
    "id": "P67",
@@ -888,7 +905,7 @@
    "seen": "2026-11-24, the family's rule 30 (A PROGRAM IS ASKED IN ONE LANGUAGE), read in the code of the 0.1.3 release head: the one place Pit Board matches another program's words is the error text of a failed `claude plugin` call (setup --folder, uninstall): the first line that starts with ✘, Claude Code's two clone progress lines, and two of ssh's lines (\"Host key verification failed\", \"Permission denied (publickey)\"). That call runs with the person's own language settings. What is decided (done or failed) is the exit code alone, so on a computer set to another language only the plain-words line put above the error would be lost; the error itself is still shown whole. Pit Board runs no git; ps, lsof and tmux are read in their fields made for programs (`-o pid=,args=`, `-Fn`, a format string), never by words. Not seen: a run on a computer set to another language. Today ssh's two lines and Claude Code's progress lines are believed not translated (OpenSSH and Claude Code print English); not yet read on a computer set to another language. On a Mac on macOS 13, C.UTF-8 is not there: with it set, the system falls to plain C (ASCII) without an error; a newer macOS and Linux have it.",
    "promise": "The list of every phrase Pit Board matches in another program's words lives in the repo: program, phrase, version seen, and \"translated\", \"not translated, seen on <system>\" or \"believed not translated\", held against the code by a test. Before 0.1.5's tag, one read on a computer set to German fills that last column for each phrase. The `claude plugin` call is moved to the C language (LC_ALL=C.UTF-8 and LANGUAGE removed, on that one call only, never in Pit Board's own environment or a session's) only if a phrase is seen translated there; never to plain C, and on a Mac with no C.UTF-8 (seen on macOS 13) a call whose answer carries names or ✘ is not moved at all.",
    "test": "test_G18_1_P69_the_page_of_matched_phrases_is_held_against_the_code",
-   "proven": "",
+   "proven": "Seen 2026-11-26 in a booked sitting on a stock Ubuntu 24.04 guest set to German by a script (de_DE.UTF-8), Claude Code 2.1.332, OpenSSH 9.6p1, no key and no sign-in (log sha256 d7fda855475d2c8b): a claude plugin install of a repository that is not there printed all five phrases in the same words as with the stock language; the page's column says so for each. Those versions only.",
    "issue": 136,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
   },
@@ -903,7 +920,8 @@
    "test": "test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_next_run",
    "proven": "",
    "issue": 137,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P71",
@@ -916,7 +934,8 @@
    "test": "test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_never_kept",
    "proven": "",
    "issue": 138,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P72",
@@ -978,7 +997,8 @@
    "test": "test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_reminder",
    "proven": "",
    "issue": 143,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P77",
@@ -1002,7 +1022,7 @@
    "seen": "2026-11-25, read in the release line's tree for 0.1.3 before its tag: its CHANGELOG named P76, a row its own PROMISES.json did not hold (the row was only on the rows branch for 0.1.4). The two branches had parted: the release tree held 69 rows and the rows branch 72, 8 rows were only on one side and 5 only on the other, 4 rows differed in their words, and 15 rows with no test had no issue in the release tree though each had one on the rows branch. Nothing checks that a row number a released text names is in the same tree's file. The rows were brought together on the release branch before the tag.",
    "promise": "Every row number that a tagged tree's texts name is a row in that same tree's PROMISES.json (the family's rule 34). The texts are the README, the CHANGELOG with its older entries, the plan, the words of the rows themselves, and the comments and messages in its code, scripts and tests, in every form the tree writes a number (P75, p75, and _P75_ inside a test's name). A row due later belongs in the file too; it need not be built. Row numbers only, not issue numbers or codons. From 0.1.5 a test reads all of those texts in its own tree and fails naming the number and the file. It is seen red first on a planted number, once in a comment and once inside a test's name.",
    "test": "test_G21_14_P78_every_row_number_a_text_names_is_a_row_of_this_tree",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G21_14_P78_every_row_number_a_text_names_is_a_row_of_this_tree PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 160,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
   },
@@ -1015,7 +1035,7 @@
    "seen": "Seen 2026-11-25, read in the suite at 572a207 (the release line for 0.1.3), in the code, not run for this: two places where a test could change something it did not make. tests/test_g20_ci.py:146, a probe in the planted tree that the guard test runs, renames a file of its own to <real home>/no-such-file-pit-board-guard-probe-dir/x. The real home comes from the password database. The rename fails only because that folder is not there. Where it is, the probe writes one file in the real home, and with the guard taken out nothing stops it. tests/test_g18_setup.py:546-547 changes the mode of every folder that rglob finds under a test home. os.chmod follows a link, so a link planted there would change the mode of the folder it points to. None is planted today. Neither runs in a person's install; both run wherever the suite runs.",
    "promise": "The suite writes nothing in the real home and changes a mode only on a folder it made. The guard's probe for a write aimed at the real home can never write there, whatever the real home holds: the call is stopped before it reaches the system, by the test's own code, with the guard in place and with it taken out. The guard test still sees that write and still goes red when the guard is taken out. A folder walk that changes modes skips every link and never follows one, and what the setup test proves stays as it is. Seen red first with a planted link from the test home to a folder of the test's own outside it, that folder's mode read before and after.",
    "test": "test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_follows_one",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_follows_one PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 161,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
   },
@@ -1028,7 +1048,7 @@
    "seen": "Seen 2026-11-25, read on a shared workstation with 0.1.2 at user scope: lanes.json held 373 entries. 91 belonged to sessions still running, each with a named lane. 282 belonged to sessions that had ended. All 282 are nameless session-<id> lanes whose first_seen equals last_seen, written from 2026-11-23 on: 232 from one-prompt print-mode sessions started in the home folder, two every 15 minutes 22 seconds, about 190 new entries a day; 48 from an evaluation harness's print-mode runs; 2 from folders under /dev/shm. Nothing removes an entry. P31 keeps a new session that records no ask from writing one; nothing clears the entries already written.",
    "promise": "An entry in the lane map for a session that has ended with no open ask on its lane does not stay for ever. Pit Board removes it, with that session's own lock and state files, the next time it writes the map. Whether a session has ended has three answers: yes, no, could not be read. Only yes removes anything. An entry whose lane holds an open ask is never removed, and no lane log is touched. The README says when such an entry goes. A test plants ended, running and could-not-be-read sessions, each with and without an open ask, and is seen red first.",
    "test": "test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep_theirs",
-   "proven": "",
+   "proven": "Seen 2026-11-26 on a Linux workstation, Claude Code 2.1.332, by a watcher of Claude Code's own files over 1000 seconds (log sha256 3302a2267ab1511a): the one session that started in the window kept its session file while it ran and the file was gone 46.4 s after it ended; Claude Code's own files, not the cure, were read. Not seen: the cure on a real machine, a session killed hard, another config folder, a Mac.",
    "issue": 162,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
   },
@@ -1043,7 +1063,8 @@
    "test": "test_G7_7_P81_the_first_reminder_of_a_lane_with_no_log_says_to_record_what_already_waits_on_the_operator",
    "proven": "",
    "issue": 163,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): its proof is a fresh sample that nobody is told about, read after 0.1.5 runs in real lanes, and the row says that proof holds back the version after 0.1.5, not 0.1.5. The model case in a home that is not the maintainer's is the test the row names."
   },
   {
    "id": "P82",
@@ -1084,20 +1105,21 @@
    "test": "test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_first",
    "proven": "",
    "issue": 166,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P85",
    "codon": "G1.13",
    "owner": "maintainer",
    "first_ship_in": "0.1.5",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25: the coordinator lane in P84, which keeps a numbered list for the operator, says one more thing is lacking before its list and the board can be one: a \"relayed for\" field, for an ask one lane holds on another's behalf. It had also asked for an order key it could set (its own list numbers). It withdrew that the same day, once the printed list of P84 was promised, because its own numbers then retire. Read in 0.1.3's code: no ask has such a field. It would be new data in a lane log, which older copies also read; the format lets readers ignore unknown fields (G1.13).",
    "promise": "An ask can name the lane it is held for, as an optional field. A log written with it is read the same as before by 0.1.2, 0.1.3, 0.1.4 and 0.1.5, seen in a made home before the release.",
    "test": "",
    "proven": "",
    "issue": 167,
-   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10."
+   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P86",
@@ -1121,9 +1143,10 @@
    "seen": "Seen 2026-11-25 in made homes on 0.1.3's code (`setup --minimal`, then `--apply`), for the family's rule 11: what will refuse is asked before the first write. - Before any write, and nothing on disk after: a settings file that cannot be read, or that is not JSON, stops the plan and the apply alike with exit 6. The line names the error and the file but does not say that nothing changed. - After the first write: when Claude Code's settings folder cannot be written (the folder read-only, with or without a settings file in it), the plan reads clean and promises 7 steps. The apply makes Pit Board's home, the setup record, the config file, the launcher copies and the status line wrapper, then stops at step 7 with exit 1 and one line: \"pitboard: unexpected error: PermissionError: [Errno 13] Permission denied: <path>\". The person is not told that six steps were done, that their settings file is unchanged, or how to take the steps back. Running the apply again stops the same way. `pitboard uninstall --apply` does take every made thing away and leaves the settings file as it was. - A read-only settings file (mode 444) in a writable folder is written over at 600. The plan says so before the apply (\"the file is 444 now and is written private (600)\"), so that one is said first.",
    "promise": "(a) The plan reads, before any write, whether every file and folder the apply will write can be written: Claude Code's settings folder and file, and Pit Board's home. What cannot be written is a refusal of the plan and of the apply alike, with the path, the reason and \"Nothing changed\". (b) A write that still fails during the apply is never \"unexpected error\". The person is told which steps were done, which step failed and why, that their settings file is as it was (when it is), and the one command that takes the done steps back. (c) A settings file that cannot be read or is not JSON gets a refusal that ends with \"Nothing changed\". A test plants each case above, is seen red first, and lists the home before and after.",
    "test": "test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_changes",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part ES, for (b): a write that failed during the apply was not \"unexpected error\": setup said which steps were done, which step failed and why (File too large), that the settings file was as it was, and the one command that took the done steps back; typed as printed, it ended 0.",
    "issue": 170,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: (a) the plan's refusal of what the apply could not write; (c) a settings file that cannot be read or is not JSON."
   },
   {
    "id": "P88",
@@ -1136,7 +1159,8 @@
    "test": "test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text",
    "proven": "",
    "issue": 171,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
    "id": "P89",
@@ -1149,7 +1173,8 @@
    "test": "test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_the_way_to_read_it_whole",
    "proven": "",
    "issue": 172,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
    "id": "P90",
@@ -1162,7 +1187,8 @@
    "test": "test_G11_1_P90_the_page_and_the_list_hold_the_same_asks_of_every_lane_each_with_its_lane_and_id",
    "proven": "",
    "issue": 173,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
    "id": "P91",
@@ -1188,7 +1214,8 @@
    "test": "test_G11_2_P92_the_board_the_reminder_and_the_status_line_show_your_word_and_your_hands_apart_with_counts",
    "proven": "",
    "issue": 176,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P93",
@@ -1202,7 +1229,8 @@
    "proven": "",
    "issue": 178,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
-   "promise_changed": "Part (c) changed on 2026-11-25 by the maintainer's ruling: where the row said that `add` refuses a hand ask with no reason, it now says that the ask is recorded and shown as not said. The owner is told the same day; the \"seen\" words are theirs and did not change."
+   "promise_changed": "Part (c) changed on 2026-11-25 by the maintainer's ruling: where the row said that `add` refuses a hand ask with no reason, it now says that the ask is recorded and shown as not said. The owner is told the same day; the \"seen\" words are theirs and did not change.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P94",
@@ -1213,10 +1241,11 @@
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine: asks should be \"ranked in the order of how much they're blocking progress\", with \"something that's causing no progress ... at the very top\". Every line should carry how long it has been waiting, in \"weeks, days, hours, minutes\", so that they see \"it's been waiting a week on me\". Read the same day: the three severities (G1.3) are not those levels. `urgent` is about time, not about what is stopped; `blocking` says something is stopped but not what; `can-wait` is \"nothing yet\". The board shows an age (`40h`), but in one unit, and only on the board.",
    "promise": "(a) Inside each list (P92), the order is by what is stopped: all of the lane's work, then one named piece of work, then nothing yet. Within a level, see (b). There are three levels only. (b) The lane names what is stopped, in a few words, with its level. An ask that does not say it is recorded all the same: a `blocking` or `urgent` one stands at the middle level and is shown as \"stops: not said\", `add` prints the one update line that says it, with the ask's ID, and the reminder may count the asks that do not say it. A `can-wait` ask that names stopped work is recorded at the safer reading, the level of that work, and that is said with the one line that changes it. An ask is never refused for not saying what it stops (the maintainer's ruling of 2026-11-25, which the owner can change when they see it). A deadline still shows its flag (G5.1) and never moves an ask to another level. Inside a level, an ask that is urgent or due within 24 hours stands before the others, and after that the longest waiting comes first: a deadline is the one thing a waiting time cannot say (the maintainer's ruling of 2026-11-25, which the owner can change when they see it). That changes P84's default order (deadline first), and this row, being the owner's word, takes it. (c) Every line, in every view, carries its waiting time in plain units (13 days, 4 h, 25 min) and what it stops, in a few words. A test plants asks at each level and age, reads the order and the units, and is seen red first. It moves only by the owner's word.",
    "test": "test_G5_4_P94_every_line_in_every_view_carries_its_waiting_time_in_plain_units_and_what_it_stops",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d), for (b): every add that did not say what it stops was recorded, and printed that every list shows \"stops: not said\" and the one update line that says it, with the ask's ID.",
    "issue": 177,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
-   "promise_changed": "Part (b) changed on 2026-11-25 by the maintainer's ruling: where the row said that `add` refuses a blocking or urgent ask that does not name what is stopped, it now says that the ask is recorded and shown as not said. The owner is told the same day; the \"seen\" words are theirs and did not change."
+   "promise_changed": "Part (b) changed on 2026-11-25 by the maintainer's ruling: where the row said that `add` refuses a blocking or urgent ask that does not name what is stopped, it now says that the ask is recorded and shown as not said. The owner is told the same day; the \"seen\" words are theirs and did not change.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: (a) the order inside each list, and the rest of (b) and the views, on a real machine."
   },
   {
    "id": "P95",
@@ -1256,7 +1285,8 @@
    "test": "test_G10_5_P97_values_the_wrapper_did_not_write_stay_whole_and_run_nothing",
    "proven": "",
    "issue": 180,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P98",
@@ -1269,7 +1299,8 @@
    "test": "test_G7_2_P98_pb_with_a_whole_answer_records_it_and_shows_the_board_and_anything_else_reaches_the_agent",
    "proven": "",
    "issue": 181,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P99",
@@ -1292,7 +1323,7 @@
    "seen": "Seen 2026-11-25, read in the release checks (tests/test_g21_versions.py) while the number of a small release was being chosen: they read a tag as `v` and three numbers, and a CHANGELOG.md release heading as three numbers with a day in brackets. A tag or a heading in any other form (four numbers, a suffix, no `v`, no brackets) was not refused. The checks did not see it at all, so the fresh clone of such a tag passed with none of its labels compared. No such tag or heading has been published: the tags are v0.1.0, v0.1.1 and v0.1.2. A second absence, found the same day: the release step knew it ran in a tag's clone only by finding the tag there. So a git that could not read the tags, or a fresh clone of the branch in place of the tag, read as a branch's run: nothing was checked and nothing was said.",
    "promise": "A tag on the checked-out commit that begins like a version and is not `v` and three numbers is refused, and the refusal names the tag. A CHANGELOG.md heading that begins like a version and is not three numbers followed by a day, or by `not yet released`, in brackets is refused the same way: on a branch and at a tag, above the top dated heading and below it. A tag that is not a version at all and a plan's heading are left alone. The test plants six such headings and five such tags, and clones a planted tag the way the release step does. Seen red first: with each check standing in for the old read, which sees nothing, the test fails on the first planted heading and on the first planted tag. The release step also says the tag it expects: run in the tag's fresh clone with `PITBOARD_RELEASE_TAG` set to the tag, the test fails by name when git could not read the tags (with git's own exit code), when the checkout is not that tag's (the tag is not on its commit, or another version-like tag is), and when CHANGELOG.md could not be read; a word that is not `v` and three numbers is refused by name. Without the word a branch's run is as before, and the test's own comment says what is then not checked. Seen red first both ways: a stand-in git that answers with an error, and a clone of the branch with the word set.",
    "test": "test_G21_1_a_tag_or_heading_that_begins_like_a_version_and_is_not_three_numbers_is_refused_by_name",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G21_1_a_tag_or_heading_that_begins_like_a_version_and_is_not_three_numbers_is_refused_by_name PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 183
   },
   {
@@ -1304,7 +1335,7 @@
    "seen": "Seen 2026-11-25, read in hooks/hooks.json and its tests: each of the four commands takes the plugin's folder from Claude Code's variable inside double quotes, and so does every other variable in them. What holds this is one test that compares the four commands with one exact text. A command of another shape, which the plan already has for later hooks, would be written against a new text, and nothing would say whether its variables are quoted.",
    "promise": "A test reads every command in hooks/hooks.json, whatever its shape, and holds three things: the command names the plugin's folder through Claude Code's variable; that variable and every other variable in the command stand inside double quotes; and a command the check cannot read (a command substitution, a quote left open) is a problem, not a pass. A problem names the event and the variable. Seen red first on planted commands: the quotes dropped at the variable, at a variable set from it and at a third variable, single quotes in place of double, and a command that does not name the variable.",
    "test": "test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 184
   },
   {
@@ -1316,7 +1347,7 @@
    "seen": "Seen 2026-11-25: `test_G3_5_two_live_sessions_one_lane_unique_ids` failed once in a whole run of the suite on a shared Linux workstation at load 27, then passed alone and in three later whole runs. Only its name and the count were kept, so the cause of that one failure is not known. The test starts four child processes that take the lane lock with the product's own 3 s wait, and gives each 60 s to end; a child that ends with an error fails the test with the words `assert False`, which name no child and no exit code. The runner's full report also carries what the children wrote to their error stream; of that run only the last line was kept. Measured the same day at load 28, in three rounds of two writers: the longest wait for the lock was 0.08 s, and fifteen appends took 0.05 to 0.18 s. Nothing in the test or in the product was loosened.",
    "promise": "A test that starts child processes keeps each child's exit code and the last lines it wrote to its error stream, and its failure says them in its own words: which child, how it ended (its exit code, or that it did not end in the time given), and what it last printed. So the next red says which it was. It starts with test_G3_5. A planted child that ends with an error, and one that does not end in time, are seen red with those words first. Built as one helper for tests (tests/children.py), used by the two tests that start several children at once. Seen red first: with the helper answering nothing, as the old form did, the planted test failed; and with the lock's wait made too short on purpose, the words read `child 2 of 4 ended with exit code 1` with the lane-busy error's last lines.",
    "test": "test_G20_P102_a_child_that_fails_or_does_not_end_is_named_with_how_it_ended_and_its_last_lines",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G20_P102_a_child_that_fails_or_does_not_end_is_named_with_how_it_ended_and_its_last_lines PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 185
   },
   {
@@ -1341,7 +1372,7 @@
    "seen": "Seen 2026-11-25 in a scratch home on the 0.1.3 release head, with one ask kept: uninstall's plan ends with two lines to act on. One names a command that deletes the asks (`~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log`); the other says `Run again with --apply to do it.` A person who takes the second finds the first gone: the plain `--apply` removes the copy that command names, and its own closing words name no command (they say the asks are yours, to keep or delete). No run prints a command that the same run removed; but the plan does not say that its delete line stands in place of the plain one.",
    "promise": "The plan says, in the delete line's own words, that it is run in place of the plain `--apply`, not after it. After a plain `--apply` that kept asks, the closing words say where they are and that no Pit Board command is left to delete them. A test takes the plan's two lines in both orders in a made home and reads that every command a run printed can still be run when the person reaches it, or was said to stand in place of the other.",
    "test": "test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_apply",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part A, and in the sitting (log sha256 899b8c0d2a3a9fed), part 3a. The plan printed the delete line with the words \"run this in place of the plain --apply, not after it\"; typed as printed at a pseudo-terminal, it asked for the count, was given it, ended 0, and the asks, the log and the home were gone. In part 3a a plain --apply that kept an ask said where it is and that no Pit Board command is left that deletes it; the delete line typed with no terminal was refused (exit 2) and nothing changed.",
    "issue": 187
   },
   {
@@ -1405,7 +1436,7 @@
    "seen": "Seen 2026-11-25 in a test account on a Mac (macOS 13, Claude Code 2.1.332, no sign-in) and again in a scratch home on Linux, on the 0.1.3 release head: after `pitboard setup --folder DIR --apply` the person's home held a new file, `~/.config/git/ignore`, with one line, `**/.claude/settings.local.json`; on the Mac its folder `~/.config/git` was new too. Neither was there before, and none of the steps before it made them (adding the catalog, the install for every project, `setup --minimal --apply`). Pit Board's code names no such file: it came with Claude Code's own install for one folder, which setup runs. `pitboard uninstall --folder DIR --apply` and `pitboard uninstall --apply` both left it, and no line of either named it. The README says of the one-folder road: that folder's own settings, never yours. Not tried: a home that already has a git ignore file, and git told to use another one.",
    "promise": "The one-folder road says what it leaves outside the folder. The plan of `setup --folder` names the git ignore file in the person's home that Claude Code's own one-folder install may make or add a line to, as Claude Code's doing; the README's sentence on the one-folder road says the same; setup's record keeps whether the file was there before; and uninstall's census names it as kept and Claude Code's, with that. Pit Board never edits or removes it. One test with a stand-in that makes the file as Claude Code was seen to, and before the tag a round on a real Claude Code, on Linux and on a Mac, with a home that already has such a file as well.",
    "test": "test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_install_leaves_and_never_edits_it",
-   "proven": "",
+   "proven": "Seen 2026-11-30 in rounds with a real Claude Code 2.1.333, each with the git ignore file there before and without it: on a Linux workstation (logs sha256 a6e46aa0ac79d668, bda8d47930a8546b, at c4a5b56) and on a Mac, macOS 13.7.8 (log sha256 08abc85e2f6dda7c, at 73fed20). The row's files changed after those heads; at 415af4b, 2026-12-03, the sitting (log sha256 899b8c0d2a3a9fed, part 3a) saw the folder setup's numbered line name ~/.config/git/ignore as Claude Code's doing, and uninstall's census name it as kept, Claude Code's, not there before setup ran. No Mac round at 415af4b.",
    "issue": 192
   },
   {
@@ -1417,8 +1448,9 @@
    "seen": "Seen 2026-11-25 in a stock Linux guest on the 0.1.3 release head, with a real Claude Code: after `pitboard uninstall --apply` with asks kept, Pit Board's home held `lanes/`, `logs/` and `lanes.json`, the lane map. The census said \"kept: 4 asks (3 open) in 1 lane log, and the log of what Pit Board did\": it named the lane log and the log, and no line named the lane map, which stayed. The plan before it named the lane map in neither of its lists. By the code, the map is counted with the asks and not said.",
    "promise": "The way out names every file of Pit Board's own that it leaves: the kept line names the lane map beside the lane logs and the log, in the plan and at `--apply`. A test lists Pit Board's home after an uninstall that kept asks and finds every entry left there named in a kept line; seen red first on the release's code.",
    "test": "test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_in_a_kept_line",
-   "proven": "",
-   "issue": 193
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed): in part 6, with no ask, the kept line named the lane map and the log; in part 3a, a home that held no lane map and no log kept one ask, the kept line named it, and what was left of that home was the asks alone.",
+   "issue": 193,
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: asks, the lane map and the log kept together, each named."
   },
   {
    "id": "P111",
@@ -1442,7 +1474,7 @@
    "seen": "Seen 2026-11-25, reading the README of the 0.1.3 release head as an agent would that was handed the repository and no plugin: it says \"Any agent that can run a shell command or use MCP can use it too\" and names no file for that agent to read. The rules an agent follows (record every ask before it is asked, the ask's words in single quotes, what to do with an answer) are in `skills/pit-board/SKILL.md`, which Claude Code loads for its own sessions; an agent that reads only the README finds the commands and not the rules.",
    "promise": "The README has one sentence, under the heading where it says who Pit Board is built for, that sends an agent to `skills/pit-board/SKILL.md` before it records its first ask, by that path. A test reads the README for the path and finds the file there in the same tree.",
    "test": "test_G9_1_P112_the_readme_sends_an_agent_to_the_skill_file_before_its_first_ask",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G9_1_P112_the_readme_sends_an_agent_to_the_skill_file_before_its_first_ask PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 195
   },
   {
@@ -1454,8 +1486,9 @@
    "seen": "Seen 2026-11-25 in a stock Linux guest on the 0.1.3 release head, coming from 0.1.2: `pitboard version` said \"Pit Board's own, open to other accounts: 3\" for two folders of mode 775 and one file of mode 664, made by 0.1.2 under that system's own umask (0002). By the code, the count of Pit Board's own entries reads the mode alone: group write or other write set. It does not read who is in the group, nor whether the folders above let another account in. On that system each account has a group of its own with one member, so no other account could write any of the three. The folders that are not Pit Board's are judged the other way, by the group's members and by who can reach them. On a machine with many sessions the same count comes to some hundreds, one for each session's small state file.",
    "promise": "The line says what was read. Where the group has no member but the owner and everyone else has no write bit, or the folders above let no other account in, it says that the entry's group or everyone may write it by its mode and counts them, and does not say \"other accounts\". It names other accounts only where another account can really write: the group has another member, or everyone may write, and the way in is open. Setup's closing step keeps taking the write bits off either way. A test plants each case (a group of one, a group of two, a closed folder above, an entry everyone may write) and reads the line; seen red first on the release's code.",
    "test": "test_G2_P113_the_line_names_other_accounts_only_where_another_account_can_really_write",
-   "proven": "",
-   "issue": 196
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), parts 3a and 3b: in a home whose group had no other member, version said that the group or everyone may write one entry by its mode, read from the group's members and the folders above that only the person and root can write them, and did not say \"other accounts\"; the closing step took the write bits off.",
+   "issue": 196,
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a home where another account really can write."
   },
   {
    "id": "P114",
@@ -1466,8 +1499,9 @@
    "seen": "Seen 2026-11-25 in the same guest: the line `pitboard version` prints to close the open entries, `~/.pitboard/bin/pitboard setup --minimal --apply`, typed exactly as printed, took the write bits off the three entries and also replaced the status line wrapper with 0.1.3's, keeping a backup beside it (\"Done: 2 change(s)\"). The plan form shows the wrapper line before; version's own line says only \"to close them\". The settings file was not changed (the same sum before and after), and the step did no harm.",
    "promise": "A step a line prints changes only what the line says it is for: either version's line names everything its step will change (the entries to close, and the wrapper when it is older than the running version), or closing gets a step of its own that changes modes and nothing else. A test takes the line as printed in a home an older version made and compares every file's bytes before and after with what the line named; seen red first on the release's code.",
    "test": "test_G18_1_P114_the_step_version_prints_changes_only_what_its_lines_name",
-   "proven": "",
-   "issue": 197
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), parts 3a and 3b: version's step, typed as printed with no variable, closed the other home's file, and the default home's files were as they were after it.",
+   "issue": 197,
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the wrapper named where the step replaces it."
   },
   {
    "id": "P115",
@@ -1478,7 +1512,7 @@
    "seen": "Seen 2026-11-25 in a test account on a Mac (macOS 13, Claude Code 2.1.332, the 0.1.3 release head), with Pit Board installed for every project and for one folder as well: after `pitboard uninstall --apply` the census printed the same line twice, one under the other: \"kept: ~/.claude/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (Pit Board's code, a version folder Claude Code keeps in its plugin cache ...)\". By the code, the version folders are listed once for each install that was taken off, and both installs keep their code in the same folder. In a guest with the one install for every project each folder was named once. Seen again 2026-11-26 on a stock Ubuntu 24.04.5 machine with Claude Code 2.1.332, the plugin installed in user scope and in local scope at one version: the census's kept line for the version folder Claude Code keeps in its plugin cache printed twice, word for word (row P140).",
    "promise": "The census names a kept thing once, however many installs led to it. A test takes Pit Board off a home with an install for every project and one for a folder, and finds no two census lines alike; seen red first on the release's code.",
    "test": "test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led_to_it",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 7: Pit Board taken off an account with an install for the account and one for a folder: both installs were said gone once each, the version folder was named kept once, and no kept line was printed twice. Not walked: an install for every project.",
    "issue": 198
   },
   {
@@ -1490,7 +1524,7 @@
    "seen": "Seen 2026-11-25 on the 0.1.3 release head, on a machine whose shells start with umask 002: `tests/test_g6_version_copy.py` run by itself fails all six of its tests (each reads two extra lines from `pitboard version`: `Pit Board's own, open to other accounts: N` and the command under it), and passes when the shell's umask is 022. In the whole suite the six pass, and a trace of the umask at the start of every test says why. The run starts with the shell's umask. The fixture of `tests/test_g10_p54_no_python.py` means to add 022 for its own test and to put the old umask back, and puts back 0, so every test after its first runs with umask 0 (the fixture of `tests/test_g18_setup.py` is written the same way). Then one test of `tests/test_g21_floor.py` runs the launcher's first act inside the test's own process; that act adds 022, and the test leaves it so, and every test after it, the six among them, runs with 022. CI's runners start with 022 and run the whole suite, so every leg was green. The tool is not at fault here: the launcher adds 022 before every command, hook and status line; these tests call a command inside the test's own process, past the launcher.",
    "promise": "The suite gives the whole run the umask the launcher gives every command (022 added to the shell's), before anything imports the tool, and no test leaves the process umask changed for the next one: a test that does fails in its own result, and the umask is put back. A gate test runs `tests/test_g6_version_copy.py` by itself in a child started under umask 000, 002 and 077 and sees it pass each time, and plants a test that leaves the umask changed and sees it caught; seen red first on the release's code.",
    "test": "test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_test_leaves_it_changed",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_test_leaves_it_changed PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": 199
   },
   {
@@ -1502,7 +1536,7 @@
    "seen": "Seen 2026-11-25 on the 0.1.3 release head: P50's test runs the README's by-hand line, for a home set up before 0.1.3, against a settings file of mode 600 and one of mode 644, and passes when the shell's umask is 022. Started under umask 077 the file of mode 644 comes back 600, and under umask 027 it comes back 640. The line opens its temporary file at the settings file's mode, and the umask of the shell that runs the line takes its own bits from that mode. A file of mode 600 kept its mode under each of the three, and the file was never left wider than it was. P50 promised that the line keeps the file's mode: that holds only for the bits the umask does not take. Each proof of P50 on a real machine used a settings file of mode 600, which no umask narrows. Found while building P116, by starting the whole suite under umask 077. A second try the same day, with the line cut from the README and run as printed in made homes, showed one case more: a file of mode 664 comes back 644 under the plain umask 022, and stays 664 under umask 002.",
    "promise": "The README's by-hand line, run exactly as printed, leaves the settings file with the mode it had, whatever the umask of the shell that runs it: the line sets the temporary file's mode after it opened it and before the file takes the settings file's place. One test, named for this row, runs a file of mode 600, one of mode 644 and one of mode 664, each under umask 002, 022, 027 and 077, and reads the mode after; seen red first on the release's code.",
    "test": "test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_umask",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 12: the README's by-hand line run exactly as printed on a settings file of mode 600, 644 and 664, each under umask 002, 022, 027 and 077: all 12 ended 0 with the mode it had and no temporary file left; with the chmod taken out of the line, mode 664 under umask 077 read 600, so the check sees the fault.",
    "issue": 200
   },
   {
@@ -1514,7 +1548,7 @@
    "seen": "Seen 2026-11-25 on the 0.1.3 release head, with the by-hand line for a home set up before 0.1.3 cut from the README and run as printed in made homes: the README says of the line that it \"touches nothing else in the file\". The line reads the settings file and writes it anew. In a file written with four spaces, a letter outside ASCII and a last line break, the value of every other key was the same afterwards and the bytes were not: two spaces, no last line break, the letter written as an escape. P50's proofs compared the keys, their values and their order; neither says that the line changes the file's layout.",
    "promise": "The README's sentence beside the by-hand line says what the line does: it puts the person's own status line back and keeps the value of every other setting; it writes the file anew, so the file's layout may change. It no longer says that nothing else in the file is touched. One test plants a settings file written with four spaces, a letter outside ASCII and a last line break, runs the line exactly as printed, reads that every other key has the same value after, and reads the README's sentence for both halves; seen red first on the release's code.",
    "test": "test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_file",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 12: the by-hand line put the person's own status line back (exit 0) and every other key kept its value; the README's words beside it say it puts back the person's own status line, keeps the value of every other setting and the file's mode, and that the file's layout may change, and no longer say nothing else in the file is touched.",
    "issue": 201
   },
   {
@@ -1539,7 +1573,7 @@
    "seen": "Seen 2026-11-25 in a made home, with the code of the 0.1.3 release head, while the page of P88 was designed: `setup --minimal --apply`, then one file with a name that version does not know put into Pit Board's home (`state/asks.html`, mode 600), as a later version would write it. That copy's `setup --minimal` then refused, exit 2: \"Pit Board's home is not a folder for Pit Board alone ... it holds things that are not Pit Board's: state/asks.html\", with the next step \"Unset PITBOARD_HOME, or set it to a new, empty folder\". Its `uninstall --apply` ended 0, took everything else off, and kept the whole `state` folder: \"Pit Board's, left because state/asks.html in it is not; yours to delete after looking inside\". The cause is the table of Pit Board's own names in `pitboard/leave.py`: a name that is not in a copy's table is the person's to that copy. So the first file name a later version adds to the home makes every earlier copy refuse setup there and leave a folder behind on uninstall, and the way back from that version lands on such a copy. Not seen: this on a real machine after a real way back. Until today no version added a name; the page of P88 would be the first.",
    "promise": "What an earlier release's copy does with a home that a later version wrote is known before that version ships. Each release keeps its own `leave.py` beside its fixture home, and a test fills a home with every file the current code can write and runs the newest kept copy over it. A name that copy would take for the person's fails the test until the release before is taught the name, or, by the maintainer's ruling for that name, the README's way-back lines say what an earlier copy does with it and the one step that clears it. The page of P88 is written under no name before this holds for it.",
    "test": "test_G18_3_P120_the_readmes_way_back_lines_say_what_the_earlier_copy_does_and_the_one_step_clears_it",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G18_3_P120_the_readmes_way_back_lines_say_what_the_earlier_copy_does_and_the_one_step_clears_it PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081). In each job its cases [0.1.3] and [0.1.4] PASSED and its case [0.1.5] was skipped; row P170 is about that skip.",
    "issue": 203
   },
   {
@@ -1564,8 +1598,9 @@
    "seen": "Seen 2026-11-25 in made homes through the launcher itself, with the 0.1.3 release head's files laid out as Claude Code keeps a plugin, and a stand-in for Claude Code's own command that takes the plugin's row off its list, keeps the version folder and marks it `.orphaned_at`, as Claude Code's own uninstall was seen to do. A folder, or a link to a folder, that cannot be listed, put by the person inside one of Pit Board's folders in its home, ends `pitboard uninstall` and `pitboard uninstall --apply` alike in a Python traceback (PermissionError, exit 1) with no census. After `--apply` the status line setting is the person's own again, the plugin is off Claude Code's list, and `bin/`, `pitboard/`, `config.json` and `logs/` are gone from the home, the launcher with them; `state/`, `statusline.sh` and setup's record are left. Once the person had removed what they put there: the line they had typed answered that there is no such file; the launcher in the version folder Claude Code keeps answered \"no installed version found\"; only `python3 -I` with that folder's `pitboard/leave.py` and `--apply` finished, exit 0. One of Pit Board's own folders made unlistable ends with its last lines and exit 11 in four of five places, where the plan had said the folder would go, and in the same traceback in the fifth (`update/generation-shown/`). P121 takes the first cause away. The class stays: an `--apply` that meets an error it does not know ends without its last lines, half done, and the command for the next step is gone. Not seen: with Claude Code's own command; on a real home.",
    "promise": "Whatever stops an uninstall in the middle, its last lines still say what went, what stayed and the one next step, and the command a person needs for that step is still there: the launcher goes last, or the step names what takes its place. It does not go on past the error and guesses nothing; the exit is not 0. A test fails each removal and each listing in turn, reads the last lines, and takes the printed step as printed; it is seen red first.",
    "test": "test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_that_finishes",
-   "proven": "",
-   "issue": 205
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts BL and BN: an uninstall stopped in the middle (exit 11), once with the home's launcher still there and once with it already gone; each printed one next step (the launcher copy's uninstall line; python3 -I with the home's own leave.py), and that step, typed as printed, ended 0.",
+   "issue": 205,
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: every other removal and listing failed in turn (the test fails each)."
   },
   {
    "id": "P123",
@@ -1589,7 +1624,8 @@
    "promise": "An `add` that is refused leaves one line in Pit Board's own log: the time, the lane's key, and which refusal by a short code. Nothing of the ask's text is in it. The refusal's own words and its exit stay as they are. A test plants each refusal, reads the log's line, and is seen red first.",
    "test": "test_G6_3_P124_a_refused_add_leaves_one_line_with_the_time_the_lane_and_the_refusals_code",
    "proven": "",
-   "issue": 207
+   "issue": 207,
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P125",
@@ -1600,32 +1636,35 @@
    "seen": "Seen 2026-11-25 in made homes, with the released 0.1.2 and with the 0.1.3 release head: `pitboard export --format csv` writes an ask's text into its cell as it is, also when the text begins with a sign that a spreadsheet program takes as the start of a formula. The ordinary effect is a cell that shows an error or a number where the ask's words belong. What helps until this is cured: open the export with every column set to text, or use `pitboard export` (JSONL). Not seen: in a spreadsheet program.",
    "promise": "The CSV export writes every text cell so that a spreadsheet program shows the ask's words as text, and the plan says in one line how such a cell is written, so that a program reading the file can undo it. The JSONL export and the stored event are not changed. A test plants such texts in every text field, reads the cells back, and is seen red first.",
    "test": "test_G6_2_P125_a_text_cell_that_begins_with_a_first_sign_is_written_with_the_mark",
-   "proven": "",
-   "issue": 208
+   "proven": "Seen 2026-11-27 on a Linux workstation (not a stock machine), a headless convert (CSV to ODS, the default import) with LibreOffice Calc 24.2.7.2: in a control file without the mark, the cells beginning with one of the signs the cure marks were taken as formulas (one shown as a number, one as an error); the export's marked cells all came in as text, with the mark shown before the words. For the other signs the cure marks, the control stayed text too, so this sighting shows nothing about them in this program. Other spreadsheet programs were not seen.",
+   "issue": 208,
+   "filed": "By the maintainer's word, 2026-11-27: waits for a real report. Not seen by us in other spreadsheet programs, nor for the signs the program seen does not take as a formula."
   },
   {
    "id": "P126",
    "codon": "G2.4",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 in made homes, with the 0.1.3 release head: with a lane's log that cannot be opened, a typed \"ok A1\" ends with exit 0, says nothing and records nothing, so the person's answer is gone and nobody is told; `pitboard add` ends in \"unexpected error: PermissionError\"; and the board, the list, the status line and the reminder go on showing the asks of the state file as if all were well. `pitboard uninstall`'s plan stops and names the file (exit 11): that half is right. Not seen: on a real home; a full disk.",
    "promise": "An answer or an ask that Pit Board could not write to the lane's log is never lost in silence. A typed answer that could not be recorded is said to the session in one line that names the ask and the file, so that the agent can tell the person; `add` names the file and the one next step, never \"unexpected error\"; and a view that shows asks from the state file while the log cannot be read says so in a line of its own (P66 holds the status line's part). A test takes the log away each way, reads each line, and is seen red first.",
    "test": "",
    "proven": "",
-   "issue": 224
+   "issue": 224,
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P127",
    "codon": "G2.5",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 in made homes, with the 0.1.3 release head: a lane's log that was cut short lost its last asks with no word in any view, and the next `add` gave the lost ask's number out a second time (A3 twice, for two different asks). Lines that are not events (not JSON, a list, a word, a number) are passed over with no word. A log of 0 bytes is shown as no asks, though the state file beside it still held three. Not seen: on a real home.",
    "promise": "A lane's log that lost something is said, and a number is never given out twice. The board says in one line how many lines of the log are not events, and names the file; a log that holds fewer asks than the state file knew is said before the state file is made anew from it; and `add` never gives out a number that the log or the state file still shows as given. Pit Board changes and repairs nothing in the log. A test cuts the log at each line, plants each kind of bad line, reads the words and the next number, and is seen red first.",
    "test": "",
    "proven": "",
-   "issue": 225
+   "issue": 225,
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P128",
@@ -1645,24 +1684,26 @@
    "codon": "G21.4",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 and 2026-11-26 in made homes, with the 0.1.3 release head and a stand-in for Claude Code's own command, on the copies of Pit Board's own code in its home. With a damaged `~/.pitboard/pitboard/leave.py` (0 bytes, cut short, not Python, cannot be opened), `pitboard uninstall` ends in a Python error, the plan and `--apply` alike, and nothing is changed. With no copy there it runs the plugin's own. With a `~/.pitboard/pitboard/launch.py` of 0 bytes, or one that holds any text that is valid Python and does nothing, every command run through the home's launcher ends with exit 0 and says nothing: an empty board, an `add` that records nothing. The released 0.1.2 does the same. `setup --apply` ends in \"unexpected error: Unread\" where the launcher, the file that names the copies' version, the status line wrapper, or the copy of `leave.py` cannot be opened. Not seen: on a real home; with Claude Code's real command.",
    "promise": "A damaged copy of Pit Board's own code in its home is said, never run as if whole. A command that could not run ends with an exit that is not 0 and one line that names the file and the one next step, and an `add` never ends 0 without having recorded; a hook and the status line stay as quiet and harmless as they are today. Uninstall with a damaged copy of `leave.py` runs the plugin's own copy, as it does when the copy is not there, or names the file and the next step, never a traceback. Setup names a file of its own that it cannot read, never \"unexpected error\". A test damages each copy each way, reads the exit and the line, and is seen red first.",
    "test": "",
    "proven": "",
-   "issue": 210
+   "issue": 210,
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P130",
    "codon": "G10.5",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 in made homes, with the 0.1.3 release head: the status line wrapper holds the person's own status line command. With a wrapper that is not there, of 0 bytes, or not a shell file, `setup --apply` writes a new wrapper without the person's own line; the plan's line says \"create\" or \"replace (backup kept)\" and not that their line is no longer shown. Setup's record still holds their setting from before, so uninstall puts it back. A wrapper that cannot be opened ends the status line in \"permission denied\". Not seen: on a real home.",
    "promise": "Setup never drops the person's own status line in silence. When it writes the wrapper anew and cannot take the person's command from the old one, it takes it from its own record; when it has neither, the plan and the apply say in one line that their own status line is not shown, and how to get it back. A test damages the wrapper each way with a person's command in it, reads the plan's line and the new wrapper, and is seen red first. Already in 0.1.5, by P128: where setup writes the wrapper anew and the old one neither holds a command nor says that there was none, the line for the command is written as not known, and uninstall then says that the person's own status line could not be put back, with each backup of the settings file by name. This row is the rest: the plan's line and the apply say it before the write.",
    "test": "",
    "proven": "",
-   "issue": 226
+   "issue": 226,
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P131",
@@ -1686,7 +1727,7 @@
    "seen": "Seen 2026-11-26 in made homes on the 0.1.3 release head, by ordinary commands, `PITBOARD_HOME` not set. A file of the person's own stood in `~/.pitboard`: put there after a setup and an ask, or in a new home where the person had made `~/.pitboard` with one file in it. `pitboard setup --minimal`, and the same with `--apply`, ended exit 2: \"pitboard: setup refused: Pit Board's home is not a folder for Pit Board alone.\", \"why: it holds things that are not Pit Board's: notes-of-mine.txt\", \"home: ~/.pitboard\", and last \"Unset PITBOARD_HOME, or set it to a new, empty folder. Nothing changed.\" The refusal is right and nothing changed. Its last line does not fit this home: the variable is not set, so it cannot be unset; and a setup with the variable set to a new, empty folder ends exit 0 while the asks kept in `~/.pitboard` stay behind there, and `pitboard list` then shows none of them. The step that fits is not said: with the named file moved out of `~/.pitboard`, setup ended exit 0 and `pitboard list` showed the kept ask. A person meets the refusal after `pitboard uninstall --apply` too, which rightly leaves such a file and the kept asks in `~/.pitboard`. 0.1.2 has no such refusal. Nothing of the person's was removed or written over. Not seen: on a real home.",
    "promise": "A refusal's next step fits the home it refused. In both homes, the default one and one the variable names, the step said first is the move: move what the lines above name out of that folder, then run setup once more. The words about `PITBOARD_HOME` are printed only where the variable is set, and there they also say that asks kept in the refused folder stay in it and are not shown from another folder. A test reads the refusal in both homes, does the move step in both, runs setup after it, and is seen red first.",
    "test": "test_G18_1_P132_the_step_said_first_is_the_move_and_taken_it_lets_setup_through_with_the_asks_kept",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part EH: setup refused a home holding a file of the person's, in the default home and in one PITBOARD_HOME names; the step said first was the move; the words about PITBOARD_HOME were printed only in the named home, with the asks kept in the refused folder; the move done as worded, setup ended 0 in both, and the person's file was whole where they put it.",
    "issue": 212
   },
   {
@@ -1711,7 +1752,7 @@
    "seen": "Seen 2026-11-26 in made homes on the local head for 0.1.5, with a stand-in for Claude Code's own command. A second Pit Board home was set up with `PITBOARD_HOME`. Setup's last lines gave the way back as `~/other-pb/bin/pitboard uninstall --apply`, the copy in that home. Taken as printed in a shell where the variable is not set, that line uninstalled the plugin, ended exit 0, and left the second home and the account's status line setting that names it. Where the default home was set up too, the line took the default home off and left the home it was printed for. The cause: a home's own copy reads `PITBOARD_HOME` and, without it, acts on `~/.pitboard`, whichever home it sits in. The next step of an unfinished uninstall had the same fault and now names its home in the line itself (P122). Five more printed lines name a home's own copy; they were read, not run. No release prints the way-back line. Not seen: on a real home.",
    "promise": "A home's own copy acts for the home it sits in when `PITBOARD_HOME` is not set, where the copy's own folder reads as a Pit Board home. Where that folder reads as not a Pit Board home, the copy acts as today, on the default home; the plugin's own launcher is such a copy. Only where that could not be read does it stop, and it names the folder. The variable, when set, wins. The lines that already name their home with the variable stay as they are. A test takes each printed line that names a home's own copy as printed, without the variable, in a world with a second home and in one with the default home set up too; it is seen red first.",
    "test": "test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_names_the_file",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), parts 3a (a second home alone) and 3b (the default home set up too): each printed line that names the second home's own copy, typed as printed with no variable, acted on that home: version's step closed its file; the folder's uninstall took Pit Board off that folder, and the default home's files were as they were after those two; the whole uninstall took Pit Board off the account and left its asks alone.",
    "issue": 214
   },
   {
@@ -1788,7 +1829,7 @@
    "seen": "2026-11-26, a stock Ubuntu 24.04.5 machine, Claude Code 2.1.332: P115's fault seen again, on Linux (one version folder, two installs, its kept line printed twice).",
    "promise": "P115's promise, with its test and its proof: this row is P115's second sighting.",
    "test": "test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led_to_it",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed), part 7: with two installs in Claude Code's list (user and local) keeping their code in one version folder, uninstall --apply named that folder kept in exactly one line.",
    "issue": 219,
    "promise_changed": "Part (a) changed on 2026-11-27 by the maintainer's ruling: the fault is P115's, so this row keeps the sighting and leans on P115's promise, test and proof."
   },
@@ -1803,7 +1844,8 @@
    "test": "test_G21_1_P141_a_push_of_a_tag_that_begins_with_v_starts_the_workflow",
    "proven": "",
    "issue": 220,
-   "promise_changed": "Part (a) changed on 2026-11-27 by the maintainer's ruling: no throwaway repository; the tag before is read to have started no run, and the first tag after by its jobs."
+   "promise_changed": "Part (a) changed on 2026-11-27 by the maintainer's ruling: no throwaway repository; the tag before is read to have started no run, and the first tag after by its jobs.",
+   "proven_after_release": "The maintainer's ruling (2026-12-01): its proof is the first tag pushed after the change, read by its jobs on GitHub; no read before that tag can exist."
   },
   {
    "id": "P142",
@@ -1828,7 +1870,8 @@
    "test": "test_G6_2_P143_none_in_any_case_and_with_spaces_takes_it_off",
    "proven": "",
    "issue": 227,
-   "promise_changed": "Part (b) (its second sentence) changed on 2026-11-27 by the maintainer's ruling: where the row said that a passed deadline keeps the ask first, it now says what the order does: the ask is first among the asks that stop as much of the lane's work, never above one that stops more."
+   "promise_changed": "Part (b) (its second sentence) changed on 2026-11-27 by the maintainer's ruling: where the row said that a passed deadline keeps the ask first, it now says what the order does: the ask is first among the asks that stop as much of the lane's work, never above one that stops more.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P144",
@@ -1839,24 +1882,26 @@
    "seen": "Seen 2026-11-27 in a made home, with a stand-in for Claude Code's own plugin command, once on the release's code and once on the build's: the account's settings file and a folder's .claude/settings.local.json, each a link to a file elsewhere, were both replaced by plain files at setup, and the way back did not make the links again. Seen once on 2026-11-27 on a stock Linux guest with Claude Code 2.1.332, not signed in, no session, the catalog entry STEERED to the build: the account's settings file as a link held through Claude Code's own plugin commands and Pit Board's setup and uninstall; for one folder, Claude Code's own install refused to write through the folder's settings file (\"SymlinkWriteRefusedError: Refusing to write through symlink\"), and the setup said \"undone\". Seen once on the cured build: where the folder's settings file was a plain file at setup and a link the person made before uninstall, Claude Code's own uninstall for the folder refused to write through it in the same words; the census named the plugin kept, with that reason, and Pit Board's settings put back through the link.",
    "promise": "Where Claude Code's settings file is a symbolic link, setup writes its change into the file the link leads to and the link stays a link; uninstall puts the bytes back the same way. The plan names that file before anything is written. Where a folder's .claude/settings.local.json is a link, setup for that folder stops, plan and apply, before any write and before Claude Code's own install: it names the link and the file it leads to, says what was seen, that Claude Code's own install for one folder refused to write through a link, says that nothing changed, and gives one step, a move; a link to nothing keeps its own stop. Uninstall for a folder goes through a link the person made since setup. Where the file the link leads to is not there, is not a plain file, is not the person's own or cannot be written, setup stops with nothing changed and names the link and the file. A test makes each a link to a file elsewhere and reads the link and both files after setup and after the way back, and for a folder reads that the stop changed nothing; seen red first on the release's code. Not held: a second name of the same file, a hard link, is not seen as a link: the change lands under the settings file's name only; and what Claude Code's own plugin commands do to a linked settings file is theirs, not this row's.",
    "test": "test_G18_1_P144_the_accounts_setup_stops_at_a_link_into_a_folder_that_another_home_is_set_up_for",
-   "proven": "Partial. 2026-11-27 12:54Z, one run on a stock Linux guest, Claude Code 2.1.332, not signed in, no session; the run's log has sha256 2a0d52c4aeb889b4. The cure is named by the sums of the files that carry it: pitboard/setup.py 707afd6cb827c5a5, pitboard/leave.py 6733c7fa0b84f6cf, pitboard/folder.py c989cb0f7c88d85f, README.md d66cabf903338210. The walk's scripts by sha256: the one that starts the guest 8a2a13e2cf0d4638, the one that makes each person bb91d4f8f24e959d, the one that walks each person's steps 3f60ca5cfcac86d2, the one that reads each file 3536948bd5b6b61a. Steered twice, and only because the cure is not public yet: STEERED, the catalog entry pointed at the cure's commit; STEERED, the folder road's clone came from a local copy of that same commit. Nothing else was steered. The account's settings file as a link, absolute and relative: Claude Code's own catalog add, install and uninstall, and Pit Board's setup and uninstall, plan and apply, each went through the link; the plan named the file it leads to; at the end the link was still a link and the person's file was there. A folder's settings file as a link: Pit Board's setup, plan and apply, each ended with Pit Board's exit code 2 and the stop, in the same words, with one move step after the account sentence and no command that removes; at every read the file was the same (a link, 67 bytes, the same sum, mode 664), the folder held only that name, and there was no Pit Board home and no plugin list of Claude Code's, so Claude Code was never started. That person's two way-out lines are the walk's own (the copy they name was never made, because setup had stopped) and show nothing of Pit Board. A folder set up on a plain file (Pit Board's setup ended 0, mode 664 kept), whose file the person then moved and linked back: Pit Board's uninstall for the folder ended with Pit Board's exit code 11, because Claude Code's own uninstall for the folder refused to write through the folder's settings file (seen once, with 2.1.332: \"SymlinkWriteRefusedError: Refusing to write through symlink\"); Pit Board's settings went back through the link to setup's record of the bytes, the link stayed a link, mode 664 stayed, and the census named the plugin kept, with that reason. Not seen: whether a session started in that folder afterwards still loads the plugin, while Claude Code's list keeps its row. Not walked on a real machine: the stops for a link whose file is not there and for a file another account owns (the test holds them), a hard link (the known limit), and a Mac. This line holds for 0.1.5's tag only while those four files are the same bytes at the final head.",
+   "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed): the account's settings file as a link, absolute (part 4aa) and relative (part 4ar): the plan named the file the link leads to and wrote nothing; setup changed that file, kept the person's other key and mode 600, and the link stayed theirs; uninstall put their own command back in that file and Claude Code's list held no row. A folder's settings file as a link to a file that is there (part 4f): setup for the folder, plan and --apply, stopped with exit 2 before any write, named the link and the file it leads to, said that Claude Code's own install for one folder refused to write through a link and that nothing changed, and gave one step, a move; the link, the file, its mode and Claude Code's list were as they were. A folder set up on a plain file, whose file the person then moved and linked back (part 4l): uninstall for the folder went through the link.",
    "issue": 228,
    "stand_in": "Another account's file cannot be made in a test: that stop is held by a stand-in for the owner read.",
    "proof_needed": "Before 0.1.5's tag, on a stock guest with real Claude Code: what its own plugin commands do to a linked settings file.",
-   "promise_changed": "Part (b), the folder half, changed on 2026-11-27 by the maintainer's ruling: a folder's settings file that is a link stops setup for that folder before any write and before Claude Code's own install, where it had said the change goes through the link."
+   "promise_changed": "Part (b), the folder half, changed on 2026-11-27 by the maintainer's ruling: a folder's settings file that is a link stops setup for that folder before any write and before Claude Code's own install, where it had said the change goes through the link.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the stops for a link to nothing, a file that is not a plain file, not the person's own or cannot be written; a Mac."
   },
   {
    "id": "P145",
    "codon": "G21.4",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-26 in a made home: a hook started from a version folder whose pitboard/ cannot be entered, or whose launch.py is gone, ended with exit 2 and Python's own line; a newest cli.py that cannot be opened gave a traceback to a typed command and a silent exit 0 to a hook. Seen 2026-11-27 with a PATH that holds no python3 (a made one): a typed command ended 127 with the shell's own line, \"exec: python: not found\". What Claude Code does with a hook's exit 2 (its blocking code) was read in its documentation, not seen in a session.",
    "promise": "Pit Board's own start fails plainly: a hook's start never ends with Claude Code's blocking code, never in a traceback and never in silence, and a typed command on a machine with no python3 says in Pit Board's words what is missing. The start only: the shell launcher looks first. A refusal Pit Board means keeps its own form (P136's is the JSON form, exit 0). A test takes each part of the start away and reads the exit and the line, seen red first.",
    "test": "",
    "proven": "",
    "issue": 229,
-   "proof_needed": "Before 0.1.6's tag, on a stock guest: what Claude Code itself does with a hook's start that ends 2."
+   "proof_needed": "Before 0.1.6's tag, on a stock guest: what Claude Code itself does with a hook's start that ends 2.",
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P152",
@@ -1868,7 +1913,8 @@
    "promise": "The CSV export quotes every cell, on every Python Pit Board runs on, and each line ends in a line feed, so a cell holding a carriage return, a line feed or a quote reads back whole. This changes the export's bytes: a cell that had no quotes has them; a program that reads CSV reads the same values. A test builds the expected lines by hand and fails if the writer ever stops quoting every cell, seen red first.",
    "test": "test_G6_2_P152_every_cell_of_the_csv_is_quoted_and_each_line_ends_in_a_line_feed",
    "proven": "",
-   "issue": ""
+   "issue": "",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
    "id": "P153",
@@ -1881,7 +1927,7 @@
    "test": "",
    "proven": "",
    "issue": 231,
-   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the skill's owner: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P154",
@@ -1892,7 +1938,7 @@
    "seen": "Seen 2026-11-30 on a shared workstation: the release step was refused with three red tests that CI had never shown. Two tests start a nested test run, and its collection stopped at an entry of another account in the shared temp folder (the third red was the check that reads their results). With the temp folder elsewhere, a long folder name in front of every temp path cut lines held to a width. And a branch whose whole suite passed there went red in CI: the workflow's test step set a terminal width the local run never had.",
    "promise": "The release step makes its own temp folder (under /var/tmp where it can write there, mode 700, with a short name), names it in its first line, gives it to the suite as TMPDIR and removes it at its end. The suite runs with every environment value the workflow's test step sets, read from the workflow file; two test steps that set one name differently, or a value only CI can give, refuse the run. A test that starts a nested test run gives it a collection that does not walk above its own folder. Tests hold each part, seen red first.",
    "test": "test_G21_1_P154_the_suite_runs_in_a_temp_folder_of_the_steps_own_named_first_and_removed",
-   "proven": "",
+   "proven": "Seen 2026-12-03 on GitHub's runners at 415af4bb24adf66ea5cc872580f9e87f06aa4edd: test_G21_1_P154_the_suite_runs_in_a_temp_folder_of_the_steps_own_named_first_and_removed PASSED in each of the ten test jobs of the push run 47009137332 and the pull request run 47009145104. ubuntu-24.04, image 20261122.23.1: Python 3.9.25 (jobs 143922127214, 143922153505), 3.10.22 (143922127087, 143922153551), 3.13.18 (143922127095, 143922152770). macos-26 arm64, image 20261123.0526.1: Python 3.9.13 (143922126853, and 143932776784, the one run again of a job cancelled before it had a runner), 3.10.11 (143922127035), 3.13.17 (143922127081).",
    "issue": ""
   },
   {
@@ -1930,7 +1976,7 @@
    "test": "",
    "proven": "",
    "issue": 234,
-   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the skill's owner: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
   {
    "id": "P158",
@@ -1939,11 +1985,12 @@
    "first_ship_in": "0.1.5",
    "ship_in": "0.1.5",
    "seen": "Seen 2026-12-01 on a stock Linux guest, Claude Code 2.1.332, not signed in: a folder set up by itself, whose settings file the person then made a link. Pit Board's uninstall for that folder ended with its exit code 11, because Claude Code's own uninstall refused to write through the link. Pit Board's settings went back, and it printed that Pit Board is off in that folder and a line to restart or resume the session there, while Claude Code's list still held the plugin. Claude Code's own list showed the plugin as \"disabled\" then. Nothing numbered for the person was printed, and no next step.",
-   "promise": "An uninstall of one folder that ends with exit code 11, on any of its roads, never says that Pit Board is off in that folder and prints no line to restart or resume. It says in one numbered line for the person what was done, what failed, what that may leave and one next step, the line that takes the plugin off Claude Code's list. The roads: Claude Code's own uninstall failed; it ended and its list still names the plugin or could not be read; claude was not found on the PATH; Claude Code uses another config folder. On the whole account's uninstall that line ends with the uninstall again, run only when the first half ended well, and where no copy that runs is left it says to run the uninstall once more. Where claude may still be on the account but is not on the PATH, the line is the step the kept row names. With more than one folder left, each has its own numbered line, and --json's next is the last printed. Pit Board never moves, replaces or rewrites a person's linked settings file to get there. An uninstall that did all its work still says off. Not held: what a new session in that folder does while Claude Code's list keeps its row.",
+   "promise": "An uninstall of one folder that ends with exit code 11, on any of its roads, never says that Pit Board is off in that folder and prints no line to restart or resume. It says in one numbered line for the person what was done, what failed, what that may leave and one next step, the line that takes the plugin off Claude Code's list. The roads: Claude Code's own uninstall failed; it ended and its list still names the plugin or could not be read; claude was not found on the PATH; Claude Code uses another config folder. On the whole account's uninstall that line ends with the uninstall again, run only when the first half ended well, and where no copy that runs is left it says to run the uninstall once more. Where claude may still be on the account but is not on the PATH, the line is the step the kept row names. With more than one folder left, each has its own numbered line, and --json's next is the last printed. Pit Board never moves, replaces or rewrites a person's linked settings file to get there. An uninstall that did all its work still says off. Not held: what a new session in that folder does while Claude Code's list keeps its row. Not held in 0.1.5: the line is for a terminal where Claude Code uses its usual config folder; typed in a shell that points Claude Code at another config folder, Claude Code says the plugin is not found there and nothing changes (row P169).",
    "test": "test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and_never_off",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts CU and CL, and in the sitting (log sha256 899b8c0d2a3a9fed), part 4l: an uninstall of one folder that ended 11, on three roads (claude not on the PATH; Claude Code's own uninstall refused to write through a link, for the folder alone and for the whole account), never said Pit Board is off, printed no line to restart or resume, and said in one numbered line what was done, what failed, what that may leave and one next step; each step, typed as printed, ended 0. On the account's uninstall the line ended with the uninstall again, and both halves ran.",
    "issue": "",
-   "proof_needed": "Before 0.1.5's tag, on a stock guest with real Claude Code: the line the block prints for a linked settings file, typed as printed, ends without an error and the row is gone. The other roads' lines are typed on no real machine; their tests use a stand-in."
+   "proof_needed": "Before 0.1.5's tag, on a stock guest with real Claude Code: the line the block prints for a linked settings file, typed as printed, ends without an error and the row is gone. The other roads' lines are typed on no real machine; their tests use a stand-in.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the road where Claude Code's list, read after its own uninstall ended, still names the plugin or could not be read."
   },
   {
    "id": "P159",
@@ -1954,9 +2001,10 @@
    "seen": "Seen 2026-12-01 on Linux with a stand-in for Claude Code (the code of 0.1.5 before this row): two lines that Pit Board prints for a person, the one that takes back what a stopped setup left and the one after a page that could not be written, said `pitboard` with nothing before it. Typed as printed at a plain terminal each ended \"command not found\": that word is on the PATH of a Claude Code session only.",
    "promise": "A line printed for a person to type at a terminal names the copy in Pit Board's own home, where that copy is there: the line that takes back what a setup that stopped part way left, and the line after a page of open asks that could not be written. The README's line for a terminal of one's own names that copy too, and its uninstall lines say where they are typed. Not held: where a setup stops before the copy is written, the line is still the bare word.",
    "test": "test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to_take_it_back",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts ES and EP: the line that takes back what a setup that stopped part way left (setup stopped at step 7 of 8, exit 6) named the copy in Pit Board's own home, ~/.pitboard/bin/pitboard uninstall --apply, and typed as printed it ended 0; a page of open asks that could not be written (exit 1) said to move the person's file, and after the move the line ~/.pitboard/bin/pitboard page, typed, wrote the page and left the person's file whole.",
    "issue": "",
-   "proof_needed": "On the final head, on a stock guest: both lines, typed as printed at a terminal that is no Claude Code session, do what they say."
+   "proof_needed": "On the final head, on a stock guest: both lines, typed as printed at a terminal that is no Claude Code session, do what they say.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the README's lines that name that copy and say where they are typed, typed from the README."
   },
   {
    "id": "P160",
@@ -1967,7 +2015,7 @@
    "seen": "Seen 2026-12-01, once, on a stock Linux machine with Claude Code 2.1.332 (the code of 0.1.5 before this row): the plugin was taken off one set-up folder by Claude Code's own command before Pit Board's uninstall. Pit Board's uninstall then started Claude Code's uninstall there again; Claude Code refused, the run ended not complete, and the one next step it printed began with that same refused command. Not tried by us: a folder that Claude Code's list holds under another spelling of its name.",
    "promise": "Pit Board's uninstall starts Claude Code's uninstall in a set-up folder as before. Where that ends with an error, it reads Claude Code's plugin list: where the list, read cleanly, does not name the folder's install, one line says nothing was left for it to take off there (never that Pit Board took it off), and the run goes on to put the folder's settings back and remove its record, and ends complete. Listed, or a list that could not be read: as before.",
    "test": "test_G18_3_P160_a_folder_claude_code_already_left_ends_at_the_first_run",
-   "proven": "",
+   "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part GN: a set-up folder whose install Claude Code had already taken off, its .claude folder closed to the account: the first run said nothing was left to take off there and changed nothing of the person's; once the folder could be entered again the same line ended 0, the folder's settings were the person's byte for byte, its record was gone, and Pit Board's own files were gone.",
    "issue": "",
    "proof_needed": "On the final head, the second booking's part GN as it stands: exit 0, no row for the folder, the home gone."
   },
@@ -2070,6 +2118,30 @@
    "proven": "",
    "issue": "",
    "filed": "By the maintainer's word, 2026-12-02: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
+  },
+  {
+   "id": "P169",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-01 on a stock Linux guest, Claude Code 2.1.332, in a rehearsal: in a shell that points Claude Code at another config folder, Pit Board's uninstall for the whole account ran no Claude Code command, said so, and printed the line that takes the plugin off Claude Code's list in its usual config folder. Typed as printed in that same shell, Claude Code said the plugin was not found in its installed plugins and changed nothing. Typed where Claude Code uses its usual config folder, the same line ended without an error and the plugin was gone from the list.",
+   "promise": "The line that takes the plugin off Claude Code's list works where the person types it, or the block says where to type it. A test types the printed line in a shell where Claude Code is pointed at another config folder.",
+   "test": "",
+   "proven": "",
+   "issue": 242
+  },
+  {
+   "id": "P170",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-02 in the release gate's own code at the final head of 0.1.5, and seen in its own suite logs: a row's test with two cases passed and one skipped for a written reason was listed as \"not run here\", and the gate would let a built row due in the version stand on a test whose every case is skipped for a written reason under a condition in the test's own code, with only that line.",
+   "promise": "The release gate says what ran: a test with some cases passed and some skipped is told case by case, with how many passed and each skipped case and its reason, and never as not run. A built row due in the version whose test has no passed case in the run is refused, unless every one of its skips is on the machine (a system that is not this one, a program not found); a skip on a condition of the data (a version list, a value) is refused when the gate runs, as well as when it is found in the test's code. A case made for a version where there is nothing to check asserts what does hold there, or is not made. The gate's own test plants three tests and reads what the gate does with each, each seen red first: a test whose every case is skipped on a data condition that is always true is refused; a test with some cases passed and one skipped is told case by case and stands; a test whose every case is skipped on the machine is told as not run on this machine, is not counted as a pass, and is not refused in that run.",
+   "test": "",
+   "proven": "",
+   "issue": 243
   }
  ],
  "declined": [
