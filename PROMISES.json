@@ -2227,6 +2227,18 @@
    "test": "test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_there",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P183",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, read in the code and run with Windows stood in for (sys.platform win32, os.name nt, no os.geteuid): uninstall, the plan and --apply alike, asked who owns Claude Code's settings file through os.geteuid, which Python has on Unix only. On an account with a ~/.claude/settings.json it stopped with \"Stopped by an error uninstall does not know\" (AttributeError: module 'os' has no attribute 'geteuid') and exit 11, before it removed anything, and said nothing of Pit Board's that runs was left while the plugin was still installed.",
+   "promise": "On Windows, uninstall, the plan and --apply, never asks for os.geteuid: the check that a settings file is another account's is taken only off Windows, which has no POSIX owner, and the write's own answer stands there. A test on every system, with sys.platform win32, os.name nt and no os.geteuid, in a home with Claude Code's settings file, one ask and Pit Board's log, with and without the plugin's entry, reads that the plan changes nothing and exits 0, that --apply takes Pit Board's own files off and exits 0, and that the asks, the log and the settings file stay as they were; seen red first. Off Windows, another account's settings file is still never written.",
+   "test": "test_G18_3_P183_uninstall_on_windows_takes_pit_board_off_and_keeps_the_asks",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

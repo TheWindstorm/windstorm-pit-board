@@ -280,6 +280,14 @@ def _owner(path):
     return os.stat(path).st_uid
 
 
+def _theirs(path):
+    """P183: whether the file is another account's. Windows has no POSIX owner (st_uid reads 0) and no os.geteuid:
+    there, no file is taken for another account's by its owner, and the write's own answer stands."""
+    if os.name == "nt" or not hasattr(os, "geteuid"):
+        return False
+    return _owner(path) != os.geteuid()
+
+
 def through_link(path):
     """P144: where a write of a settings file goes: the file itself, or, where it is a symbolic link, the file the
     link leads to at this run, a chain of links and a relative link followed to their end. The link stays a link.
@@ -287,7 +295,7 @@ def through_link(path):
     or it or its folder cannot be written; never an absence. Read at each run: no record decides where it goes."""
     if not os.path.islink(path):
         try:
-            theirs = _owner(path) != os.geteuid()
+            theirs = _theirs(path)
         except OSError:                                   # not there, or out of reach: the write's own answer
             theirs = False
         if theirs:                                        # a plain file of another account: nothing is written
@@ -304,7 +312,7 @@ def through_link(path):
         raise
     if not stat.S_ISREG(st.st_mode):
         raise LinkStop(path, target, *LINK_FOUND["other"])
-    if _owner(target) != os.geteuid():
+    if _theirs(target):
         raise LinkStop(path, target, *LINK_FOUND["theirs"])
     if not (os.access(target, os.W_OK) and os.access(os.path.dirname(target), os.W_OK)):
         raise LinkStop(path, target, *LINK_FOUND["shut"])
