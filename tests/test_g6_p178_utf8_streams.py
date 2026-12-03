@@ -95,7 +95,8 @@ def test_G6_P178_the_session_start_reminder_holds_the_open_ask_through_a_cp1252_
 
 def run_child(home, *argv):
     """`pitboard ARGV` in a process of its own, its stdout and stderr real pipes read as raw bytes. PYTHONUTF8 and
-    PYTHONIOENCODING are taken out (one set in a runner hides the fault), and -I would ignore them anyway. On a
+    PYTHONIOENCODING are taken out (one set in a runner hides the fault), and -I would ignore them anyway; -X utf8=0
+    keeps UTF-8 mode off where it is the default (Python 3.15 and later). On a
     Windows runner the child's pipes are in the code page (cp1252), as on the laptop where the fault was seen."""
     import os
     import subprocess
@@ -104,7 +105,7 @@ def run_child(home, *argv):
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
     env.update(PATH=NO_CLAUDE_PATH, PYTHONDONTWRITEBYTECODE="1")
     code = "import sys; sys.path.insert(0, sys.argv.pop(1)); from pitboard import cli; sys.exit(cli.main())"
-    r = subprocess.run([sys.executable, "-I", "-c", code, root, *argv], capture_output=True, env=env,
+    r = subprocess.run([sys.executable, "-I", "-X", "utf8=0", "-c", code, root, *argv], capture_output=True, env=env,
                        stdin=subprocess.DEVNULL, timeout=60)
     return r.returncode, r.stdout, r.stderr
 
