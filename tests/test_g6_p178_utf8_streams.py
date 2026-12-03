@@ -91,3 +91,29 @@ def test_G6_P178_the_session_start_reminder_holds_the_open_ask_through_a_cp1252_
     assert (code, err) == (0, "") and out, "the reminder printed nothing"
     ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
     assert "A1" in ctx and TITLE in ctx
+
+
+def run_child(home, *argv):
+    """`pitboard ARGV` in a process of its own, its stdout and stderr real pipes read as raw bytes. PYTHONUTF8 and
+    PYTHONIOENCODING are taken out (one set in a runner hides the fault), and -I would ignore them anyway. On a
+    Windows runner the child's pipes are in the code page (cp1252), as on the laptop where the fault was seen."""
+    import os
+    import subprocess
+    from conftest import NO_CLAUDE_PATH
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    env.update(PATH=NO_CLAUDE_PATH, PYTHONDONTWRITEBYTECODE="1")
+    code = "import sys; sys.path.insert(0, sys.argv.pop(1)); from pitboard import cli; sys.exit(cli.main())"
+    r = subprocess.run([sys.executable, "-I", "-c", code, root, *argv], capture_output=True, env=env,
+                       stdin=subprocess.DEVNULL, timeout=60)
+    return r.returncode, r.stdout, r.stderr
+
+
+def test_G6_P178_the_raw_bytes_through_a_real_pipe_hold_the_red_mark_and_a_name_outside_the_code_page(home):
+    code, out, err = run_child(home, "add", "--lane", "api-server", "--title", TITLE, "--suggested", "yes")
+    assert (code, err) == (0, b""), (out, err)
+    assert "東京".encode("utf-8") in out                          # outside cp1252: through whole, never a "?"
+    code, out, err = run_child(home, "board", "--lane", "api-server")
+    assert (code, err) == (0, b""), (out, err)
+    text = out.decode("utf-8")                                     # raises if the child wrote any other encoding
+    assert RED in text and "東京" in text, text
