@@ -2239,6 +2239,18 @@
    "test": "test_G18_3_P183_uninstall_on_windows_takes_pit_board_off_and_keeps_the_asks",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P184",
+   "codon": "G21",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, read in the code: on a stock Windows 11, python3 is the Microsoft Store's app alias, which prints Windows' own \"Python was not found\" and exits 9009 without reaching the script. Below the Python floor the launcher said \"put one first on PATH as python3\" on Windows too, and an unfinished uninstall's next step was \"PITBOARD_HOME=... python3 -I <leave.py>\", which neither cmd nor PowerShell runs; with claude off the PATH at a place of its own (as on a real Windows machine), the step was \"<claude's place> plugin uninstall ... && <copy> uninstall --apply\", which Windows PowerShell 5.1 refuses, and for a folder began with cd, which in Command Prompt does not change the drive, so the next line ran in the window's old folder when the project was on another drive; the README said the hooks work on Windows and said nothing of the alias.",
+   "promise": "On Windows, a line Pit Board hands names python, never python3, joins nothing with && or ||, and sets no variable by a VAR=value prefix: the floor words name python, and the uninstall step is Python by its full path on the home's launch.py (or its leave.py), with a home that is neither the default nor the one set said in words; with claude off the PATH, the step is one command a line, each program by its full path, and for a folder begins with pushd and the folder by its full path, never a bare cd (pushd changes the drive in Command Prompt and is Push-Location in Windows PowerShell 5.1); where a program's path holds a space the lines are said twice, labelled In PowerShell: (with & in front) and In Command Prompt:, and inside a sentence such a line is said in words. The README says a real Python 3.9 or newer is needed and the Store's aliases alone are not one. Tests with Windows stood in for (sys.platform win32, os.name nt) read the floor words and the step for the default home and another, with and without a launcher; seen red first. Off Windows the step is as it was.",
+   "test": "test_G21_P184_with_claude_off_the_path_on_windows_the_step_is_one_command_a_line",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

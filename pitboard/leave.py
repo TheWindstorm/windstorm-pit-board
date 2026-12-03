@@ -1576,13 +1576,22 @@ def next_step(census, homes, apply):
     tail = " --apply" if apply else ""
     for h in ([census.apart] if census.apart else []) + list(homes):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
-        own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
-               else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
-        line = None
-        if _there(launcher) and _there(os.path.join(h, "pitboard", "launch.py")) and _there(leave_py):
-            line = f"{own}{_shell(launcher)} uninstall{tail}"
-        elif _there(leave_py):
-            line = f"{own}python3 -I {_shell(leave_py)}{tail}"
+        launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
+        if os.name == "nt":                                   # P184: lines cmd and PowerShell run: Python by its
+            if _there(launch_py) and _there(leave_py):        # full path, no VAR= prefix
+                line = _python_on(launch_py, "uninstall", *tail.split())
+            elif _there(leave_py):
+                line = _python_on(leave_py, *tail.split())
+            set_ = {os.path.realpath(p) for p in (default_home(), os.environ.get("PITBOARD_HOME")) if p}
+            if line and os.path.realpath(h) not in set_:      # a home that is not the default, nor the one already
+                what += f"; set PITBOARD_HOME to {os.path.abspath(h)} first, in the window you type the line in"
+        else:
+            own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
+                   else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
+            if _there(launcher) and _there(launch_py) and _there(leave_py):
+                line = f"{own}{_shell(launcher)} uninstall{tail}"
+            elif _there(leave_py):
+                line = f"{own}python3 -I {_shell(leave_py)}{tail}"
         if line and h == census.apart:                        # P133: the agent's own step, the line it ran, again
             return lines + ["Next step: run this in place of the line you ran; it names that home:", "  " + line], \
                 [], line
@@ -1614,7 +1623,7 @@ def home_off(home, census, apply, blocked="", homes=None):
     if blocked:
         census.not_counted = True
         census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "   # P182: a copy that is
-                    f"{_again(homes or [home])} uninstall can run again", INCOMPLETE)            # there, as P58's line
+                    f"{_again_said(homes or [home])} uninstall can run again", INCOMPLETE)            # there, as P58's line
         return None
     try:                                                      # every read first: nothing goes on an unread one
         asks, open_, logs = count_asks(home)
@@ -2158,6 +2167,11 @@ def no_claude(census, homes, cmd, where=None):
         on_path = []
     cd = f"cd {_shell(where)} && " if where else ""
     if place and os.path.dirname(place) not in [d.rstrip(os.sep) or os.sep for d in on_path]:
+        if os.name == "nt":                                   # P184: one command a line, no &&, no ~; pushd, as
+            steps = ([["pushd", os.path.abspath(where)]] if where else []) + [   # cd keeps cmd's drive
+                [place] + shlex.split(cmd)[1:], _again_argv(homes) + ["uninstall", "--apply"]]
+            return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until these are "
+                    f"run, one after the other:\n{_win_steps(steps)}", INCOMPLETE)
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
                 f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
     if place or why:
@@ -2179,7 +2193,54 @@ def _again(homes):
     there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
     mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
     there.sort(key=lambda h: os.path.realpath(h) != mine)
+    if os.name == "nt":                                       # P184
+        return _win_steps([_again_argv(homes)])
     return _shell(os.path.join(there[0], "bin", "pitboard")) if there else _running_copy()
+
+
+def _python_argv(path):
+    """P184: Python by its full path on one of Pit Board's files, as an argument list."""
+    return [sys.executable, "-I", os.path.abspath(path)]
+
+
+def _win_steps(cmds):
+    """P184: the lines of a step on Windows, one command a line, each program by its full path, run in the order
+    given; nothing joined by && or ||, no VAR= prefix. Where a program's path needs quotes, PowerShell takes a quoted
+    first word for a string, so the lines are said twice, each labelled for its shell: PowerShell's with & in front,
+    Command Prompt's as they are."""
+    plain = [subprocess.list2cmdline(a) for a in cmds]
+    ps = [("& " + c) if c.startswith('"') else c for c in plain]
+    if ps == plain:
+        return "\n".join(plain)
+    return "\n".join(["In PowerShell:"] + ps + ["In Command Prompt:"] + plain)
+
+
+def _python_on(path, *more):
+    """P184: the line that runs Python by its full path on one of Pit Board's files, as cmd and PowerShell run it."""
+    return _win_steps([_python_argv(path) + list(more)])
+
+
+def _again_argv(homes):
+    """P184: on Windows, the copy to run again as an argument list: Python on a home's launch.py, of the home this
+    call acted for first, else of another, else on the running copy (a sh launcher is not run by a Windows shell)."""
+    there = [h for h in homes if os.path.isfile(os.path.join(h, "pitboard", "launch.py"))]
+    mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
+    there.sort(key=lambda h: os.path.realpath(h) != mine)
+    if there:
+        return _python_argv(os.path.join(there[0], "pitboard", "launch.py"))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launch = os.path.join(root, "pitboard", "launch.py")
+    return _python_argv(launch if os.path.isfile(launch) else os.path.abspath(__file__))
+
+
+def _again_said(homes):
+    """P184: the copy to run again, inside a sentence, its words after it. On Windows it is the line itself where one
+    line runs in both shells, else it is said in words (a line for two shells does not fit in a sentence)."""
+    if os.name != "nt":
+        return _again(homes)
+    argv = _again_argv(homes)
+    one = _win_steps([argv])
+    return one if "\n" not in one else f"Python ({argv[0]}) on {argv[2]}, with"
 
 
 def _running_copy():
@@ -2189,8 +2250,7 @@ def _running_copy():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     launcher, launch = os.path.join(root, "bin", "pitboard"), os.path.join(root, "pitboard", "launch.py")
     if os.name == "nt":
-        target = launch if os.path.isfile(launch) else os.path.abspath(__file__)
-        return subprocess.list2cmdline([sys.executable, "-I", target])
+        return _python_on(launch if os.path.isfile(launch) else os.path.abspath(__file__))
     if os.path.isfile(launcher):
         return _shell(launcher)
     return f"{_shell(sys.executable)} -I {_shell(os.path.abspath(__file__))}"
@@ -2221,7 +2281,7 @@ def _no_claude_line(census, homes):
     off, and "run yourself: claude plugin uninstall" would be a step the person cannot take. Say what was not found,
     what is already done, what stays and where, and the one step there is."""
     back = any(st == "gone" and w.startswith("status line setting in ") for st, w, _ in census.rows)
-    again = _again(homes)
+    again = _again_said(homes)
     return ("The claude command was not found on the PATH, so Claude Code's own entry for the plugin stays"
             + ("; your status line is already back" if back else "")
             + ", and Pit Board's files stay where the line below says. If Claude Code is still on this account, put "

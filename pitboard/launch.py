@@ -68,7 +68,8 @@ def floor_refusal(argv):
     line = "Pit Board needs Python {} or newer; found {} at {}\n".format(want, got, sys.executable or "python")
     if cmd == "hook":                                     # a hook never breaks the session (rule 6)
         return 0, "", line
-    return 10, "", line + "pitboard: install Python {} or newer, or put one first on PATH as python3\n".format(want)
+    name = "python" if sys.platform == "win32" else "python3"     # P184: on Windows "python3" is the Store's alias
+    return 10, "", line + "pitboard: install Python {} or newer, or put one first on PATH as {}\n".format(want, name)
 
 
 def floor_stop(refusal, stdout=None, stderr=None):
