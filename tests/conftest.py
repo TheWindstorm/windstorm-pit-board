@@ -55,6 +55,8 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
            "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
     os.environ.pop(_k, None)
+if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
+    os.environ["USERPROFILE"] = os.environ["HOME"]
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
 SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
