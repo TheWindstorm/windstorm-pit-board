@@ -1664,7 +1664,21 @@ def _emit(out, as_json, code, stdout, stderr):
     (stdout if code == 0 else stderr).write(text)
 
 
+def _utf8_streams():
+    """Pit Board's words are UTF-8 on every system. Python on Windows writes to a pipe in the console's code page
+    (cp1252, say), which has no red mark, and the launcher runs Python with -I, so PYTHONUTF8 is not read: the process's
+    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left."""
+    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "strict")):
+        enc = (getattr(s, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+        if enc != "utf8" and hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors=errors)
+            except (ValueError, OSError, AttributeError):
+                pass
+
+
 def main(argv=None, stdout=None, stderr=None):
+    _utf8_streams()
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
     refusal = launch.floor_refusal(argv)               # G21.15: also first here, for a launcher copy before 0.1.3

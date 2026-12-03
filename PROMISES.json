@@ -2167,6 +2167,18 @@
    "test": "test_G2_P177_pitboard_add_records_the_ask_and_exits_0_where_python_has_no_fchmod",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P178",
+   "codon": "G6",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, on a real Windows machine with Python 3.14: on a Windows machine whose console code page is not UTF-8, Python writes to a pipe in that code page (cp1252), and the launcher runs Python with -I, so PYTHONUTF8 is not read. As soon as one ask was open, pitboard board, pb and the status line exited 1 with a traceback (\"UnicodeEncodeError: 'charmap' codec can't encode character '\\U0001f534'\"), and the session-start reminder with asks open printed nothing, because the hook says nothing when it fails.",
+   "promise": "Pit Board's words are UTF-8 on every system: before anything is read or written, a command sets its own stdout and stderr to UTF-8 (a character that still cannot be written is replaced, never a stop) and stdin to UTF-8, so the hooks' and the status line's input is read as Claude Code sends it. Tests on every Python run each command through cp1252 pipes and read the bytes back as UTF-8: add with a title in several scripts, the board, the status line, pb typed in a session and the session-start reminder each print the open ask with its red mark and exit 0, seen red first.",
+   "test": "test_G6_P178_the_board_and_the_status_line_show_an_open_ask_through_a_cp1252_pipe",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
