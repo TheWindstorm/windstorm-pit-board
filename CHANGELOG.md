@@ -18,6 +18,7 @@
 - **Words reach a Windows console that is not UTF-8** (P178). With one ask open, the board, `pb` and the status line stopped with an error there, and the reminder at a session's start said nothing. Pit Board now writes UTF-8 whatever the console's code page.
 - **A recorded ask is never reported as a failure** (P179). When a step after the write fails, the line says the ask was recorded, its ID and lane, and what failed after it; the command exits 0, so the ask is not recorded twice.
 - **Setup on Windows says it is not built there yet** (P180), in every form, and changes nothing: before, it stopped with an unexpected error. `pb`, `add`, `answer` and the hooks work without it.
+- **Every checkout keeps LF line ends, Windows too** (P181): a `.gitattributes` says so; a Windows checkout had made every text file CRLF, and `bin/pitboard` (a `#!/bin/sh` script) stops under Git Bash with CRLF line ends.
 - **Pit Board's own programs get an environment built for them** (P56), by name; the `claude plugin` commands run in yours.
 - **The CSV export** (P152, P125) quotes every cell and ends each line in a line feed, and a text cell shows as text in a spreadsheet. A program that reads CSV reads a quoted cell's value as before; a text cell is written in the way the plan says. The JSONL export is not changed.
 - A prompt that reads as an answer to an ask is not scheduled with CronCreate or ScheduleWakeup. The refusal names the call and the step to take, and never repeats the prompt's text (P136, G7.2).

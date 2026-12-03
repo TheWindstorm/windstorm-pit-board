@@ -2203,6 +2203,18 @@
    "test": "test_G18_1_P180_setup_on_windows_says_it_is_not_built_there_and_changes_nothing",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P181",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03: a Windows checkout made every text file CRLF, as Git for Windows converts by default; a #!/bin/sh file whose lines end in CRLF stops under Git Bash, and bin/pitboard is such a file. The repository had no .gitattributes.",
+   "promise": "A .gitattributes at the repository's root checks out every text file with LF line ends on every system (* text=auto eol=lf) and names each binary kind as binary. A test reads that line, that every file of the repository that holds a NUL byte has its kind named as binary, and, where git is there, that git reads eol=lf for bin/pitboard and hooks/hooks.json, seen red first.",
+   "test": "test_G21_4_P181_every_text_file_is_checked_out_with_lf_and_every_binary_kind_is_named",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

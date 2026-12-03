@@ -1,0 +1,13 @@
+# Every text file is checked out with LF line ends on every system, Windows too: a script whose lines end in CRLF
+# (bin/pitboard starts with #!/bin/sh) stops under Git Bash, and Pit Board reads its own files byte for byte.
+* text=auto eol=lf
+
+# Binary kinds: never converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.zip binary
+*.gz binary
