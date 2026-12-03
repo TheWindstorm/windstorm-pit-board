@@ -274,9 +274,9 @@
    "first_ship_in": "0.1.4",
    "ship_in": "0.1.5",
    "seen": "2026-11-23, reading Pit Board against the family's rule that a tool carries what a person must hear: its stop lines name a next step, but no line is printed as the numbered block an agent pastes whole to the person.",
-   "promise": "Every stop and need-you line names what happened and the one next step, and the words for the person are one numbered block printed by the tool (`tell the person 1 of N`), the last thing before the stop. Every clause in a tell line is something the person must hear; what is only good to know stays in the README. A test reads them all.",
+   "promise": "Every stop and need-you line names what happened and the one next step, and the words for the person are one numbered block printed by the tool (`tell the person 1 of N`), the last thing before the stop. Every clause in a tell line is something the person must hear; what is only good to know stays in the README. A test reads them all. Not held in 0.1.5: two stops print their words with no numbered block: the line that deletes the asks and the log, typed with no terminal, and a folder's setup under another config folder (row P171).",
    "test": "test_G6_3_P20_a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works",
-   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d): four stops, each naming what happened and the one next step, each ending with one numbered block as the last thing printed: setup stopped at step 7 of 8 (exit 6, part ES); an uninstall of one folder that ended 11 (part CU, sitting part 4l); setup for a folder whose settings file is a link (exit 2, sitting part 4f).",
+   "proven": "Seen 2026-12-03 at 415af4b, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session, in the sitting (log sha256 899b8c0d2a3a9fed) and the second booking (log sha256 60fa29deaacf633d): four stops, each naming what happened and the one next step, each ending with one numbered block as the last thing printed: setup stopped at step 7 of 8 (exit 6, part ES); an uninstall that ended 11 with claude not on the PATH (part CU); an uninstall of one folder that ended 11 because Claude Code's own uninstall refused to write through a link (sitting part 4l); setup for a folder whose settings file is a link (exit 2, sitting part 4f).",
    "issue": 144,
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: every other stop and need-you line."
@@ -1050,7 +1050,8 @@
    "test": "test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep_theirs",
    "proven": "Seen 2026-11-26 on a Linux workstation, Claude Code 2.1.332, by a watcher of Claude Code's own files over 1000 seconds (log sha256 3302a2267ab1511a): the one session that started in the window kept its session file while it ran and the file was gone 46.4 s after it ended; Claude Code's own files, not the cure, were read. Not seen: the cure on a real machine, a session killed hard, another config folder, a Mac.",
    "issue": 162,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
+   "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a session that ended with no open ask, its entry gone, with the cure."
   },
   {
    "id": "P81",
@@ -2142,6 +2143,18 @@
    "test": "",
    "proven": "",
    "issue": 243
+  },
+  {
+   "id": "P171",
+   "codon": "G6.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-03 at the 0.1.5 final head, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in: two stops print their words for the person with no numbered block. The line that deletes the asks and the log, typed with no terminal, is refused (exit 2) and says that nothing changed and which command takes Pit Board off and keeps them. A folder's setup under another config folder is refused (exit 2), says that Pit Board does not work there in this version and that nothing changed, and names no step.",
+   "promise": "Both stops print their words for the person as one numbered block, the last thing printed, as Pit Board's other stops do. The refused delete line names the step that keeps the asks. The refusal under another config folder says plainly that no step of Pit Board's is known there, and still names none (P56). A test reads the last lines of both stops, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 244
   }
  ],
  "declined": [
