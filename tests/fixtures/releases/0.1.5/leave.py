@@ -208,7 +208,8 @@ def write_new(path, data, mode=0o600):
     `path` is never removed or written here: the open fails (FileExistsError)."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
-        if os.fstat(fd).st_mode & 0o777 != mode:
+        # Windows has no POSIX mode bits (a new file reads back 666), and os.fchmod only from Python 3.13: not narrowed
+        if os.name != "nt" and os.fstat(fd).st_mode & 0o777 != mode:
             os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as f:
             fd = None
@@ -279,6 +280,14 @@ def _owner(path):
     return os.stat(path).st_uid
 
 
+def _theirs(path):
+    """P183: whether the file is another account's. Windows has no POSIX owner (st_uid reads 0) and no os.geteuid:
+    there, no file is taken for another account's by its owner, and the write's own answer stands."""
+    if os.name == "nt" or not hasattr(os, "geteuid"):
+        return False
+    return _owner(path) != os.geteuid()
+
+
 def through_link(path):
     """P144: where a write of a settings file goes: the file itself, or, where it is a symbolic link, the file the
     link leads to at this run, a chain of links and a relative link followed to their end. The link stays a link.
@@ -286,7 +295,7 @@ def through_link(path):
     or it or its folder cannot be written; never an absence. Read at each run: no record decides where it goes."""
     if not os.path.islink(path):
         try:
-            theirs = _owner(path) != os.geteuid()
+            theirs = _theirs(path)
         except OSError:                                   # not there, or out of reach: the write's own answer
             theirs = False
         if theirs:                                        # a plain file of another account: nothing is written
@@ -303,7 +312,7 @@ def through_link(path):
         raise
     if not stat.S_ISREG(st.st_mode):
         raise LinkStop(path, target, *LINK_FOUND["other"])
-    if _owner(target) != os.geteuid():
+    if _theirs(target):
         raise LinkStop(path, target, *LINK_FOUND["theirs"])
     if not (os.access(target, os.W_OK) and os.access(os.path.dirname(target), os.W_OK)):
         raise LinkStop(path, target, *LINK_FOUND["shut"])
@@ -1589,7 +1598,7 @@ def next_step(census, homes, apply):
                    "look at it, then delete it yourself."], None
 
 
-def home_off(home, census, apply, blocked=""):
+def home_off(home, census, apply, blocked="", homes=None):
     """G18.3 point 5 and P40 (rules 23 and 8). What carries Pit Board's mark, or setup's record lists, goes wherever it
     is. Pit Board's other files go only from folders that hold nothing but Pit Board's own names; a folder goes only
     when it is empty. Anything else stays and is named, with whose it is. A home that is not Pit Board's alone never
@@ -1604,8 +1613,8 @@ def home_off(home, census, apply, blocked=""):
         return None
     if blocked:
         census.not_counted = True
-        census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "
-                    f"{_short(os.path.join(home, 'bin', 'pitboard'))} uninstall can run again", INCOMPLETE)
+        census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "   # P182: a copy that is
+                    f"{_again(homes or [home])} uninstall can run again", INCOMPLETE)            # there, as P58's line
         return None
     try:                                                      # every read first: nothing goes on an unread one
         asks, open_, logs = count_asks(home)
@@ -2113,7 +2122,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                    else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
                    else "a step above was not finished" if unfinished else "")
         try:
-            line = home_off(h, census, apply, blocked)
+            line = home_off(h, census, apply, blocked, homes)
         except Exception as e:  # noqa: BLE001 - P122: whatever it is, it is said and nothing is done after it
             census.stop(e, h)
             break
@@ -2170,7 +2179,21 @@ def _again(homes):
     there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
     mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
     there.sort(key=lambda h: os.path.realpath(h) != mine)
-    return _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"
+    return _shell(os.path.join(there[0], "bin", "pitboard")) if there else _running_copy()
+
+
+def _running_copy():
+    """The copy running this uninstall, by its full path, so the words never lean on the PATH: its launcher where
+    the folder has one, on Windows Python on its launch.py (a sh launcher is not run by a Windows shell), and this
+    file itself when it runs alone."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launcher, launch = os.path.join(root, "bin", "pitboard"), os.path.join(root, "pitboard", "launch.py")
+    if os.name == "nt":
+        target = launch if os.path.isfile(launch) else os.path.abspath(__file__)
+        return subprocess.list2cmdline([sys.executable, "-I", target])
+    if os.path.isfile(launcher):
+        return _shell(launcher)
+    return f"{_shell(sys.executable)} -I {_shell(os.path.abspath(__file__))}"
 
 
 def left_items(census, homes):
