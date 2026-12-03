@@ -205,6 +205,28 @@ def whole_problems(w):
     return out
 
 
+FILED = re.compile(r"By the (maintainer|owner)'s word, 20[0-9]{2}-[0-9]{2}-[0-9]{2}: ")
+
+
+def filed(r):
+    """A row whose `filed` holds text waits for a real report: kept, and due in no version."""
+    return bool(str(r.get("filed") or "").strip())
+
+
+def filed_problems(w):
+    """The text's first words say whose word filed the row, and the day. A person's row is filed by the owner only."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if not filed(r):
+            continue
+        m = FILED.match(r["filed"]) if isinstance(r["filed"], str) else None
+        if not m:
+            out.append(f"{r.get('id')}: filed, when given, begins with whose word it was and the day")
+        elif r.get("owner") == "person" and m.group(1) != "owner":
+            out.append(f"{r.get('id')}: only the owner's word files a row whose owner is 'person'")
+    return out
+
+
 def declined_problems(w):
     return ["a declined lesson needs what was heard and why it was not taken"
             for d in w["doc"].get("declined", []) if not (d.get("heard") and d.get("why"))]
@@ -217,7 +239,7 @@ def unbuilt_problems(w):
     for r in w["doc"]["rows"]:
         t = r.get("test") or ""
         if not t:
-            if _v(r["ship_in"]) <= w["version"]:
+            if _v(r["ship_in"]) <= w["version"] and not filed(r):
                 out.append(f"{r['id']} ({r['promise'][:60]}...) is due in {r['ship_in']} and has no test. "
                            "Build it, or have its date moved (see how_to_use in PROMISES.json).")
             continue
@@ -250,7 +272,7 @@ def unproven_problems(w):
     still to be seen on a real machine, holds nothing (absent, empty or spaces). No word in the proven line decides."""
     out = []
     for r in w["doc"]["rows"]:
-        if _v(r["ship_in"]) < w["version"]:
+        if _v(r["ship_in"]) < w["version"] and not filed(r):
             owed = r["proof_owed"].strip() if isinstance(r.get("proof_owed"), str) else str(r.get("proof_owed") or "")
             if not str(r.get("proven") or "").strip():
                 out.append(f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"

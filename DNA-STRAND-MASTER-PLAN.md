@@ -988,6 +988,7 @@ A test replays the fixtures of every earlier release (`tests/fixtures/releases/<
   - `moved_why` and `moved_by_person`.
   - `kind` (optional, plan 1.23): `guard` for a promise taken from a fault seen in a sister skill, not in this one. Its `seen` says where it was seen. A guard row is held like any other: test, `ship_in` and `proven`.
   - `proven_after_release` (optional, plan 1.29): the reason this row can only be proven after its version is released. The tag's fresh-clone check (G21.1) lists the row instead of refusing the tag. The gate below still refuses the next version while `proven` is empty.
+  - `filed` (optional): the row waits for a real report. Its text begins with whose word filed it and the day ("By the maintainer's word, 2026-12-01: "; a `person` row is filed by the owner's word only). A filed row is kept and is due in no version: the gate below asks it for no test, and after its version for no `proven`. A test it names is checked like any other.
 - **A lesson heard and not taken** goes under `declined`, with `heard` and `why`, so nothing is dropped without a word.
 - **A row is never deleted.** A promise that proves wrong is closed by a new row that says why.
 

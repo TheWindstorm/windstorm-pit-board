@@ -110,7 +110,7 @@ def promise_problems_at_tag(root, tag):
         rows = json.loads(_read(root, "PROMISES.json"))["rows"]
     except (OSError, ValueError, KeyError, TypeError) as e:          # could not be read is not "no rows" (rule 6)
         return [f"PROMISES.json could not be read: {type(e).__name__}"], []
-    due = [r for r in rows if r.get("ship_in") == want and not r.get("proven")]
+    due = [r for r in rows if r.get("ship_in") == want and not r.get("proven") and not str(r.get("filed") or "").strip()]
     listed = [r["id"] for r in due if str(r.get("proven_after_release") or "").strip()]
     return [f"{r['id']} is due in {want} and has no proven line" for r in due if r["id"] not in listed], listed
 
