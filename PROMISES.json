@@ -2179,6 +2179,18 @@
    "test": "test_G6_P178_the_board_and_the_status_line_show_an_open_ask_through_a_cp1252_pipe",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P179",
+   "codon": "G6.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, on a real Windows machine: pitboard add appended the ask's line to the lane's log, then a later step failed (the state file's write), and it said only \"pitboard: unexpected error: ...\" and exited 1. The ask was on the board. An agent that reads the exit asks again, or tells its person that nothing was recorded.",
+   "promise": "A command that has recorded something never reports a bare failure afterwards. Whatever fails after the write (the lane's state worked out or written, a later step of the command, or printing its own line) is said on stderr with what was recorded: \"A1 recorded in lane api; then writing the lane's state file failed: AttributeError. It is on the board: do not record it a second time.\" The run exits 0, so the ask is never recorded twice. A failure before anything is written is still an unexpected error, exit 1. Tests plant each failure after the write for add and for an answer, and read the line, the exit and that the log holds the ask once.",
+   "test": "test_G6_3_P179_a_state_file_that_cannot_be_written_after_the_ask_is_said_with_the_ask",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

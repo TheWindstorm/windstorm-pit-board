@@ -333,17 +333,27 @@ def _target(view, ref, allowed, action, ctx):
     return a
 
 
+# P179: what this run recorded, and what failed after it was recorded, for main to say whatever happens next
+_RUN = {"lane": None, "recorded": [], "after": []}
+
+
 def _write(ctx, build, full=False):
     """store.append with the G6.3 exit codes; retries with every ask when a target is closed."""
     try:
         try:
             ctx.notes.clear()
-            return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full,
-                                lock_timeout=ctx.lock_timeout)
+            written, state = store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full,
+                                          lock_timeout=ctx.lock_timeout)
         except _NeedFull:
             ctx.notes.clear()
-            return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=True,
-                                lock_timeout=ctx.lock_timeout)
+            written, state = store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=True,
+                                          lock_timeout=ctx.lock_timeout)
+        _recorded(ctx.key, written)
+        return written, state
+    except store.Recorded as e:                          # P179: in the log; the step after it failed
+        _recorded(ctx.key, e.written)
+        _RUN["after"].append(f"{e.what} failed: {type(e.cause).__name__}")
+        return e.written, e.state if e.state is not None else {"asks": [], "doubled": []}
     except contract.ContractError as e:
         raise Fail(6, f"pitboard: {e}", refusal=_contract_code(e))
     except store.LaneBusy:
@@ -1643,6 +1653,20 @@ ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", 
 
 # ---------------------------------------------------------------- main
 
+def _recorded(key, written):
+    _RUN["lane"] = key
+    _RUN["recorded"] += [ev["ask"] for ev in written if ev.get("ask") and ev["ask"] not in _RUN["recorded"]]
+
+
+def _after_lines(failed):
+    """P179: a run that recorded something never ends in a bare failure: each step that failed after the write is
+    said with what was recorded. The ask is on the board; the run still exits 0, so it is never added twice."""
+    if not _RUN["recorded"]:
+        return ""
+    return "".join(f"pitboard: {', '.join(_RUN['recorded'])} recorded in lane {_RUN['lane']}; then {f}. "
+                   f"It is on the board: do not record it a second time.\n" for f in failed)
+
+
 def _emit(out, as_json, code, stdout, stderr):
     tell = getattr(out, "tell", None)                    # P28: what the person must hear, the last thing printed:
     block = ""                                           # its lines are wrapped where they are made, never cut here
@@ -1679,6 +1703,7 @@ def _utf8_streams():
 
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
+    _RUN.update(lane=None, recorded=[], after=[])
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
     refusal = launch.floor_refusal(argv)               # G21.15: also first here, for a launcher copy before 0.1.3
@@ -1723,9 +1748,20 @@ def main(argv=None, stdout=None, stderr=None):
     except store.Unread as e:                              # P66: said in the command's own line, by what and where
         out, code = Out(f"pitboard: {e}"), 1
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
-        out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
+        if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
+            _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
+            out, code = Out(""), 0
+        else:
+            out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
     if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):
         out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words,
                                                        # and the paths setup names of the person's (it prints no colour)
-    _emit(out, as_json, code, stdout, stderr)
+    try:
+        _emit(out, as_json, code, stdout, stderr)
+    except Exception as e:  # noqa: BLE001 - P179: what was recorded is said even when its own line cannot be printed
+        if not _RUN["recorded"]:
+            raise
+        _RUN["after"].append(f"printing its line failed: {type(e).__name__}")
+    if _RUN["after"]:
+        stderr.write(_after_lines(_RUN["after"]))
     return code

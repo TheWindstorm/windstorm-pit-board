@@ -63,6 +63,15 @@ def setting_ok(key, value):
     return isinstance(value, {"a number": (int, float), "a whole number": int, "text": str}[kind])
 
 
+class Recorded(Exception):
+    """P179: the events are in the lane's log, and a step after the write failed. `state` is the lane as folded in
+    memory when that was done, else None."""
+
+    def __init__(self, written, state, what, cause):
+        super().__init__(f"recorded; then {what} failed: {type(cause).__name__}")
+        self.written, self.state, self.what, self.cause = written, state, what, cause
+
+
 class LaneBusy(RuntimeError):
     """The lane lock was not free in time (exit code 7)."""
 
@@ -589,27 +598,34 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
         lines = [contract.serialize(ev) for ev in prepared]
         if lines:
             _write_lines(key, lines)
-        end = log_size(key)
-        known = set(asks)
-        last = stats.get("last_applied")
-        incremental = all(
-            (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
-            for ev in prepared)
-        if incremental:
-            for ev in sorted(prepared, key=_key):
-                k = "applied" if contract.apply_event(asks, ev) else "ignored"
-                stats[k] = stats.get(k, 0) + 1
-                stats["last_applied"] = list(_key(ev))
-                stats["lane_name"] = ev["lane_name"]
-                if ev["type"] == "asked":
-                    stats["max_ask"] = max(stats.get("max_ask", 0), contract.ask_number(ev["ask"]))
-        else:  # rare: an old timestamp, or an event for a closed ask the cache does not hold
-            events, _, end = read_from(key)
-            asks, stats = contract.fold(events)
-        state = _state(key, asks, stats, end, cfg)
-        _mkdir(os.path.dirname(state_path(key)))
-        write_json_atomic(state_path(key), state)
-        if lines:                                        # P88: the page of every lane's open asks is written anew on
-            from . import page                           # every write, still under this lane's lock (a leave that
-            page.rebuild_quietly()                       # waits for the lock waits for the page too); a page that
+        state = None
+        try:
+            end = log_size(key)
+            known = set(asks)
+            last = stats.get("last_applied")
+            incremental = all(
+                (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
+                for ev in prepared)
+            if incremental:
+                for ev in sorted(prepared, key=_key):
+                    k = "applied" if contract.apply_event(asks, ev) else "ignored"
+                    stats[k] = stats.get(k, 0) + 1
+                    stats["last_applied"] = list(_key(ev))
+                    stats["lane_name"] = ev["lane_name"]
+                    if ev["type"] == "asked":
+                        stats["max_ask"] = max(stats.get("max_ask", 0), contract.ask_number(ev["ask"]))
+            else:  # rare: an old timestamp, or an event for a closed ask the cache does not hold
+                events, _, end = read_from(key)
+                asks, stats = contract.fold(events)
+            state = _state(key, asks, stats, end, cfg)
+            _mkdir(os.path.dirname(state_path(key)))
+            write_json_atomic(state_path(key), state)
+            if lines:                                    # P88: the page of every lane's open asks is written anew on
+                from . import page                       # every write, still under this lane's lock (a leave that
+                page.rebuild_quietly()                   # waits for the lock waits for the page too); a page that
+        except Exception as e:                           # the lines are in the log: what failed after them is said
+            if not lines:                                # with them, never as a bare failure (P179)
+                raise
+            raise Recorded(prepared, state, "writing the lane's state file" if state is not None
+                           else "working out the lane's state", e) from e
     return prepared, state                               # cannot be written never fails the write
