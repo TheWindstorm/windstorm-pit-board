@@ -2215,6 +2215,18 @@
    "test": "test_G21_4_P181_every_text_file_is_checked_out_with_lf_and_every_binary_kind_is_named",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P182",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, on a real Windows machine: the claude command was not on the PATH and setup had never run, so Pit Board's home held no stable copy. uninstall --apply said \"kept: Pit Board's files in ~\\.pitboard (a step above was not finished; they stay so that ~\\.pitboard\\bin\\pitboard uninstall can run again)\", and that file was not there.",
+   "promise": "When a step of uninstall is not finished and Pit Board's files stay, the kept line names the copy to run that the plugin's own line names: one that is there, of the home this run acted for first, else of another, else the plain pitboard command; never a copy that is not there. A test plants an account with the plugin installed, one ask and no stable copy, with claude found nowhere on the PATH, and reads both lines of uninstall --apply (the plugin's line and the kept line): neither names a copy that is not there; seen red first.",
+   "test": "test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_there",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

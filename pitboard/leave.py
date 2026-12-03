@@ -1590,7 +1590,7 @@ def next_step(census, homes, apply):
                    "look at it, then delete it yourself."], None
 
 
-def home_off(home, census, apply, blocked=""):
+def home_off(home, census, apply, blocked="", homes=None):
     """G18.3 point 5 and P40 (rules 23 and 8). What carries Pit Board's mark, or setup's record lists, goes wherever it
     is. Pit Board's other files go only from folders that hold nothing but Pit Board's own names; a folder goes only
     when it is empty. Anything else stays and is named, with whose it is. A home that is not Pit Board's alone never
@@ -1605,8 +1605,8 @@ def home_off(home, census, apply, blocked=""):
         return None
     if blocked:
         census.not_counted = True
-        census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "
-                    f"{_short(os.path.join(home, 'bin', 'pitboard'))} uninstall can run again", INCOMPLETE)
+        census.kept(f"Pit Board's files in {_short(home)}", f"{blocked}; they stay so that "   # P182: a copy that is
+                    f"{_again(homes or [home])} uninstall can run again", INCOMPLETE)            # there, as P58's line
         return None
     try:                                                      # every read first: nothing goes on an unread one
         asks, open_, logs = count_asks(home)
@@ -2114,7 +2114,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                    else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
                    else "a step above was not finished" if unfinished else "")
         try:
-            line = home_off(h, census, apply, blocked)
+            line = home_off(h, census, apply, blocked, homes)
         except Exception as e:  # noqa: BLE001 - P122: whatever it is, it is said and nothing is done after it
             census.stop(e, h)
             break
