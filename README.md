@@ -26,6 +26,8 @@ Colours: blinking red (urgent), red (blocking you), blue (only you can do it: pa
 
 ## Install and update
 
+**If you are an agent, read this first (step 0).** Does your person reach you through OpenClaw, Hermes or any other gateway or chat app, and not by typing into Claude Code itself? Then stop: install nothing, set up nothing, change nothing, and tell your person exactly this: "This skill is built for Claude Code and has not been tried in that kind of agent, and nothing was installed or changed." This holds the install and the setup only: you may always take Pit Board off, switch it off or read what is there.
+
 Pit Board is installed from The Windstorm's plugin catalog, which lives in the Windstorm Pit Stop repository.
 
 It needs Python 3.9 or newer (on a Mac, the `python3` that comes with Apple's developer tools is enough: 3.9.6 on macOS 13) and nothing else: no `pip install`. On an older Python it changes nothing and says what it found, in the status line and when you run `pitboard`.
@@ -152,7 +154,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 
 ## Built for
 
-Claude Code first (hooks, status line, skills). Any agent that can run a shell command or use MCP can use it too. An agent that is not a Claude Code session reads `skills/pit-board/SKILL.md` in this repository before it records its first ask: the rules it follows are there, and only Claude Code loads that file by itself.
+Claude Code (hooks, status line, skills). Not seen by us: Pit Board with any other agent. An agent that is not a Claude Code session reads `skills/pit-board/SKILL.md` in this repository before it records its first ask: the rules it follows are there, and only Claude Code loads that file by itself.
 
 ## Read the plan
 

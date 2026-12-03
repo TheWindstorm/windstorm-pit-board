@@ -2038,6 +2038,18 @@
    "test": "",
    "proven": "",
    "issue": 241
+  },
+  {
+   "id": "P168",
+   "codon": "G21.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "Read 2026-12-01 in the README of 0.1.5: its install section gave an agent no word for the case where its person reaches it through a gateway or a chat app and not by typing into Claude Code itself, and its 'Built for' section said that any agent that can run a shell command or use MCP can use Pit Board too, which we have not seen.",
+   "promise": "The README's install section opens with a step for an agent, before the first line to run: where its person reaches it through a gateway or a chat app and not by typing into Claude Code itself, it installs nothing, sets up nothing, changes nothing and tells its person one exact sentence; taking Pit Board off, switching it off and reading what is there stay open to it. 'Built for' names Claude Code and says that Pit Board with any other agent has not been seen by us. A test reads the step before the first line to run, the sentence once, and that no sentence says another kind of agent works, seen red first.",
+   "test": "test_G21_2_P168_an_agent_of_another_kind_is_told_before_it_installs",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
