@@ -2179,7 +2179,21 @@ def _again(homes):
     there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
     mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
     there.sort(key=lambda h: os.path.realpath(h) != mine)
-    return _shell(os.path.join(there[0], "bin", "pitboard")) if there else "pitboard"
+    return _shell(os.path.join(there[0], "bin", "pitboard")) if there else _running_copy()
+
+
+def _running_copy():
+    """The copy running this uninstall, by its full path, so the words never lean on the PATH: its launcher where
+    the folder has one, on Windows Python on its launch.py (a sh launcher is not run by a Windows shell), and this
+    file itself when it runs alone."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launcher, launch = os.path.join(root, "bin", "pitboard"), os.path.join(root, "pitboard", "launch.py")
+    if os.name == "nt":
+        target = launch if os.path.isfile(launch) else os.path.abspath(__file__)
+        return subprocess.list2cmdline([sys.executable, "-I", target])
+    if os.path.isfile(launcher):
+        return _shell(launcher)
+    return f"{_shell(sys.executable)} -I {_shell(os.path.abspath(__file__))}"
 
 
 def left_items(census, homes):

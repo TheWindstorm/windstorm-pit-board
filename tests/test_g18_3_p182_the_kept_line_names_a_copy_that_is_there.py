@@ -8,6 +8,8 @@ there. The kept line now names the copy P58's own line names: one that is there,
 import io
 import json
 import os
+import sys
+import subprocess
 import re
 
 import pytest
@@ -48,10 +50,20 @@ def test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_ther
     code = cli.main(["uninstall", "--apply"], stdout=out, stderr=err)
     text = out.getvalue() + err.getvalue()
     assert code == L.INCOMPLETE, text
-    assert ("  kept: Pit Board's files in ~/.pitboard (a step above was not finished; they stay so that pitboard "
-            "uninstall can run again)") in text.splitlines()
-    again = ("run pitboard uninstall --apply again" if place[0] is None
-             else f"{place[0]} plugin uninstall {KEY} --scope user && pitboard uninstall --apply")
+    copy = L._running_copy()                         # the copy running this uninstall, by its full path, never the PATH's
+    assert copy != "pitboard" and os.path.isfile(copy.strip("'")), copy
+    assert ("  kept: Pit Board's files in ~/.pitboard (a step above was not finished; they stay so that "
+            f"{copy} uninstall can run again)") in text.splitlines()
+    again = (f"run {copy} uninstall --apply again" if place[0] is None
+             else f"{place[0]} plugin uninstall {KEY} --scope user && {copy} uninstall --apply")
     assert again in text
+    assert " pitboard uninstall" not in text, text   # a bare name leans on a PATH that may not hold it (Windows: never)
     named = re.findall(r"(\S*bin[/\\]pitboard)\b", text)
     assert [p for p in named if not os.path.isfile(os.path.expanduser(p))] == [], text
+
+
+def test_G18_3_P182_on_windows_the_running_copy_is_python_on_its_launch_py_by_full_path(monkeypatch):
+    monkeypatch.setattr(L.os, "name", "nt")          # a sh launcher is not run by a Windows shell
+    line = L._running_copy()
+    assert line.startswith(subprocess.list2cmdline([sys.executable])) and " -I " in line, line
+    assert line.endswith(subprocess.list2cmdline([os.path.join(ROOT, "pitboard", "launch.py")])), line
