@@ -208,7 +208,8 @@ def write_new(path, data, mode=0o600):
     `path` is never removed or written here: the open fails (FileExistsError)."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
-        if os.fstat(fd).st_mode & 0o777 != mode:
+        # Windows has no POSIX mode bits (a new file reads back 666), and os.fchmod only from Python 3.13: not narrowed
+        if os.name != "nt" and os.fstat(fd).st_mode & 0o777 != mode:
             os.fchmod(fd, mode)
         with os.fdopen(fd, "wb") as f:
             fd = None

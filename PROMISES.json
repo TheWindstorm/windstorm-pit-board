@@ -2155,6 +2155,18 @@
    "test": "",
    "proven": "",
    "issue": 244
+  },
+  {
+   "id": "P177",
+   "codon": "G2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-03, in the suite's own Windows job (windows-2025, Python 3.9), and the same day on a real Windows machine with Python 3.9: on a Windows machine whose Python is older than 3.13, every whole-file write Pit Board makes stopped with \"AttributeError: module 'os' has no attribute 'fchmod'\". pitboard add appended the ask's line, then stopped at the state file, so it said \"unexpected error\" and exited 1 for an ask it had recorded; other commands that write said the same, and the hooks' writes stopped without a word (they say nothing by design). Windows has os.fchmod only from Python 3.13, and a new file there reads back as mode 666 whatever mode it was opened with, so the step that sets a new file's mode was always reached. A whole-file write that stopped left nothing behind: no temporary file, and the file it was to replace as it was.",
+   "promise": "On Windows, a file Pit Board writes whole is opened new and written on every Python from 3.9: the step that sets a POSIX mode is taken only where there are POSIX modes, and on Linux and macOS a new file still gets exactly its mode. pitboard add records the ask and exits 0. A write that fails leaves nothing behind. Tests stand in for a Windows machine on an older Python on every system (os.name nt, no os.fchmod, a new file that reads back 666) and hold pitboard add's exit and record, a new file, a whole-file replace, the page and a stored ask, seen red first; the suite's Windows job runs them on Python 3.9.",
+   "test": "test_G2_P177_pitboard_add_records_the_ask_and_exits_0_where_python_has_no_fchmod",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

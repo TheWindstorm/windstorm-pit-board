@@ -124,7 +124,8 @@ def _nameless(folder, raw, name):
     except OSError:
         return False
     try:
-        if os.fstat(fd).st_mode & 0o777 != 0o600:
+        # as leave.write_new: no POSIX mode bits on Windows, and os.fchmod there only from Python 3.13
+        if os.name != "nt" and os.fstat(fd).st_mode & 0o777 != 0o600:
             os.fchmod(fd, 0o600)
         left = memoryview(raw)
         while left:
