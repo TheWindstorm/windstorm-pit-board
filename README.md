@@ -125,6 +125,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - A clone of the tag `v0.1.3` fails one test of its own suite, the release check: five promises built and tested in 0.1.3 (P67, P68, P72, P73, P75) had no proven line in the record when the tag was made. The code is the tested code. Their proofs, taken after the tag on the tag's own code, are written in `PROMISES.json` on `main`.
 - If you change a folder's status line setting by hand to a wrapper in another Pit Board home, uninstall can finish and say nothing of Pit Board is here while that setting still runs (0.1.7).
 - Each hook and each redraw of the status line starts one python3 more than it needs (0.1.7).
+- On Windows, setup is not built yet: setup, for the whole account or for one folder, says so and changes nothing, so there is no status line segment there. `pb`, `add`, `answer` and the hooks work without it (no version named yet).
 
 ## Built for
 

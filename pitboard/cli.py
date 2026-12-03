@@ -996,8 +996,19 @@ def cmd_status(args, stdin=None):
     return out
 
 
+WINDOWS_SETUP = ("pitboard: setup (the status line segment) is not built for Windows yet;\n"     # two short lines: the
+                 "pb, add, answer and the hooks work without it. Nothing changed.")             # CLI cuts a long one
+
+
+def _setup_on_windows():
+    """P180: setup is not built for Windows yet: said in its own words before anything is read, in every form."""
+    if sys.platform == "win32":
+        raise Fail(6, WINDOWS_SETUP)
+
+
 def cmd_setup(args):
     """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only."""
+    _setup_on_windows()
     from . import leave, setup as setup_mod
     if not (args.folder and args.undo):                       # P40: a home for Pit Board alone, before any write
         h = store.home()

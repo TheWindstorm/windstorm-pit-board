@@ -47,6 +47,7 @@ CASES = {
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
     "cli.py cmd_board raise Fail 1": ARGS,
+    "cli.py _setup_on_windows raise Fail 1": "none: setup is not built for Windows yet; nothing is the person's to do (P180)",
     "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
     "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 3": ARGS,
