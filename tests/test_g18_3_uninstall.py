@@ -24,7 +24,7 @@ from pitboard import cli, leave as L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"          # the person's own layout: byte for byte means this
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
+NOT_ROOT = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads a file with mode 000")
 
 
 class Tty(io.StringIO):
