@@ -118,3 +118,21 @@ def test_G6_P178_the_raw_bytes_through_a_real_pipe_hold_the_red_mark_and_a_name_
     assert (code, err) == (0, b""), (out, err)
     text = out.decode("utf-8")                                     # raises if the child wrote any other encoding
     assert RED in text and "東京" in text, text
+
+
+def test_G6_P178_a_hook_whose_input_holds_a_byte_that_is_not_utf8_still_gives_its_reminder(home):
+    """One byte that is not UTF-8 in a hook's input (here in the folder's name) once stopped the read: the hook,
+    which never fails loudly, then gave no reminder at all."""
+    import os
+    import subprocess
+    from conftest import NO_CLAUDE_PATH
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+    env.update(PATH=NO_CLAUDE_PATH, PYTHONDONTWRITEBYTECODE="1")
+    code = "import sys; sys.path.insert(0, sys.argv.pop(1)); from pitboard import cli; sys.exit(cli.main())"
+    raw = hook_input("session-start").replace("/home/user/project", "/home/user/caf\udcff").encode("utf-8", "surrogateescape")
+    assert b"\xff" in raw
+    r = subprocess.run([sys.executable, "-I", "-X", "utf8=0", "-c", code, root, "hook", "session-start"], input=raw,
+                       capture_output=True, env=env, timeout=60)
+    assert (r.returncode, r.stderr) == (0, b""), r
+    assert b"Pit Board: you are lane" in r.stdout, r.stdout

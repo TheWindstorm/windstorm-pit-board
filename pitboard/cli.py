@@ -1702,10 +1702,12 @@ def _emit(out, as_json, code, stdout, stderr):
 def _utf8_streams():
     """Pit Board's words are UTF-8 on every system. Python on Windows writes to a pipe in the console's code page
     (cp1252, say), which has no red mark, and the launcher runs Python with -I, so PYTHONUTF8 is not read: the process's
-    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left."""
-    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "strict")):
+    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left.
+    stdin replaces a byte that is not UTF-8 on every system: one such byte in a hook's input (a folder's name) would
+    otherwise stop the read, and the hook, which never fails loudly, would drop the reminder without a word."""
+    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "replace")):
         enc = (getattr(s, "encoding", None) or "").lower().replace("-", "").replace("_", "")
-        if enc != "utf8" and hasattr(s, "reconfigure"):
+        if (enc != "utf8" or getattr(s, "errors", errors) != errors) and hasattr(s, "reconfigure"):
             try:
                 s.reconfigure(encoding="utf-8", errors=errors)
             except (ValueError, OSError, AttributeError):
