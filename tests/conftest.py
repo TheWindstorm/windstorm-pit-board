@@ -167,14 +167,6 @@ def _audit(event, args):
 sys.addaudithook(_audit)
 
 
-def pytest_configure(config):
-    """Windows keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there
-    pytest's own folders go under this run's folder, which the watch leaves out. Elsewhere nothing changes, and a
-    --basetemp given on the command line is always kept."""
-    if config.option.basetemp is None and _under(tempfile.gettempdir(), [REAL_HOME]):
-        config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
-
-
 def _guard_says(hits):
     hits = list(dict.fromkeys(hits))
     return ("rule 17: this test reached the home or the tools of the account running the suite: "
@@ -183,10 +175,16 @@ def _guard_says(hits):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
-    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp."""
-    if not config.option.basetemp:
-        config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
-        _seen["made_base"] = os.path.dirname(config.option.basetemp)
+    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp. Windows
+    keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there the base
+    goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
+    if config.option.basetemp:
+        return
+    if _under(tempfile.gettempdir(), [REAL_HOME]):
+        config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
+        return
+    config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
+    _seen["made_base"] = os.path.dirname(config.option.basetemp)
 
 
 @pytest.fixture(autouse=True)
