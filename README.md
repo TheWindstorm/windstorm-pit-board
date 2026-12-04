@@ -127,6 +127,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - Each hook and each redraw of the status line starts one python3 more than it needs (0.1.7).
 - On Windows, setup is not built yet: setup, for the whole account or for one folder, says so and changes nothing, so there is no status line segment there. `pb`, `add`, `answer` and the hooks work without it (no version named yet). They need a real Python there (the version above), run as `python` (or `py -3` where the Python launcher is): the `python3` and `python` app aliases that Windows has from the Microsoft Store are not one. With only those, the hooks cannot start Pit Board and Windows' own "Python was not found" text shows in their place; install Python from python.org, then start Claude Code again.
 - On Windows, Pit Board shows each time at today's offset from UTC, so a time from the other side of a change to or from daylight saving time shows one hour off (read in December, a time of 12:00 PM on July 4 shows as 11:00 AM), and the zone is named in Windows' own words, such as "Eastern Standard Time", not ET (0.1.6). Seen on one Windows 11 machine with Python 3.14.
+- On a Mac, `setup --folder` given the folder in another case than the disk's (`~/work` for `~/Work`) does not see that it is the home folder or that sessions already run there; give the folder as the disk spells it, or `cd` there and give `.` (0.1.6). Seen in plan mode on one Mac.
 
 ## Built for
 

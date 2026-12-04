@@ -2263,6 +2263,30 @@
    "test": "",
    "proven": "",
    "issue": 252
+  },
+  {
+   "id": "P186",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-04, on a test account on a Mac of ours, APFS case-blind, Apple's Python 3.9.6, seen in plan mode; apply read from the plan lines: setup --folder given the home folder written in another case than the disk's (the whole path in capitals) did not see that it was the home folder, and planned a local-scope setup there: the folder record, the plugin install for that folder, and the folder's status line (exit 0). With --apply, Pit Board would reach every Claude Code session started from the home folder; nothing is taken off, and the record allows the undo. The home folder written as the disk spells it, or cd into it in any case and the folder given as \".\", is refused, as P6 says (the folder Python reads after cd is in the disk's own case, seen once, on macOS 27). The disk matches names in any case, and realpath keeps the case it is given, so the compare with the home folder misses. There in 0.1.4 too.",
+   "promise": "On a disk that matches names in any case, setup --folder refuses the home folder however its name is written, as P6 says: the folder's name is compared with the home folder's with case folded only where the disk is case-blind, asked of the disk in the folder itself, never by the name of the system. A test gives the home folder in another case and expects the refusal where a probe in the test's own folder finds the disk case-blind, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 253
+  },
+  {
+   "id": "P187",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-04, on a test account on a Mac of ours, APFS case-blind, Apple's Python 3.9.6, seen in plan mode; apply read from the plan lines: with two Claude Code sessions running in ~/Work (stand-ins named claude), setup --folder ~/work counted none and planned the setup (exit 0); --folder ~/Work refused (\"2 Claude Code sessions run in\" the folder), and so did cd ~/work with the folder given as \".\". With --apply, local scope would reach both running sessions; nothing is taken off, and the record allows the undo. Each session's folder, read from the system, is in the disk's own case; the folder as given keeps the case typed, so the compare misses on a disk that matches names in any case. There in 0.1.4 too.",
+   "promise": "On a disk that matches names in any case, setup --folder counts the Claude Code sessions in the folder however its name is written, and refuses when more than one runs there, as P6 says: each session's folder is compared with case folded only where the disk is case-blind, asked of the disk in the folder itself. A test with a session in a folder given in another case expects the refusal where a probe in the test's own folder finds the disk case-blind, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 254
   }
  ],
  "declined": [
