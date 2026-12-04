@@ -1,6 +1,9 @@
 """G18.3 `pitboard uninstall` (plan 1.28, P17): one way of leaving; what is the person's stays and is counted."""
 import ast
-import fcntl
+try:
+    import fcntl
+except ImportError:             # Windows: no flock (its lock is msvcrt's); the tests that hold one say so
+    fcntl = None
 import hashlib
 import io
 import json
@@ -20,7 +23,7 @@ from pitboard import cli, leave as L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"          # the person's own layout: byte for byte means this
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
+NOT_ROOT = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads a file with mode 000")
 
 
 class Tty(io.StringIO):
@@ -269,6 +272,9 @@ def test_G18_3_delete_keeps_them_when_the_count_changed_since_it_was_typed(world
 # ---------------------------------------------------------------- a held lock is a wait
 
 def _hold(path):
+    if fcntl is None:
+        pytest.skip("Windows: this test holds a lane lock with fcntl.flock, which Windows does not have; uninstall's "
+                    "lock wait on Windows is not built yet")
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT)
     fcntl.flock(fd, fcntl.LOCK_EX)
     return fd
@@ -409,7 +415,7 @@ def _scrubbed(home):
 
 def _launch(home, script, *args, stdin=""):
     env = _scrubbed(home)
-    return subprocess.run([sys.executable, "-I", str(script), *args], input=stdin, capture_output=True, text=True,
+    return subprocess.run([sys.executable, "-I", str(script), *args], input=stdin, capture_output=True, text=True, encoding="utf-8",
                           env=env, timeout=60)
 
 
@@ -562,13 +568,13 @@ def test_G18_3_the_readmes_by_hand_lines_for_a_home_from_before_0_1_3(world, own
     assert len(lines) == 1                                  # the maintainer's ruling: no removal line on the front page
     assert not re.search(r"\b(rm|rmdir|find|unlink|shutil|remove|delete)\b", lines[0]), lines[0]
     home_before = tree(pb)
-    r = subprocess.run(["bash", "-c", lines[0]], env=_scrubbed(home), capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["bash", "-c", lines[0]], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     want = dict(MINE) if own else {"model": "x"}
     assert json.loads(st.read_text()) == want
     assert tree(pb) == home_before                          # Pit Board's home is the person's to delete
     r = subprocess.run(["bash", "-c", lines[0]], env=_scrubbed(home),
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0 and json.loads(st.read_text()) == want                 # run again: nothing changes
 
 
@@ -590,7 +596,7 @@ def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     assert plan.endswith("They are yours. When you are sure, you can delete them yourself, at your own terminal: "
                          "~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")                         # the copy is there while it is a plan
     r = subprocess.run(["bash", "-c", plan.split("at your own terminal: ", 1)[1]], env=_scrubbed(home),
-                       capture_output=True, text=True, timeout=60)         # run exactly as printed, here with no
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)         # run exactly as printed, here with no
     assert r.returncode == 2 and (pb / "bin" / "pitboard").exists()      # terminal: it refuses, changes nothing
     assert "--delete-asks-and-log runs only at your own terminal" in r.stderr
     out = run("--apply")[1]
@@ -974,7 +980,7 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)                                         # as the file was left: 600 by setup, or the person's
     line, = _by_hand_lines()
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
     now = json.loads(st.read_text())
@@ -986,7 +992,7 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     before = st.read_bytes()                                                               # through, never widened
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL)
     assert r.returncode != 0 and (home / ".claude" / "settings.json.tmp").read_text() == "left by something else"
     assert json.loads(st.read_text())["statusLine"]["command"].endswith("statusline.sh") and before != st.read_bytes()
