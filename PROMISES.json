@@ -2287,6 +2287,18 @@
    "test": "",
    "proven": "",
    "issue": 254
+  },
+  {
+   "id": "P188",
+   "codon": "G18.1",
+   "owner": "person",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-04, reported in issue 255 from the person's own Windows 11 laptop (Git Bash, Python 3.14.2, Claude Code 2.1.335, Pit Board 0.1.4 at user scope): `pitboard setup --minimal`, the plan with no --apply, stopped at once with \"pitboard: unexpected error: AttributeError: module 'os' has no attribute 'getuid'\". The report names three places that ask POSIX only: setup.py's os.getuid in the walk of the home's entries and in the owner check, and folder.py's ps -U. 0.1.5 does not reach them on Windows: setup stops first in its own words (P180).",
+   "promise": "On Windows, `pitboard setup --minimal`, the plan and --apply, runs to its end. It never asks for os.getuid, os.geteuid or ps. The checks of an owner and a mode are taken only where the system has POSIX owners, and on Windows they say once what was not read. The test is named for the issue: test_G18_1_P188_issue_255_setup_minimal_runs_on_windows. It runs setup --minimal with sys.platform set to win32 and no os.getuid, and on the Windows leg it runs it for real in the job's own console. It is seen red first on 0.1.4's code.",
+   "test": "",
+   "proven": "",
+   "issue": 255
   }
  ],
  "declined": [
