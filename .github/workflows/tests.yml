@@ -101,7 +101,9 @@ jobs:
       # The runner's text encoding, so a green job can be read against a Windows that runs in cp1252: values only.
       - run: |
           python -c "import locale, os, sys; print('preferred:', locale.getpreferredencoding(False)); print('stdout:', sys.stdout.encoding); print('utf8_mode:', sys.flags.utf8_mode); print('PYTHONUTF8:', os.environ.get('PYTHONUTF8')); print('PYTHONIOENCODING:', os.environ.get('PYTHONIOENCODING'))"
-          chcp
+      # chcp in cmd: Git Bash, the jobs' shell, said "chcp: command not found" (no pipe here for pipefail to guard).
+      - run: chcp
+        shell: cmd
       - run: pip install pytest
       - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
         env:
