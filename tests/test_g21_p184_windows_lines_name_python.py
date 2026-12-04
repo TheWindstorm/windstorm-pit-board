@@ -69,6 +69,7 @@ def test_G21_P184_on_windows_the_uninstall_step_is_python_by_full_path_with_no_p
             assert "PITBOARD_HOME" not in said
 
 
+@pytest.mark.skipif(os.name == "nt", reason="off Windows only: on Windows the step is the one the tests above read")
 def test_G21_P184_off_windows_the_step_is_as_it_was(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
