@@ -351,12 +351,13 @@ def _file_item(name, path, content, mode):
 
 def mode_text(path):
     """P25, P26: what setup does to the settings file's mode and its backup, said before it is done: the file keeps the
-    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is private.
+    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600.
     Returns (words for the action line, more lines): short lines, so the CLI's width cut never hides them."""
     try:
         now = os.stat(path).st_mode & 0o777
     except FileNotFoundError:
-        return "no settings file before", ["the file is made private (600); there is nothing to back up"]
+        return "no settings file before", ["the file is made 600; there is nothing to back up",
+                                          "600: your account and this computer's administrators can read and change it"]
     if now == 0o600:
         return "backup kept", []
     return "backup kept", [f"the file keeps its mode ({now:o}); the backup has it too"]

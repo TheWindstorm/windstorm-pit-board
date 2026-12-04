@@ -204,7 +204,8 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
              "the file keeps its mode (664); the backup has it too"]),
     (0o600, ["set statusLine.command to the wrapper (no status line before; backup kept)"]),
     (None, ["set statusLine.command to the wrapper (no status line before; no settings file before)",
-            "the file is made private (600); there is nothing to back up"]),
+            "the file is made 600; there is nothing to back up",
+            "600: your account and this computer's administrators can read and change it"]),
 ])
 def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, before, words):
     """P25: seen on two machines and a stock virtual machine, a settings file went from 664 to 600 and the plan said only
@@ -222,7 +223,7 @@ def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, befo
     nxt = lines[at + len(words)] if at + len(words) < len(lines) else ""
     assert not nxt.startswith(("the file is", "the file keeps", "uninstall puts")), out   # nothing more for this item
     run("setup", "--minimal", "--apply")
-    assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is private
+    assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is 600
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
     assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [before])
 
