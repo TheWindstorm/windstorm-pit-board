@@ -101,7 +101,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python --version && python -c "import os, sys; print(os.name, sys.platform)"
       - run: pip install pytest
-      - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
+      # Trial: a test module that does not import on Windows yet stops no other test from running.
+      - run: python -m pytest -v -o console_output_style=classic --continue-on-collection-errors --junitxml=report.xml tests/
         env:
           COLUMNS: "4096"
       - run: python -I tests/report_check.py report.xml tests/
