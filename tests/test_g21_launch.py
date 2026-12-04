@@ -164,7 +164,7 @@ def test_G21_4_broken_files_do_not_crash(world):
 
 def _run(w, script, *args):
     env = dict(os.environ, HOME=str(w.home), PITBOARD_HOME=str(w.pb))
-    return subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, env=env,
+    return subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, encoding="utf-8", env=env,
                           timeout=60)
 
 
@@ -218,6 +218,6 @@ def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):
     for argv, stdin in [(["version"], ""), (["hook", "session-start"], '{"session_id":"s1","source":"startup"}'),
                         (["status"], '{"session_id":"s1"}')]:
         subprocess.run(["sh", str(plug / "bin" / "pitboard")] + argv, input=stdin, env=env, capture_output=True,
-                       text=True, timeout=60)
+                       text=True, encoding="utf-8", timeout=60)
     assert (tmp_path / "pb" / "lanes.json").exists()                 # the hook ran, so its imports happened
     assert [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("__pycache__")] == []

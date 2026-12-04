@@ -200,7 +200,7 @@ def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_p
 
     def go():
         r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
-                            "-c", os.devnull, str(root / "tests")], cwd=str(root), capture_output=True, text=True,
+                            "-c", os.devnull, str(root / "tests")], cwd=str(root), capture_output=True, text=True, encoding="utf-8",
                            timeout=120, stdin=subprocess.DEVNULL)
         return r.stdout + r.stderr
 
@@ -276,7 +276,7 @@ def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
 
     def run(argv):
         return subprocess.run(argv, cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True, timeout=120)
+                              stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=120)
 
     def ci():
         report = root / "report.xml"
