@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.6 (2026-12-11)
+- **The Windows version.** This section is completed from the final head, and its date is the tag day.
+
 ## 0.1.5 (2026-12-04)
 - **Every lane's asks in one place** (P84, P90, P88, P89). One list shows every lane's open asks on this machine, each line with the lane and the ask's ID, by deadline first, then how urgent, then lane. The count in the status line is a door: in a terminal that passes links it opens a page of those asks, kept in Pit Board's own home and written anew on every change; elsewhere the command for another terminal is said. `pitboard show ID` prints every word of an ask, never cut; a line the board, the list or the reminder cuts ends with the way to read it whole. Uninstall removes the page.
 - **Your word and your hands are two lists** (P92). Questions, decisions and permissions stand apart from what only a person can do, each with its count, on the board, the page and the reminder. The status line says both numbers when there is room.

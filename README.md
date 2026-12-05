@@ -47,7 +47,7 @@ The status line then runs your own status line command as before, with the same 
 
 ```
 claude plugin marketplace add TheWindstorm/windstorm-pit-stop
-git clone --depth 1 --branch v0.1.5 https://github.com/TheWindstorm/windstorm-pit-board
+git clone --depth 1 --branch v0.1.6 https://github.com/TheWindstorm/windstorm-pit-board
 windstorm-pit-board/bin/pitboard setup --folder /path/to/your/project --apply
 ```
 
