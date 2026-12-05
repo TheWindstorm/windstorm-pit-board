@@ -11,9 +11,14 @@ uninstall --folder step it hands. The cure drops the prefix from the link's targ
 a target starting \\\\?\\ is a real relative name).
 
 Without the cure this stand-in fails with another face than Windows': on Linux a prefixed target is joined as a
-relative name that is not there, so setup does not stop at all. Each red is read by name."""
+relative name that is not there, so setup does not stop at all. Each red is read by name.
+
+The step's folder is read the way the shell the step is written for reads it, never by rebuilding the product's own
+form: today that is a POSIX shell's (shlex.split), the form the step is printed in on every system. When P200's cure
+gives Windows its own form of the step, this parse follows it: the Windows form's own reading, on Windows."""
 import json
 import os
+import shlex
 import subprocess
 
 import pytest
@@ -80,12 +85,16 @@ def test_G18_1_P205_a_link_read_with_the_long_path_prefix_names_the_folder_as_th
     assert code == 6 and "Nothing changed." in said, said
     assert "\\\\?\\" not in said and "?\\" not in said, said                  # no form the person never typed
     assert f"  the folder: {L._short(folder)}\n" in said, said
-    assert f" uninstall --folder {folder} --apply\n" in said, said
+    # the step in the person's numbered line, the one handed whole (the stop's own block may cut a long line short),
+    # read as the shell it is written for reads it (a POSIX shell)
+    line = [ln.strip() for ln in said.splitlines() if " uninstall --folder " in ln][-1]
+    words = shlex.split(line)
+    at = words.index("--folder")
+    assert words[at - 1] == "uninstall" and words[at + 1:] == [folder, "--apply"], (words, said)
     assert settings_files(home) == before, "setup wrote before it stopped"
     if road != "its .claude a link":
         return
     # the step it hands, taken as printed: the plugin goes off where the person set it up, and nowhere else
-    line = [ln.strip() for ln in said.splitlines() if " uninstall --folder " in ln][-1]
     r = subprocess.run(["bash", "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, timeout=60, cwd=str(home))
     out = r.stdout + r.stderr
