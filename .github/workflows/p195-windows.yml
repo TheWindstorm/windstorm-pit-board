@@ -1,0 +1,34 @@
+name: p195-windows
+# P195 (issue 269), a draft branch's job only, never in a release: P195's test file by its path alone on GitHub's
+# Windows runner, because the whole suite does not collect on Windows at the 0.1.5 head (fcntl, termios), and the
+# release's tests workflow has no Windows leg. Its base temp is the runner's own temp folder, outside the account's
+# home, which the suite's guard watches; TEMP and TMP name it too, so the stand-ins the tests make there are the
+# run's own temp to the guard (rule 17 reads a program under the temp folder as a test's own).
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  p195:
+    name: P195 (windows-2025, ${{ matrix.python }})
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -c "import locale, sys; print(sys.version); print('preferred:', locale.getpreferredencoding(False)); print('stdout:', sys.stdout.encoding); print('utf8_mode:', sys.flags.utf8_mode)"
+      - run: pip install pytest
+      - name: P195 by its path alone
+        run: python -m pytest -v -rA -o console_output_style=classic --basetemp "$RUNNER_TEMP/p195" tests/test_g21_4_p195_utf8_through_a_pipe.py
+        env:
+          COLUMNS: "4096"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
