@@ -82,17 +82,19 @@ def installed(tmp_path):
 
 
 @pytest.mark.parametrize("argv,stdin", [
-    (["version"], b""),
+    (["add", "--title", "Merge now?", "--suggested", "ok"], b""),
     (["hook", "session-start"], json.dumps({"session_id": "491fc210-0721-4fac-a44f-4ddaab42d465",
                                             "source": "startup", "cwd": "."}).encode()),
 ], ids=["bin-pitboard-road", "hooks-road"])
 def test_G21_4_P192_the_launcher_run_as_a_program_finds_the_home_from_an_empty_folder(installed, argv, stdin):
     """The launcher as bin/pitboard and the hooks start it: python -I <version folder>/pitboard/launch.py, from the
     person's project folder. Nothing is made in that folder, and the home it reads is the account's. bin/pitboard is
-    typed in a terminal, where Claude Code gives no CLAUDE_PLUGIN_ROOT: the version folder is found through the home."""
+    typed in a terminal, where Claude Code gives no CLAUDE_PLUGIN_ROOT; its `add` writes the ask into the home (`version`
+    reads no home: the launcher falls back to its own folder, so on the 0.1.5 head it passed on Windows too)."""
     env = dict(installed["env"])
     if argv[0] != "hook":
         del env["CLAUDE_PLUGIN_ROOT"]
+        env["PITBOARD_LANE"] = "api"
     r = subprocess.run([sys.executable, "-I", str(installed["v"] / "pitboard" / "launch.py"), *argv], input=stdin,
                        cwd=str(installed["proj"]), env=env, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, timeout=120)
@@ -102,3 +104,5 @@ def test_G21_4_P192_the_launcher_run_as_a_program_finds_the_home_from_an_empty_f
     if argv[0] == "hook":
         log = installed["home"] / ".pitboard" / "logs" / "pitboard.log"
         assert log.exists() and "session-start" in log.read_text(encoding="utf-8"), said
+    else:
+        assert "A1" in said and (installed["home"] / ".pitboard").is_dir(), said
