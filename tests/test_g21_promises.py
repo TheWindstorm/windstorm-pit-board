@@ -197,12 +197,36 @@ def whole_problems(w):
         if "promise_changed" in r and not re.search(r"\bPart \([a-z]\).* changed on 20[0-9]{2}-[0-9]{2}-[0-9]{2} by ",
                                                     str(r["promise_changed"] or "")):
             out.append(f"{r.get('id')}: promise_changed, when given, says which part changed, the day and by whose word")
+        if "replaced" in r:                     # a row a later row replaced: the form, and the row it names
+            m = REPLACED.match(r["replaced"]) if isinstance(r["replaced"], str) else None
+            by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
+            if not m:
+                out.append(f"{r.get('id')}: replaced, when given, begins \"Replaced in X.Y.Z by PNNN\"")
+            elif by is None:
+                out.append(f"{r.get('id')}: replaced names {m.group(2)}, which is not a row")
+            elif not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(by.get("ship_in", ""))) \
+                    or _v(by["ship_in"]) > _v(m.group(1)):
+                out.append(f"{r.get('id')}: replaced names {m.group(2)}, which is not due in {m.group(1)} or earlier")
         for k in ("first_ship_in", "ship_in"):
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(r.get(k, ""))):
                 out.append(f"{r.get('id')}: {k} is not MAJOR.MINOR.PATCH")
         if r.get("codon") and not re.search(r"\*\*" + re.escape(r["codon"]) + r"(?![0-9])", w["plan"]):
             out.append(f"{r['id']}: codon {r['codon']} is not in the plan")
     return out
+
+
+# A row a later row replaced (the promise's words no longer hold from that version on): its field begins "Replaced in
+# X.Y.Z by PNNN". From X.Y.Z on, the row is not asked for its own test, only while the row it names is due in X.Y.Z or
+# earlier and is built, its test PASSED by the runner here. Before X.Y.Z it is asked as any row. Its proof is still
+# owed as any row's (unproven_problems does not read this field).
+REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
+
+
+def replaced_by(r, w):
+    """(version, the replacing row) when r carries a 'replaced' of the right form naming a row; else None."""
+    m = REPLACED.match(r["replaced"]) if isinstance(r.get("replaced"), str) else None
+    by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
+    return (_v(m.group(1)), by) if m and by is not None else None
 
 
 FILED = re.compile(r"By the (maintainer|owner)'s word, 20[0-9]{2}-[0-9]{2}-[0-9]{2}: ")
@@ -238,6 +262,12 @@ def unbuilt_problems(w):
     out = []
     for r in w["doc"]["rows"]:
         t = r.get("test") or ""
+        rep = replaced_by(r, w)
+        if rep and w["version"] >= rep[0]:
+            by = rep[1]
+            if not (_v(by["ship_in"]) <= rep[0] and by.get("test") and w["runner"].get(by["test"], ("",))[0] == "passed"):
+                out.append(f"{r['id']}: replaced by {by['id']}, which is not built with its test passed here")
+            continue
         if not t:
             if _v(r["ship_in"]) <= w["version"] and not filed(r):
                 out.append(f"{r['id']} ({r['promise'][:60]}...) is due in {r['ship_in']} and has no test. "
@@ -347,6 +377,68 @@ def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
     assert unbuilt_problems(_planted(w, test="", first_ship_in="99.0.0", ship_in="99.0.0")) == []   # not due yet
     assert len(unbuilt_problems(_planted(w, test="test_G10_5_does_not_exist", first_ship_in="99.0.0",
                                          ship_in="99.0.0"))) == 1                # a named test: checked at any version
+
+
+def test_G21_14_a_replaced_row_is_not_asked_for_its_own_test_only_while_its_replacing_row_is_built(tmp_path):
+    """A row whose promise a later row replaced: from the replacing version on, its own test may leave the tree, while
+    the row it names is due no later and its test passed here. Every other shape is refused by name; the gate's
+    other refusals hold with such a row present."""
+    w = _world()
+    by_id, no_row = "P" + str(9998), "P" + str(9999)      # made row numbers, built so no text names them (P78)
+    base_u, base_w = unbuilt_problems(w), whole_problems(w)        # the real world as it is: only what is new is read
+
+    def new(got, base):
+        return [x for x in got if x not in base]
+    now = ".".join(str(n) for n in w["version"])
+    nxt = f"{w['version'][0]}.{w['version'][1]}.{w['version'][2] + 1}"
+    passed = next(t for t, got in w["runner"].items() if got[0] == "passed" and t.startswith("test_G10_5_"))
+    by = dict(id=by_id, codon="G10.5", owner="maintainer", test=passed, first_ship_in=now, ship_in=now)
+    gone = "test_G18_1_PX_this_test_left_the_tree"
+    good = f"Replaced in {now} by {by_id} (the setup it promised is built); this row held for 0.0.1."
+
+    def world(replaced, by_row=by, test=gone, **more):
+        p = _planted(w, **by_row)
+        return _planted(p, codon="G18.1", owner="maintainer", test=test, replaced=replaced, **more)
+
+    p = world(good)
+    assert new(unbuilt_problems(p), base_u) == [] and new(whole_problems(p), base_w) == []
+    later = dict(w, version=_v(nxt))
+    assert new(unbuilt_problems(dict(p, version=_v(nxt))), unbuilt_problems(later)) == []    # and in every later version
+    early = world(f"Replaced in {nxt} by {by_id}.", by_row=dict(by, first_ship_in=nxt, ship_in=nxt))
+    assert new(unbuilt_problems(early), base_u) == [f"PX: its test {gone} is not one the test runner collects (renamed, in a "
+                                       "string, under a helper, or missing)"]          # before its version: asked
+    for bad in (f"Replaced by {by_id}.", f"replaced in {now} by {by_id}", "", 7, f"In {now}, replaced by {by_id}."):
+        assert 'PX: replaced, when given, begins "Replaced in X.Y.Z by PNNN"' in whole_problems(world(bad)), bad
+    assert f"PX: replaced names {no_row}, which is not a row" in whole_problems(world(f"Replaced in {now} by {no_row}."))
+    late = world(good, by_row=dict(by, first_ship_in=nxt, ship_in=nxt))
+    assert f"PX: replaced names {by_id}, which is not due in {now} or earlier" in whole_problems(late)
+    assert new(unbuilt_problems(late), base_u) == [f"PX: replaced by {by_id}, which is not built with its test passed here"]
+    for t in ("", "test_G10_5_does_not_exist"):                                   # the replacing row not built
+        got = unbuilt_problems(world(good, by_row=dict(by, test=t)))
+        assert f"PX: replaced by {by_id}, which is not built with its test passed here" in got, (t, got)
+    failing = dict(w["runner"], **{passed: ("failed", "")})
+    assert f"PX: replaced by {by_id}, which is not built with its test passed here" in unbuilt_problems(dict(p, runner=failing))
+    for row, n in ((dict(test=""), 1), (dict(test="test_G10_5_does_not_exist"), 1),            # the gate's other
+                   (dict(test="test_INV2_cache_can_be_deleted_without_loss"), 1),             # refusals hold with
+                   (dict(test="", first_ship_in="99.0.0", ship_in="99.0.0"), 0),             # a replaced row there
+                   (dict(test="test_G10_5_does_not_exist", first_ship_in="99.0.0", ship_in="99.0.0"), 1)):
+        q = copy.deepcopy(p)
+        q["doc"]["rows"].append(dict(q["doc"]["rows"][-1], id="PZ", replaced=None, codon="G10.5", **row))
+        q["doc"]["rows"][-1].pop("replaced")
+        assert len([x for x in unbuilt_problems(q) if x.startswith("PZ")]) == n, row
+    assert len(unproven_problems(_planted(dict(p, version=_v(nxt)), id="PW", proven="", first_ship_in=now,
+                                          ship_in=now))) >= 1                    # the proof gate is not touched
+    root = _scratch(tmp_path)                                    # P11's six ways still refuse with a replaced row there
+    got = runner_outcomes(str(root), {f"test_G1_1_{n}" for n in SCRATCH_NAMES})
+    six = {"doc": {"rows": [{"id": n, "codon": "G1.1", "ship_in": "0.1.0", "promise": n, "test": f"test_G1_1_{n}"}
+                            for n in SCRATCH_NAMES]},
+           "version": (0, 1, 0), "runner": got, "twice": twice_defined(str(root / "tests")),
+           "always_skipped": always_skipped(str(root / "tests"))}
+    before = unbuilt_problems(six)
+    six["doc"]["rows"] += [dict(id=by_id, codon="G1.1", ship_in="0.1.0", promise=by_id, test="test_G1_1_real"),
+                           dict(id="PX", codon="G1.1", ship_in="0.1.0", promise="PX", test="test_G1_1_PX_gone",
+                                replaced=f"Replaced in 0.1.0 by {by_id}.")]
+    assert len(before) == 8 and unbuilt_problems(six) == before
 
 
 SCRATCH = '''import os
