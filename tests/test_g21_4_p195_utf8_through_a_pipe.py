@@ -8,10 +8,11 @@ character outside cp1252 stopped it with UnicodeEncodeError. And Claude Code's o
 encoding, so in cp1252: its error mark "✘" was read as "âœ˜" and shown so, and a "●" stopped the read.
 
 The first test runs the launcher's uninstall as an agent runs it, on every system; its red can only be seen where a
-pipe is not UTF-8 (CI's Windows leg), where the path stops it first. The second does the same with every path plain,
-so the reading half shows alone there: the garbled mark, with no stop. The third makes the launcher's own stdout cp1252
-strict before it starts, so the writing half is red on every system. The fourth reads the code: each program Pit Board
-reads as text, and each main the launcher reaches.
+pipe is not UTF-8 (CI's Windows leg), where the path stops it first. The second runs it with every path plain and its
+output UTF-8, as a console takes it, so the garbled mark shows alone there, with no stop. The third runs it through a
+pipe with every path plain and a "●" in Claude Code's output, so the read stop shows alone there. The fourth makes the
+launcher's own stdout cp1252 strict before it starts, so the writing half is red on every system. The fifth reads the
+code: each program Pit Board reads as text, and each main the launcher reaches.
 """
 import ast
 import json
@@ -114,29 +115,47 @@ def test_G21_4_P195_the_launchers_uninstall_through_a_pipe_writes_and_reads_utf8
     assert MARK_LINE in said, said
 
 
+def _launcher_with_streams(installed, encoding, *args):
+    """The launcher run in a child whose stdout and stderr are `encoding`, strict, before the launcher starts: (its
+    whole output read as UTF-8). cp1252 is what Windows' Python gives a pipe; UTF-8 is what a console takes (PEP 528),
+    where every character reaches the person as it is."""
+    launch = str(installed["v"] / "pitboard" / "launch.py")
+    prog = ("import io, runpy, sys\n"
+            "for n in ('stdout', 'stderr'):\n"
+            "    s = getattr(sys, n)\n"
+            "    setattr(sys, n, io.TextIOWrapper(s.buffer, encoding=%r, errors='strict', line_buffering=True))\n"
+            "sys.argv = [%r] + %r\n"
+            "runpy.run_path(%r, run_name='__main__')\n") % (encoding, launch, ["uninstall", *args], launch)
+    r = subprocess.run([sys.executable, "-I", "-c", prog], cwd=str(installed["proj"]), env=installed["env"],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    return (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
 def test_G21_4_P195_claude_codes_error_mark_is_read_whole_where_every_path_is_plain(installed_plain):
-    """The reading half alone: every path plain ASCII, so no write can stop; Claude Code's "✘", read in cp1252, comes
-    back as "âœ˜" (three characters cp1252 can write) and is shown so, and Claude Code's line is never whole."""
+    """The reading half alone: every path plain ASCII, so no write can stop, and the launcher's output UTF-8 as a
+    console takes it. Claude Code's "✘", read in cp1252, comes back as "âœ˜" and reaches the person so. (Through a
+    cp1252 pipe the same three characters are written back as Claude Code's own bytes, so only a console shows it.)"""
     _stand_in(installed_plain["tmp"] / "standin", MARK_LINE + "\n")
-    code, said = _uninstall(installed_plain, "--apply")
+    said = _launcher_with_streams(installed_plain, "utf-8", "--apply")
     assert [s for s in ("Traceback", "UnicodeEncodeError", "UnicodeDecodeError") if s in said] == [], said
     assert "âœ" not in said and MARK_LINE in said, said
+
+
+def test_G21_4_P195_a_character_cp1252_cannot_read_never_stops_the_uninstall(installed_plain):
+    """The read stop alone: every path plain ASCII, through a pipe as an agent runs it, and Claude Code's output
+    holding "●" (its last byte, 0x8f, is no character in cp1252): read in cp1252 the read itself stops with
+    UnicodeDecodeError and the uninstall goes no further; read as UTF-8, Claude Code's error line comes through whole."""
+    _stand_in(installed_plain["tmp"] / "standin", DOT_LINE + "\n" + MARK_LINE + "\n")
+    code, said = _uninstall(installed_plain, "--apply")
+    assert [s for s in ("Traceback", "UnicodeEncodeError", "UnicodeDecodeError") if s in said] == [], said
+    assert MARK_LINE in said, said
 
 
 def test_G21_4_P195_the_launcher_sets_its_own_streams_before_it_writes(installed):
     """The launcher's stdout and stderr made cp1252 strict before it starts, as Windows' Python gives a pipe: on
     every system, the plan (which prints Pit Board's home, a path holding ł) is written whole, as UTF-8."""
-    prog = ("import io, runpy, sys\n"
-            "for n in ('stdout', 'stderr'):\n"
-            "    s = getattr(sys, n)\n"
-            "    setattr(sys, n, io.TextIOWrapper(s.buffer, encoding='cp1252', errors='strict', line_buffering=True))\n"
-            "sys.argv = [%r, 'uninstall']\n"
-            "runpy.run_path(%r, run_name='__main__')\n") % (str(installed["v"] / "pitboard" / "launch.py"),
-                                                            str(installed["v"] / "pitboard" / "launch.py"))
     _stand_in(installed["tmp"] / "standin", MARK_LINE + "\n")
-    r = subprocess.run([sys.executable, "-I", "-c", prog], cwd=str(installed["proj"]), env=installed["env"],
-                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
-    said = (r.stdout + r.stderr).decode("utf-8", "replace")
+    said = _launcher_with_streams(installed, "cp1252")
     assert [s for s in STOPS if s in said] == [] and NOT_CP1252 in said, said
 
 
