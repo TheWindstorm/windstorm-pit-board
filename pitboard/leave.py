@@ -139,7 +139,9 @@ _SUFFIX = re.compile(_S + "$")
 
 def marked(home, rel):
     """P40: the file carries Pit Board's own first lines (its copies .prev, .bak- and .tmp too). Read, never assumed.
-    P88: directly in views/, a page by its first line, whatever its name."""
+    P88: directly in views/, a page by its first line, whatever its name. P204: the marks are named in _slashed's form,
+    so the name is looked up in that form, whatever separator the system spells."""
+    rel = _slashed(rel)
     if os.path.dirname(rel) == VIEWS:
         return page_file(os.path.join(home, rel))
     want = MARKS.get(_SUFFIX.sub("", rel, count=1))
@@ -1526,27 +1528,33 @@ def _remove(path, census, apply, label=None):
         return False
 
 
+def _slashed(rel):
+    """P204: a path relative to the home in the one form the home's own read (foreign) and Pit Board's marks name it,
+    a forward slash between names, whatever separator the system spells paths with (on Windows, a backslash). Every
+    file call takes this form as it is."""
+    return rel.replace(os.sep, "/") if os.sep != "/" else rel
+
+
 def _files_in(home, rel, theirs=()):
-    """Every path under home/rel, deepest first (files before their folders), relative to home. P23: Unread when a
-    folder there could not be listed, never walked as empty. Nothing is asked of a folder that the home's own read
-    names as not Pit Board's (theirs, P121): one of those that cannot be listed stops nothing."""
-    under = tuple(t + os.sep for t in theirs)
+    """Every path under home/rel, deepest first (files before their folders), relative to home, in _slashed's form.
+    P23: Unread when a folder there could not be listed, never walked as empty. Nothing is asked of a folder that the
+    home's own read names as not Pit Board's (theirs, P121): one of those that cannot be listed stops nothing."""
+    under = tuple(t + "/" for t in theirs)
 
     def unread(e):
-        r = os.path.relpath(e.filename, home)
+        r = _slashed(os.path.relpath(e.filename, home))
         if r not in theirs and not r.startswith(under):
             raise Unread(f"{e.filename} could not be read ({type(e).__name__})")
     out = []
     for d, dirs, files in os.walk(os.path.join(home, rel), topdown=False, onerror=unread):
-        r = os.path.relpath(d, home)
-        out += [os.path.join(r, f) for f in sorted(files)] + [os.path.join(r, x) for x in sorted(dirs)]
+        r = _slashed(os.path.relpath(d, home))
+        out += [f"{r}/{f}" for f in sorted(files)] + [f"{r}/{x}" for x in sorted(dirs)]
     return out
 
 
 # P122: the home's launcher and the two files it runs. They go last, in this order, so that whatever stops an
 # uninstall before them leaves the command for the next run in place.
-LAUNCHER = {"bin": (os.path.join("bin", "pitboard"),),
-            "pitboard": (os.path.join("pitboard", "launch.py"), os.path.join("pitboard", "leave.py"))}
+LAUNCHER = {"bin": ("bin/pitboard",), "pitboard": ("pitboard/launch.py", "pitboard/leave.py")}   # _slashed's form
 
 
 def _there(path):
@@ -1715,7 +1723,7 @@ def home_off(home, census, apply, blocked="", homes=None):
                     gone_all = False
                     break
                 full = os.path.join(home, rel)
-                if os.path.islink(full) or rel in theirs or rel.startswith(tuple(t + os.sep for t in theirs)):
+                if os.path.islink(full) or rel in theirs or rel.startswith(tuple(t + "/" for t in theirs)):
                     gone_all = False                          # P121: what the home's own read names as not Pit
                     continue                                  # Board's never goes, empty or not, and nothing is
                 if os.path.isdir(full):                       # asked of what a link points to
