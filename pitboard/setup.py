@@ -8,6 +8,7 @@ import json
 import os
 import shlex
 import stat
+import sys
 import time
 
 from . import __version__, launch, leave, stablecopy, store
@@ -349,10 +350,28 @@ def _file_item(name, path, content, mode):
     return Item(name, path, action, content, mode)
 
 
+def posix_owners():
+    """P188: Linux and macOS keep each file's owner and mode bits. Windows keeps who may write in access lists (ACLs),
+    and its Python reads every folder as 777 and every file as 666 (444 when read-only), with no owner. There the
+    owner and mode checks would say what is not true (every folder open to every account, a chmod that Windows has
+    not), so they are not made, and the plan says so once (NOT_READ_ON_WINDOWS)."""
+    return sys.platform != "win32"
+
+
+NOT_READ_ON_WINDOWS = ("Windows keeps who may write a file in its access list (ACL).\n"      # short lines: the CLI
+                       "This version reads no access list and changes none,\n"               # cuts a long one
+                       "so it does not say whether another account can write here.")
+
+
 def mode_text(path):
     """P25, P26: what setup does to the settings file's mode and its backup, said before it is done: the file keeps the
-    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600.
+    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600. P188: on Windows no mode is
+    read or named; a new file takes its folder's access list.
     Returns (words for the action line, more lines): short lines, so the CLI's width cut never hides them."""
+    if not posix_owners():
+        if os.path.exists(path):
+            return "backup kept", []
+        return "no settings file before", ["the file is made new; Windows gives it its folder's access list"]
     try:
         now = os.stat(path).st_mode & 0o777
     except FileNotFoundError:
@@ -373,8 +392,9 @@ def _open_mode(path):
 
 
 def own_open(home):
-    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) with group or other write in their mode."""
-    if not os.path.isdir(home) or os.path.islink(home):
+    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) with group or other write in their mode.
+    P188: none on Windows, where no mode says that."""
+    if not posix_owners() or not os.path.isdir(home) or os.path.islink(home):
         return []
     found = [home] if _open_mode(home) is not None else []
     for top, dirs, files in os.walk(home):
@@ -453,7 +473,9 @@ def _once(memo, key, ask, *args):
 def who_can_write(path, memo=None):
     """P41, the family's rule 28 (WHEN A PERSON'S FOLDER IS NAMED): why another account can really reach and write
     the folder at `path`, or None. Write: writable by others, or by its group when the group has a member other than
-    the owner. Reach: every folder above lets that account pass. A link is never followed."""
+    the owner. Reach: every folder above lets that account pass. A link is never followed. P188: None on Windows."""
+    if not posix_owners():
+        return None
     try:
         st = os.lstat(path)
         if stat.S_ISLNK(st.st_mode) or not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)) \
@@ -499,7 +521,10 @@ def _name(uid):
 
 def owned_by_another(path):
     """P42 (the family's rule 28): the folders from `path` up to the root that an account other than this one and
-    root owns, and that account can reach (every folder above lets it pass): (folder, mode, owner's name)."""
+    root owns, and that account can reach (every folder above lets it pass): (folder, mode, owner's name).
+    P188: none on Windows, which has no os.getuid and no POSIX owner."""
+    if not posix_owners():
+        return []
     try:
         chain, p = [], os.path.abspath(path)
         while True:
@@ -555,7 +580,10 @@ def way_open(home, settings_path):
     """P41: folders on the way that are not Pit Board's and that it cannot know it made: the folder above the settings
     file, and the folder above a home that is not the default one. Never changed; named only when another account can
     really reach and write it, with the one command; and (P42) any folder on their way up that another account (not
-    root) owns and can reach, with no command: only an administrator can hand it back. (path, mode, why, command)."""
+    root) owns and can reach, with no command: only an administrator can hand it back. (path, mode, why, command).
+    P188: none on Windows (posix_owners); the plan says that once instead."""
+    if not posix_owners():
+        return []
     way, unread = runs_from(home, settings_path)
     out, seen = [], set()
     if unread:
@@ -582,7 +610,10 @@ READ_FROM = "read from its owner, group and mode; access lists (ACLs) are not re
 
 
 def closing_items(home, settings_path):
-    """P41 (the family's rule 28, a file is only as closed as the folders above it)."""
+    """P41 (the family's rule 28, a file is only as closed as the folders above it). P188: on Windows one item says
+    that no owner or access list was read, once, in place of them all."""
+    if not posix_owners():
+        return [Item("who else can write, on Windows", home, NOT_READ_ON_WINDOWS, name_only=True)]
     items = []
     really, rest, _ = own_read(home)
     for name, own in ((OWN_OPEN, really), (OWN_MODE, rest)):  # P113: named by what was read; closed either way
@@ -660,7 +691,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         hm = stat.S_IMODE(os.stat(home).st_mode)              # and setup never makes it 700 (it is not setup's to choose)
     except OSError:
         hm = 0o700
-    if hm != 0o700:
+    if hm != 0o700 and posix_owners():                       # P188: Windows reads every folder as 777: no mode there
         items.append(Item("Pit Board home", home, f"mode {hm:o}, not the 700 of a home Pit Board makes: "
                           + ("setup does not make it 700" if hm & 0o022 else "left as it is"), name_only=True))
 
