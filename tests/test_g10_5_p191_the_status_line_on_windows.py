@@ -625,20 +625,39 @@ def test_G10_5_P191_the_kept_segment_is_shown_only_when_every_check_holds(tmp_pa
 
 
 # ------------------------------------------------------------------ (d) the cap, nested in a job of the test's own
+def _job_inner(root, pidfile, errfile):
+    """The code Pit Board's process runs in the job test. The grandchild's code is made first and put in whole with
+    %r, so no path's quotes end the string around it."""
+    child = ("import subprocess, sys, time; p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+             "open(%r, 'w').write(str(p.pid)); time.sleep(60)") % pidfile
+    return ("import os, sys, time, traceback; sys.path.insert(0, %r)\n"
+            "try:\n"
+            "    from pitboard import winline\n"
+            "    t = time.monotonic()\n"
+            "    code, out = winline.capped([sys.executable, '-c', %r], b'', seconds=2)\n"
+            "    print(code, round(time.monotonic() - t))\n"
+            "except BaseException:\n"
+            "    open(%r, 'w').write(traceback.format_exc())\n") % (root, child, errfile)
+
+
+def test_G10_5_P191_the_job_tests_code_compiles_with_a_windows_path():
+    """A syntax error in the job test's code ends its process before the try that writes what failed: no output and
+    no file (seen on CI's Windows leg, 2026-12-05: ([], '')). So its code and the grandchild's are compiled here, on
+    every leg, with a Windows path."""
+    import ast
+    t = "D:\\a\\_temp\\t0\\"
+    inner = _job_inner("D:\\a\\pit-board", t + "grandchild.pid", t + "inner-error.txt")
+    calls = [n for n in ast.walk(ast.parse(inner)) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "capped"]
+    child = calls[0].args[0].elts[2].value
+    compile(child, "child", "exec")
+    assert repr(t + "grandchild.pid") in child
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows job objects: the Windows leg")
 def test_G10_5_P191_the_cap_cuts_once_when_pit_board_itself_already_runs_in_a_job(tmp_path):
     pidfile = tmp_path / "grandchild.pid"
     errfile = tmp_path / "inner-error.txt"     # Pit Board's process has no stderr here (P54): it writes what failed
-    inner = ("import os, sys, time, traceback; sys.path.insert(0, %r)\n"
-             "try:\n"
-             "    from pitboard import winline\n"
-             "    t = time.monotonic()\n"
-             "    code, out = winline.capped([sys.executable, '-c', 'import os, subprocess, sys, time;"
-             "p = subprocess.Popen([sys.executable, \"-c\", \"import time; time.sleep(60)\"]);"
-             "open(%r, \"w\").write(str(p.pid)); time.sleep(60)'], b'', seconds=2)\n"
-             "    print(code, round(time.monotonic() - t))\n"
-             "except BaseException:\n"
-             "    open(%r, 'w').write(traceback.format_exc())\n") % (ROOT, str(pidfile), str(errfile))
+    inner = _job_inner(ROOT, str(pidfile), str(errfile))
     p, job, k = W._start_in_job([sys.executable, "-c", inner], dict(os.environ))   # Pit Board's process, in a job
     try:
         out = p.communicate(timeout=60)[0].decode().split()
