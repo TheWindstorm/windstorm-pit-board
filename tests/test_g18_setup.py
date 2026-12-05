@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, SHORT_TMP
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -304,7 +304,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
 def short_tmp():
     """A short folder, so a plan line with a path is not cut at the CLI's width (pytest's own paths are long)."""
     import tempfile
-    d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)
     yield __import__("pathlib").Path(d)
     modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)

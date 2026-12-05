@@ -24,7 +24,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, SHORT_TMP
 from pitboard import __version__, folder as F, leave as L
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
@@ -244,7 +244,7 @@ def test_G21_4_P134_the_line_after_an_uninstall_that_did_not_finish_names_its_ho
 def short():
     """A short folder: a printed step with a quoted path in it is then not cut at the CLI's width (pytest's own
     paths are long)."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     yield top
     shutil.rmtree(top)
 

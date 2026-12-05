@@ -12,6 +12,8 @@ import tempfile
 
 import pytest
 
+from conftest import SHORT_TMP
+
 from pitboard import cli
 
 SID = "00000000-0000-4000-8000-000000000039"
@@ -61,7 +63,7 @@ def test_G6_P39_add_always_names_the_lane_it_wrote_to(home, monkeypatch):
 
 def test_G6_P39_the_board_and_the_reminder_name_a_home_that_is_not_the_default(home, monkeypatch):
     faults = []
-    short = tempfile.mkdtemp(prefix="pb", dir="/tmp")         # a short path: its line fits the board's 100 columns
+    short = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)         # a short path: its line fits the board's 100 columns
     try:
         _another_home(home, monkeypatch, os.path.join(short, "pb"), faults)
     finally:

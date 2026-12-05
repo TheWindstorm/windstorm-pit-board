@@ -139,6 +139,11 @@ def _under(p, roots):
     return any(p == r or p.startswith(r + os.sep) for r in roots)
 
 
+# Where a width-bound test makes its short folder: /tmp on Unix (short, and any account can pass it). Windows has no
+# /tmp, and its temp folder is inside the home, which the watch guards (P193): there, this run's own folder.
+SHORT_TMP = "/tmp" if os.name != "nt" else _SESSION_TMP
+
+
 def _audit(event, args):
     if not _seen["test"]:
         return

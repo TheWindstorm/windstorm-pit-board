@@ -12,7 +12,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, SHORT_TMP
 from pitboard import __version__, cli, leave, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +26,7 @@ INPUT = b'{"session_id":"s-p99","cwd":"/"}'
 def made(monkeypatch, request):
     """A person's home and a Pit Board home whose own folder name holds the planted character, under a short folder:
     a printed step with a path in it is then not cut at the CLI's width (pytest's own paths are long)."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     home, pb = top / "home", top / request.param
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -155,7 +155,7 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
 def lived(monkeypatch):
     """A person's home whose own path holds a space, Pit Board's home in its default place under it, set up by this
     version; the person's own status line command was there before."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     home = top / "ho me"
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
