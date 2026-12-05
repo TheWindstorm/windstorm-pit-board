@@ -108,9 +108,10 @@ jobs:
         shell: cmd
       - run: pip install pytest
       # Draft branch only, never to merge: P192's test file by its path alone, because the whole suite does not
-      # collect on Windows at the 0.1.5 head (fcntl, termios). Its own step, so its result is read by name.
+      # collect on Windows at the 0.1.5 head (fcntl, termios). Its own step, so its result is read by name. Its base
+      # temp is the runner's own temp folder, outside the account's home, which the suite's guard watches.
       - name: P192 by its path alone
-        run: python -m pytest -v -rA -o console_output_style=classic --junitxml=report-p192.xml tests/test_g21_4_p192_the_launcher_keeps_what_windows_reads.py
+        run: python -m pytest -v -rA -o console_output_style=classic --basetemp "$RUNNER_TEMP/p192" --junitxml=report-p192.xml tests/test_g21_4_p192_the_launcher_keeps_what_windows_reads.py
         env:
           COLUMNS: "4096"
       - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
