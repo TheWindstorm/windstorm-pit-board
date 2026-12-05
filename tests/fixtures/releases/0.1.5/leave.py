@@ -2406,11 +2406,17 @@ class QuietStream(object):
 
 
 def quiet_streams():
-    """P206: stdout and stderr through QuietStream, a program's first act after its floor and environment."""
-    if not isinstance(sys.stdout, QuietStream) and sys.stdout is not None:
-        sys.stdout = QuietStream(sys.stdout)
-    if not isinstance(sys.stderr, QuietStream) and sys.stderr is not None:
-        sys.stderr = QuietStream(sys.stderr)
+    """P206: stdout and stderr through QuietStream, a program's first act after its floor and environment. A stream
+    closed before the run (Python leaves it None) is a reader already gone (rule 55 (g)): its words go to os.devnull."""
+    for name in ("stdout", "stderr"):
+        s = getattr(sys, name)
+        if s is None:
+            try:
+                s = open(os.devnull, "w", encoding="utf-8")
+            except OSError:
+                continue
+        if not isinstance(s, QuietStream):
+            setattr(sys, name, QuietStream(s))
 
 
 def end_with(code):
