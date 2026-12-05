@@ -59,11 +59,11 @@ class Made:
 
     def git(self, where, *cmd):
         return subprocess.run(["git", "-C", str(where)] + list(cmd), check=True, env=self.env, capture_output=True,
-                              text=True, timeout=60).stdout.strip()
+                              text=True, encoding="utf-8", timeout=60).stdout.strip()
 
     def step(self, *args, commit=None):
         r = subprocess.run([sys.executable, "-I", STEP, commit or self.commit, "--origin", "file://" + str(self.origin)]
-                           + list(args), env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           + list(args), env=self.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                            timeout=300, cwd=str(self.tmp), check=False)
         return r.returncode, r.stdout + r.stderr
 

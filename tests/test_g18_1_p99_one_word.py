@@ -140,7 +140,7 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
     assert step.endswith(" setup --minimal --apply"), step
     code, out, _ = run("setup", "--minimal")
     assert "an older setup wrote it in a form that is not read as one path here" in out and "printf mine" not in out
-    r = subprocess.run(["/bin/sh", "-c", step], capture_output=True, text=True, timeout=60, cwd=str(home),
+    r = subprocess.run(["/bin/sh", "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
                        env={"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
                             "PITBOARD_MACHINE": "studio-1"})
     assert r.returncode == 0, (r.stdout, r.stderr)

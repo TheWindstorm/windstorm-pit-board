@@ -55,6 +55,8 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
            "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
     os.environ.pop(_k, None)
+if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
+    os.environ["USERPROFILE"] = os.environ["HOME"]
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
 SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
@@ -163,6 +165,14 @@ def _audit(event, args):
 
 
 sys.addaudithook(_audit)
+
+
+def pytest_configure(config):
+    """Windows keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there
+    pytest's own folders go under this run's folder, which the watch leaves out. Elsewhere nothing changes, and a
+    --basetemp given on the command line is always kept."""
+    if config.option.basetemp is None and _under(tempfile.gettempdir(), [REAL_HOME]):
+        config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
 
 
 def _guard_says(hits):
