@@ -31,7 +31,11 @@ NAMES = frozenset((
     "COLUMNS", "KITTY_WINDOW_ID", "NO_COLOR", "TERM_PROGRAM", "TMUX_PANE", "TZ",
     # read with no name in the code
     "HOME",                             # os.path.expanduser
-    "PATH",                             # the programs started: tmux, ps, lsof, python3 for bin/pitboard
+    "USERPROFILE",                      # P192: os.path.expanduser on Windows (from Python 3.8 it never reads HOME)
+    "HOMEDRIVE", "HOMEPATH",            # P192: os.path.expanduser on Windows, when USERPROFILE is not set
+    "PATHEXT",                          # P192: shutil.which on Windows (claude.exe on the PATH; 3.9-3.11 need it)
+    "SYSTEMROOT",                       # P192: Winsock on Windows (socket.gethostname), and every Python started
+    "PATH",                            # the programs started: tmux, ps, lsof, python3 for bin/pitboard
     "LANG", "LC_ALL", "LC_CTYPE",       # the text encoding of a Python started, and of ps and lsof
     "TMPDIR", "TERM",                   # the programs started (tmux, ps)
     "TMUX",                             # tmux reaches the pane's server, on whatever socket, only through it
