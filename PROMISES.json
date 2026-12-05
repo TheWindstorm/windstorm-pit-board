@@ -2325,6 +2325,18 @@
    "test": "test_G18_3_P204_the_persons_entries_are_known_whatever_separator_the_system_spells",
    "proven": "",
    "issue": "282"
+  },
+  {
+   "id": "P206",
+   "codon": "G6.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.5",
+   "ship_in": "0.1.5",
+   "seen": "2026-12-05, run on a Linux machine (Python 3.12 and 3.9) at the 0.1.5 head 3d71ff6 and at windows-0-1-6 with 0.1.5 merged, in a scratch home, on the skill's owner's read after Repo Minions' sighting: every Pit Board line written to stdout or stderr that a reader has already closed (the line piped into `head -c 0`) ends with Python's own 'Exception ignored in: <_io.TextIOWrapper name=<stdout>...> BrokenPipeError' on stderr and exit 120, whatever the line promises: pitboard board and version (exit 0), the need-you stop of board with no lane when stderr is the closed reader (its words and exit 3), the floor line under a real Python 3.8.20 on that machine (a python3.8 of its own: board promises 10 and gave 10 with only stdout closed but 120 with both closed; status promises 0 and gave 120; a hook promises 0 and gave 0 with only stdout closed but 120 with both; the test's stand-in 3.8 is checked against these), and the hook session-start (INV6: always exit 0, never loudly). The hooks user-prompt-submit, pre-tool-use and stop exit 0 there only because they wrote nothing in that run; in this version stop, cwd-changed and session-end never write (each returns None), so their test cases hold only the exit code, and session-start, user-prompt-submit (the word pb) and pre-tool-use (a CronCreate whose prompt reads as an answer) are each made to write. The cause, read in the code: the words are written through Python's buffered streams and the failed write surfaces at the interpreter's last flush, after main returned, outside every handler; no file catches BrokenPipeError, OSError on a write, or the flush (the hook path's except BaseException covers only the write call). On Windows the same flush raises OSError errno 22 (not run here). The same exit 120 at v0.1.4 (board, version, hook session-start). The test's red run at 3d71ff6 (the test file only): with only stdout closed, the stop (show A99, exit 4) and the floor lines of board (10) and hook (0) pass on the old code, because their words go to stderr only; with both streams closed each ended 120, and every case that writes to stdout ended 120 with only stdout closed. Nothing is left half-made: the failed write is the last act, after every file was written. FALSE.",
+   "promise": "On every system, a Pit Board line whose reader has already stopped (its stdout or stderr closed, a broken pipe on POSIX, errno 22 on Windows) still exits with the code that line promises, and prints no Python traceback or 'Exception ignored' text where anyone reads it: a hook exits 0, a stop its own code, a success 0. Only a reader that stopped is taken (a broken pipe, errno 32 or 22): any other write error, such as a full disk, is raised as before and never ends 0 in silence. The family's rule 55. A test runs `pitboard` as a person runs it, on Linux and on the Windows leg, with each stream closed early, for a stop, a need-you line, a success line, the floor line, and every hook made to write while its stdout is closed, and reads the exit code and stderr. A test holds that a stream raising ENOSPC is not swallowed.",
+   "test": "test_G6_3_P206_a_line_into_a_reader_that_already_stopped_exits_as_the_line_promises",
+   "proven": "",
+   "issue": "285"
   }
  ],
  "declined": [
