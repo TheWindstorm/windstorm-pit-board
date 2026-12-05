@@ -2348,6 +2348,17 @@
    "test": "test_G21_4_P192_the_launcher_run_as_a_program_finds_the_home_from_an_empty_folder",
    "proven": "Seen 2026-12-05 on Windows 11, under a test account on a laptop of ours, with the account's own Python 3.14.2 and git 2.52.0, no PITBOARD_HOME, from an empty folder made under the account's home (log sha256 61618499f34c4d93), at a64144b, whose pitboard/ and bin/ are this head's: version, add, board, answer and board each exited 0, the folder stayed empty, and the ask was in the account's own .pitboard. At 7e9600e, the same way, board alone exited 0 and made a folder named \"~\" holding .pitboard in the folder it ran from. The hooks' road (the session-start hook) was seen on CI's Windows leg only (run 47494296540, jobs 145593896587 (3.9) and 145593896724 (3.13)), not yet in a Claude Code session on Windows.",
    "issue": 260
+  },
+  {
+   "id": "P194",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on CI's Mac leg (run 47508380092, job 145637778063, Python 3.9) while proving P191: the sh segment's cut kept the session id ABC where the Windows wrapper's cut kept none. The line case $sid in *[!a-z0-9-]* writes the letters as a range; macOS's /bin/sh is bash 3.2, which reads a range by the locale's order. Seen on a Mac mini the same day: GNU bash 3.2.57 keeps ABC under en_US.UTF-8, macOS's default, and clears it under LC_ALL=C; the letters listed clear it under both. v0.1.4 and v0.1.5 carry the line. Real ids are lower-case UUIDs, and / and . never pass, so no path harm. It does not hold 0.1.5's Tuesday gate.",
+   "promise": "The sh segment keeps a session id only when it holds a-z, 0-9 and -, on every system and in every locale: its letters are listed, never a range. A test reads every bracket in the segment's sh lines and finds no range, seen red first; the Mac leg runs an upper-case id through the sh segment and keeps none.",
+   "test": "test_G10_5_P194_the_sh_segment_lists_its_letters_and_holds_no_range",
+   "issue": 266
   }
  ],
  "declined": [
