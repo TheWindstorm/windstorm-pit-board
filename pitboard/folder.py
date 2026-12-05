@@ -9,6 +9,7 @@ import os
 import shlex
 import stat
 import subprocess
+import sys
 import time
 
 from . import leave
@@ -109,7 +110,10 @@ def _asked(argv, name):
 
 
 def _ps_lines():
-    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read."""
+    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read.
+    Windows has no ps and no os.getuid (W-KILL (c)): said as uncounted, never as "no sessions"."""
+    if sys.platform == "win32":
+        raise Uncounted("on Windows this version of Pit Board does not count them (Windows has no ps)")
     r = _asked(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], "ps")
     if r.returncode != 0:
         raise Uncounted(f"ps ended with exit {r.returncode}")
@@ -120,7 +124,43 @@ def _proc():
     return os.path.isdir("/proc/self")     # Linux; a Mac has no /proc
 
 
+# Windows' own answer to "is process pid there" (W-KILL (b)): OpenProcess, then a wait of no time. Never os.kill there:
+# signal 0 is CTRL_C_EVENT on Windows, sent to every process on the console, so it would interrupt the person's own
+# Claude Code session (the family's rule 52 (g)).
+_SYNCHRONIZE, _QUERY_LIMITED = 0x00100000, 0x1000
+_ERROR_INVALID_PARAMETER = 87          # OpenProcess's answer for a process id that names no process
+_WAIT_OBJECT_0 = 0                     # the process has ended (its handle is signalled)
+
+
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k.CloseHandle.restype = wintypes.BOOL
+    return k, ctypes.get_last_error
+
+
+def _lives_on_windows(pid, kernel32=None):
+    """True when process `pid` is there or its state could not be read (the safe side, as an EPERM is on Linux and
+    macOS); False only when Windows says no process has that id, or that it has ended."""
+    k, last_error = kernel32 or _kernel32()
+    h = k.OpenProcess(_SYNCHRONIZE | _QUERY_LIMITED, False, pid)
+    if not h:
+        return last_error() != _ERROR_INVALID_PARAMETER     # access denied and the rest: there, not ours to read
+    try:
+        return k.WaitForSingleObject(h, 0) != _WAIT_OBJECT_0
+    finally:
+        k.CloseHandle(h)
+
+
 def _lives(pid):
+    if sys.platform == "win32":
+        return _lives_on_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

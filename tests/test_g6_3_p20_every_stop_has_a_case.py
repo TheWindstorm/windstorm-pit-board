@@ -76,6 +76,7 @@ CASES = {
     "folder.py _asked raise Uncounted 1": READ,
     "folder.py _asked raise Uncounted 2": READ,
     "folder.py _ps_lines raise Uncounted 1": READ,
+    "folder.py _ps_lines raise Uncounted 2": READ,
     "folder.py _cwd_of raise Uncounted 1": READ,
     "folder.py _cwd_of raise Uncounted 2": READ,
     "folder.py _load raise Refused 1": "none: the folder's settings are not a JSON object; nothing changed, no step named",
