@@ -2529,6 +2529,19 @@
    "proven": "",
    "issue": "286",
    "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A load the suite made; no person has reported an empty segment."
+  },
+  {
+   "id": "P208",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, CI on windows-0-1-6 at b25573d (run 47570759024, jobs 145832784139 and 145832784204, Windows, Python 3.9 and 3.13), in P144's own tests in made homes: where a settings file is a link made to a file and that file has since been replaced by a folder, Windows answers the read with Access is denied, not with is a folder, so P144's stop for a link whose file setup cannot use is never reached. Setup for the account stopped with \"could not read ~\\.claude\\settings.json for its plan (Access is denied)\", said nothing changed, and did not name the file the link leads to; setup for one folder printed only \"[WinError 5] Access is denied: '<path>'\": it named neither the link nor the file and did not say that nothing changed. In both, nothing changed (the tests' own reads of the person's folder, the link and the record). MISS. Not seen on a real machine; setup is built for Windows from 0.1.6 (0.1.5 refuses it there).",
+   "promise": "On Windows, where a settings file is a link whose file is now a folder, setup, for the account and for one folder, plan and apply, stops with P144's words as on every system: it names the link and the file it leads to, says that file is a folder, says that nothing changed, and changes nothing.",
+   "test": "",
+   "proven": "",
+   "issue": "287",
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen in a made home in the suite; no person has reported it. Its cure may ride 0.1.6 if built; it holds nothing."
   }
  ],
  "declined": [
