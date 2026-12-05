@@ -111,7 +111,7 @@ def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(tmp_path / "gone"), HOME=str(tmp_path / "home"))   # P51
-    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, env=env, timeout=30)
+    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
@@ -120,7 +120,7 @@ def test_G7_0_command_runs_through_the_launcher(home):
         cmd = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(home / "h"))
     r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
-                       capture_output=True, text=True, env=env, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     assert json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 

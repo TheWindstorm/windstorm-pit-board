@@ -44,7 +44,7 @@ class Refused(Exception):
 
 
 def git(where, *cmd):
-    r = subprocess.run(["git", "-C", where] + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    r = subprocess.run(["git", "-C", where] + list(cmd), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=600, check=False)
     return r.returncode, r.stdout.strip(), r.stderr.strip()
 
@@ -60,7 +60,7 @@ def run(cmd, cwd, more=None):
     """The command with its lines passed on as they come: (exit code, its last line with words). Its whole process
     group is ended after MAX_SECONDS, and when this step is interrupted. `more` is set in its environment."""
     p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True, errors="replace", start_new_session=True,
+                         text=True, encoding="utf-8", errors="replace", start_new_session=True,
                          env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **(more or {})))
 
     def end():

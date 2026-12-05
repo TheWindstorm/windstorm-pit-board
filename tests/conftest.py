@@ -55,6 +55,8 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
            "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
     os.environ.pop(_k, None)
+if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
+    os.environ["USERPROFILE"] = os.environ["HOME"]
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
 SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
@@ -173,10 +175,16 @@ def _guard_says(hits):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config):
-    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp."""
-    if not config.option.basetemp:
-        config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
-        _seen["made_base"] = os.path.dirname(config.option.basetemp)
+    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp. Windows
+    keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there the base
+    goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
+    if config.option.basetemp:
+        return
+    if _under(tempfile.gettempdir(), [REAL_HOME]):
+        config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
+        return
+    config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
+    _seen["made_base"] = os.path.dirname(config.option.basetemp)
 
 
 @pytest.fixture(autouse=True)

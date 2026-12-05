@@ -119,7 +119,7 @@ def release_tags_at_head(root):
     """The release tags on the checked-out commit; none on a branch, or where this is not a git checkout."""
     if not shutil.which("git") or not os.path.exists(os.path.join(root, ".git")):
         return []
-    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
+    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     return [t for t in p.stdout.split() if TAG.fullmatch(t)]
 
 
@@ -146,7 +146,7 @@ def tag_shape_problems(root):
     release_tags_at_head() passes such a tag by not seeing it, and its clone is never checked."""
     if not shutil.which("git") or not os.path.exists(os.path.join(root, ".git")):
         return []
-    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
+    p = subprocess.run(["git", "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     return [f"tag {t} begins like a version and is not vMAJOR.MINOR.PATCH"
             for t in p.stdout.split() if LIKE_A_TAG.match(t) and not TAG.fullmatch(t)]
 
@@ -166,7 +166,7 @@ def release_step_problems(root, word):
     if not git:
         return ["the tags on this commit could not be read: no git on the PATH"]
     try:
-        p = subprocess.run([git, "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, timeout=30)
+        p = subprocess.run([git, "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as e:
         return [f"the tags on this commit could not be read: {type(e).__name__}"]
     if p.returncode != 0:
