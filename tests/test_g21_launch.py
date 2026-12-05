@@ -208,8 +208,10 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # could not be looked at is noted, and no other version starts (+25 lines); P63: setup's own words where nothing
     # is installed, with the two install lines (+7 lines); P134: a home's own copy names the home it sits in for
     # the call, and stops where its marker could not be looked at (+27 lines); P56: the names of the environment kept,
-    # each with its reader, and the first act that keeps them (+32 lines)
-    assert len(src.splitlines()) < 400
+    # each with its reader, and the first act that keeps them (+32 lines); P195: the launcher writes paths itself
+    # before cli or leave runs, so it carries its own copy of the stream rule, held the same as cli's and leave's by
+    # P195's same-source test (+18 lines)
+    assert len(src.splitlines()) < 420
 
 
 def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):

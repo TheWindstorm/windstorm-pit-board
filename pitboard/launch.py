@@ -327,12 +327,30 @@ def _seat(own, argv):
     return None
 
 
+# P195: the same rule as cli._utf8_streams, written here too because this file runs before cli (and leave.py,
+# which imports nothing else of Pit Board, runs from here). Change one, change the three; a test holds them the same.
+def _utf8_streams():
+    """Pit Board's words are UTF-8 on every system. Python on Windows writes to a pipe in the console's code page
+    (cp1252, say), which has no red mark, and the launcher runs Python with -I, so PYTHONUTF8 is not read: the process's
+    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left.
+    stdin replaces a byte that is not UTF-8 on every system: one such byte in a hook's input (a folder's name) would
+    otherwise stop the read, and the hook, which never fails loudly, would drop the reminder without a word."""
+    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "replace")):
+        enc = (getattr(s, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+        if (enc != "utf8" or getattr(s, "errors", errors) != errors) and hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors=errors)
+            except (ValueError, OSError, AttributeError):
+                pass
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
     refusal = floor_refusal(argv)                      # G21.15: main's first act, before anything is read or written
     if refusal:
         return floor_stop(refusal)
+    _utf8_streams()                                    # P195: before anything else is written
     os.environ["PITBOARD_LAUNCH_NS"] = str(time.time_ns())   # P54: before anything is read; the status line's file
     own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     seat = _seat(own, argv)                            # P134: before the home is read by anything below
