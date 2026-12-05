@@ -34,21 +34,41 @@ SUMS = {                                              # a release's kept copy ne
     "0.1.3": "5234d5264d2f552e20c745a00ba3aba13bfce2b73ce11cce6827dd371d689083",
     "0.1.4": "a936969baa13b2ff5daf3c2393092a9eee041c570b83fde8451cfd0431a6c7c6",
     "0.1.5": "2e19ca25ed26890f519588f72e2a4394e3f60025bda74e8d6380e49e595deebf",
-    "0.1.6": "bc65a6dc6ded3554a5e4fba0e97583f2e41be50e50ab2cf02ee83db5c0368594",   # saved again from the final head
+    "0.1.6": "cc413f032dff160238340d0fd03a73c5067564342d215a8f947eb41ba967d7cc",   # saved again from the final head
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.
-TABLE = "4895834e954cbc1573f0df445daef71408e8463c93697b2c35c99c1da4fe1d34"
+TABLE = "b9dc3bdf6657bfebad8eeb7d822ce2d155d09e357dee5a4d9ff3245850badcc0"
 # Ruled by the maintainer, name by name: the copies before this version take the name for the person's, and the
 # README paragraph that begins with these words says what they do with it and the one step that clears it.
+# Each ruling is its own: its paragraph's words, and what its one step moves (a folder or a file).
 RULED = {
-    "views": {"before": (0, 1, 5), "readme": "**Back to 0.1.4 or 0.1.3 from 0.1.5 or newer.**"},
+    "views": {"before": (0, 1, 5), "readme": "**Back to 0.1.4 or 0.1.3 from 0.1.5 or newer.**", "kind": "folder",
+              "words": ("Its setup refuses the home", "not a folder for Pit Board alone", "leaves `views` behind",
+                        "setup's record", "any lock or spare copy of Pit Board's own", "One step clears it",
+                        "take it first", "Nothing is deleted by that",
+                        "move the folder out of Pit Board's home to a place of your own", "newer makes a new one")},
+    # Ruled by the maintainer 2026-12-05: from 0.1.6 on, by the same form as views. Seen in made homes, 2026-12-05:
+    # with no step, each kept copy's uninstall (0.1.3, 0.1.4, 0.1.5; on Linux and with Windows stood in) put a status
+    # line setting that 0.1.6 wrote on Windows back to the person's own byte for byte, and kept only statusline.py and
+    # setup-record.json, as the person's. No older version writes a status line on Windows (a read, not a sighting):
+    # 0.1.5 stops in its own words (P180), and 0.1.3's and 0.1.4's setup call os.getuid, which Windows' Python has not;
+    # P180's seen is that call ending setup with an unexpected error on a real Windows machine before any change. So
+    # no old setup can wrap a moved wrapper there. Nothing is lost on either road below.
+    "statusline.py": {"before": (0, 1, 6), "readme": "**Going back from 0.1.6 or newer, on Windows.**", "kind": "file",
+                      "alone": True,
+                      "words": ("on Windows", "first run 0.1.6's own `pitboard uninstall --apply`",
+                                "puts your status line setting back", "Then install the older version",
+                                "If you already went back", "then at once the older version's `pitboard uninstall --apply`",
+                                "Between the two your status line shows nothing", "puts your own setting back",
+                                "Nothing is deleted by the move")},
 }
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
 # Every name the table knows, by folder: (name, what it is). "copy of X" is X's own bytes under a name with one of the
 # endings Pit Board gives its copies; "folder" is a folder; anything else is the file's text.
 EVERY = {
     "": [("config.json.prev", "copy of config.json"), ("statusline.sh.bak-20261125-101500", "copy of statusline.sh"),
+         ("statusline.py", "# the status line wrapper on Windows (W-SEGMENT)\n"),
          ("lanes.json", "{}\n"), ("lanes.json.lock", ""), ("lanes.json.tmp", "{}\n"),
          ("setup-record.json.4242.tmp", "copy of setup-record.json"), (".refresh-k3j2h1", "folder")],
     "bin": [("pitboard.prev", "copy of bin/pitboard")],
@@ -157,10 +177,12 @@ def way_back(name):
     move, given inside the sentence: never a removal, and never a block of commands on a page an agent lands on (the
     maintainer's ruling of 2026-11-25)."""
     start = RULED[name]["readme"]
-    m = re.search(re.escape(start) + r"([^\n]*)\n(\n```)?", readme())
+    m = re.search(re.escape(start) + r"((?:[^\n]|\n(?!\n))*)\n(\n```)?", readme())     # to the blank line
     assert m, f"the README has no paragraph that begins {start!r}"
     para = start + m.group(1)
     lines = re.findall(r"`(mv [^`]+)`", para)
+    if RULED[name].get("alone"):                                           # the line stands alone on its own line
+        assert lines and re.search(r"\n`" + re.escape(lines[0]) + r"`\\?\n", para), f"the mv line is not alone: {para}"
     assert len(lines) == 1 and not m.group(2) and not re.search(r"`(rm|rmdir|sudo|find) ", para), (
         f"the README's paragraph for {name} does not give exactly one line that moves, inside its sentence, with no "
         f"removal and no block of commands after it: {para}")
@@ -250,16 +272,15 @@ def test_G18_3_P120_the_readmes_way_back_lines_say_what_the_earlier_copy_does_an
         faults.append("this home held no lock and no spare copy beside the ruled name: the README's words on them are not tried")
     for name in names:
         para, line = way_back(name)
-        for word in (f"`{name}`", version, "Its setup refuses the home", "not a folder for Pit Board alone",
-                     f"leaves `{name}` behind", "setup's record", "any lock or spare copy of Pit Board's own",
-                     "One step clears it", "take it first", "Nothing is deleted by that",
-                     "move the folder out of Pit Board's home to a place of your own", "newer makes a new one"):
+        for word in (f"`{name}`",) + ((version,) if RULED[name]["kind"] == "folder" else ()) + RULED[name]["words"]:
             if word not in para:
                 faults.append(f"the README's paragraph for {name} does not say {word!r}: {para}")
         if "Nothing changed." not in plan or f"~/.pitboard/{name}" not in done or "yours" not in done:
             faults.append(f"the {version} copy's last lines do not name {name} as kept: {done}")
         rc, said = take(line, home)
-        if rc != 0 or (pb / name).exists() or not (moved_to(line, home) / "asks.html").is_file():
+        moved = moved_to(line, home)
+        if rc != 0 or (pb / name).exists() or not ((moved / "asks.html").is_file() if RULED[name]["kind"] == "folder"
+                                                   else moved.is_file()):
             faults.append(f"the README's line for {name}, taken as printed ({line}), ended {rc}: {said}")
     if copy.foreign(str(pb)):
         faults.append(f"after the step the {version} copy still takes for the person's: {copy.foreign(str(pb))}")
@@ -292,6 +313,15 @@ def test_G18_3_P120_the_one_step_moves_everything_in_the_folder_and_deletes_noth
     home, pb = later_home(tmp_path, monkeypatch)
     for name in RULED:
         para, line = way_back(name)
+        if RULED[name]["kind"] == "file":
+            before, beside = (pb / name).read_bytes(), sorted(n for n in os.listdir(pb) if n != name)
+            rc, said = take(line, home)
+            dest = moved_to(line, home)
+            assert rc == 0 and not (pb / name).exists() and dest.read_bytes() == before, said
+            assert sorted(os.listdir(pb)) == beside                    # nothing else in the home was touched
+            rc, said = take(line, home)                                # typed once more: nothing there, nothing harmed
+            assert rc != 0 and sorted(os.listdir(pb)) == beside and dest.read_bytes() == before, said
+            continue
         (pb / name / "mine.txt").write_text("a note of the person's\n")
         (pb / name / "a folder of mine").mkdir()
         (pb / name / "a folder of mine" / "inside.txt").write_text("kept\n")
@@ -307,6 +337,95 @@ def test_G18_3_P120_the_one_step_moves_everything_in_the_folder_and_deletes_noth
         rc, said = take(line, home)                                    # typed once more: nothing there, nothing harmed
         assert rc != 0 and sorted(os.listdir(pb)) == beside and len(list(os.walk(dest))) == 2, said
 
+
+
+def as_windows(m):
+    """Windows stood in for, around setup and uninstall only (as in the P191 tests)."""
+    m.setattr(sys, "platform", "win32")
+    for name in ("getuid", "geteuid"):
+        m.delattr(os, name, raising=False)
+    m.setitem(sys.modules, "pwd", None)
+    m.setitem(sys.modules, "grp", None)
+
+
+def windows_home(root, monkeypatch):
+    """A made HOME that the current code's setup wrote on Windows (stood in): its statusline.py and the one-line
+    setting, one ask, the page, and a lock and a spare copy of Pit Board's own beside them."""
+    from pitboard import setup as S
+    home = root / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    for k, v in (("HOME", str(home)), ("USERPROFILE", str(home)), ("PITBOARD_MACHINE", "studio-1"),
+                 ("PATH", NO_CLAUDE_PATH)):
+        monkeypatch.setenv(k, v)
+    for k in ("PITBOARD_HOME", "PITBOARD_LANE", "TMUX_PANE", "TMUX", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
+
+    def pitboard(*argv):
+        out, err = io.StringIO(), io.StringIO()
+        monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+        code = cli.main(list(argv), stdout=out, stderr=err)
+        assert code == 0, (argv, out.getvalue(), err.getvalue())
+    with monkeypatch.context() as m:
+        as_windows(m)
+        pitboard("setup", "--minimal", "--apply")
+        pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
+        pitboard("page")
+    pb = home / ".pitboard"
+    (pb / "lanes.json.lock").write_text("")
+    shutil.copyfile(pb / "config.json", pb / "config.json.prev")
+    command = json.loads((home / ".claude" / "settings.json").read_text())["statusLine"]["command"]
+    assert (pb / "statusline.py").is_file() and command.endswith('/statusline.py"'), command
+    return home, pb
+
+
+def own_setting_back(home):
+    return json.loads((home / ".claude" / "settings.json").read_text()) == json.loads(MINE_TEXT)
+
+
+def test_G18_3_P120_on_windows_going_back_from_0_1_6_its_own_uninstall_first_leaves_only_the_persons(
+        tmp_path, monkeypatch):
+    """The first road of the README's Windows paragraph: 0.1.6's own uninstall, then the older version."""
+    home, pb = windows_home(tmp_path, monkeypatch)
+    log = (pb / "lanes" / "api.jsonl").read_bytes()
+    out, err = io.StringIO(), io.StringIO()
+    with monkeypatch.context() as m:
+        as_windows(m)
+        code = cli.main(["uninstall", "--apply"], stdout=out, stderr=err)
+    left = sorted(os.listdir(pb))
+    assert code == 0 and own_setting_back(home) and left == ["lanes"], (left, out.getvalue() + err.getvalue())
+    assert (pb / "lanes" / "api.jsonl").read_bytes() == log
+    for version in KEPT:                                   # then the older version takes nothing there for the person's
+        assert kept_copy(version).foreign(str(pb)) == [], version
+
+
+@pytest.mark.parametrize("version", [v for v in KEPT if ruled("statusline.py", v)])
+def test_G18_3_P120_on_windows_already_gone_back_the_move_then_the_older_uninstall_puts_the_setting_back(
+        tmp_path, monkeypatch, version):
+    """The second road: the README's mv line as printed, then at once the older version's uninstall. views is its own
+    ruling (0.1.4 and 0.1.3): what that copy leaves for it is named here, not cleared."""
+    home, pb = windows_home(tmp_path, monkeypatch)
+    log = (pb / "lanes" / "api.jsonl").read_bytes()
+    wrapper = (pb / "statusline.py").read_bytes()
+    para, line = way_back("statusline.py")
+    rc, said = take(line, home)
+    assert rc == 0 and not (pb / "statusline.py").exists() and moved_to(line, home).read_bytes() == wrapper, said
+    copy = kept_copy(version)
+    views = [n for n in RULED if n != "statusline.py" and ruled(n, version)]
+    assert copy.foreign(str(pb)) == views
+    with monkeypatch.context() as m:
+        as_windows(m)
+        code, done = uninstall(copy, "--apply")
+    left = sorted(os.listdir(pb))
+    person = sorted(n for n in copy.PERSON if n != copy.SETUP_RECORD and (pb / n).exists())
+    assert code == 0 and own_setting_back(home), done
+    assert "gone: status line setting" in done and "statusline.py" not in done, done
+    if views:                    # views' own ruling: it, setup's record and Pit Board's lock and spare copy beside it
+        assert left == sorted(person + views + [copy.SETUP_RECORD, "config.json.prev", "lanes.json.lock"]), (left, done)
+    else:
+        assert left == person == ["lanes"], (left, done)
+    assert (pb / "lanes" / "api.jsonl").read_bytes() == log and moved_to(line, home).read_bytes() == wrapper
 
 @pytest.mark.parametrize("version", KEPT)
 def test_G18_3_P120_a_name_no_copy_was_taught_and_nobody_ruled_is_caught(tmp_path, monkeypatch, version):

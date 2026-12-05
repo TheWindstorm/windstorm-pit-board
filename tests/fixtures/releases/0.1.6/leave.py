@@ -33,12 +33,13 @@ PLUGIN = "windstorm-pit-board"
 FOLDER_RECORD = "pitboard-folder.json"
 SETUP_RECORD = "setup-record.json"
 WRAPPER = "statusline.sh"
+WRAPPER_WIN = "statusline.py"    # W-SEGMENT: the wrapper on Windows, in Python (pitboard/winline.py)
 MARK = "# pitboard-original-command: "
 CLAUDE_LIMIT_SECONDS = 120     # as G21.3
 LOCK_WAIT_SECONDS = 3          # as G2.3 for commands
 VIEWS = "views"                # P88: the folder of the pages Pit Board writes for a person to read (the page of the asks)
 PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
-TOOL = ("bin", "pitboard", WRAPPER, "config.json", "update", "state", VIEWS)   # what Pit Board made in a home, to go
+TOOL = ("bin", "pitboard", WRAPPER, WRAPPER_WIN, "config.json", "update", "state", VIEWS)   # what Pit Board made in a home, to go
 PERSON = ("lanes", "lanes.json", "logs", SETUP_RECORD)                   # the person's, to keep and count
 INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # P40 (the family's rule 23): what Pit Board makes in its home, by name, one level into its own folders. A home that
@@ -46,7 +47,7 @@ INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # removes nothing from it.
 _S = r"(\.prev|\.bak-[0-9-]+|\.tmp|\.[0-9]+\.tmp)?"
 OWN_NAMES = {
-    "": re.compile(r"(bin|pitboard|state|update|views|lanes|logs|statusline\.sh|config\.json|lanes\.json|lanes\.json\.lock|"
+    "": re.compile(r"(bin|pitboard|state|update|views|lanes|logs|statusline\.(sh|py)|config\.json|lanes\.json|lanes\.json\.lock|"
                    r"setup-record\.json)" + _S + r"|\.refresh-.+"),
     "bin": re.compile(r"pitboard" + _S),
     "pitboard": re.compile(r"(launch\.py|leave\.py|copied-from|__pycache__)" + _S),
@@ -133,8 +134,14 @@ def foreign(home):
 
 
 MARKS = {"bin/pitboard": "# Windstorm Pit Board", "pitboard/launch.py": '"""Pit Board launcher',
-         "pitboard/leave.py": '"""pitboard uninstall', "statusline.sh": "# Written by pitboard setup"}
+         "pitboard/leave.py": '"""pitboard uninstall', "statusline.sh": "# Written by pitboard setup",
+         "statusline.py": "# Written by pitboard setup"}
 _SUFFIX = re.compile(_S + "$")
+
+
+def wrapper_name():
+    """The status line wrapper's file name here: a Python file on Windows (W-SEGMENT), a sh file elsewhere."""
+    return WRAPPER_WIN if sys.platform == "win32" else WRAPPER
 
 
 def marked(home, rel):
@@ -1039,11 +1046,37 @@ def _literal_word(command):
     return "".join(out), tilde
 
 
+# W-SEGMENT: on Windows setup writes `<python> -I "<the wrapper's path>"`, one line that means the same in Git Bash and
+# in PowerShell: a bare word in the place of the command runs that program in both, and a double-quoted word with no $
+# and no backtick is passed whole in both. The python word is "python" or a path with no space and nothing a shell acts
+# on; the wrapper's path is written with forward slashes, which both shells pass and Windows opens.
+_WIN_PY = re.compile(r"[A-Za-z0-9_.:/~\\-]+")
+_WIN_LINE = re.compile(r'[ \t]*([A-Za-z0-9_.:/~\\-]+)[ \t]+-I[ \t]+"([^"$`]*)"[ \t]*')
+
+
+def win_line(command):
+    """W-SEGMENT: the path a Windows status line setting of setup's form runs, or None when it is not of that form."""
+    m = _WIN_LINE.fullmatch(command) if isinstance(command, str) else None
+    return m.group(2) if m and not m.group(1).startswith("-") else None
+
+
+def win_same(a, b):
+    """Two paths name one file as Windows reads them: either separator, any case."""
+    import ntpath
+    return ntpath.normcase(ntpath.normpath(a)) == ntpath.normcase(ntpath.normpath(b))
+
+
 def reads_as(command, wpath, userhome=None):
     """P99: does a shell take this statusLine.command as the one path wpath? True, False, or None when it could not be
-    read (not text, or a quote left open). The tilde form counts: an unquoted ~/ at the start is the person's home."""
+    read (not text, or a quote left open). The tilde form counts: an unquoted ~/ at the start is the person's home.
+    On Windows the question is whether it runs the wrapper at wpath in setup's one-line form (W-SEGMENT)."""
     if not isinstance(command, str):
         return None
+    if sys.platform == "win32":
+        path = win_line(command)
+        if path is not None:
+            return win_same(path, wpath)
+        return None if _literal_word(command) == "unread" else False
     got = _literal_word(command)
     if got == "unread":
         return None
@@ -1068,7 +1101,12 @@ def setting_kind(command, wpath, userhome=None):
         return "ours"
     h = userhome or _home_dir()
     names = {wpath, one_word(wpath)} | ({"~" + wpath[len(h):]} if wpath.startswith(h + os.sep) else set())
-    if not any(x in command for x in names):
+    if sys.platform == "win32":                               # either separator, any case, as Windows reads a path
+        names = {wpath.lower().replace("\\", "/")}
+        command_seen = command.lower().replace("\\", "/")
+    else:
+        command_seen = command
+    if not any(x in command_seen for x in names):
         return "other"
     return "unread" if _literal_word(command) == "unread" else "changed"
 
@@ -1087,7 +1125,7 @@ def _drop(d, home, plugin, strip_env=True):
     """d without Pit Board's entries: the home's wrapper as statusLine, the plugin key, the home in env."""
     d = dict(d)
     sl = d.get("statusLine")                                  # P99 (c): ours in any form a known version wrote
-    if isinstance(sl, dict) and setting_kind(sl.get("command"), os.path.join(home, WRAPPER)) == "ours":
+    if isinstance(sl, dict) and setting_kind(sl.get("command"), os.path.join(home, wrapper_name())) == "ours":
         d.pop("statusLine")
     env = dict(d.get("env") or {})
     if strip_env and env.get("PITBOARD_HOME") == home:
@@ -1129,7 +1167,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     except Unread as e:
         census.kept(f"{ls}", f"{e}; nothing in it was changed", INCOMPLETE)
         return ([f"{ls}: {e}; nothing in it was changed, and the record stays for the next run"] if apply else []), home
-    if isinstance(sl, dict) and setting_kind(sl.get("command"), os.path.join(home, WRAPPER)) == "unread":
+    if isinstance(sl, dict) and setting_kind(sl.get("command"), os.path.join(home, wrapper_name())) == "unread":
         census.kept(f"status line setting in {ls}", "statusLine.command could not be read; nothing in this folder "
                     "was changed, and the record stays for the next run", INCOMPLETE)
         return [], home
@@ -1344,7 +1382,7 @@ def settings_back(path, home, entry, census, apply, plan=None):
     """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
     P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
     file, so that a later step answers for the file as it would stand then, as it does in the run that changes it."""
-    wpath = os.path.join(home, WRAPPER)
+    wpath = os.path.join(home, wrapper_name())
     planned = plan is not None and path in plan
     try:
         through_link(path)                                    # P144: where its bytes go back, read at this run
@@ -1917,10 +1955,13 @@ def _runs_home(sl):
     command = sl.get("command") if isinstance(sl, dict) else None
     if not isinstance(command, str):
         return None
-    got = _literal_word(command)
-    word = command if isinstance(got, str) else os.path.join(_home_dir(), got[0][2:]) if got[1] else got[0]
+    if sys.platform == "win32":
+        word = win_line(command) or ""
+    else:
+        got = _literal_word(command)
+        word = command if isinstance(got, str) else os.path.join(_home_dir(), got[0][2:]) if got[1] else got[0]
     home, name = os.path.split(word)
-    return home if name == WRAPPER and os.path.isabs(home) and marked(home, WRAPPER) else None
+    return home if name == wrapper_name() and os.path.isabs(home) and marked(home, wrapper_name()) else None
 
 
 def _apart(homes):

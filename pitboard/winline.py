@@ -18,6 +18,7 @@ What it does, in order, as the sh wrapper:
 4. prints the segment first: before a one-line status line, joined with " · ", or on its own line above one of
    several lines (G10.5). On an error or the cap only the person's own line is printed (G10.4).
 """
+import ntpath
 import os
 import re
 import shutil
@@ -106,26 +107,116 @@ def kept_segment(home, sid, name, now=None, plain=None):
 
 
 # ------------------------------------------------------------------ the shell Claude Code would pick, and the own line
+GIT_BASH_PLACES = ("C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files (x86)\\Git\\bin\\bash.exe")
+BASH_NAMES = ("bash.exe", "sh.exe", "bash", "sh")
+ABSOLUTE = re.compile(r"[\\/]|[A-Za-z]:[\\/]")     # absolute as Node's path.win32.isAbsolute reads it, on any Python
+
+
 def git_bash(environ=None, which=shutil.which, isfile=os.path.isfile):
-    """The Git Bash Claude Code would run a command in, read as its program reads it: CLAUDE_CODE_GIT_BASH_PATH when
-    that names a file, else the bash.exe of the Git for Windows whose git.exe is on the PATH; None when neither."""
+    """The Git Bash Claude Code would run a command in, found in the order Claude Code's own code finds it (read in
+    the programs of 2.1.280 and 2.1.336 on a Linux machine, 2026-12-05; a reading, not yet seen on Windows):
+    CLAUDE_CODE_GIT_BASH_PATH when its file is named bash.exe, sh.exe, bash or sh, is an absolute path (2.1.336; not
+    asked in 2.1.280) and is there, and otherwise on to the next; then Git for Windows' two standard places; then
+    bin\\bash.exe two folders above the git on the PATH; None when none of them is there."""
     environ = os.environ if environ is None else environ
     given = environ.get("CLAUDE_CODE_GIT_BASH_PATH")
-    if given:
-        return given if isfile(given) else None
+    if given and ntpath.basename(given).lower() in BASH_NAMES and ABSOLUTE.match(given) and isfile(given):
+        return given
+    for place in GIT_BASH_PLACES:
+        if isfile(place):
+            return place
     git = which("git")
-    if not git:
-        return None
-    top = os.path.dirname(os.path.dirname(os.path.abspath(git)))      # <Git>\cmd\git.exe -> <Git>
-    bash = os.path.join(top, "bin", "bash.exe")
-    return bash if isfile(bash) else None
+    if git:
+        bash = ntpath.join(ntpath.dirname(ntpath.dirname(git)), "bin", "bash.exe")       # <Git>\cmd\git.exe -> <Git>
+        if isfile(bash):
+            return bash
+    return None
 
 
-def own_argv(command, bash=None):
-    """The person's own command as Claude Code would run it: in Git Bash when there is one, else in PowerShell."""
+def _followed(path, isfile, readlink):
+    """A Store alias followed to its file, as Claude Code does; one Python cannot follow (os.readlink reads symlinks
+    and junctions only) is run itself, which starts the same pwsh. Whether Bun's readlink follows one was not read."""
+    try:
+        target = readlink(path)
+    except (OSError, ValueError, NotImplementedError):
+        return path if isfile(path) else None
+    return target if ABSOLUTE.match(target) and isfile(target) else None
+
+
+def _store_alias(path):
+    parts = [p for p in re.split(r"[\\/]+", path.lower()) if p]
+    return len(parts) >= 3 and parts[-2] == "windowsapps" and parts[-3] == "microsoft"
+
+
+def power_shell(environ=None, which=shutil.which, isfile=os.path.isfile, readlink=os.readlink):
+    """The PowerShell Claude Code would run a command in, in its order (Claude Code 2.1.336's m(), read in its
+    program on a Linux machine, 2026-12-05; not seen on Windows): pwsh on the PATH, a Store alias followed; then pwsh 7
+    in Program Files, the WindowsApps pwsh followed, and .dotnet\\tools; then Windows PowerShell 5.1 in System32;
+    then powershell on the PATH; None when there is none."""
+    environ = os.environ if environ is None else environ
+    pwsh = which("pwsh")
+    if pwsh and _store_alias(pwsh):
+        pwsh = _followed(pwsh, isfile, readlink)
+    if pwsh:
+        return pwsh
+
+    def under(name, *rest):
+        root = environ.get(name)
+        return ntpath.join(root, *rest) if root and ABSOLUTE.match(root) else None
+    seven = under("ProgramFiles", "PowerShell", "7", "pwsh.exe")
+    store = under("LOCALAPPDATA", "Microsoft", "WindowsApps", "pwsh.exe")
+    dotnet = under("USERPROFILE", ".dotnet", "tools", "pwsh.exe")
+    for found in ((seven if seven and isfile(seven) else None), (store and _followed(store, isfile, readlink)),
+                  (dotnet if dotnet and isfile(dotnet) else None)):
+        if found:
+            return found
+    five = ntpath.join(environ.get("SYSTEMROOT") or "C:\\Windows", "System32", "WindowsPowerShell", "v1.0",
+                       "powershell.exe")
+    if isfile(five):
+        return five
+    return which("powershell") or None
+
+
+def _first_word(command):
+    """The first word as Claude Code's _Ts reads it: through quotes and backslashes, to the first white space."""
+    n, word, i = command.strip(), "", 0
+    while i < len(n):
+        c = n[i]
+        if c in "\"'":
+            end = n.find(c, i + 1)
+            if end == -1:
+                word += n[i + 1:]
+                break
+            word, i = word + n[i + 1:end], end + 1
+        elif c == "\\" and i + 1 < len(n):
+            word, i = word + n[i + 1], i + 2
+        elif c.isspace():
+            break
+        else:
+            word, i = word + c, i + 1
+    return word
+
+
+# Claude Code's three ${NAME} placeholders, written ${env:NAME} on the PowerShell road (its rJs). Text in the
+# person's command, not a name Pit Board reads: the values come to that command from Claude Code, untouched.
+PS_PLACEHOLDER = re.compile(r"\$\{((?:CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA))\}")
+PS_EXIT_LINE = "\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }"
+
+
+def own_argv(command, bash=None, powershell=None, environ=None):
+    """The person's own command as Claude Code 2.1.336 runs a status line (read in its program, 2026-12-05): in Git
+    Bash when there is one, with "bash " before a first word ending in .sh (its _Ts); else in PowerShell with
+    -NoProfile -NonInteractive, -ExecutionPolicy Bypass unless CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY is set,
+    and -Command with ${NAME} of its three placeholders written ${env:NAME} (its rJs) and the line that sets the exit
+    code after it. None when there is neither shell: Claude Code then shows no own line."""
     if bash:
-        return [bash, "-c", command]
-    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", command]
+        return [bash, "-c", "bash " + command if _first_word(command).endswith(".sh") else command]
+    if not powershell:
+        return None
+    environ = os.environ if environ is None else environ
+    command = PS_PLACEHOLDER.sub(lambda m: "${env:" + m.group(1) + "}", command)
+    policy = [] if environ.get("CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY") else ["-ExecutionPolicy", "Bypass"]
+    return [powershell, "-NoProfile", "-NonInteractive"] + policy + ["-Command", command + PS_EXIT_LINE]
 
 
 def _trim(b):
@@ -135,9 +226,14 @@ def _trim(b):
     return b
 
 
-def run_own(command, data, bash=None, run=subprocess.run):
+def run_own(command, data, bash=None, run=subprocess.run, powershell=None):
+    if not bash and powershell is None:
+        powershell = power_shell()
+    argv = own_argv(command, bash, powershell)
+    if argv is None:
+        return b""
     try:
-        r = run(own_argv(command, bash), input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        r = run(argv, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except (OSError, ValueError):
         return b""
     return _trim(r.stdout or b"")
