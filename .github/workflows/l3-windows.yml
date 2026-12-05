@@ -1,0 +1,33 @@
+name: l3-windows
+# A red before its row (Pit Stop's lesson L3), a draft branch's job only, never in a release: one test file by its path
+# alone on GitHub's Windows runner, because the 0.1.5 release's tests workflow has no Windows leg. Its base temp is the
+# runner's own temp folder, and TEMP and TMP name it too, so the stand-ins the test makes there are the run's own temp
+# to the suite's guard (rule 17).
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  l3:
+    name: L3 (windows-2025, ${{ matrix.python }})
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -c "import sys; print(sys.version)"
+      - run: pip install pytest
+      - name: L3 by its path alone
+        run: python -m pytest -v -rA -o console_output_style=classic --durations=0 --basetemp "$RUNNER_TEMP/l3" tests/test_g21_3_a_claude_past_its_limit_is_stopped_whole.py
+        env:
+          COLUMNS: "4096"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
