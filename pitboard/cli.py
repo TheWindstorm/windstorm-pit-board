@@ -999,8 +999,9 @@ def cmd_status(args, stdin=None):
     return out
 
 
-WINDOWS_SETUP = ("pitboard: setup (the status line segment) is not built for Windows yet;\n"     # two short lines: the
-                 "pb, add, answer and the hooks work without it. Nothing changed.")             # CLI cuts a long one
+WINDOWS_SETUP = ("pitboard: setup (the status line segment) is not built for Windows yet;\n"     # short lines: the
+                 "pitboard add, board and answer work without it; the hooks are not yet\n"     # CLI cuts a long one;
+                 "seen in a Claude Code session on Windows. Nothing changed.")                  # only what was seen
 
 
 def _setup_on_windows():

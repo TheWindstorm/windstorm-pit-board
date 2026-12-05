@@ -16,7 +16,8 @@ import pytest
 from pitboard import cli
 
 WORDS = ("pitboard: setup (the status line segment) is not built for Windows yet;\n"
-         "pb, add, answer and the hooks work without it. Nothing changed.\n")
+         "pitboard add, board and answer work without it; the hooks are not yet\n"
+         "seen in a Claude Code session on Windows. Nothing changed.\n")
 
 
 @pytest.fixture
