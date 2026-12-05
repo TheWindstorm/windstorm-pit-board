@@ -17,6 +17,7 @@ import time
 from . import __version__, launch, leave, stablecopy, store, winline
 
 MARK = "# pitboard-original-command: "
+_WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
 STATUS_CAP_SECONDS = 1   # G10.5: past this, the operator's own line prints alone
 NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
 # P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
@@ -751,6 +752,17 @@ def closing_items(home, settings_path):
     return items
 
 
+def _unprefixed(target):
+    """P205: on Windows os.readlink gives an absolute link's target in the long-path form (\\\\?\\C:\\..., or
+    \\\\?\\UNC\\server\\share\\...), a form the person never wrote and that no recorded folder is written in: the
+    form Windows' own tools write is read instead. Elsewhere a target starting so is a real relative name: kept."""
+    if _WINDOWS and target.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + target[8:]
+    if _WINDOWS and target.startswith("\\\\?\\"):
+        return target[4:]
+    return target
+
+
 def ask_folder(settings_path, home):
     """P144: the account's settings file can be a link into a folder that setup for one folder set up. Where that
     folder's record names another home, setup would put this home's wrapper into it: a Stop, with nothing written; so
@@ -765,8 +777,8 @@ def ask_folder(settings_path, home):
             break
         if not os.path.islink(at):
             return
-        at = os.path.join(d, os.readlink(at))
-    led = f"  the settings file: {leave._short(settings_path)}\n  the folder's file it leads to: {leave._short(at)}\n"
+        at = os.path.join(d, _unprefixed(os.readlink(at)))
+    led =f"  the settings file: {leave._short(settings_path)}\n  the folder's file it leads to: {leave._short(at)}\n"
     try:
         its = (leave.read_object(rec) or {}).get("home")      # None: a link to nothing; it is never "no record"
         no = not isinstance(its, str) or not its.strip() or b"\0" in os.fsencode(its)
