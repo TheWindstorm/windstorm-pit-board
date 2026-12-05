@@ -344,6 +344,81 @@ def _utf8_streams():
                 pass
 
 
+# P206 (G6.3, the family's rule 55): the same class in launch.py and leave.py, the two files that run as a program;
+# change one, change both (a test holds them the same).
+class QuietStream(object):
+    """A program's own stdout or stderr, as a program it starts with. A write or a flush to a reader that has stopped
+    reading (a broken pipe on POSIX, errno 22 on Windows) points the stream's file at the null device and goes on, so
+    the program still ends with the code its line promises, and Python's own flush at exit has nowhere to fail. Only
+    a reader that stopped is taken: any other OSError (a full disk) goes up as before, and a ValueError is taken only
+    for a stream that is closed; any other is a fault of Pit Board's and goes up."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def _quiet(self):
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(null, self._stream.fileno())
+            finally:
+                os.close(null)
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _closed(self, e):
+        if not getattr(self._stream, "closed", False):
+            raise e
+
+    def _stopped(self, e):
+        # the family's rule 55 (a): a broken pipe (EPIPE, 32) or errno 22 (EINVAL, Windows' word for the same) and no
+        # other; the numbers, not errno's names, because the launcher imports nothing it need not (G21.4), and both
+        # are the same on every system Pit Board runs on
+        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (32, 22)):
+            raise e
+        self._quiet()
+
+    def write(self, text):
+        try:
+            return self._stream.write(text)
+        except OSError as e:
+            self._stopped(e)
+        except ValueError as e:
+            self._closed(e)
+        return len(text)
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except OSError as e:
+            self._stopped(e)
+            try:
+                self._stream.flush()                      # what waits in the buffer goes to the null device now
+            except (OSError, ValueError):
+                pass
+        except ValueError as e:
+            self._closed(e)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def quiet_streams():
+    """P206: stdout and stderr through QuietStream, a program's first act after its floor and environment."""
+    if not isinstance(sys.stdout, QuietStream) and sys.stdout is not None:
+        sys.stdout = QuietStream(sys.stdout)
+    if not isinstance(sys.stderr, QuietStream) and sys.stderr is not None:
+        sys.stderr = QuietStream(sys.stderr)
+
+
+def end_with(code):
+    """P206: flush both streams through QuietStream, then the line's own code."""
+    for s in (sys.stdout, sys.stderr):
+        if isinstance(s, QuietStream):
+            s.flush()
+    return code
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
@@ -414,4 +489,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
-    sys.exit(main())
+    quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
+    sys.exit(end_with(main()))
