@@ -2311,6 +2311,18 @@
    "test": "test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_from_home",
    "proven": "",
    "issue": 256
+  },
+  {
+   "id": "P190",
+   "codon": "G21.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-04 in the release gate's own code while the 0.1.6 CHANGELOG heading carried the day aimed at, ahead of its tag. At a tag, the gate reads every heading down to the top dated one against the tag's version, and that the top one has a date; it never reads which day. A tag made on another day would ship a CHANGELOG that names a release day that is not the tag's, and a tree that still holds the branch's line \"Not released yet\" would ship telling the person that the release they hold is not out (FALSE).",
+   "promise": "At a release tag, the gate reads the top dated CHANGELOG heading's day against the tag's day and refuses a difference, naming both days. The tag's day is the date git records on the tag, in the offset it carries; for a tag with no tagger, its commit's date. It also refuses a tagged tree whose CHANGELOG holds a line that begins \"Not released yet\". Both are read in the release check's run on a fresh clone with the tag made locally, and in the tag's fresh clone. The gate's own test plants two tagged trees: one with a heading dated a day other than the tag's, and one with the line under a heading dated the tag's day. Each is refused, by name, and each test is seen red first on 0.1.5's gate.",
+   "test": "",
+   "proven": "",
+   "issue": 257
   }
  ],
  "declined": [
