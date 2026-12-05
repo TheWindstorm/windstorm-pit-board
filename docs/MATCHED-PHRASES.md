@@ -51,6 +51,10 @@ no `C.UTF-8` (seen on macOS 13) a command whose answer carries names or `✘` is
 | `pitboard/cli.py: _tmux` | `tmux -u display -p -t <pane> <format>` | The exit code, and the value of the format it was given: a session's or a window's name, and for setup's plan tmux's version (`#{version}`) and the feature list of the terminal attached (`#{client_termfeatures}`, where the name `hyperlinks` is looked for as one of its comma-separated fields). No words. |
 | `pitboard/stablecopy.py: _answers` | Pit Board's own launcher: `pitboard version` | The exit code, and the shape of Pit Board's own first line. |
 | `pitboard/setup.py: (module)` | The time limit inside the status line script: a few lines of Python that start Pit Board's own `pitboard status` | Its output is passed on byte for byte, with its exit code. Nothing in it is read. |
+| `pitboard/setup.py: python_on_path` | `python --version`, for setup on Windows (W-SEGMENT): which Python the status line setting names | The exit code, and Python's own version line, `Python <major>.<minor>...`, read for the version number only; with no version, whether the path is the Microsoft Store's alias. No other words. |
+| `pitboard/winline.py: run_own` | The person's own status line command, in Git Bash or else in PowerShell, from the status line wrapper on Windows | Its output is passed on, with the line feeds at its end taken off as the shell's `$( )` does. Nothing in it is read, and not its exit code. |
+| `pitboard/winline.py: capped` | Pit Board's own `pitboard status`, from the status line wrapper on Windows, under the 1-second cap | The exit code: on 0 its output is passed on as `$( )` would; on any other, or at the cap, nothing of it is shown. Nothing in it is read. |
+| `pitboard/winline.py: _start_in_job` | The same `pitboard status` as the line above, started inside a Windows job object | Nothing: it starts the program for `capped`, which reads the answer. |
 
 The shell scripts (`bin/pitboard`, and the status line script that setup writes) start Python, Pit Board itself,
 `cat`, `date` and the person's own status line command. They match no words either: an output is passed on whole,
