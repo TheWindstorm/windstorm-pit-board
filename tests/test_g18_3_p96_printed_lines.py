@@ -18,13 +18,20 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli, launch, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
-STAND_IN = """#!/bin/sh
-[ -z "$STAND_IN_FAILS" ] || { echo "stand-in: failed on purpose" >&2; exit 1; }
-{ printf 'cwd=%s\\n' "$(pwd -P)"; for a in "$@"; do printf 'arg=%s\\n' "$a"; done; echo end; } >> "$STAND_IN_LOG"
+STAND_IN = """#!/usr/bin/env python3
+import os, sys
+if os.environ.get("STAND_IN_FAILS"):
+    sys.stderr.write("stand-in: failed on purpose\\n")
+    sys.exit(1)
+with open(os.environ["STAND_IN_LOG"], "a", encoding="utf-8") as f:
+    f.write("cwd=%s\\n" % os.path.realpath(os.getcwd()))
+    for a in sys.argv[1:]:
+        f.write("arg=%s\\n" % a)
+    f.write("end\\n")
 """
 # what a shell would do with each of these if it read them: make the file MARK in the folder it runs in
 SHELL = ["$(touch MARK)", "`touch MARK`", "; touch MARK", "x' ; touch MARK ; '", "| touch MARK", "a b", "&touch MARK"]
@@ -37,8 +44,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude" / "settings.json").write_text('{"model": "x"}\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     with_claude = f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)

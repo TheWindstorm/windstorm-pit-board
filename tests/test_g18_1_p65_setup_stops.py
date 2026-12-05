@@ -14,7 +14,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, unreadable, native
 
 import modes
 from pitboard import cli, leave
@@ -278,10 +278,10 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
     code, out, err = run("setup", "--minimal", "--apply")
     os.chmod(shut, 0o755)
     assert (code, out) == (6, "") and err == (
-        "pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
+        native("pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
         "  home: ~/shut/pb\n"
         "  why: Permission denied\n"
-        "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([
-            "Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
-            "nothing. Put that right, then run setup once more."]))), err
+        "Nothing changed.\n") + "".join(ln + "\n" for ln in leave.tell_block([
+            native("Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
+            "nothing. Put that right, then run setup once more.")]))), err
     assert os.listdir(shut) == [] and tree(home) == before

@@ -20,7 +20,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
@@ -302,7 +302,7 @@ def test_G21_4_P23_a_look_after_the_undo_that_fails_is_never_undone(world, monke
     code, text = run("setup", "--folder", str(a), "--apply")
     lines = text.splitlines()
     assert code == 6 and lines[0] == "pitboard: setup --folder: claude plugin install failed; NOT undone", text
-    assert "  the record: ~/work/a/.claude/pitboard-folder.json" in lines, text
+    assert native("  the record: ~/work/a/.claude/pitboard-folder.json") in lines, text
 
 
 # ---------------------------------------------------------------- the folder's record, and the folder

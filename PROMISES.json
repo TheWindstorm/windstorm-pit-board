@@ -2247,7 +2247,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.5",
    "ship_in": "0.1.5",
-   "seen": "2026-12-03, read in the code: on a stock Windows 11, python3 is the Microsoft Store's app alias, which prints Windows' own \"Python was not found\" and exits 9009 without reaching the script. Below the Python floor the launcher said \"put one first on PATH as python3\" on Windows too, and an unfinished uninstall's next step was \"PITBOARD_HOME=... python3 -I <leave.py>\", which neither cmd nor PowerShell runs; with claude off the PATH at a place of its own (as on a real Windows machine), the step was \"<claude's place> plugin uninstall ... && <copy> uninstall --apply\", which Windows PowerShell 5.1 refuses, and for a folder began with cd, which in Command Prompt does not change the drive, so the next line ran in the window's old folder when the project was on another drive; the README said the hooks work on Windows and said nothing of the alias.",
+   "seen": "2026-12-03, read in the code: on a stock Windows 11, python3 is the Microsoft Store's app alias, which prints Windows' own \"Python was not found\" and exits 9009 without reaching the script. Below the Python floor the launcher said \"put one first on PATH as python3\" on Windows too, and an unfinished uninstall's next step was \"PITBOARD_HOME=... python3 -I <leave.py>\", which neither cmd nor PowerShell runs; with claude off the PATH at a place of its own (as on a real Windows machine), the step was \"<claude's place> plugin uninstall ... && <copy> uninstall --apply\", which Windows PowerShell 5.1 refuses, and for a folder began with cd, which in Command Prompt does not change the drive, so the next line ran in the window's old folder when the project was on another drive; the README said the hooks work on Windows and said nothing of the alias. Read later (2026-12-05, P200, issue 280): this promise spoke for every line Pit Board hands on Windows while its test read one road (the step after an uninstall that could not finish); the delete line and the step after a stopped setup still named the sh launcher in single quotes. No person met it on 0.1.5: setup refuses on Windows there, so no stable copy is made and neither line is printed.",
    "promise": "On Windows, a line Pit Board hands names python, never python3, joins nothing with && or ||, and sets no variable by a VAR=value prefix: the floor words name python, and the uninstall step is Python by its full path on the home's launch.py (or its leave.py), with a home that is neither the default nor the one set said in words; with claude off the PATH, the step is one command a line, each program by its full path, and for a folder begins with pushd and the folder by its full path, never a bare cd (pushd changes the drive in Command Prompt and is Push-Location in Windows PowerShell 5.1); where a program's path holds a space the lines are said twice, labelled In PowerShell: (with & in front) and In Command Prompt:, and inside a sentence such a line is said in words. The README says a real Python 3.9 or newer is needed and the Store's aliases alone are not one. Tests with Windows stood in for (sys.platform win32, os.name nt) read the floor words and the step for the default home and another, with and without a launcher; seen red first. Off Windows the step is as it was.",
    "test": "test_G21_P184_with_claude_off_the_path_on_windows_the_step_is_one_command_a_line",
    "proven": "",
@@ -2418,6 +2418,30 @@
    "test": "test_G10_2_P198_the_pages_link_names_the_page_on_every_system",
    "proven": "",
    "issue": 277
+  },
+  {
+   "id": "P199",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, read in the code at windows-0-1-6's 45e06dd, not seen in a release: the promise gate judges a row from the test runner on the machine it runs on, and a test skipped there with a written reason is listed as not run here but never refused. So on Linux and macOS a row whose test runs on Windows alone (P197, P198's Windows half) counts as built while the test has never run, and the release suite (Linux) cannot hold it. On Windows the gate's own time limit stops nothing (os.getpgid/os.killpg do not exist there; red on run 47537759951, job 145728908887).",
+   "promise": "A row is counted built only from a run of its test where the test ran and passed: a row whose test runs on one system alone is held until a PASSED line from that system is read, whichever machine runs the gate; and the gate's time limit stops its child on every system it runs on (on Windows by a Job Object).",
+   "test": "test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind",
+   "proven": "",
+   "issue": 279
+  },
+  {
+   "id": "P200",
+   "codon": "G21",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on CI's Windows runner at windows-0-1-6's 45e06dd (run 47537759951, job 145728908887), and read in the same code at 0.1.5's head 3b9041a: besides the step P184 built, the lines Pit Board hands a person on Windows name the sh launcher in single quotes (the delete line, the version step, setup's closing step, the uninstall re-run) or join a bare cd and claude's uninstall with && (a folder's line), so none runs as printed in Command Prompt or PowerShell. P184's test read one road (the step after an uninstall that could not finish) while its promise spoke for every line Pit Board hands on Windows.",
+   "promise": "On Windows, every line Pit Board hands a person to type is P184's form: each program by its full path (Python on launch.py or leave.py, never the sh launcher), one command a line, pushd for a folder, nothing joined by && or ||, said twice where a path holds a space.",
+   "test": "test_G21_P200_on_windows_every_line_handed_to_type_is_one_form",
+   "proven": "",
+   "issue": 280
   }
  ],
  "declined": [

@@ -31,6 +31,7 @@ to a width is not cut by a long temp path. A run given --basetemp keeps it; when
 than SHORT_BASE characters, its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
+import re
 import shutil
 import site
 import subprocess
@@ -78,9 +79,15 @@ if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os
     _popen_init = subprocess.Popen.__init__
 
     def _popen(self, *a, **kw):
+        # A child handed HOME gets the same folder as USERPROFILE, unless the test chose the Windows home itself: a
+        # USERPROFILE other than the one this run set, or HOMEDRIVE and HOMEPATH with no USERPROFILE (P192 reads both).
         env = kw.get("env")
         if env is not None and "HOME" in env:
-            kw["env"] = {k: v for k, v in env.items() if k.upper() != "USERPROFILE"} | {"USERPROFILE": env["HOME"]}
+            up = [k for k in env if k.upper() == "USERPROFILE"]
+            chosen = (any(env[k] != os.environ["HOME"] for k in up)          # this run keeps USERPROFILE = HOME
+                      or (not up and any(k.upper() in ("HOMEDRIVE", "HOMEPATH") for k in env)))
+            if not chosen:
+                kw["env"] = {k: v for k, v in env.items() if k not in up} | {"USERPROFILE": env["HOME"]}
         _popen_init(self, *a, **kw)
 
     subprocess.Popen.__init__ = _popen
@@ -104,6 +111,9 @@ for _n in _SYSTEM:
     with open(os.path.join(_STUBS, _n), "w") as _f:
         _f.write(f'#!/bin/sh\necho "rule 17 stub: {_n} $* (a test brings its own {_n})" >&2\nexit 97\n')
     os.chmod(os.path.join(_STUBS, _n), 0o755)
+    if os.name == "nt":                                # Windows finds a program only by an extension PATHEXT names
+        with open(os.path.join(_STUBS, _n + ".cmd"), "w", newline="") as _f:
+            _f.write(f"@echo rule 17 stub: {_n} %* (a test brings its own {_n}) 1>&2\r\n@exit /b 97\r\n")
 os.environ["PATH"] = _STUBS + os.pathsep + os.environ.get("PATH", "")
 # A child that must find no `claude` is handed NO_CLAUDE_PATH, never /usr/bin:/bin (the family's rule 17, a child's own
 # PATH is watched too): the stand-ins for the other programs above, then the system folders' programs linked one by
@@ -164,6 +174,21 @@ def _unreadable_given_back():
     yield
     while _UNREADABLE:
         _UNREADABLE[-1]()
+
+
+_TILDE_PATH = re.compile(r"(?<![\w/~.:-])~/[^\s'\"()<>,;]*")
+
+
+def native(text, sep=None):
+    """P193 (SEP): an expected line written with "~/..." paths, in the form Pit Board shows on this system: on Windows
+    each path token that begins with "~/" is spelled with backslashes, as Pit Board prints it there; on Linux and macOS
+    the text is unchanged. Only such tokens turn: a URL, a "/" in ordinary words, a --flag/value and an absolute POSIX
+    path stay as written. Never for a line a person is told to type or paste: that line stays literal, so a form that
+    fails in the person's shell shows red (its shell is read on its own)."""
+    sep = os.sep if sep is None else sep
+    if sep == "/":
+        return text
+    return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
 
 
 def stand_in_claude(folder, text):

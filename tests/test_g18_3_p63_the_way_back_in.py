@@ -24,7 +24,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -122,7 +122,7 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     with open(pb / "logs" / "pitboard.log", "a", encoding="utf-8") as f:
         f.write("2026-11-26T12:00:00.000Z stop - a line of the log\n")
     code, out = leave("--apply")
-    assert code == 0 and "kept: the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in out, out
+    assert code == 0 and native("kept: the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in out, out
     faults += census_faults("a leave that keeps the log and no ask", out, BACK + ".")
     if "the same open asks" in out:
         faults.append(f"a leave that keeps no ask says 'the same open asks':\n{out[-500:]}")

@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude
+from conftest import NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST
 from pitboard import cli, folder as F, leave as L
 
@@ -123,7 +123,7 @@ def test_G18_1_P28_a_short_path_with_no_space_stays_in_its_sentence(world):
     code, text = run("setup", "--folder", lane, "--apply")
     assert code == 0, text
     lines = block(text)
-    assert any("Pit Board's own files go in ~/.pitboard;" in ln for ln in lines), lines
+    assert any(native("Pit Board's own files go in ~/.pitboard;") in ln for ln in lines), lines
     prose_fits(lines)
 
 

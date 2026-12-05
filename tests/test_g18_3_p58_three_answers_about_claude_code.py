@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
@@ -99,7 +99,7 @@ def test_G18_3_P58_with_claude_code_gone_the_leave_is_whole_and_what_is_claude_c
     for text in (plan, out):
         said = flat(text)
         assert f"kept: plugin {NAME} (user scope) (Claude Code was not found on this account" in said, said
-        assert OWN_LINE in said and "comes back" in said and "~/.claude/plugins" in said, said
+        assert OWN_LINE in said and "comes back" in said and native("~/.claude/plugins") in said, said
         assert "run yourself" not in said and "would go: plugin" not in said and "gone: plugin" not in said, said
     assert [r for r in rows_of(out) if r.strip() == OWN_LINE], out                     # the line stands on its own
     assert not [r for r in rows_of(plan) + rows_of(out) if "not finished" in r]

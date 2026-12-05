@@ -308,13 +308,13 @@ def test_G18_1_P144_a_link_at_setup_and_a_plain_file_at_uninstall(world):
     target.write_text(MINE)
     link(settings, target, "absolute")
     assert run("setup", "--minimal", "--apply")[0] == 0
-    changed = target.read_text()
+    changed = target.read_bytes()
     settings.unlink()
-    settings.write_text(changed)                              # the person unlinked it, keeping what it held
+    settings.write_bytes(changed)                             # the person unlinked it, keeping what it held, byte for byte
     code, said = run("uninstall", "--apply")
     assert code == 0, said
     assert not settings.is_symlink() and settings.read_text() == MINE, settings.read_text()
-    assert target.read_text() == changed, "the file the link led to is not touched"
+    assert target.read_bytes() == changed, "the file the link led to is not touched"
 
 
 def test_G18_1_P144_a_plain_file_at_setup_and_a_link_at_uninstall(world):

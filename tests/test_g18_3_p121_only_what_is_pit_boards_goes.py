@@ -14,7 +14,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
@@ -165,7 +165,7 @@ def test_G18_3_P121_a_folder_that_holds_only_the_persons_link_is_kept_by_the_pla
     _, plan = run()
     _, done = run("--apply")
     assert census_rows(plan) == census_rows(done), (plan, done)
-    assert census_rows(done).get("~/.pitboard/update") == "kept" and entry(mine) == was, done
+    assert census_rows(done).get(native("~/.pitboard/update")) == "kept" and entry(mine) == was, done
     assert os.path.isdir(outside / "empty")
 
 

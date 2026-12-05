@@ -16,12 +16,13 @@ import shutil
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave
 
 PLUGIN = "windstorm-pit-board@thewindstorm"
+ENDS_0 = "#!/usr/bin/env python3\n"          # a claude that does nothing and ends 0
 
 
 def fresh():
@@ -35,8 +36,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude" / "plugins").mkdir(parents=True)
     lane.mkdir(parents=True)
     bindir.mkdir()
-    (bindir / "claude").write_text("#!/bin/sh\nexit 0\n")
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, ENDS_0)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
@@ -74,7 +74,7 @@ def test_G21_4_P56_claude_runs_by_its_full_path_found_once_in_the_folder_it_is_f
     run = Run(home)
     leave.claude(["plugin", "list"], str(lane), run=run)
     F._claude(["plugin", "list"], str(lane), run=run)
-    assert [a for a, _ in run.calls] == [[str(bindir / "claude"), "plugin", "list"]] * 2
+    assert [a for a, _ in run.calls] == [[real("claude", path=str(bindir)), "plugin", "list"]] * 2
     assert [c for _, c in run.calls] == [str(lane)] * 2
     assert len([a for a in looked if a[:1] == ("claude",)]) == 1
 
@@ -165,7 +165,7 @@ def test_G21_4_P56_setup_for_a_folder_whose_install_is_not_read_back_says_it_and
     what Claude Code did as the one step: the list command, last on its line, no value of the person's in it."""
     home, lane, bindir = world
     if lists == "unreadable":
-        (bindir / "claude").write_text(f"#!/bin/sh\nprintf '{{not json' > '{home}/.claude/plugins/installed_plugins.json'\n")
+        stand_in_claude(bindir, ENDS_0 + f"open({str(home / '.claude' / 'plugins' / 'installed_plugins.json')!r}, 'w').write('{{not json')\n")
     fresh()
     out, err = io.StringIO(), io.StringIO()
     code = cli.main(["setup", "--folder", str(lane), "--apply"], stdout=out, stderr=err)
@@ -279,7 +279,7 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
         _, _, census, _ = leave.uninstall(apply=True, run=run)
         what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
     got = rows(census)
-    assert calls == [[str(bindir / "claude")] + step.split(" && ")[-1].split()[1:]], calls
+    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]], calls
     kept = [r for r in got if r.startswith(f"kept: {what} (")]
     assert len(kept) == 1 and not any(r.startswith(f"gone: {what}") for r in got), got
     if lists == "unreadable":

@@ -17,7 +17,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST, found_only
 from pitboard import cli, leave as L
 
@@ -136,8 +136,8 @@ def test_G18_3_plan_changes_nothing(world):
     code, out, _ = run()
     assert code == 0 and tree(home) == before
     assert "pitboard uninstall: the plan (nothing changes without --apply)" in out
-    assert "  would go: status line setting in ~/.claude/settings.json (put back byte for byte)" in out
-    assert "  would go: ~/.pitboard/bin" in out and out.endswith("Nothing changed. Run again with --apply to do it.\n")
+    assert native("  would go: status line setting in ~/.claude/settings.json (put back byte for byte)") in out
+    assert native("  would go: ~/.pitboard/bin") in out and out.endswith("Nothing changed. Run again with --apply to do it.\n")
 
 
 def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_things(world):
@@ -150,16 +150,16 @@ def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_t
     assert os.listdir(pb / "lanes") == ["api.jsonl"]                                  # its lock file went
     assert sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n) == backups and backups   # yours
     rows = census(out)
-    assert "  gone: status line setting in ~/.claude/settings.json (put back byte for byte)" in rows
-    assert "  gone: ~/.pitboard/bin" in rows and "  gone: ~/.pitboard/statusline.sh" in rows
-    assert f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{backups[0]})" in rows
-    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in rows
+    assert native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte)") in rows
+    assert native("  gone: ~/.pitboard/bin") in rows and native("  gone: ~/.pitboard/statusline.sh") in rows
+    assert native(f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{backups[0]})") in rows
+    assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in rows
     assert [r for r in rows if "the log of what Pit Board did" in r] == [
-        "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)"]  # one row
+        native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)")]  # one row
     gone = [r for r in rows if r.startswith("  gone: ~/.pitboard/")]
-    assert gone[-1] == "  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"
-    assert above(out)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
-                                    "no Pit Board command is left that deletes them.")   # P48: no `rm -r`
+    assert gone[-1] == native("  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)")
+    assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them."))   # P48: no `rm -r`
 
 
 def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
@@ -169,9 +169,9 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
     code, out, _ = run("--apply")
     assert code == 0 and out.startswith("nothing of Pit Board is here\ncensus:\n") and tree(home) == before
     assert not [r for r in census(out) if r.startswith("  gone")]
-    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in census(out)
-    assert above(out)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
-                                    "no Pit Board command is left that deletes them.")
+    assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in census(out)
+    assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them."))
 
 
 def test_G18_3_changed_since_takes_out_only_pit_boards_entry(world):
@@ -182,8 +182,8 @@ def test_G18_3_changed_since_takes_out_only_pit_boards_entry(world):
     code, out, _ = run("--apply")
     assert code == 0, out
     assert json.loads(st.read_text()) == dict(MINE, theme="dark")
-    assert ("  gone: status line setting in ~/.claude/settings.json (Pit Board's entry taken out; the rest kept; "
-            "your own status line is back)") in census(out)
+    assert (native("  gone: status line setting in ~/.claude/settings.json (Pit Board's entry taken out; the rest kept; "
+            "your own status line is back)")) in census(out)
 
 
 def test_G18_3_a_home_from_before_the_record_uses_the_wrappers_line(world):
@@ -281,7 +281,7 @@ def test_G18_3_delete_at_a_terminal_only_when_the_count_is_typed(world):
     assert out.endswith("You did not type the count. Nothing changed.\n")
     code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("2\n"), stdout=Tty())
     assert code == 0 and not pb.exists() and st.read_text() == MINE_TEXT
-    assert "  gone: your asks and the log of what Pit Board did, in ~/.pitboard (you typed the count)" in census(out)
+    assert native("  gone: your asks and the log of what Pit Board did, in ~/.pitboard (you typed the count)") in census(out)
     assert not [r for r in census(out) if r.startswith("  kept:") and "the log of what Pit Board did" in r]
 
 
@@ -297,8 +297,8 @@ def test_G18_3_delete_keeps_them_when_the_count_changed_since_it_was_typed(world
     monkeypatch.setattr(L, "uninstall", a_hook_adds_an_ask)
     code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("2\n"), stdout=Tty())
     assert code == 0 and (pb / "lanes" / "api.jsonl").exists() and not (pb / "bin").exists()
-    assert ("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (there are 3 asks now, not the 2 "
-            "you typed; nothing deleted)") in census(out)
+    assert (native("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (there are 3 asks now, not the 2 "
+            "you typed; nothing deleted)")) in census(out)
 
 
 # ---------------------------------------------------------------- a held lock is a wait
@@ -322,9 +322,9 @@ def test_G18_3_a_lock_held_past_the_wait_names_the_lane_and_changes_nothing_ther
     finally:
         os.close(fd)
     assert code == L.BUSY and tree(pb) == before
-    assert ("  kept: Pit Board's files in ~/.pitboard (a session is writing to lane api now; run uninstall again in "
+    assert (native("  kept: Pit Board's files in ~/.pitboard (a session is writing to lane api now; run uninstall again in "
             "a moment. If this same line comes back, running it again changes nothing: that lane's session must "
-            "finish writing or end first)") in census(out)
+            "finish writing or end first)")) in census(out)
     assert run("--apply")[0] == 0 and not (pb / "bin").exists()
 
 
@@ -348,8 +348,8 @@ def test_G18_3_the_user_scope_install_is_uninstalled_after_the_settings(world):
                                      "windstorm-pit-board@thewindstorm", "--scope", "user"], str(home))]   # P56: its path
     rows = census(out)
     assert rows.index("  gone: plugin windstorm-pit-board@thewindstorm (user scope)") > rows.index(
-        "  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude Code's own "
-        "uninstall changed its entries in that file)")
+        native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude Code's own "
+        "uninstall changed its entries in that file)"))
 
 
 def test_G18_3_when_claude_fails_the_install_and_the_stable_copy_stay_with_the_one_command(world):
@@ -482,9 +482,9 @@ def test_G18_3_the_stable_copy_alone_takes_itself_off(world):
     assert r.returncode == 0, r.stdout + r.stderr
     assert st.read_text() == MINE_TEXT and sorted(os.listdir(pb)) == ["lanes", "logs"]
     assert not (home / "ORPHAN-RAN").exists()                            # no orphaned code ran
-    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in r.stdout
-    assert above(r.stdout)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
-                                    "no Pit Board command is left that deletes them.")
+    assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in r.stdout
+    assert above(r.stdout)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them."))
 
 
 def test_G18_3_the_stable_copy_alone_with_no_plugin_folder_and_no_registry_row(world):
@@ -543,7 +543,7 @@ def test_G18_3_the_census_counts_only_the_backups_setups_record_lists(world):
     assert code == 0, out
     rows = census(out)
     assert [r for r in rows if ".bak-" in r] == [
-        f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{mine[0]})"]
+        native(f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{mine[0]})")]
     assert (home / ".claude" / "settings.json.bak-20261114-statusline").exists()       # never touched
 
 
@@ -555,8 +555,8 @@ def test_G18_3_a_home_from_before_the_list_says_it_cannot_tell_which_backups_are
     code, out, _ = run("--apply")
     assert code == 0, out
     assert [r for r in census(out) if ".bak-" in r] == [
-        "  kept: 2 files named ~/.claude/settings.json.bak-* (setup kept no list of its backups then, so Pit Board "
-        "cannot tell which are its own; yours to keep or delete)"]
+        native("  kept: 2 files named ~/.claude/settings.json.bak-* (setup kept no list of its backups then, so Pit Board "
+        "cannot tell which are its own; yours to keep or delete)")]
 
 
 def test_G18_3_an_unreadable_record_gives_no_backup_count(world):
@@ -566,7 +566,7 @@ def test_G18_3_an_unreadable_record_gives_no_backup_count(world):
     code, out, _ = run("--apply")
     rows = census(out)
     assert not [r for r in rows if ".bak-" in r]
-    assert any(r.startswith("  kept: the setup record in ~/.pitboard") for r in rows), rows
+    assert any(r.startswith(native("  kept: the setup record in ~/.pitboard")) for r in rows), rows
 
 
 def test_G18_3_leave_is_standard_library_only_and_imports_no_pit_board_code():
@@ -587,7 +587,7 @@ def test_G18_3_json_is_one_object(world):
     code, out, _ = run("--json")
     d = json.loads(out)
     assert code == 0 and set(d) == {"ok", "exit", "message", "ids", "asks", "data"} and d["data"]["applied"] is False
-    assert {"state": "would go", "what": "~/.pitboard/bin", "why": ""} in d["data"]["census"]
+    assert {"state": "would go", "what": native("~/.pitboard/bin"), "why": ""} in d["data"]["census"]
 
 
 def _by_hand_lines():
@@ -646,13 +646,13 @@ def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     assert "--delete-asks-and-log runs only at your own terminal" in r.stderr
     out = run("--apply")[1]
     assert not DELETE.search(out) and (pb / "lanes").exists()   # P48: no line is a recursive delete
-    assert above(out)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
-                                    "no Pit Board command is left that deletes them.")
+    assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them."))
 
 
 def test_G18_3_a_path_with_a_space_is_quoted(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert L._shell(str(tmp_path / ".pitboard")) == "~/.pitboard"
+    assert L._shell(str(tmp_path / ".pitboard")) == native("~/.pitboard")
     assert L._shell(str(tmp_path / "my home")) == "'" + str(tmp_path / "my home") + "'"
 
 
@@ -660,8 +660,8 @@ def test_G18_3_byte_for_byte_is_said_only_while_nothing_else_wrote_the_file(worl
     home, pb, st = world
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     code, out, _ = run("--apply")
-    assert code == 0 and ("  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude "
-                          "Code's own uninstall changed its entries in that file)") in census(out)
+    assert code == 0 and (native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude "
+                          "Code's own uninstall changed its entries in that file)")) in census(out)
 
 
 # ---------------------------------------------------------------- P30: what Claude Code's own uninstall did
@@ -714,8 +714,8 @@ def test_G18_3_the_census_claims_only_what_it_read(world):
     assert [r for r in census(run()[1]) if "Claude Code's own" in r or "catalog" in r] == []
     rows = census(run("--apply")[1])
     assert [r for r in rows if "Claude Code's own files" in r or "catalog" in r] == [
-        "  kept: Claude Code's own files: ~/.claude/plugins/installed_plugins.json (changed by Claude Code's own "
-        "uninstall, which Pit Board ran; they are Claude Code's)"], rows
+        native("  kept: Claude Code's own files: ~/.claude/plugins/installed_plugins.json (changed by Claude Code's own "
+        "uninstall, which Pit Board ran; they are Claude Code's)")], rows
     assert P30_FOLDER.replace(" (it marked it .orphaned_at)", "") in rows
 
 
@@ -730,8 +730,8 @@ def test_G18_3_an_unreadable_catalog_list_is_said_not_guessed(world):
         rows = census(run("--apply", effect=effect)[1])
     finally:
         os.chmod(known, 0o600)
-    assert ("  kept: the plugin catalog thewindstorm (~/.claude/plugins/known_marketplaces.json could not be read "
-            "(PermissionError), so Pit Board cannot say whether Claude Code still lists it)") in rows
+    assert (native("  kept: the plugin catalog thewindstorm (~/.claude/plugins/known_marketplaces.json could not be read "
+            "(PermissionError), so Pit Board cannot say whether Claude Code still lists it)")) in rows
     assert P30_CATALOG not in rows
 
 
@@ -788,10 +788,10 @@ def test_G18_3_a_file_of_yours_put_in_the_home_after_setup_never_stops_the_leave
     assert st.read_text() == MINE_TEXT                                            # the status line is theirs again
     for gone in ("bin", "pitboard", "statusline.sh", "config.json", "state"):
         assert not (pb / gone).exists(), gone
-    assert _still(pb, mine) and "  kept: ~/.pitboard/notes.txt (not made by Pit Board; yours)" in rows
+    assert _still(pb, mine) and native("  kept: ~/.pitboard/notes.txt (not made by Pit Board; yours)") in rows
     assert (pb / "lanes" / "api.jsonl").exists() and (pb / "logs" / "pitboard.log").exists()
-    assert above(out)[-1] == ("Pit Board is off this computer. What it left in ~/.pitboard, and why, is named "
-                                    "above; it is yours, to keep or delete after you look at it.")
+    assert above(out)[-1] == (native("Pit Board is off this computer. What it left in ~/.pitboard, and why, is named "
+                                    "above; it is yours, to keep or delete after you look at it."))
     assert "rm -r" not in out and "--delete-asks-and-log" not in out
 
 
@@ -804,8 +804,8 @@ def test_G18_3_a_file_of_yours_in_pit_boards_own_folder_stays_with_its_folder(wo
     rows = census(out)
     assert code == 0 and _still(pb, mine), out
     assert not (pb / "bin" / "pitboard").exists() and not (pb / "pitboard").exists()
-    assert ("  kept: ~/.pitboard/bin (Pit Board's, left because bin/my-script.sh in it is not; yours to delete after "
-            "looking inside)") in rows
+    assert (native("  kept: ~/.pitboard/bin (Pit Board's, left because bin/my-script.sh in it is not; yours to delete after "
+            "looking inside)")) in rows
     assert sorted(p.name for p in (pb / "state").iterdir()) == ["my-state"]      # Pit Board's own state files went
 
 
@@ -842,9 +842,9 @@ def test_G18_3_asks_and_log_are_never_deleted_from_a_home_that_is_not_pit_boards
     assert _still(pb, mine) and (pb / "lanes" / "api.jsonl").exists() and st.read_text() == MINE_TEXT, out   # Enter (P28)
     assert "This deletes" not in out and "rm -r" not in out and "deleted too" not in out
     assert "Your asks and the log of what Pit Board did stay where they are" in " ".join(ln.strip() for ln in out.splitlines())
-    assert ("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (you asked to delete them, but it holds "
+    assert (native("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (you asked to delete them, but it holds "
             "logs/my.log, notes.txt, which Pit Board did not make; so nothing there was deleted. Yours to delete after you "
-            "look inside)") in census(out), census(out)
+            "look inside)")) in census(out), census(out)
 
 
 def test_G18_3_a_home_of_pit_boards_alone_still_goes_whole_file_by_file(world):
@@ -855,8 +855,8 @@ def test_G18_3_a_home_of_pit_boards_alone_still_goes_whole_file_by_file(world):
     (pb / "pitboard" / "__pycache__" / "leave.cpython-312.pyc").write_bytes(b"\0")
     code, out, _ = run("--apply")
     assert code == 0 and sorted(os.listdir(pb)) == ["lanes", "logs"], out
-    assert above(out)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
-                                    "no Pit Board command is left that deletes them.")
+    assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
+                                    "no Pit Board command is left that deletes them."))
 
 
 def test_G18_3_the_kept_line_names_only_what_is_there_and_an_empty_logs_folder_goes(world):
@@ -867,11 +867,11 @@ def test_G18_3_the_kept_line_names_only_what_is_there_and_an_empty_logs_folder_g
         os.remove(pb / "logs" / n)
     code, out, _ = run()
     assert code == 0 and (pb / "logs").is_dir()                                   # the plan changes nothing
-    assert "  would go: ~/.pitboard/logs" in census(out)
+    assert native("  would go: ~/.pitboard/logs") in census(out)
     code, out, _ = run("--apply")
     rows = census(out)
-    assert code == 0 and not (pb / "logs").exists() and "  gone: ~/.pitboard/logs" in rows
-    assert "  kept: 2 asks (1 open) in 1 lane log (lanes/) in ~/.pitboard (yours)" in rows
+    assert code == 0 and not (pb / "logs").exists() and native("  gone: ~/.pitboard/logs") in rows
+    assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/) in ~/.pitboard (yours)") in rows
     assert not [r for r in rows if "the log of what Pit Board did" in r]
 
 
@@ -892,13 +892,13 @@ def test_G18_3_a_folder_setup_made_for_the_settings_file_goes_when_empty(tmp_pat
     lanes/ and logs/ go too. P48: then setup's record goes last, and the home with it."""
     home = _no_claude_home(tmp_path, monkeypatch)
     code, out, _ = run()
-    assert code == 0 and "  would go: ~/.claude (made by setup when there was none; empty)" in census(out)
+    assert code == 0 and native("  would go: ~/.claude (made by setup when there was none; empty)") in census(out)
     assert (home / ".claude").is_dir()
     code, out, _ = run("--apply")
     rows = census(out)
-    assert code == 0 and "  gone: ~/.claude (made by setup when there was none; empty)" in rows
+    assert code == 0 and native("  gone: ~/.claude (made by setup when there was none; empty)") in rows
     assert not (home / ".claude").exists()
-    assert os.listdir(home) == [] and above(out)[-1] == "  gone: ~/.pitboard (Pit Board's home, empty)"
+    assert os.listdir(home) == [] and above(out)[-1] == native("  gone: ~/.pitboard (Pit Board's home, empty)")
     assert not [r for r in rows if "asks" in r or "the log of" in r]
 
 
@@ -906,10 +906,10 @@ def test_G18_3_a_folder_setup_made_that_holds_the_persons_file_is_named_and_kept
     home = _no_claude_home(tmp_path, monkeypatch)
     (home / ".claude" / "mine.txt").write_text("mine")
     code, out, _ = run()
-    assert "  kept: ~/.claude (made by setup when there was none; left because mine.txt in it is not Pit Board's; yours)" in census(out)
+    assert native("  kept: ~/.claude (made by setup when there was none; left because mine.txt in it is not Pit Board's; yours)") in census(out)
     code, out, _ = run("--apply")
     assert code == 0 and (home / ".claude" / "mine.txt").read_text() == "mine"
-    assert "  kept: ~/.claude (made by setup when there was none; left because mine.txt in it is not Pit Board's; yours)" in census(out)
+    assert native("  kept: ~/.claude (made by setup when there was none; left because mine.txt in it is not Pit Board's; yours)") in census(out)
 
 
 def listing(path):
@@ -941,14 +941,14 @@ def test_G18_3_P48_the_leave_leaves_the_home_as_found_with_no_step_by_hand(tmp_p
     before = listing(home)
     assert run_cli("setup", "--minimal", "--apply")[0] == 0 and (home / ".pitboard" / "setup-record.json").exists()
     code, plan, _ = run()
-    assert code == 0 and "  would go: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)" in census(plan)
-    assert "  would go: ~/.pitboard (Pit Board's home, empty by then)" in census(plan) and listing(home) != before
+    assert code == 0 and native("  would go: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)") in census(plan)
+    assert native("  would go: ~/.pitboard (Pit Board's home, empty by then)") in census(plan) and listing(home) != before
     code, out, _ = run("--apply")
     assert code == 0, out
     assert listing(home) == before                                     # identical, no clean-up by hand
     assert not DELETE.search(out) and "They are yours" not in out
-    assert census(out)[-2:] == ["  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)",
-                                "  gone: ~/.pitboard (Pit Board's home, empty)"]
+    assert census(out)[-2:] == [native("  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"),
+                                native("  gone: ~/.pitboard (Pit Board's home, empty)")]
     code, again, _ = run("--apply")
     assert code == 0 and again == "nothing of Pit Board is here\n" and listing(home) == before   # a second run
 
@@ -964,7 +964,7 @@ def test_G18_3_P48_with_the_persons_own_settings_every_difference_is_a_named_lin
     code, out, _ = run("--apply")
     assert code == 0 and not pb.exists() and st.read_text() == MINE_TEXT, out
     baks = sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n)
-    assert baks and f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{baks[0]})" in census(out)
+    assert baks and native(f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{baks[0]})") in census(out)
     assert not DELETE.search(out)
 
 
@@ -1119,7 +1119,7 @@ def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person
     code = L.main(["--apply"], stdin=io.StringIO(""), stdout=out, stderr=err, run=no_claude)
     rows = census(out.getvalue())
     assert code == L.INCOMPLETE and st.read_text() == MINE_TEXT                       # the status line is back
-    assert "  gone: status line setting in ~/.claude/settings.json (put back byte for byte)" in rows
+    assert native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte)") in rows
     line = [r for r in rows if r.startswith("  kept: plugin windstorm-pit-board@thewindstorm (user scope)")]
     assert line == ["  kept: plugin windstorm-pit-board@thewindstorm (user scope) (The claude command was not found on the "
                     "PATH, so Claude Code's own entry for the plugin stays; your status line is already back, and Pit "
@@ -1127,7 +1127,7 @@ def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person
                     "claude command on the PATH and run ~/.pitboard/bin/pitboard uninstall --apply again. If Claude Code "
                     "is gone, nothing of Pit Board runs any more)"], rows
     assert "run yourself: claude plugin uninstall" not in out.getvalue()
-    assert any(r.startswith("  kept: Pit Board's files in ~/.pitboard (a step above was not finished") for r in rows)
+    assert any(r.startswith(native("  kept: Pit Board's files in ~/.pitboard (a step above was not finished")) for r in rows)
     assert not DELETE.search(out.getvalue())                                         # P48: no printed delete
 
 
@@ -1275,8 +1275,8 @@ def test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_i
         for name in left:
             shown = name + "/" if (pb / name).is_dir() else name
             assert f"({shown})" in kept[0], (name, kept[0])
-    assert ("  kept: 2 asks (1 open) in 1 lane log (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
-            "(logs/) in ~/.pitboard (yours)") in census(out)
+    assert (native("  kept: 2 asks (1 open) in 1 lane log (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
+            "(logs/) in ~/.pitboard (yours)")) in census(out)
 
 
 def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_asks(world):
@@ -1294,10 +1294,10 @@ def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_a
     code, out, _ = run("--apply")
     assert code == 0, out
     rows = census(out)
-    assert "  kept: the lane map (lanes.json), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)" in rows
+    assert native("  kept: the lane map (lanes.json), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in rows
     assert not [r for r in census(plan) + rows if re.search(r"\b\d+ asks?\b", r)], (census(plan), rows)
     assert sorted(os.listdir(pb)) == ["lanes.json", "logs"]
-    assert "  gone: ~/.pitboard/lanes" in rows                 # it held only a lock file of Pit Board's: named as gone
+    assert native("  gone: ~/.pitboard/lanes") in rows                 # it held only a lock file of Pit Board's: named as gone
 
 
 def test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led_to_it(world, folder):
@@ -1372,8 +1372,8 @@ def test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_a
         code, out, _ = run("--apply")
         assert code == 0 and not (pb / "bin").exists() and sorted(os.listdir(pb)) == ["lanes", "logs"]
         assert "--delete-asks-and-log" not in out and "pitboard uninstall" not in out    # no command this run removed
-        assert above(out)[-1] == ("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look "
-                                        "at them; no Pit Board command is left that deletes them.")
+        assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look "
+                                        "at them; no Pit Board command is left that deletes them."))
     else:
         code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("2\n"), stdout=Tty())
         assert code == 0 and not pb.exists(), out

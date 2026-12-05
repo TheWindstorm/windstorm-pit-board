@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -284,8 +284,8 @@ def test_G18_3_P122_an_error_it_does_not_know_after_a_removal_says_what_went_and
         m.setattr(L, "_remove", third)
         code, done = run("--apply")
     assert code != 0 and len(n) == 3 and not os.path.lexists(n[0]) and not os.path.lexists(n[1]), (n, done)
-    assert "  gone: ~/.pitboard/config.json\n" in done and "  gone: status line setting in " in done, done
-    assert "  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know" in done, done
+    assert native("  gone: ~/.pitboard/config.json\n") in done and "  gone: status line setting in " in done, done
+    assert native("  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know") in done, done
     assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
     assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply", done
     rc, said = take(step_of(done), home)
