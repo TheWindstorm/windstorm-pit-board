@@ -88,9 +88,13 @@ def installed(tmp_path):
 ], ids=["bin-pitboard-road", "hooks-road"])
 def test_G21_4_P192_the_launcher_run_as_a_program_finds_the_home_from_an_empty_folder(installed, argv, stdin):
     """The launcher as bin/pitboard and the hooks start it: python -I <version folder>/pitboard/launch.py, from the
-    person's project folder. Nothing is made in that folder, and the home it reads is the account's."""
+    person's project folder. Nothing is made in that folder, and the home it reads is the account's. bin/pitboard is
+    typed in a terminal, where Claude Code gives no CLAUDE_PLUGIN_ROOT: the version folder is found through the home."""
+    env = dict(installed["env"])
+    if argv[0] != "hook":
+        del env["CLAUDE_PLUGIN_ROOT"]
     r = subprocess.run([sys.executable, "-I", str(installed["v"] / "pitboard" / "launch.py"), *argv], input=stdin,
-                       cwd=str(installed["proj"]), env=installed["env"], stdout=subprocess.PIPE,
+                       cwd=str(installed["proj"]), env=env, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, timeout=120)
     said = (r.stdout + r.stderr).decode("utf-8", "replace")
     assert os.listdir(installed["proj"]) == [], (os.listdir(installed["proj"]), said)
