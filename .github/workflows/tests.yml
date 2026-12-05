@@ -107,6 +107,12 @@ jobs:
       - run: chcp
         shell: cmd
       - run: pip install pytest
+      # Draft branch only, never to merge: P192's test file by its path alone, because the whole suite does not
+      # collect on Windows at the 0.1.5 head (fcntl, termios). Its own step, so its result is read by name.
+      - name: P192 by its path alone
+        run: python -m pytest -v -rA -o console_output_style=classic --junitxml=report-p192.xml tests/test_g21_4_p192_the_launcher_keeps_what_windows_reads.py
+        env:
+          COLUMNS: "4096"
       - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
         env:
           COLUMNS: "4096"
