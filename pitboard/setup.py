@@ -355,7 +355,7 @@ def segment_read_lines(home):
         "sid=; nm=; nok=; hit=; ok=; pb=",
         "case $in in *'\"session_id\":\"'*'\"session_id\":\"'*) ;; *'\"session_id\":\"'*) sid=${in#*'\"session_id\":\"'}; "
         "sid=${sid%%'\"'*} ;; esac",
-        "case $sid in *[!a-z0-9-]*) sid= ;; esac",
+        "case $sid in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) sid= ;; esac",   # P194: listed, no range
         "case $in in *'\"session_name\":\"'*'\"session_name\":\"'*) ;; *'\"session_name\":\"'*) "
         "r=${in#*'\"session_name\":\"'}",
         "  while c=${r%%'\"'*}; [ \"$c\" != \"$r\" ]; do nm=$nm$c; r=${r#*'\"'}; b=${c##*[!\\\\]}",
