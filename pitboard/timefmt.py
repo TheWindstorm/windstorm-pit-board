@@ -6,8 +6,9 @@ Standard library only.
 """
 import os
 import re
+import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 
 from . import contract
 
@@ -44,16 +45,139 @@ def _zoneinfo(name):
         return None
 
 
+# P185: Windows' names for the four US zones, and the abbreviations US_LABELS turns into ET, CT, MT, PT.
+WINDOWS_US = {"Eastern Standard Time": ("EST", "EDT"), "Central Standard Time": ("CST", "CDT"),
+              "Mountain Standard Time": ("MST", "MDT"), "Pacific Standard Time": ("PST", "PDT")}
+
+
+class WindowsZone(tzinfo):
+    """P185: a zone as Windows itself converts it, at the offset that held on each date. Windows' Python has no
+    zone database, so a fixed offset was all there was: today's, wrong by an hour across a daylight saving change.
+    `source` converts a naive UTC time to the zone's wall time (to_local) and back (to_utc); it carries the zone's
+    Windows name (key) and its standard offset (std)."""
+
+    def __init__(self, source):
+        self.source = source
+
+    def fromutc(self, dt):
+        utc = dt.replace(tzinfo=None)
+        wall = self.source.to_local(utc)
+        later = self.source.to_utc(wall) != utc       # the second time this wall time is shown (a repeated hour)
+        return wall.replace(tzinfo=self, fold=1 if later else 0)
+
+    def utcoffset(self, dt):
+        if dt is None:
+            return self.source.std
+        wall = dt.replace(tzinfo=None, fold=0)
+        utc = self.source.to_utc(wall)
+        if dt.fold:                       # the second of a repeated hour: the later UTC time that shows this wall time
+            for mins in (60, 30, 120):
+                later = utc + timedelta(minutes=mins)
+                if self.source.to_local(later) == wall:
+                    return wall - later
+        return wall - utc
+
+    def dst(self, dt):
+        return None
+
+    def tzname(self, dt):
+        names = WINDOWS_US.get(self.source.key)
+        if not names:
+            return None                   # label() then says the offset, UTC+1
+        return names[0] if self.utcoffset(dt) == self.source.std else names[1]
+
+    def __repr__(self):
+        return f"WindowsZone({self.source.key!r})"
+
+
+class _Kernel32Source:
+    """Windows' own conversion (kernel32), for the machine's zone or, given its key, a named Windows zone."""
+
+    def __init__(self, ctypes, info, system_time):
+        self._ctypes, self._info, self._st = ctypes, info, system_time
+        self._k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.key = info.TimeZoneKeyName
+        self.std = timedelta(minutes=-(info.Bias + info.StandardBias))
+
+    def _call(self, fn, wall):
+        c = self._ctypes
+        given = self._st(wall.year, wall.month, 0, wall.day, wall.hour, wall.minute, wall.second, 0)
+        out = self._st()
+        if not fn(c.byref(self._info), c.byref(given), c.byref(out)):
+            raise OSError(c.get_last_error(), f"Windows could not convert {wall} in the zone {self.key}")
+        return datetime(out.wYear, out.wMonth, out.wDay, out.wHour, out.wMinute, out.wSecond, wall.microsecond)
+
+    def to_local(self, utc):
+        return self._call(self._k32.SystemTimeToTzSpecificLocalTimeEx, utc)
+
+    def to_utc(self, wall):
+        return self._call(self._k32.TzSpecificLocalTimeToSystemTimeEx, wall)
+
+
+def _windows_source(key=None):
+    """P185: kernel32's conversion for the machine's zone (key None) or the Windows zone named key; None where
+    it cannot be had (not Windows)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class SYSTEMTIME(ctypes.Structure):
+            _fields_ = [(n, wintypes.WORD) for n in ("wYear", "wMonth", "wDayOfWeek", "wDay", "wHour", "wMinute",
+                                                     "wSecond", "wMilliseconds")]
+
+        class DTZI(ctypes.Structure):     # DYNAMIC_TIME_ZONE_INFORMATION
+            _fields_ = [("Bias", wintypes.LONG), ("StandardName", wintypes.WCHAR * 32), ("StandardDate", SYSTEMTIME),
+                        ("StandardBias", wintypes.LONG), ("DaylightName", wintypes.WCHAR * 32),
+                        ("DaylightDate", SYSTEMTIME), ("DaylightBias", wintypes.LONG),
+                        ("TimeZoneKeyName", wintypes.WCHAR * 128), ("DynamicDaylightTimeDisabled", wintypes.BOOLEAN)]
+
+        info = DTZI()
+        if key is None:
+            get = ctypes.WinDLL("kernel32").GetDynamicTimeZoneInformation
+            get.restype = wintypes.DWORD
+            if get(ctypes.byref(info)) == 0xFFFFFFFF:
+                return None
+        else:
+            enum = ctypes.WinDLL("advapi32").EnumDynamicTimeZoneInformation
+            enum.restype = wintypes.DWORD
+            i = 0
+            while True:
+                if enum(wintypes.DWORD(i), ctypes.byref(info)) != 0:
+                    return None
+                if info.TimeZoneKeyName == key:
+                    break
+                i += 1
+        return _Kernel32Source(ctypes, info, SYSTEMTIME)
+    except (ImportError, OSError, AttributeError):
+        return None
+
+
+def zone_note(name=None):
+    """P185: on Windows with no zone database, a zone asked for by its name (TZ, PITBOARD_TZ, display_tz) is not
+    read, and times are shown in Windows' own zone. Said once, where the board names its home; None elsewhere."""
+    if sys.platform != "win32":
+        return None
+    asked = name or os.environ.get("TZ", "").lstrip(":")
+    if not asked or _zoneinfo(asked) is not None:
+        return None
+    return (f"The time zone {asked} is not read on this Windows: its Python has no time zone list. "
+            "Times are shown in Windows' own time zone.")
+
+
 def zone(name=None):
     """G4.5: the display zone. None = the system zone, by its IANA name when it can be found
-    (so the label is ET, not UTC-5); else a fixed system-local offset carrying the system's
-    own abbreviation."""
+    (so the label is ET, not UTC-5); on Windows, Windows' own zone at each date's offset (P185);
+    else a fixed system-local offset carrying the system's own abbreviation."""
     z = _zoneinfo(name) if name else None
     if z is None:
         sysname = _system_zone_name()
         z = _zoneinfo(sysname) if sysname else None
     if z is not None:
         return z
+    if sys.platform == "win32":
+        source = _windows_source()
+        if source is not None:
+            return WindowsZone(source)
     dst = time.daylight and time.localtime().tm_isdst
     offset = -(time.altzone if dst else time.timezone)
     abbr = time.tzname[1 if dst else 0] or None

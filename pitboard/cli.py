@@ -768,6 +768,9 @@ def cmd_board(args):
                                  lane=ctx.key if args.lane else None)
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
+    note = timefmt.zone_note(ctx.cfg["display_tz"])
+    if note:                              # P185: a zone asked for by name that this Windows cannot read, said once
+        text += "\n" + contract.shown("\n".join(render.wrap_whole(note, width)))
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True
     return out
