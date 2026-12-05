@@ -35,7 +35,8 @@ EXTRA = {"__CF_USER_TEXT_ENCODING"} if sys.platform == "darwin" else set()   # m
 # A change to launch.NAMES is a change here too.
 RULED = settings.HOST | settings.OWN | {"PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE",
                                         "PITBOARD_TZ"} | {"HOME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
-                                                          "TMUX", "TERM", "PYTHONTZPATH"}
+                                                          "TMUX", "TERM", "PYTHONTZPATH"} \
+    | {"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PATHEXT", "SYSTEMROOT"}            # P192: what Windows' Python reads
 
 STAND_IN_CLI = '''import json, os, subprocess, sys
 from . import realcli, leave, folder

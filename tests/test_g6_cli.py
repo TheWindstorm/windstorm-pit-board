@@ -49,7 +49,7 @@ def add(*extra, title="Merge #651 now?", lane="api"):
 def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
     env = dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home"))
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
-                        "--suggested", "yes"], capture_output=True, text=True, env=env, timeout=60)
+                        "--suggested", "yes"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith("A1 recorded"), r.stderr
     with open(os.path.join(ROOT, "bin", "pitboard"), encoding="utf-8") as f:
         src = f.read()

@@ -151,7 +151,7 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     wrap = str(pb / "statusline.sh")
 
     def line():
-        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, env=env,
+        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
@@ -194,7 +194,7 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     import time
     t = time.monotonic()
     out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
-                         text=True, env=env, timeout=30).stdout
+                         text=True, encoding="utf-8", env=env, timeout=30).stdout
     assert out == "MINE"                                         # the operator's line alone
     assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # the cap held (the slow one sleeps 5 s)
 
@@ -240,7 +240,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     launcher = os.path.join(root, "bin", "pitboard")
 
     def go(*argv, stdin="", script=None):
-        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True,
+        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8",
                               timeout=60, preexec_fn=lambda: os.umask(0))
 
     for n in (1, 2):
@@ -255,7 +255,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     for ev in ("user-prompt-submit", "stop"):
         assert go("hook", ev, stdin=hook_in).returncode == 0
     subprocess.run([str(pb / "statusline.sh")], input=json.dumps({"session_id": "s1", "cwd": str(tmp_path)}), env=env,
-                   capture_output=True, text=True, timeout=60, preexec_fn=lambda: os.umask(0))
+                   capture_output=True, text=True, encoding="utf-8", timeout=60, preexec_fn=lambda: os.umask(0))
     made = [p for p in home.rglob("*") if p != home / ".claude"]
     assert len(made) > 15 and (pb / "state").is_dir() and any((pb / "state").glob("*.activity"))
     loose = sorted(f"{stat.S_IMODE(p.lstat().st_mode):o} {p.relative_to(home)}" for p in made
@@ -329,7 +329,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
 
     def go(*argv, **extra):
         return subprocess.run(["sh", os.path.join(root, "bin", "pitboard"), *argv], env={**env, **extra},
-                              capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
 
     assert go("setup", "--minimal", "--apply").returncode == 0
     pb = home / ".pitboard"
@@ -593,7 +593,7 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         {"scope": "user", "version": __version__, "installPath": root}]}}))
 
     def sh(line):
-        return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, timeout=60,
+        return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60,
                               stdin=subprocess.DEVNULL, cwd=str(home))
 
     readme = open(os.path.join(root, "README.md"), encoding="utf-8").read()
@@ -655,7 +655,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=dict(env, **more), cwd=str(cwd), input=given, capture_output=True, text=True,
+        r = subprocess.run(argv, env=dict(env, **more), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)
