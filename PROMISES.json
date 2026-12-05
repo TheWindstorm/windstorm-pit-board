@@ -2296,7 +2296,7 @@
    "ship_in": "0.1.6",
    "seen": "2026-12-04, reported in issue 255 from the person's own Windows 11 laptop (Git Bash, Python 3.14.2, Claude Code 2.1.335, Pit Board 0.1.4 at user scope): `pitboard setup --minimal`, the plan with no --apply, stopped at once with \"pitboard: unexpected error: AttributeError: module 'os' has no attribute 'getuid'\". The report names three places that ask POSIX only: setup.py's os.getuid in the walk of the home's entries and in the owner check, and folder.py's ps -U. 0.1.5 does not reach them on Windows: setup stops first in its own words (P180).",
    "promise": "On Windows, `pitboard setup --minimal`, the plan and --apply, runs to its end. It never asks for os.getuid, os.geteuid or ps. The checks of an owner and a mode are taken only where the system has POSIX owners, and on Windows they say once what was not read. The test is named for the issue: test_G18_1_P188_issue_255_setup_minimal_runs_on_windows. It runs setup --minimal with sys.platform set to win32 and no os.getuid, and on the Windows leg it runs it for real in the job's own console. It is seen red first on 0.1.4's code.",
-   "test": "",
+   "test": "test_G18_1_P188_issue_255_setup_minimal_runs_on_windows",
    "proven": "",
    "issue": 255
   },
@@ -2308,7 +2308,7 @@
    "ship_in": "0.1.6",
    "seen": "2026-12-04, a steered try of the 0.1.5 release head on the person's own Windows 11 laptop (Git Bash, Python 3.14.2; a clone and a scratch home, not the README's road). With PITBOARD_HOME set in Git Bash, which exports it with forward slashes, `pitboard uninstall` (the plan) printed the home's entries with two separators in one path (C:/Users/<name>/pb015-home\\logs). It did not shorten them to ~: the home folder is read with backslashes, so the prefix compare misses. Windows opens both forms, so the line still names the right folder (MISS).",
    "promise": "On Windows, every path Pit Board prints is in one form. Forward slashes from the environment are shown as Windows separators. A path under the home folder is shown from ~, whichever separators it was given with. A test sets PITBOARD_HOME with forward slashes under a Windows-style home and reads the census lines. It is seen red first on 0.1.5's code.",
-   "test": "",
+   "test": "test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_from_home",
    "proven": "",
    "issue": 256
   }
