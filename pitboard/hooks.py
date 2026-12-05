@@ -2,13 +2,15 @@
 
 Every handler is wrapped so that any exception means no output and exit 0 (INV6).
 Each handler appends one line to logs/pitboard.log: time, hook name, lane key, what it
-did (never ask text). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
+did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
+key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
 user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8).
 Standard library only.
 """
 import json
 import os
 import re
+import textwrap
 
 from . import __version__, contract, lane, render, stablecopy, store, timefmt
 
@@ -18,17 +20,75 @@ DECLINE = re.compile(r"^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s
 ASK_IDS = re.compile(r"\bA([1-9][0-9]*)\b", re.I)
 MENTION = re.compile(r"\bA[1-9][0-9]*\b")
 STALE_SOURCES = ("permission", "question-box")
+PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and more in the same message
+WRAPPER = re.compile(r"^\s*<([A-Za-z][\w-]*)[\s/>]")           # P83: a prompt that opens with a tag is not typed text
+NOT_OPERATORS = {"cross-session-message": "another session", "task-notification": "a background task's notice"}
+PB_ID = re.compile(r"^A[1-9][0-9]*$", re.I)
+SCHEDULERS = ("CronCreate", "ScheduleWakeup")              # P136: the tools that hand this session a prompt later
+NOT_SCHEDULED = ("Pit Board refused this {tool} call: its prompt reads as the operator's answer to an ask, and an "
+                 "answer is the operator's only when the operator typed it. Nothing was scheduled. To come back to an "
+                 "open ask later, schedule a prompt that says to run: pitboard board --plain")
+PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
+            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
+PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
+            '"<their words>". If it is not, ask them.')
 
 
 # ---------------------------------------------------------------- plumbing
+
+LOG_MAX = 1024 * 1024      # P33: logs/pitboard.log is rotated when a writer finds it at this size or over
+LOG_KEPT = 3               # and this many files before it are kept: pitboard.log.1 (the newest) to .3
+
+
+def _rotate(path):
+    """P33: pitboard.log becomes pitboard.log.1, each older file moves one up, and the one past LOG_KEPT goes.
+    One writer at a time, under a lock on the logs folder itself (no lock file is left): the size is read again
+    under the lock, so a file another writer has just rotated is not rotated twice. A writer that holds the older
+    file open writes its line there: every line is one write, so none is lost or split. A lock that is not free
+    within a moment leaves the rotation to the next writer."""
+    import fcntl
+    import time
+    d = os.open(os.path.dirname(path), os.O_RDONLY)
+    try:
+        for _ in range(50):
+            try:
+                fcntl.flock(d, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.01)
+        else:
+            return
+        try:
+            if os.stat(path).st_size < LOG_MAX:
+                return
+        except FileNotFoundError:
+            return
+        old = sorted((int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
+                      if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()), reverse=True)
+        for n in old:
+            if n >= LOG_KEPT:
+                os.remove(f"{path}.{n}")
+            else:
+                os.replace(f"{path}.{n}", f"{path}.{n + 1}")
+        os.replace(path, f"{path}.1")
+    finally:
+        os.close(d)                                         # closing the folder lets the lock go
+
 
 def log(hook, key, what):
     """One line per handler run in logs/pitboard.log (no ask text). It ends with the version of the code that ran
     and the G21.4 step that picked its folder (P15, plan 1.25); `?` when a launcher before 0.1.3 picked it."""
     try:
         path = os.path.join(store.home(), "logs", "pitboard.log")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        store.own_dir(os.path.dirname(path))
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        if os.fstat(fd).st_size >= LOG_MAX:                 # P33: rotated before this line, never in the middle of one
+            os.close(fd)
+            try:
+                _rotate(path)
+            except (OSError, ImportError):
+                pass
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             step = os.environ.get("PITBOARD_LAUNCH_STEP") or "?"
             unread = os.environ.get("PITBOARD_LAUNCH_UNREAD")       # P19: the launcher could not read this
@@ -40,16 +100,34 @@ def log(hook, key, what):
         pass
 
 
-def _lane(inp, refresh=False):
-    """(key, lane_name) for the hook's session: lanes.json, else first sight (G3.4)."""
+def _row(inp, refresh=False, reminded=None):
+    """The lane map's row for the hook's session: lanes.json, else first sight (G3.4). None with no session id."""
     sid = inp.get("session_id")
     if not isinstance(sid, str) or not sid:
-        return None, None
+        return None
     row = lane.read_map().get(sid)
     if refresh or not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
         name = lane.lane_name(inp.get("session_title"), inp.get("transcript_path"))
-        row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK)
-    return row["lane"], row.get("lane_name") or row["lane"]
+        row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK, reminded=reminded)
+    return row
+
+
+def _lane(inp, refresh=False, reminded=None):
+    """(key, lane_name) for the hook's session."""
+    row = _row(inp, refresh, reminded)
+    return (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
+
+
+def _reminder(key, name, cfg):
+    """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
+    try:
+        asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
+    except store.LaneBusy:
+        asks = []
+    return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
+                                 home_note=store.home_note(),
+                                 no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
+            sum(a["status"] == "open" for a in asks))
 
 
 def _doubled_line(e):
@@ -86,8 +164,8 @@ def add_env_line(key):
 
 def mark_activity(key, word):
     """G16.4: state/<key>.activity = 'busy <ts>' or 'idle <ts>'."""
-    path = os.path.join(store.home(), "state", key + ".activity")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    path = store.activity_path(key)
+    store.own_dir(os.path.dirname(path))
     from . import leave                                  # P41: opened new, 600 (it was 666 under umask 000)
     leave.write_atomic(path, f"{word} {contract.now_ts()}\n", 0o600)
 
@@ -100,19 +178,28 @@ def _context(event, lines):
 
 # ---------------------------------------------------------------- G7.1 SessionStart
 
+def _map_unread(event, e, more):
+    """P103: the lane map is there and could not be read. Logged, and said to the model; nothing is written to it."""
+    log(event, None, f"map-unread {type(e).__name__}")
+    return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
+                    [f"Pit Board: {e}. The file is left as it is: it holds which session is which lane, and a new "
+                     f"one written over it would lose that. {more}"])
+
+
 def session_start(inp, cfg):
-    key, name = _lane(inp, refresh=True)
+    try:
+        key, name = _lane(inp, refresh=True, reminded=True)
+    except lane.MapUnread as e:
+        return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
+                           "lane and shows no reminder. Tell the operator this once, in your next message. "
+                           "Until then ask in the chat as usual.")
     if key is None:
         log("session-start", None, "no session id")
         return None
     env = add_env_line(key)
-    try:
-        st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-        asks = st["asks"]
-    except store.LaneBusy:
-        asks = []
-    text = render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg)
-    log("session-start", key, f"source={inp.get('source')} {env} reminder={sum(a['status'] == 'open' for a in asks)} open")
+    text, n_open = _reminder(key, name, cfg)
+    sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
+    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}")
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
         what = stablecopy.refresh(store.home(), cfg)
     except Exception as e:  # noqa: BLE001
@@ -127,10 +214,12 @@ def session_start(inp, cfg):
 def _board(key, name, every, cfg):
     tz = timefmt.zone(cfg["display_tz"])
     plain = render.plain_wanted()
+    note = store.home_note()                                              # P39: as `pitboard board` says it
+    note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
     if every:
-        return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg)
+        return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg)
+    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True) + note
 
 
 def _close_stale(ctx, sid):
@@ -143,13 +232,237 @@ def _close_stale(ctx, sid):
     return [e["ask"] for e in written]
 
 
+def _elsewhere(ask_id, key, cfg):
+    """P82: the other lanes of this machine that hold an open ask under this ID, [(key, name)], and how many lanes
+    could not be read (never taken for "none there"). Nothing is written and no lane's lock is taken."""
+    from . import cli
+    found, unread = [], 0
+    for k, name in cli.lane_names().items():
+        if k == key:
+            continue
+        try:
+            if not os.access(store.log_path(k), os.R_OK):
+                raise OSError("no read permission")
+            st = store.peek_state(k, cfg)
+            if any(a["ask"] == ask_id and a["status"] == "open" for a in st["asks"]):
+                found.append((k, name))
+        except Exception:  # noqa: BLE001
+            unread += 1
+    return found, unread
+
+
+def _not_here(prompt, ids, key, name, cfg):
+    """P82: an ok or a no for an ID this lane does not hold is never silent. Returns (the lines for the agent, the
+    IDs this lane does not hold); ([], []) when it holds them all. Nothing is written by the message or by this."""
+    held = {a["ask"] for a in store.all_asks(key).values()}
+    missing = [i for i in dict.fromkeys(ids) if i not in held]
+    if not missing:
+        return [], []
+    mine = [i for i in dict.fromkeys(ids) if i in held]
+    text = [f'Pit Board: nothing was recorded for the operator\'s "{prompt.strip()}". No ask of this lane ("{name}", '
+            f"key {key}) has the ID{'' if len(missing) == 1 else 's'} {', '.join(missing)}."
+            + (f" Nothing was written, for {', '.join(mine)} neither." if mine else "")]
+    for i in missing:
+        found, unread = _elsewhere(i, key, cfg)
+        if found:
+            text.append(f"An open {i} waits in: " + "; ".join(f'"{n}" (key {k})' for k, n in found)
+                        + (f" ({unread} could not be read)." if unread else "."))
+        elif unread:
+            text.append(f"No other lane on this machine that could be read holds an open {i} "
+                        f"({unread} could not be read).")
+        else:
+            text.append(f"No other lane on this machine holds an open {i}.")
+    text.append("Tell the operator both, and do not act on that message here: an answer is typed in the lane it is "
+                "for.")
+    return ["\n".join(text)], missing
+
+
+def _cannot(prompt, ids, key, where):
+    """P119: an ok or a no for an ask of this lane that cannot take it is never silent. Returns (the lines for the
+    agent, the log's words, one for each such ID); ([], []) when no ID is of that kind (an ID the lane does not hold
+    is P82's, one that names two asks is P75's). Nothing is written by the message or by this."""
+    by_id = {}
+    for a in store.all_asks(key).values():
+        by_id.setdefault(a["ask"], []).append(a)
+    ids = list(dict.fromkeys(ids))
+    why, logged, change = [], {}, []
+    for i in ids:
+        a = by_id[i][0] if len(by_id.get(i) or []) == 1 else None
+        if a and a["status"] in ("done", "withdrawn"):
+            why.append(f"{i} is {a['status']}")
+            logged[i] = a["status"]
+        elif a and a["status"] == "answered" and a.get("answered_by") == "operator":
+            why.append(f'{i} already holds the operator\'s answer, "{a.get("answer")}", and the board still holds it')
+            logged[i] = "answered"
+            change.append(i)
+    if not why:
+        return [], []
+    fine = [i for i in ids if i not in logged]
+    text = (f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": ' + "; ".join(why) + "."
+            + (f" Nothing was written, for {', '.join(fine)} neither." if fine else "")
+            + " Tell the operator that the board does not hold that message.")
+    for i in change:
+        text += (f' To change it: pitboard reopen {i}, then pitboard answer {i} --by operator --answer '
+                 '"<the operator\'s words>".')
+    return [text], [f"{i}:{w}" for i, w in logged.items()]
+
+
+def _pb_groups(rest):
+    """P98: what follows pb, read as a whole answer: ("all", None), or ([(verb, [IDs])], None), or (None, why it is
+    not one). One word that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
+    words = [w for w in re.split(r"[\s,]+", rest) if w]
+    if [w.lower() for w in words] == ["ok", "all"]:
+        return "all", None
+    groups, seen = [], []
+    for w in words:
+        if w.lower() in ("ok", "no"):
+            groups.append((w.lower(), []))
+        elif PB_ID.match(w) and groups:
+            i = "A" + w[1:]
+            if i in seen:
+                return None, f"{i} stands twice"
+            seen.append(i)
+            groups[-1][1].append(i)
+        elif PB_ID.match(w):
+            return None, f'"{w}" stands before any ok or no'
+        else:
+            return None, f'"{w[:40]}" is neither ok, no nor an ID'
+    for verb, ids in groups:
+        if not ids:
+            return None, f'"{verb}" is followed by no ID'
+    return groups, None
+
+
+def _pb_answer(prompt, rest, key, name, sid, cfg, where):
+    """P98: a message that starts with pb and goes on. A whole answer is recorded whole, in one write, and the
+    hook's answer is returned: the board in place of a model turn, with what was recorded under it; the agent is told
+    with the session's next message (lane.untold). Anything else records nothing and returns (the lines for the
+    agent, the log's words): the message reaches the agent with them, never silently."""
+    from . import cli
+    typed = prompt.strip()
+    said = f'{where}: nothing was recorded for the operator\'s "{typed}": '
+    groups, why = _pb_groups(rest)
+    if groups is None:
+        return [f"{said}{why}. {PB_FORMS} {PB_PLAIN}"], "pb not-whole"
+    ctx = _ctx(key, name, sid, cfg)
+    ids = [] if groups == "all" else [i for _, g in groups for i in g]
+    skipped = []
+    try:
+        if groups == "all":
+            _, skipped, state, asks = cli.approve(ctx, ["all"])
+            done = [("ok", a) for a in asks]
+        else:
+            state, done = cli.answer_line(ctx, groups)
+    except cli.Doubled as e:                                                # P75
+        return [_doubled_line(e) + "\n" + PB_FORMS], "pb doubled"
+    except cli.Fail as e:
+        if e.code == 4:                                                     # P82: an ID this lane does not hold
+            lines, missing = _not_here(prompt, ids, key, name, cfg)
+            if lines:
+                return lines + [PB_FORMS], "pb not-found " + ",".join(missing)
+        elif e.code == 5:                                                   # P119: one that cannot take the answer
+            lines, logged = _cannot(prompt, ids, key, where)
+            if lines:
+                return lines + [PB_FORMS], "pb refused " + ",".join(logged)
+        text = str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".")
+        return [f"{said}{text}. {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
+
+    ok = [a for verb, a in done if verb == "ok"]
+    no = [a for verb, a in done if verb == "no"]
+    tell, under, did = [], [], []
+    if ok:
+        tell.append(f"{where}: the operator approved "
+                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in ok)
+                    + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
+        under.append(", ".join(cli._label(a, state) for a in ok) + " approved")
+        did.append("approved " + ",".join(a["ask"] for a in ok))
+    if no:
+        tell.append(f"{where}: the operator declined " + ", ".join(cli._label(a, state) for a in no)
+                    + ". Do not do them. Ask what to do instead only if you are blocked.")
+        under.append(", ".join(cli._label(a, state) for a in no) + " declined")
+        did.append("declined " + ",".join(a["ask"] for a in no))
+    left = ""
+    if skipped:
+        one = len(skipped) == 1
+        left = (f'"ok all" left {", ".join(skipped)} open: {"it has" if one else "they have"} no suggested answer '
+                "to approve.")
+        did.append("left " + ",".join(skipped))
+    if not done:                                           # ok all, and nothing to approve: the board says so
+        foot = ["Nothing was recorded: " + (left or "no ask is open.")]
+        did.append("none")
+    else:
+        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".", left,
+                "No turn ran for this message: the agent is told with your next one in this session."]
+    try:
+        board = _board(key, name, False, cfg)
+        if done:
+            when = timefmt.show(contract.now_ts(), timefmt.zone(cfg["display_tz"]))
+            lane.untold(sid, add=[f'Pit Board: before this message the operator typed "{typed}" ({when}). It was '
+                                  "recorded and showed them the board, with no turn of yours:"] + tell)
+    except Exception:  # noqa: BLE001 - recorded, and no board or no note kept: the agent is told now, by this turn
+        return tell + ([f"{where}: {left}"] if left else []), "pb " + " ".join(did) + " told-now"
+    text = "\n".join(ln for part in foot if part for ln in textwrap.wrap(part, render.DEFAULT_WIDTH))
+    log("user-prompt-submit", key, "pb " + " ".join(did) + " board")
+    return {"decision": "block", "reason": board + "\n\n" + text,
+            "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
+
+
+def reads_as_an_answer(prompt):
+    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, or
+    a whole pb answer. The same readers the prompt hook uses, so the two cannot come apart."""
+    if not isinstance(prompt, str):
+        return False
+    if APPROVE.match(prompt) or DECLINE.match(prompt):
+        return True
+    pb = PB_LINE.match(prompt)
+    return bool(pb) and _pb_groups(pb.group(1))[0] is not None
+
+
+def pre_tool_use(inp, cfg):
+    """P136: a prompt that would be read as the operator's answer is not scheduled. Claude Code hands a scheduled
+    prompt to the prompt hook as plain text, as it does typing, so it is refused here, before it exists. The refusal
+    never repeats the prompt's text. Anything this cannot read stops no tool."""
+    tool, given = inp.get("tool_name"), inp.get("tool_input")
+    if tool not in SCHEDULERS or not isinstance(given, dict) or not reads_as_an_answer(given.get("prompt")):
+        return None
+    try:                                                   # the lane only for the log's line: read, never made here
+        row = lane.read_map().get(inp.get("session_id"))
+        key = row.get("lane") if isinstance(row, dict) else None
+    except Exception:  # noqa: BLE001 - the refusal does not wait on the map
+        key = None
+    log("pre-tool-use", key, f"refused {tool}: its prompt reads as an answer")
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": NOT_SCHEDULED.format(tool=tool)}}
+
+
+def _not_typed(tag, ids):
+    """P83: the line for a prompt that opens with a wrapper and names open asks of this lane. Read on Claude Code
+    2.1.332: the hook's input has no field for who wrote a prompt; another session's message and a background task's
+    notice open with Claude Code's own wrapper, typed text does not. A wrapper Pit Board does not know is "not read".
+    Nothing here leads to an answer by the operator, and nothing of the message is repeated."""
+    who, one = NOT_OPERATORS.get(tag), len(ids) == 1
+    return ("Pit Board: this message " + (f"came from {who}, not from the operator" if who else
+                                          "opens with a wrapper Pit Board does not know, so who wrote it was not read")
+            + f". It names {', '.join(ids)}, and this lane has "
+            f"{'an open ask with that ID' if one else 'open asks with those IDs'}; the writer may mean "
+            f"{'an ask' if one else 'asks'} of another lane. Record no answer by the operator from it.")
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
-    key, name = _lane(inp)
+    prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+    try:
+        row = _row(inp)
+        key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
+    except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
+        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS):
+            raise
+        return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
+                           "no board was shown. Tell the operator so, and take the message as it reads.")
     if key is None:
         log("user-prompt-submit", None, "no session id")
         return None
-    prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     sid = inp.get("session_id")
 
     every = BOARD_PROMPTS.get(prompt.strip().lower())
@@ -158,27 +471,66 @@ def user_prompt_submit(inp, cfg):
         return {"decision": "block", "reason": _board(key, name, every, cfg),
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
+    where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
+    pb = PB_LINE.match(prompt)
+    pb_lines, pb_did = [], ""
+    if pb:                                                                  # P98: pb, then an answer
+        out = _pb_answer(prompt, pb.group(1), key, name, sid, cfg, where)
+        if isinstance(out, dict):
+            return out
+        pb_lines, pb_did = out
+
     ctx = _ctx(key, name, sid, cfg)
-    lines, did = [], []
+    lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
+    if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
+        text, n_open = _reminder(key, name, cfg)
+        lines.append(text)                  # said in this prompt's one log line
+        by_prompt = f"reminder={n_open} open by the prompt hook (the start hook never ran in this session)"
+        did.append(by_prompt)
+        try:
+            lane.resolve(sid, None, lock_timeout=store.LOCK_WAIT_HOOK, reminded=True)
+        except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
+            pass
+    told = [x for x in row.get("untold") or [] if isinstance(x, str)] if isinstance(row.get("untold"), list) else []
+    if told:                                # P98: what a pb line recorded with no turn is told now, once; it is taken
+        lines += told                       # out of the map last (_hand), once this turn's lines are made
+        did.append("told-pb")
+    if pb:
+        lines += pb_lines
+        did.append(pb_did)
+    unrecorded = ""                         # a typed ok or no that met a busy lane: said, never dropped
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
         if m:                                                               # step 2
             ids = ["all"] if m.group(2).lower() == "all" else ["A" + n for n in ASK_IDS.findall(m.group(2))]
             try:
-                picked, _, state, asks = cli.approve(ctx, ids)
+                picked, skipped, state, asks = cli.approve(ctx, ids)
             except cli.Doubled as e:                                        # P75: said, never dropped
                 lines.append(_doubled_line(e))
                 picked, state = [], None
             except cli.Fail as e:
                 if e.code == 7:
+                    unrecorded = "ok"
                     raise store.LaneBusy(str(e))
                 picked, state = [], None
+                if e.code == 4 and ids != ["all"]:         # P82: an ID this lane does not hold is said, never dropped
+                    more, not_here = _not_here(prompt, ids, key, name, cfg)
+                    lines += more
+                elif e.code == 5 and ids != ["all"]:       # P119: so is one that cannot take the answer
+                    more, refused = _cannot(prompt, ids, key, where)
+                    lines += more
             if picked:                                     # P75: each approved ask by its uid, with its own answer
                 said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
-                lines.append(f"Pit Board: the operator approved {said}. Carry them out now. "
+                lines.append(f"{where}: the operator approved {said}. Carry them out now. "
                              f"When each is finished, run: pitboard done <ID>.")
                 did.append("approved " + ",".join(picked))
+            if ids == ["all"] and skipped:                 # P119: what "ok all" left open is named
+                one = len(skipped) == 1
+                lines.append(f'{where}: "{prompt.strip()}" left {", ".join(skipped)} open: '
+                             f"{'it has' if one else 'they have'} no suggested answer to approve. "
+                             f"Tell the operator {'it still waits' if one else 'they still wait'}.")
+                did.append("left " + ",".join(skipped))
         elif d:                                                             # step 3
             ids = ["A" + n for n in ASK_IDS.findall(prompt)]
             try:
@@ -188,34 +540,75 @@ def user_prompt_submit(inp, cfg):
                 done_ids = []
             except cli.Fail as e:
                 if e.code == 7:
+                    unrecorded = "no"
                     raise store.LaneBusy(str(e))
                 done_ids = []
+                if e.code == 4:                            # P82
+                    more, not_here = _not_here(prompt, ids, key, name, cfg)
+                    lines += more
+                elif e.code == 5:                          # P119
+                    more, refused = _cannot(prompt, ids, key, where)
+                    lines += more
             if done_ids:
                 said = ", ".join(cli._label(a, state) for a in asks)
-                lines.append(f"Pit Board: the operator declined {said}. Do not do them. "
+                lines.append(f"{where}: the operator declined {said}. Do not do them. "
                              "Ask what to do instead only if you are blocked.")
                 did.append("declined " + ",".join(done_ids))
 
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"}
         mentioned = []
+        if not_here or refused:                           # P82, P119: the whole message was refused and said so;
+            did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
+            open_ids = set()                              # no hint leads to recording a part of it
+        if pb:                                            # P98: the pb line's own note says what to do with it
+            open_ids = set()
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)
-        if mentioned:
+        wrap = WRAPPER.match(prompt)                      # P83: whose message, from what the hook is handed
+        if mentioned and wrap:
+            lines.append(_not_typed(wrap.group(1), mentioned))
+            did.append("not-operator mentions " + ",".join(mentioned))
+        elif mentioned:
             lines.append(f"Pit Board: this message answers or mentions {', '.join(mentioned)}. If it answers one, "
-                         "run: pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\".")
+                         "record it as the operator's answer only if the operator typed this message themselves; if "
+                         "they did not, record nothing. To record it, run:\n"
+                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
             did.append("mentions " + ",".join(mentioned))
 
         closed = _close_stale(ctx, sid)                                     # step 5
         if closed:
             did.append("closed " + ",".join(closed))
     except store.LaneBusy:
-        log("user-prompt-submit", key, f"lane-busy user-prompt-submit {key}")
+        if unrecorded:
+            lines.append(f"{where}: the operator's {unrecorded} was not recorded: another Pit Board command was "
+                         "writing this lane's log, and the wait for it ran out. Ask the operator to type it once more.")
+        log("user-prompt-submit", key,
+            f"lane-busy user-prompt-submit {key} {by_prompt}{' not-recorded ' + unrecorded if unrecorded else ''}"
+            .rstrip())
+        return _hand(key, sid, told, lines)
+    except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
+        if not lines:
+            raise
+        log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
+        return _hand(key, sid, told, lines)
+    log("user-prompt-submit", key, " ".join(did) or "nothing")                 # step 6 in _hand
+    return _hand(key, sid, told, lines)
+
+
+def _hand(key, sid, told, lines):
+    """P98: the prompt hook's last act. The lane is marked busy and the lines told now are taken out of the map, each
+    on its own: a failure of either keeps this turn's lines, and a line not taken out is told once more, never none."""
+    try:
         mark_activity(key, "busy")
-        return _context("UserPromptSubmit", lines)
-    mark_activity(key, "busy")                                              # step 6
-    log("user-prompt-submit", key, " ".join(did) or "nothing")
+    except Exception:  # noqa: BLE001 - the mark is not what the agent needs to hear
+        pass
+    if told:
+        try:
+            lane.untold(sid, told=told)
+        except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
+            pass
     return _context("UserPromptSubmit", lines)
 
 
@@ -239,8 +632,32 @@ def cwd_changed(inp, cfg):
     return None
 
 
+def session_end(inp, cfg):
+    """P31 (G3.3): a session that recorded nothing leaves nothing of its own behind (lane.leave_nothing); its kept
+    status-line segment goes in every case. A session the lane map holds no row for gets no log line either: Claude
+    Code sends this event for sessions that never started here (seen on 2.1.332), and those write nothing."""
+    sid = inp.get("session_id")
+    if not isinstance(sid, str) or not sid:
+        return None
+    from . import cli
+    cli.drop_segment(sid)
+    try:
+        key, what = lane.leave_nothing(sid)
+    except lane.MapUnread as e:
+        log("session-end", None, f"nothing taken out: the lane map could not be read ({e.why})")
+        return None
+    except store.LaneBusy:
+        log("session-end", None, "nothing taken out: the lane map is in use")
+        return None
+    if key is not None:
+        reason = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("reason"))[:20])
+        sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", sid[:8])
+        log("session-end", key, f"reason={reason} {what} sid={sid8}")
+    return None
+
+
 HANDLERS = {"session-start": session_start, "user-prompt-submit": user_prompt_submit, "stop": stop,
-            "cwd-changed": cwd_changed}
+            "cwd-changed": cwd_changed, "session-end": session_end, "pre-tool-use": pre_tool_use}
 
 
 def handle(name, raw):

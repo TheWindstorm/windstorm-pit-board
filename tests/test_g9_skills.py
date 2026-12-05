@@ -99,3 +99,19 @@ def test_G9_1_P73_the_skill_and_the_reminder_show_ask_text_in_single_quotes():
     rules = [ln for ln in text.splitlines() if ln.startswith("Rules:")]
     assert len(rules) == 1 and "Put the ask's words in single quotes, with no backtick and no dollar sign in them." in rules[0]
     assert not re.findall(r'--(?:answer|reason) \\?"', text), text
+
+
+def test_G9_1_P112_the_readme_sends_an_agent_to_the_skill_file_before_its_first_ask():
+    """P112 (seen 2026-11-25, reading the README as an agent handed the repository and no plugin): it said any agent
+    can use Pit Board and named no file to read; the rules an agent follows are in the skill, which only Claude Code
+    loads by itself. One sentence under "Built for" names the file by its path, and the file is there."""
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+        text = f.read()
+    part = text[text.index("\n## Built for\n"):]
+    part = part[:part.index("\n## ", 5)]
+    path = "skills/pit-board/SKILL.md"
+    said = [s for s in part.replace("\n", " ").split(". ") if path in s]
+    assert len(said) == 1 and "before" in said[0] and "first ask" in said[0], part
+    assert os.path.isfile(os.path.join(root, *path.split("/")))

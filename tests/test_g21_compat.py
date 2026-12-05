@@ -13,6 +13,7 @@ Saving a release's folder (part of every release, G21.1), from the repo root:
     python3 -I tests/test_g21_compat.py save <version>
 """
 import copy
+import hashlib
 import io
 import json
 import os
@@ -73,7 +74,8 @@ def _make_home():
     a = ("--lane", "fixture-lane")
     do("add", *a, "--title", "Merge #12 now?", "--suggested", "merge now", "--why", "CI green")
     do("add", *a, "--title", "create a test account", "--kind", "hand", "--step", "Open the page",
-       "--step", "Paste the key name here", "--deadline", "2026-11-20T22:00:00.000Z", "--severity", "can-wait")
+       "--step", "Paste the key name here", "--deadline", "2026-11-20T22:00:00.000Z", "--severity", "can-wait",
+       "--yours", "account")
     do("add", *a, "--title", "Keep the old page?", "--kind", "decision", "--severity", "urgent",
        "--suggested", "no, redirect it")
     do("add", *a, "--title", "Use staging first?", "--suggested", "yes", "--detail", "two lines\nof detail")
@@ -88,7 +90,7 @@ def _make_home():
     do("done", *a, "A4")
     do("reopen", *a, "A4", "--reason", "staging broke")
     b = ("--lane", "second-lane")
-    do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in")
+    do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in", "--yours", "device")
     do("answer", *b, "A1", "--answer", "done it", "--by", "agent")
     for key in ("fixture-lane", "second-lane"):
         store.read_state(key)                      # leave this version's cache next to the log
@@ -119,6 +121,11 @@ def save(version):
     with open(os.path.join(dest, "expected.json"), "w", encoding="utf-8") as f:
         json.dump(expected, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    kept = os.path.join(dest, "leave.py")           # P120: the release's own uninstall, kept beside its home; a later
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "leave.py"), kept)   # version's home is read by it before it ships
+    with open(kept, "rb") as f:
+        print(f"kept {kept}\n  its sum, for SUMS in tests/test_g18_3_p120_an_earlier_copy_over_a_later_home.py: "
+              f"{hashlib.sha256(f.read()).hexdigest()}")
     print(f"saved {dest}")
 
 
