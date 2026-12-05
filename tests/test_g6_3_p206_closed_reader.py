@@ -71,6 +71,32 @@ def _closed(w, argv, stdin="", floor=False, both=False):
         return p.returncode, ("" if both else f.read())
 
 
+def _no_stream(w, argv, stdin="", floor=False, both=False):
+    """(exit code, stderr) with stdout (and, with both, stderr) closed before the program starts, as with
+    `pitboard board --plain >&-`: Python finds no stream there at all and sys.stdout is None."""
+    err, inp = w["tmp"] / "err.txt", w["tmp"] / "in.txt"
+    inp.write_bytes(stdin.encode("utf-8"))
+    with open(inp, "rb") as i, open(err, "wb") as e:
+        if os.name == "nt":                         # no handle at all in the child's place for it
+            import msvcrt
+            hin, herr = msvcrt.get_osfhandle(i.fileno()), msvcrt.get_osfhandle(e.fileno())
+            os.set_handle_inheritable(hin, True)
+            os.set_handle_inheritable(herr, True)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESTDHANDLES
+            si.hStdInput, si.hStdOutput, si.hStdError = hin, 0, (0 if both else herr)
+            p = subprocess.run(_cmd(*argv, floor=floor), env=w["env"], cwd=str(w["tmp"]), startupinfo=si,
+                               close_fds=False, timeout=60)
+        else:
+            def shut(fds=(1, 2) if both else (1,)):
+                for fd in fds:
+                    os.close(fd)
+            p = subprocess.run(_cmd(*argv, floor=floor), stdin=i, stderr=e, env=w["env"], cwd=str(w["tmp"]),
+                               preexec_fn=shut, timeout=60)
+    with open(err, encoding="utf-8", errors="replace") as f:
+        return p.returncode, ("" if both else f.read())
+
+
 # (case id, argv, stdin, floor, the code the line promises, its words go to stdout when the reader is open)
 LINES = [
     ("stop", ("show", "A99"), "", False, 4, False),
@@ -111,6 +137,28 @@ def test_G6_3_P206_a_hook_whose_stdout_closed_early_still_exits_0_and_says_nothi
     assert open_run.returncode == 0 and open_run.stderr == "", open_run
     assert bool(open_run.stdout) == writes, open_run                  # a hook that writes nothing proves nothing:
     got, err = _closed(world, ("hook", event), stdin=stdin, both=both)    # each that can write is made to
+    assert (got, err) == (0, ""), (event, err)
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["stdout-closed-fd", "both-closed-fd"])
+@pytest.mark.parametrize("case", LINES, ids=[c[0] for c in LINES])
+def test_G6_3_P206_a_line_whose_stdout_was_closed_before_it_started_exits_as_the_line_promises(world, case, both):
+    """Seen 2026-12-05 at e0c6acc: `pitboard board --plain >&-` ended 1 with AttributeError's traceback, because
+    Python leaves sys.stdout None for a stream closed before the start and the first wrapping skipped it."""
+    name, argv, stdin, floor, code, to_stdout = case
+    open_run = _run(world, argv, stdin=stdin, floor=floor)
+    assert open_run.returncode == code, open_run
+    got, err = _no_stream(world, argv, stdin=stdin, floor=floor, both=both)
+    assert got == code, (name, err)
+    assert not any(n in err for n in NOISE + ("AttributeError",)), err
+    assert len(err.splitlines()) <= max(1, len(open_run.stderr.splitlines())), err
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["stdout-closed-fd", "both-closed-fd"])
+@pytest.mark.parametrize("hook", HOOKS, ids=[h[0] for h in HOOKS])
+def test_G6_3_P206_a_hook_whose_stdout_was_closed_before_it_started_still_exits_0_and_says_nothing(world, hook, both):
+    event, stdin, writes = hook
+    got, err = _no_stream(world, ("hook", event), stdin=stdin, both=both)
     assert (got, err) == (0, ""), (event, err)
 
 
