@@ -193,6 +193,18 @@ def _cwd_of(pid):
     raise Uncounted(f"lsof did not give the folder of process {pid} (exit {r.returncode})")
 
 
+def same_folder(a, b):
+    """P186, P187: whether two names, each made real, name one folder. The same name does. Where they differ, the disk
+    in the folder itself is asked: on a disk that matches names in any case (a Mac's APFS, Windows), or by a short
+    name (Windows' 8.3), two names of one folder are one file there. Never by the name of the system."""
+    if a == b:
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except (OSError, ValueError):          # one of them is not there (a process ended, a name typed wrong)
+        return False
+
+
 def sessions_in(folder, ps_lines=None, cwd_of=None):
     """Claude Code sessions whose folder is `folder` (P6).
 
@@ -207,7 +219,8 @@ def sessions_in(folder, ps_lines=None, cwd_of=None):
             continue
         if os.path.basename(parts[1]) != "claude":
             continue
-        if (cwd_of or _cwd_of)(int(parts[0])) == folder:
+        there = (cwd_of or _cwd_of)(int(parts[0]))
+        if there is not None and same_folder(there, folder):
             found.append(int(parts[0]))
     return found
 
@@ -303,7 +316,7 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(f"no such folder: {folder}")
     folder = os.path.realpath(folder)
     home = home or store.home()
-    if folder == os.path.realpath(os.path.expanduser("~")):
+    if same_folder(folder, os.path.realpath(os.path.expanduser("~"))):
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
                       "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
                           f"Pit Board's setup for one folder changed nothing: {leave.path_in(folder)} is your home "
