@@ -2350,6 +2350,17 @@
    "issue": 260
   },
   {
+   "id": "P193",
+   "codon": "G20.6",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on GitHub's Windows runner (windows-2025, Python 3.9 and 3.13), for the 0.1.5 release head's code with the test commits of the windows-ci branch (run 47494296540, jobs 145593896587 and 145593896724, at a64144b): the whole suite stopped at collection, \"Interrupted: 20 errors during collection\": 12 test files ask for os.geteuid, 7 import fcntl and 1 imports termios, none of which Windows' Python has. Neither release-0-1-5 nor windows-0-1-6 has a Windows job, so the whole suite had never run on Windows.",
+   "promise": "The test workflow has a Windows job on GitHub's own Windows runner, named (never latest), for the lowest and the highest Python of the matrix, and it runs the whole suite as the other jobs do, with no file left out. Every test file collects there. A test that cannot run on Windows is skipped by name, with a reason that says why, and the CI log lists each skip with its reason (G20.6), and a skip on Windows marks one test, never a whole file or the whole suite. A test reads the workflow and fails when the Windows job, its whole-suite step or either Python is missing, or when a file is left out. Seen red first: that test on today's windows-0-1-6, and a Windows job on today's windows-0-1-6 tree that stops at collection, read by its job id.",
+   "test": "test_G20_6_P193_the_windows_job_runs_the_whole_suite",
+   "issue": 262
+  },
+  {
    "id": "P194",
    "codon": "G10.5",
    "owner": "maintainer",
