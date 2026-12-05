@@ -70,3 +70,35 @@ def test_G18_1_P186_one_folder_is_known_only_by_the_disk(tmp_path):
     assert not F.same_folder(str(a), str(b))                        # two folders
     assert not F.same_folder(str(a), str(tmp_path / "gone"))        # one not there: never one folder
     assert F.same_folder("/no/such/place", "/no/such/place")        # the same name is the same, there or not
+
+
+
+def denied(a, b):
+    raise PermissionError(13, "Permission denied", a)
+
+
+def test_G18_1_P186_a_home_folder_guard_that_could_not_be_read_refuses_and_is_never_passed(tmp_path, monkeypatch):
+    """"Could not be read" is never "not the same folder" (ruled 12-05): the home-folder guard refuses."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.setattr(F.os.path, "samefile", denied)
+    with pytest.raises(F.Refused) as e:
+        F.check(str(lane), sessions=[])
+    assert "could not tell whether" in str(e.value) and "is the home folder" in str(e.value)
+    assert "PermissionError" in str(e.value) and "Nothing changed." in str(e.value)
+
+
+def test_G18_1_P187_a_session_whose_folder_could_not_be_read_is_not_counted_as_elsewhere(tmp_path, monkeypatch):
+    """"Could not be read" is never "not the same folder" (ruled 12-05): the count stops, never under-counts."""
+    lane = tmp_path / "lane"
+    lane.mkdir()
+    ps = ["  101 claude --name one"]
+    monkeypatch.setattr(F.os.path, "samefile", denied)
+    with pytest.raises(F.Uncounted, match="process 101 could not be compared with this one .PermissionError."):
+        F.sessions_in(str(lane), ps_lines=ps, cwd_of=lambda pid: str(tmp_path / "elsewhere"))
+    monkeypatch.setattr(F.os.path, "samefile", lambda a, b: (_ for _ in ()).throw(FileNotFoundError(2, "gone", a)))
+    assert F.sessions_in(str(lane), ps_lines=ps, cwd_of=lambda pid: str(tmp_path / "ended")) == []  # gone: elsewhere

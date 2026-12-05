@@ -196,12 +196,14 @@ def _cwd_of(pid):
 def same_folder(a, b):
     """P186, P187: whether two names, each made real, name one folder. The same name does. Where they differ, the disk
     in the folder itself is asked: on a disk that matches names in any case (a Mac's APFS, Windows), or by a short
-    name (Windows' 8.3), two names of one folder are one file there. Never by the name of the system."""
+    name (Windows' 8.3), two names of one folder are one file there. Never by the name of the system. A name that
+    is not there is not the same folder; any other OSError or ValueError is raised for the caller to stop on: "could
+    not be read" is never "not the same folder"."""
     if a == b:
         return True
     try:
         return os.path.samefile(a, b)
-    except (OSError, ValueError):          # one of them is not there (a process ended, a name typed wrong)
+    except FileNotFoundError:              # one of them is not there (a process ended, a name typed wrong)
         return False
 
 
@@ -220,7 +222,11 @@ def sessions_in(folder, ps_lines=None, cwd_of=None):
         if os.path.basename(parts[1]) != "claude":
             continue
         there = (cwd_of or _cwd_of)(int(parts[0]))
-        if there is not None and same_folder(there, folder):
+        try:
+            same = there is not None and same_folder(there, folder)
+        except (OSError, ValueError) as e:  # never counted as elsewhere: that would under-count the folder (P6)
+            raise Uncounted(f"the folder of process {parts[0]} could not be compared with this one ({type(e).__name__})")
+        if same:
             found.append(int(parts[0]))
     return found
 
@@ -316,7 +322,12 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(f"no such folder: {folder}")
     folder = os.path.realpath(folder)
     home = home or store.home()
-    if same_folder(folder, os.path.realpath(os.path.expanduser("~"))):
+    try:
+        home_here = same_folder(folder, os.path.realpath(os.path.expanduser("~")))
+    except (OSError, ValueError) as e:     # P186: a guard that could not be read is never passed
+        raise Refused(f"Pit Board could not tell whether {folder} is the home folder ({type(e).__name__}).\n"
+                      "Nothing changed.")
+    if home_here:
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
                       "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
                           f"Pit Board's setup for one folder changed nothing: {leave.path_in(folder)} is your home "
