@@ -6,15 +6,17 @@ Standard library only.
 """
 import json
 import os
+import re
 import shlex
+import shutil
 import stat
+import subprocess
 import sys
 import time
 
-from . import __version__, launch, leave, stablecopy, store
+from . import __version__, launch, leave, stablecopy, store, winline
 
 MARK = "# pitboard-original-command: "
-WRAPPER_NAME = "statusline.sh"
 STATUS_CAP_SECONDS = 1   # G10.5: past this, the operator's own line prints alone
 NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
 # P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
@@ -189,7 +191,102 @@ def _stamp():
 
 
 def wrapper_path(home=None):
-    return os.path.join(home or store.home(), WRAPPER_NAME)
+    return os.path.join(home or store.home(), leave.wrapper_name())
+
+
+capped = winline.capped                  # W-KILL: the Windows wrapper's cap, a job object closed at the cap
+
+
+# ------------------------------------------------------------------ W-SEGMENT: the python the Windows line names
+PY_FLOOR = (3, 9)
+PROBE_SECONDS = 10
+_PY_SAYS = re.compile(r"Python (\d+)\.(\d+)(\.\d+)?\S*")
+
+
+def python_on_path(which=shutil.which, run=subprocess.run):
+    """W-SEGMENT (b), three answers for the python on the PATH: ("yes", path) when it answers with a version at or
+    above the floor; ("no", why) when there is none, it is the Microsoft Store's alias with no Python behind it, or its
+    version is below the floor; ("could not tell", why) on a timeout, an error, or an answer that is not a version."""
+    p = which("python")
+    if not p:
+        return "no", "there is no python on the PATH"
+    store_alias = "\\windowsapps\\" in p.lower().replace("/", "\\")
+    try:
+        r = run([p, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=PROBE_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "could not tell", f"python --version did not answer in {PROBE_SECONDS} seconds"
+    except OSError as e:
+        return "could not tell", f"python could not be started ({why(e)})"
+    said = (r.stdout or b"").decode("utf-8", "replace").strip()
+    m = _PY_SAYS.fullmatch(said)
+    if r.returncode == 0 and m:
+        if (int(m.group(1)), int(m.group(2))) < PY_FLOOR:
+            return "no", f"the python on the PATH is {m.group(1)}.{m.group(2)}, below Pit Board's 3.9"
+        return "yes", p
+    if store_alias:
+        return "no", "the python on the PATH is the Microsoft Store's alias, with no Python behind it"
+    return "could not tell", f"python --version ended with exit {r.returncode} and no version"
+
+
+def short_path(path):
+    """W-SEGMENT (a): Windows' short form of a path (GetShortPathNameW), or None when it gives none."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetShortPathNameW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
+        k.GetShortPathNameW.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(1024)
+        n = k.GetShortPathNameW(path, buf, len(buf))
+        return buf.value if 0 < n < len(buf) else None
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def _bare(path):
+    """A path written as one bare word both shells run as a program, or None."""
+    p = path.replace("\\", "/")
+    return p if leave._WIN_PY.fullmatch(p) and not p.startswith(("-", "~")) else None
+
+
+PY_FIX = "Put Python on your PATH as python (the installer's \"Add python.exe to PATH\"), then run setup once more."
+
+
+def python_word(probe=None, exe=None, short=None):
+    """W-SEGMENT: the word the Windows line starts with. "python" when the PATH's python answers; else the running
+    Python's own path, bare, or its short form when the path holds a space; else setup stops and changes nothing.
+    A python that could not be told stops setup too, named, and never falls back without a word."""
+    said, detail = (probe or python_on_path)()
+    if said == "yes":
+        return "python"
+    if said == "could not tell":
+        raise Stop(f"setup could not tell whether the python on your PATH can run Pit Board's status line: {detail}.\n"
+                   "Nothing changed.",
+                   tell=[told(f"changed nothing: it could not tell whether the python on your PATH can run its "
+                              f"status line ({detail})", "Check that python --version answers in a terminal")])
+    exe = exe or sys.executable
+    word = _bare(exe)
+    if word is None:
+        s = (short or short_path)(exe)
+        word = _bare(s) if s else None
+    if word is None:
+        raise Stop(f"setup cannot name a python for Pit Board's status line: {detail}, and the path of the Python it "
+                   f"runs under holds a space Windows gives no short form for.\n  python: {exe}\nNothing changed.",
+                   tell=[f"Pit Board's setup changed nothing: {detail}, and the Python it runs under cannot be named "
+                         f"in the status line setting. {PY_FIX}"])
+    return word
+
+
+def windows_line(home, word=None):
+    """W-SEGMENT: the status line setting on Windows, `<python> -I "<home>/statusline.py"`, refused before any write
+    when the wrapper's path holds a character neither shell passes whole inside double quotes."""
+    wpath = wrapper_path(home)
+    odd = next((c for c in wpath if c in '"$`' or ord(c) < 32), None)
+    if odd is not None:
+        raise ValueError(f"the path of Pit Board's home holds a character this version cannot write in the status "
+                         f"line setting on Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+    return f'{word or python_word()} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"'
 
 
 reads_as = leave.reads_as                # P99: how a shell takes a statusLine.command (True, False, None = unread)
@@ -210,7 +307,10 @@ def read_back(settings_path, wpath):
 
 def wrapper_word(home):
     """P99 (a): the wrapper's path as the one shell word a status line setting holds. Refused before the first write,
-    the character named, when this version cannot write the path so that it is read back as that path."""
+    the character named, when this version cannot write the path so that it is read back as that path. On Windows the
+    setting is the one line both of its shells read alike (W-SEGMENT)."""
+    if sys.platform == "win32":
+        return windows_line(home)
     wpath = wrapper_path(home)
     word = leave.one_word(wpath)
     if leave.reads_as(word, wpath) is not True:
@@ -284,7 +384,30 @@ def says_none(path):
         return False
 
 
+def windows_wrapper_text(original, home, known=True):
+    """W-SEGMENT: statusline.py, whole: Pit Board's two first lines (the MARK line holds the person's own command, as in
+    statusline.sh), pitboard/winline.py's text, and the call. Nothing of Pit Board's is imported at run time."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "winline.py"), encoding="utf-8") as f:
+        body = f.read()
+    return "\n".join([
+        "# Written by pitboard setup (plan G10.5). Runs your own status line and Pit Board's segment; prints the segment "
+        "first.",
+        MARK + (json.dumps(original or "") if original or known else "null"),
+        body.rstrip("\n"),
+        "",
+        "",
+        f"if __name__ == \"__main__\":\n    sys.exit(main({json.dumps(home)}, {json.dumps(original or '')}))",
+        "",
+    ])
+
+
 def wrapper_text(original, home, known=True):
+    if sys.platform == "win32":
+        return windows_wrapper_text(original, home, known)
+    return sh_wrapper_text(original, home, known)
+
+
+def sh_wrapper_text(original, home, known=True):
     """G10.5: run the operator's status line and Pit Board's segment with the same input, and
     print the segment first: before a one-line status line, joined with ' · ', or on its own
     first line above a status line of several lines, so it is never pushed past the right edge.

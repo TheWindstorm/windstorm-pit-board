@@ -16,7 +16,7 @@ import sys
 import pytest
 
 from conftest import NO_CLAUDE_PATH
-from pitboard import cli, leave
+from pitboard import cli, leave, setup as S
 
 
 def test_G18_3_P189_a_path_given_with_both_separators_is_shown_in_one_form_from_home(monkeypatch):
@@ -50,7 +50,7 @@ def windows(tmp_path, monkeypatch):
         monkeypatch.delattr(os, name, raising=False)
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
-    monkeypatch.setattr(cli, "_setup_on_windows", lambda: None, raising=False)   # P180's stop, until W-SEGMENT lifts it
+    monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
     return home
 
 
@@ -80,7 +80,7 @@ def test_G18_3_P189_on_windows_itself_a_home_given_with_forward_slashes_is_shown
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     monkeypatch.setenv("PITBOARD_HOME", str(home).replace("\\", "/") + "/pb015-home")   # as Git Bash exports it
-    monkeypatch.setattr(cli, "_setup_on_windows", lambda: None, raising=False)
+    monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
     rc, said = run("setup", "--minimal")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]

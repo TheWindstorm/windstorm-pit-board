@@ -19,6 +19,7 @@ S = "test_g6_3_p20_one_block.py::test_G6_3_P20_"
 U = "test_g6_3_p20_one_block_uninstall.py::test_G6_3_P20_"
 FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
 P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
+W191 = "test_g10_5_p191_the_status_line_on_windows.py::test_G10_5_P191_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -47,7 +48,6 @@ CASES = {
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
     "cli.py cmd_board raise Fail 1": ARGS,
-    "cli.py _setup_on_windows raise Fail 1": "none: setup is not built for Windows yet; nothing is the person's to do (P180)",
     "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
     "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 3": ARGS,
@@ -163,6 +163,8 @@ CASES = {
                                         "never_no_record",
     "setup.py ask_folder raise Stop 2": P144 + "the_accounts_setup_stops_at_a_link_into_a_folder_that_another_home_is_"
                                         "set_up_for",
+    "setup.py python_word raise Stop 1": W191 + "P20_a_python_that_could_not_be_told_ends_with_one_block_and_its_step_works",
+    "setup.py python_word raise Stop 2": W191 + "P20_a_python_setup_cannot_name_ends_with_one_block_and_its_step_works",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
     "setup.py plan_minimal raise Stop 2": "test_g21_4_p56_account_setup_under_another_config_folder.py::test_G21_4_P56_"
                                           "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"

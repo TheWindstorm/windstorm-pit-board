@@ -811,7 +811,10 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain):
     the wrapper runs Pit Board again, so a count read before a change is never shown after it. It holds the count and
     the age the segment shows, never an ask's words."""
     envb = getattr(os, "environb", None)                # the name's bytes as the shell had them, whatever the locale
-    if envb is None or os.environ.get("PITBOARD_WRAPPER_SID") != sid or b"PITBOARD_WRAPPER_NAME" not in envb:
+    if envb is None:                                    # Windows has no environb: its environment is text, and the
+        envb = {k.encode("utf-8", "surrogatepass"): v.encode("utf-8", "surrogatepass")    # Windows wrapper hands the
+                for k, v in os.environ.items() if k == "PITBOARD_WRAPPER_NAME"}             # name over as the text it cut
+    if os.environ.get("PITBOARD_WRAPPER_SID") != sid or b"PITBOARD_WRAPPER_NAME" not in envb:
         return
     name = envb[b"PITBOARD_WRAPPER_NAME"]
     if until is None or not _SEG_SID.fullmatch(sid or "") or not _same_name(name, inp):
@@ -999,20 +1002,9 @@ def cmd_status(args, stdin=None):
     return out
 
 
-WINDOWS_SETUP = ("pitboard: setup (the status line segment) is not built for Windows yet;\n"     # short lines: the
-                 "pitboard add, board and answer work without it; the hooks are not yet\n"     # CLI cuts a long one;
-                 "seen in a Claude Code session on Windows. Nothing changed.")                  # only what was seen
-
-
-def _setup_on_windows():
-    """P180: setup is not built for Windows yet: said in its own words before anything is read, in every form."""
-    if sys.platform == "win32":
-        raise Fail(6, WINDOWS_SETUP)
-
-
 def cmd_setup(args):
-    """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only."""
-    _setup_on_windows()
+    """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only. On Windows the status
+    line wrapper is statusline.py, run by one line both of Windows' shells read alike (W-SEGMENT; P180's stop lifted)."""
     from . import leave, setup as setup_mod
     if not (args.folder and args.undo):                       # P40: a home for Pit Board alone, before any write
         h = store.home()

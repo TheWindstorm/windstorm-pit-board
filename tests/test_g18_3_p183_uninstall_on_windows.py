@@ -31,7 +31,7 @@ SETTINGS = json.dumps({"model": "x"}, indent=2) + "\n"
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """Claude Code's settings file, one ask and Pit Board's own log; setup never ran (it is not built for Windows)."""
+    """Claude Code's settings file, one ask and Pit Board's own log; setup never ran (it was not built for Windows in 0.1.5)."""
     h = tmp_path / "home"
     (h / ".claude" / "plugins").mkdir(parents=True)
     (h / ".claude" / "settings.json").write_text(SETTINGS)

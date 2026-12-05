@@ -39,7 +39,7 @@ def windows(tmp_path, monkeypatch):
         monkeypatch.delattr(os, name, raising=False)
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
-    monkeypatch.setattr(cli, "_setup_on_windows", lambda: None, raising=False)   # P180's stop, until W-SEGMENT lifts it
+    monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
     yield home, pb
     os.chmod(home, 0o755)
 
