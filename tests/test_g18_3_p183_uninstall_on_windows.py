@@ -89,7 +89,7 @@ def test_G18_3_P183_uninstall_on_windows_takes_pit_board_off_and_keeps_the_asks(
     assert "Nothing changed. Run again with --apply to do it." in text and tree(home) == before
     code, text = on_windows(monkeypatch, ["uninstall", "--apply"])
     assert code == 0 and "Stopped by an error" not in text and "geteuid" not in text, text
-    assert "  gone: ~/.pitboard/state" in text.splitlines()
+    assert "  gone: ~\\.pitboard\\state" in text.splitlines()        # P189: in one form, as on Windows itself
     assert not (pb / "state").exists() and not (pb / "views").exists()
     assert (pb / "lanes" / "api.jsonl").read_bytes() and (pb / "logs" / "pitboard.log").exists()
     assert (home / ".claude" / "settings.json").read_text() == SETTINGS

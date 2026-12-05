@@ -755,10 +755,18 @@ def _shown(text):
     return _CONTROL.sub("\ufffd", text) if isinstance(text, str) else text
 
 
+def _one_form(path):
+    """P189: on Windows a path is printed with Windows' own separator only. Git Bash exports a variable such as
+    PITBOARD_HOME with forward slashes, and a path joined under it then held both (C:/Users/<name>/pb\\logs)."""
+    return path.replace("/", "\\") if sys.platform == "win32" and isinstance(path, str) else path
+
+
 def _short(path):
-    """A path as Pit Board prints it to the person: ~ for their home folder, and shown by the one rule (P123)."""
-    h = _home_dir()
-    return _shown("~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path)
+    """A path as Pit Board prints it to the person: ~ for their home folder, and shown by the one rule (P123).
+    P189: on Windows in one form, and from ~ whichever separators the path or the home folder came with."""
+    h, path = _one_form(_home_dir()), _one_form(path)
+    sep = "\\" if sys.platform == "win32" else os.sep
+    return _shown("~" + path[len(h):] if path == h or path.startswith(h + sep) else path)
 
 
 def git_ignore():
@@ -817,7 +825,7 @@ def _shell(path):
     """The path as a person types it in a shell: ~/... when it is under the home folder and needs no quoting; shown
     by the one rule (P123), as _short is."""
     short = _short(path)
-    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else _shown(shlex.quote(path))
+    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else _shown(shlex.quote(_one_form(path)))
 
 
 def default_home():

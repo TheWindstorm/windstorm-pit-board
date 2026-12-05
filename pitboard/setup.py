@@ -978,7 +978,8 @@ def must_hear(items, home):
 def describe(items, applied=None):
     lines = []
     for n, it in enumerate(items, 1):
-        lines.append(f"{n}. {it.name}: {it.path}")
+        path = leave._short(it.path) if sys.platform == "win32" else it.path   # P189: one form there, from ~
+        lines.append(f"{n}. {it.name}: {path}")
         lines.extend(f"   {ln}" for ln in it.action.split("\n"))
     if applied is None:
         lines.append("Nothing changed. Run again with --apply to do it.")
