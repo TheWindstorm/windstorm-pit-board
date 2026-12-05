@@ -8,9 +8,10 @@ character outside cp1252 stopped it with UnicodeEncodeError. And Claude Code's o
 encoding, so in cp1252: its error mark "✘" was read as "âœ˜" and shown so, and a "●" stopped the read.
 
 The first test runs the launcher's uninstall as an agent runs it, on every system; its red can only be seen where a
-pipe is not UTF-8 (CI's Windows leg). The second makes the launcher's own stdout cp1252 strict before it starts, so
-the writing half is red on every system. The third reads the code: each program Pit Board reads as text, and each
-main the launcher reaches.
+pipe is not UTF-8 (CI's Windows leg), where the path stops it first. The second does the same with every path plain,
+so the reading half shows alone there: the garbled mark, with no stop. The third makes the launcher's own stdout cp1252
+strict before it starts, so the writing half is red on every system. The fourth reads the code: each program Pit Board
+reads as text, and each main the launcher reaches.
 """
 import ast
 import json
@@ -57,10 +58,9 @@ def _stand_in(folder, says):
         p.chmod(0o755)
 
 
-@pytest.fixture
-def installed(tmp_path):
-    """A made account with Pit Board installed for the user, and Pit Board's home outside the account's home under a
-    folder whose name holds a character outside cp1252, so the plan prints it whole."""
+def _installed(tmp_path, folder):
+    """A made account with Pit Board installed for the user, and Pit Board's home outside the account's home under
+    `folder`."""
     home = tmp_path / "home"
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -68,7 +68,7 @@ def installed(tmp_path):
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
         {"version": 2, "plugins": {"windstorm-pit-board@thewindstorm": [
             {"scope": "user", "installPath": str(v), "version": __version__}]}}), encoding="utf-8")
-    pb = tmp_path / ("kie" + NOT_CP1252 + "basa") / "pb"
+    pb = tmp_path / folder / "pb"
     (pb / "lanes").mkdir(parents=True)
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -78,6 +78,18 @@ def installed(tmp_path):
         env.update({k: os.environ[k] for k in ("SYSTEMROOT", "PATHEXT", "COMSPEC") if k in os.environ})
         env.update(HOMEDRIVE=os.path.splitdrive(str(home))[0], HOMEPATH=os.path.splitdrive(str(home))[1])
     return {"home": home, "v": v, "pb": pb, "proj": proj, "env": env, "tmp": tmp_path}
+
+
+@pytest.fixture
+def installed(tmp_path):
+    """Pit Board's home under a folder whose name holds a character outside cp1252, so the plan prints it whole."""
+    return _installed(tmp_path, "kie" + NOT_CP1252 + "basa")
+
+
+@pytest.fixture
+def installed_plain(tmp_path):
+    """Pit Board's home under a folder whose name is plain ASCII, so nothing Pit Board writes itself can stop."""
+    return _installed(tmp_path, "kielbasa")
 
 
 def _uninstall(installed, *more):
@@ -100,6 +112,15 @@ def test_G21_4_P195_the_launchers_uninstall_through_a_pipe_writes_and_reads_utf8
     code, said = _uninstall(installed, "--apply")                 # Claude Code's own error, read and relayed whole
     assert [s for s in STOPS if s in said] == [], said
     assert MARK_LINE in said, said
+
+
+def test_G21_4_P195_claude_codes_error_mark_is_read_whole_where_every_path_is_plain(installed_plain):
+    """The reading half alone: every path plain ASCII, so no write can stop; Claude Code's "✘", read in cp1252, comes
+    back as "âœ˜" (three characters cp1252 can write) and is shown so, and Claude Code's line is never whole."""
+    _stand_in(installed_plain["tmp"] / "standin", MARK_LINE + "\n")
+    code, said = _uninstall(installed_plain, "--apply")
+    assert [s for s in ("Traceback", "UnicodeEncodeError", "UnicodeDecodeError") if s in said] == [], said
+    assert "âœ" not in said and MARK_LINE in said, said
 
 
 def test_G21_4_P195_the_launcher_sets_its_own_streams_before_it_writes(installed):
