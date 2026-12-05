@@ -2542,6 +2542,19 @@
    "proven": "",
    "issue": "287",
    "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen in a made home in the suite; no person has reported it. Its cure may ride 0.1.6 if built; it holds nothing."
+  },
+  {
+   "id": "P209",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, twice in a whole suite on a Linux machine, each under load, G21_14's own rerun of the named tests said a row's test fails while the same suite's main run had it PASSED: P68's test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder (about 1:53 PM ET, load at the end 27.56 / 28.64 / 38.86) and P56's test_G21_4_P56_every_program_pit_board_starts_gets_the_named_set_and_claude_the_persons_own (about 5:31 PM ET, load 48.82 / 64.70 / 48.17). The gate kept only the word fails, so neither cause can be read; the next suite on the same tree was clean each time. MISS: the gate refuses (a release would stop), says nothing false about a test it saw fail, and names no cause.",
+   "promise": "When the release gate's own run of a row's test fails, its words carry that test's own output, its last 40 lines, so the cause is read from the run that saw it.",
+   "test": "",
+   "proven": "",
+   "issue": "288",
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen twice in the suite under load; its cure may ride 0.1.6 if built; it holds nothing."
   }
  ],
  "declined": [
