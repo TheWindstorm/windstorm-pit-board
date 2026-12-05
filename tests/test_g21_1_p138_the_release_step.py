@@ -19,7 +19,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STEP = os.path.join(ROOT, "tests", "release_step.py")
-pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="no git here")
+GIT = pytest.mark.skipif(not shutil.which("git"), reason="no git here")      # each test, never the file (P193)
 
 RED_WITH_A_TAG = '''import subprocess
 def test_made():
@@ -82,6 +82,7 @@ class Made:
         ] if wrong]
 
 
+@GIT
 def test_G21_1_P138_a_suite_that_is_red_with_the_tag_at_its_head_pushes_no_tag(tmp_path):
     m = Made(tmp_path, RED_WITH_A_TAG)
     subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/"], cwd=str(m.src),
@@ -91,6 +92,7 @@ def test_G21_1_P138_a_suite_that_is_red_with_the_tag_at_its_head_pushes_no_tag(t
     assert not faults and "REFUSED" in said and "1 failed" in said, (faults, said)
 
 
+@GIT
 def test_G21_1_P138_a_run_that_ends_early_pushes_no_tag_though_pytest_ended_exit_0(tmp_path):
     m = Made(tmp_path, ENDS_EARLY)
     rc, said = m.step("--push")
@@ -99,6 +101,7 @@ def test_G21_1_P138_a_run_that_ends_early_pushes_no_tag_though_pytest_ended_exit
         (faults, said)
 
 
+@GIT
 def test_G21_1_P138_a_green_suite_without_the_push_word_is_a_rehearsal(tmp_path):
     m = Made(tmp_path, GREEN)
     rc, said = m.step()
@@ -106,6 +109,7 @@ def test_G21_1_P138_a_green_suite_without_the_push_word_is_a_rehearsal(tmp_path)
     assert not faults and "1 passed" in said and "REFUSED" not in said, (faults, said)
 
 
+@GIT
 def test_G21_1_P138_a_green_suite_with_the_push_word_pushes_the_tag_and_reads_it_back(tmp_path):
     m = Made(tmp_path, GREEN)
     rc, said = m.step("--push")
@@ -120,6 +124,7 @@ def test_G21_1_P138_a_green_suite_with_the_push_word_pushes_the_tag_and_reads_it
     assert m.git(m.origin, "rev-parse", "v9.9.9") == was and not os.listdir(tmp_path / "t")
 
 
+@GIT
 def test_G21_1_P138_a_tag_of_that_name_on_another_commit_at_the_origin_is_refused_before_the_suite_runs(tmp_path):
     """Refused by the step's own read of the origin and in its own words, not by whatever git says later."""
     m = Made(tmp_path, GREEN)
@@ -130,6 +135,7 @@ def test_G21_1_P138_a_tag_of_that_name_on_another_commit_at_the_origin_is_refuse
     assert m.git(m.origin, "rev-parse", "v9.9.9") == apart and not os.listdir(tmp_path / "t")
 
 
+@GIT
 @pytest.mark.parametrize("word", ["abc1234", "HEAD", "main", ""])
 def test_G21_1_P138_the_commit_is_named_by_all_its_40_characters(tmp_path, word):
     m = Made(tmp_path, GREEN)
@@ -138,6 +144,7 @@ def test_G21_1_P138_the_commit_is_named_by_all_its_40_characters(tmp_path, word)
     assert m.tags_at_origin() == [] and "passed" not in said and not os.listdir(tmp_path / "t"), said
 
 
+@GIT
 def test_G21_1_P138_a_commit_the_origin_does_not_hold_pushes_no_tag(tmp_path):
     m = Made(tmp_path, GREEN)
     rc, said = m.step("--push", commit="0" * 40)
@@ -145,6 +152,7 @@ def test_G21_1_P138_a_commit_the_origin_does_not_hold_pushes_no_tag(tmp_path):
     assert not faults and "REFUSED" in said and "passed" not in said, (faults, said)
 
 
+@GIT
 def test_G21_1_P138_a_version_label_that_is_no_version_pushes_no_tag(tmp_path):
     m = Made(tmp_path, GREEN, version="9.9")
     rc, said = m.step("--push")
@@ -152,6 +160,7 @@ def test_G21_1_P138_a_version_label_that_is_no_version_pushes_no_tag(tmp_path):
     assert not os.listdir(tmp_path / "t")
 
 
+@GIT
 @pytest.mark.parametrize("before", [None, "v1.2.3", ""])
 def test_G21_1_P138_the_suite_in_the_clone_runs_with_the_word_set_to_the_tag_the_step_made(tmp_path, before):
     """Row P100: the release step says the tag it expects. The suite's run in the clone has PITBOARD_RELEASE_TAG set

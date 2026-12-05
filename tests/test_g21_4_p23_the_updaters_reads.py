@@ -22,9 +22,11 @@ import shutil
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import __version__, cli, launch as L
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD, NEW = "0.1.2", "0.1.9"                     # two installed versions; a copy from 0.1.2 on is refreshed
 NONE_INSTALLED = "status line runs nothing: the launcher copy finds no installed version"

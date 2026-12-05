@@ -23,6 +23,8 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli, lane, leave, page as page_module
 from told import told
 
@@ -233,7 +235,7 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
 
 
 def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads every file")
     a, b = lane_of(A), lane_of(B)
     run("add", "--lane", a, "--title", "Readable ask?", "--suggested", "yes")

@@ -22,9 +22,11 @@ import subprocess
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import __version__, launch, stablecopy as SC
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = __version__
 OLD_LAUNCH = b"# a launcher from an earlier release\n" + open(os.path.join(ROOT, "pitboard", "launch.py"), "rb").read()

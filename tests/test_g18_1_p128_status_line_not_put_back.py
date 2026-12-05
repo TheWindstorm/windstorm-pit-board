@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from claude_list import found_only
 from pitboard import cli, leave as L
 from told import step_line
@@ -206,7 +206,7 @@ def test_G18_1_P128_a_file_at_the_wrappers_path_that_is_the_persons_own_stays_wi
 @pytest.mark.parametrize("wrapper", ("cannot be opened", "the line for the command cut"))
 def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing_taken_off_and_one_next_step(
         tmp_path, monkeypatch, wrapper):
-    if wrapper == "cannot be opened" and os.geteuid() == 0:
+    if wrapper == "cannot be opened" and IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
     whole = (pb / "statusline.sh").read_bytes()
@@ -293,7 +293,7 @@ def test_G18_1_P128_at_the_persons_own_terminal_the_lines_are_read_before_anythi
 @pytest.mark.parametrize("how", ("cut short", "not JSON", "a list", "cannot be opened"))
 def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plugin_is_taken_off_and_names_the_step(
         tmp_path, monkeypatch, how):
-    if how == "cannot be opened" and os.geteuid() == 0:
+    if how == "cannot be opened" and IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "whole")
     rec = pb / "setup-record.json"
@@ -417,7 +417,7 @@ def snapshot(home):
 @pytest.mark.parametrize("how", ("0 bytes", "cut short", "not JSON", "a list", "cannot be opened"))
 @pytest.mark.parametrize("to_change", ("the config file", "the wrapper", "nothing"))
 def test_G18_1_P128_setup_makes_no_change_it_cannot_record(tmp_path, monkeypatch, how, to_change):
-    if how == "cannot be opened" and os.geteuid() == 0:
+    if how == "cannot be opened" and IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "whole")
     rec = pb / "setup-record.json"
@@ -517,7 +517,7 @@ def test_G18_1_P128_where_pit_board_cannot_know_of_a_status_line_its_words_say_i
 @pytest.mark.parametrize("wrapper", ("cannot be opened", "the line for the command cut"))
 def test_G18_1_P128_a_stop_says_if_you_had_one_only_where_the_wrappers_line_was_not_read(
         tmp_path, monkeypatch, wrapper):
-    if wrapper == "cannot be opened" and os.geteuid() == 0:
+    if wrapper == "cannot be opened" and IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
     damage(pb, wrapper)
@@ -544,7 +544,7 @@ OPEN_STEP = "Let your account read that file; if you cannot, move it out of Pit 
 @pytest.mark.parametrize("half", ("made readable", "moved out"))
 def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_and_each_half_holds_as_printed(
         tmp_path, monkeypatch, half):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
     w = pb / "statusline.sh"
@@ -590,7 +590,7 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
 def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path, monkeypatch, record):
     """A control: it passed before the one-step words too. It holds only that the wrapper keeps its bytes and its
     mode; what setup says and does over such a wrapper is not this promise's and is not cured here."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, record)
     w = pb / "statusline.sh"
@@ -611,7 +611,7 @@ def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path,
 def test_G18_1_P128_the_stop_at_a_wrapper_that_could_not_be_read_has_its_words_in_one_place(tmp_path, monkeypatch, how):
     """The words and the one step of this stop are made by one function of leave.py, so that another reader of the
     wrapper can stop with the same words; what uninstall prints is what that function gives."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
     w = str(pb / "statusline.sh")

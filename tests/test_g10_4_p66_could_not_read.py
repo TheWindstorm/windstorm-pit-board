@@ -25,6 +25,8 @@ import time
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, lane as L, launch, store as s
 
@@ -32,7 +34,7 @@ SID = "00000000-0000-4000-8000-000000000201"
 KEY = "api-server"
 LINE_IN = {"session_id": SID, "session_name": "API Server"}
 ASKS = "🔴 RED 2 asks (word) · oldest under 1 min"
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 
 
 @pytest.fixture(autouse=True)
@@ -120,7 +122,7 @@ UNREAD = {     # name: (the one change, the words in the segment's brackets, nee
 @pytest.mark.parametrize("name", sorted(UNREAD))
 def test_G10_4_P66_the_status_line_says_a_read_it_cannot_make(home, name):
     change, why, not_root = UNREAD[name]
-    if not_root and os.geteuid() == 0:
+    if not_root and IS_ROOT:
         pytest.skip("root reads a file of mode 000")
     world(home)
     change(home)

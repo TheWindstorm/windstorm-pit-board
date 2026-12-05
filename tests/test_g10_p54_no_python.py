@@ -19,6 +19,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import IS_ROOT
+
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
 
@@ -332,7 +334,7 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     elif spoil == "cut short":
         f.write_bytes(b"\n".join(lines[:2]))
     elif spoil == "unreadable":
-        if os.geteuid() == 0:
+        if IS_ROOT:
             pytest.skip("root reads a 000 file")
         os.chmod(f, 0)
     elif spoil == "written in the future":                # the clock went back after it was written
@@ -433,7 +435,7 @@ def test_G10_5_P54_old_files_go_and_only_ours(world):
     kept(world, fixture("no-name.json"))
     left = sorted(p.name for p in state.iterdir() if p.name.endswith(".seg"))
     assert left == sorted([not_ours.name, other_name.name, SID + ".seg"]
-                          + ([unreadable.name] if os.geteuid() != 0 else []))
+                          + ([unreadable.name] if not IS_ROOT else []))
     os.chmod(unreadable, 0o600) if unreadable.exists() else None
 
 

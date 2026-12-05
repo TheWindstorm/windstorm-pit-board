@@ -26,6 +26,8 @@ import sys
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli, launch, stablecopy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -245,7 +247,7 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
     check(faults)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 0")
+@pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 0")
 def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_none(world):
     home, pb, ver, reg = world
     os.chmod(reg, 0)
@@ -265,7 +267,7 @@ def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_non
     check(faults)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a folder of mode 0")
+@pytest.mark.skipif(IS_ROOT, reason="root reads a folder of mode 0")
 def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as_gone(world):
     """The folder above the version folder is shut: whether the version folder is there cannot be read. That is
     P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X"."""

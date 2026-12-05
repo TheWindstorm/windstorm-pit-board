@@ -31,6 +31,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, contract, lane as L, store as s
 
@@ -38,7 +40,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "claude_sessions", "2.1.332-linux.json")
 LINUX = sys.platform.startswith("linux")
 ON_LINUX = pytest.mark.skipif(not LINUX, reason="the only form recorded (C19) is Linux's; elsewhere B reads nothing")
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 NEW = "00000000-0000-4000-8000-0000000000ff"
 
 

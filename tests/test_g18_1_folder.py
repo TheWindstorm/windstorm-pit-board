@@ -11,7 +11,7 @@ import tempfile
 
 import modes
 import pytest
-from conftest import _short_root
+from conftest import IS_ROOT, _short_root
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
@@ -364,7 +364,7 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
     A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
     then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
     still "not installed"."""
-    if fault == "no read permission" and os.geteuid() == 0:
+    if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     home, pb, lane = short_world
     tmp_path = short_tmp

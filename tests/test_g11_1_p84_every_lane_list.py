@@ -12,6 +12,8 @@ import stat
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli, render, store
 
 LANES = {"web-shop": "Web Shop", "api-server": "API Server", "night-batch": "Night Batch"}
@@ -116,7 +118,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
                                                             ("night-batch", "A1"), ("night-batch", "A2"), ("web-shop", "A1")]
     assert obj["data"] == {"lanes": 3, "unread": []}
 
-    if os.geteuid():                                           # a lane that cannot be read is said, never left out
+    if not IS_ROOT:                                           # a lane that cannot be read is said, never left out
         os.chmod(store.log_path("night-batch"), 0o000)
         try:
             code, out, _ = run("list", "--all-lanes")

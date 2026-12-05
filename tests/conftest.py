@@ -97,6 +97,9 @@ os.makedirs(_NOCLAUDE)
 for _n in _SYSTEM[1:]:
     os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
+# there at all: so the files ask this instead.
+IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 def _libraries():
     out = [sys.prefix, sys.base_prefix, sys.exec_prefix, getattr(sys, "base_exec_prefix", sys.exec_prefix),
            *sysconfig.get_paths().values()]

@@ -20,10 +20,10 @@ import os
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import cli
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000")
 SHUT = []                                       # (path, the mode it had): every one is put back after each test
 
 

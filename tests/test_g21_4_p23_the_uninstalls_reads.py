@@ -21,7 +21,6 @@ Each test fails one read and asks: nothing removed, nothing started, and the thi
 (the key is taken off the list with its last install). What Claude Code's own uninstall does in a folder whose
 .claude it cannot enter is not seen.
 """
-import fcntl
 import io
 import json
 import os
@@ -29,11 +28,11 @@ import shutil
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 KEY = "windstorm-pit-board@thewindstorm"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -154,7 +153,9 @@ def goes(text):
 # ---------------------------------------------------------------- a lane's lock
 
 @NOT_ROOT
+@pytest.mark.skipif(os.name == "nt", reason="the test holds the lane's lock with fcntl.flock, which Windows' Python does not have")
 def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
+    import fcntl                                         # Unix only: imported here, so the file is collected on Windows
     home, lane, close = world
     faults = []
     pbh = whole(home)

@@ -14,6 +14,8 @@ import stat
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, leave, setup
 
@@ -119,7 +121,7 @@ CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_changes(world, monkeypatch, case):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home = world
     want = case(home, monkeypatch)
@@ -140,7 +142,7 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
     """The name setup writes its new settings file under is taken by a folder, which the plan cannot know: step 7
     stops. The person is told the steps done, by the plan's own numbers, the step that failed and why, that the
     settings file is as it was, and the one command that takes the done steps back; that command then does."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home = world
     sp = home / ".claude" / "settings.json"

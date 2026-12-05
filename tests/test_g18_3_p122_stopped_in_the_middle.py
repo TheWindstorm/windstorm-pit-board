@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -102,7 +102,7 @@ LISTINGS = (".", "bin", "pitboard", "state", "update", "update/generation-shown"
 @pytest.mark.parametrize("folder", LISTINGS)
 def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_lines_and_a_step_that_finishes(
         tmp_path, monkeypatch, folder, mode):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root lists every folder")
     home, pb = world(tmp_path, monkeypatch)
     p = str(pb) if folder == "." else str(pb / folder)

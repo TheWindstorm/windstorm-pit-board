@@ -25,6 +25,8 @@ import time
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, lane as L, store as s
 
@@ -32,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = "00000000-0000-4000-8000-0000000000a1"
 B = "00000000-0000-4000-8000-0000000000b2"
 NAME, KEY, NAMELESS = "API Server", "api-server", "session-00000000"
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 
 
 @pytest.fixture(autouse=True)

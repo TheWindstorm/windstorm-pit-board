@@ -14,6 +14,8 @@ import re
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, leave, setup as S, store
 from test_g18_1_p65_setup_stops import (CASES, permission_goes_at_the_write, run, tmp_is_a_folder,  # noqa: F401
@@ -74,7 +76,7 @@ def settled(home, pb, argv=("setup", "--minimal", "--apply")):
 @pytest.fixture
 def armed(world):
     home, pb = world
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
                                                                                 "command": "echo mine"}}))

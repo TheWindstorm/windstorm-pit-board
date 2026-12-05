@@ -13,7 +13,6 @@ command it names stands alone on a line of its own under its sentence, and is ru
 import io
 import json
 import os
-import pty
 import re
 import select
 import signal
@@ -112,6 +111,7 @@ def at_terminal(argv, keys, at_prompt=None, cwd=None):
     shows: call `at_prompt`, see that the command still waits a second and a half later, then give `keys` (bytes
     typed, or a signal's number). Returns (the lines shown before the keys, every line shown, the exit code,
     whether it asked)."""
+    import pty                       # Unix only (termios): imported here, so the file is collected on Windows
     master, slave = pty.openpty()
     p = subprocess.Popen([PITBOARD] + argv, stdin=slave, stdout=slave, stderr=slave, cwd=cwd, close_fds=True,
                          preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
@@ -168,6 +168,7 @@ def no_terminal(argv, cwd=None, stdin_terminal=False):
     nobody closes (a command that read it would hang), or a terminal nobody types at."""
     master = slave = None
     if stdin_terminal:
+        import pty
         master, slave = pty.openpty()
     p = subprocess.Popen([PITBOARD] + argv, stdin=slave if stdin_terminal else subprocess.PIPE, cwd=cwd,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -190,6 +191,8 @@ def no_terminal(argv, cwd=None, stdin_terminal=False):
     return out.split("\n")[:-1] if out.endswith("\n") else out.split("\n"), p.returncode, hung
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a real terminal here is a pty, and Python's pty module is Unix only "
+                    "(it needs termios)")
 def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal_goes_on_only_on_a_key(world):
     home, tmp = world
     faults = []

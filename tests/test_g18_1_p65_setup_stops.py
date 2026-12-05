@@ -14,6 +14,8 @@ import stat
 
 import pytest
 
+from conftest import IS_ROOT
+
 import modes
 from pitboard import cli, leave
 
@@ -135,7 +137,7 @@ CASES = [unread, not_json, not_an_object, file_no_write, folder_no_write, both_n
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step(world, case):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home, pb = world
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
@@ -158,7 +160,7 @@ def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_nex
 def test_G18_1_P65_a_settings_file_setup_does_not_write_is_not_asked(world):
     """Asked only for what will be written: with the setting already at the wrapper, a read-only settings file in a
     read-only folder stops nothing."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home, pb = world
     assert run("setup", "--minimal", "--apply")[0] == 0
@@ -198,7 +200,7 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     """Setup's question was answered yes and its last write is refused: the stop names the step, what was written
     before it, and the one next step; the settings file is as it was, with no half-written file beside it; uninstall
     takes back what the stop says it does."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home, _ = world
     pb = home / "pb"                                           # a short path: no line is cut at 100 columns
@@ -258,7 +260,7 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
 def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world, monkeypatch, tmp_path):
     """The folder Pit Board's home goes in is made read-only after setup's question was answered yes (P87 asks it of
     the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     from pitboard import store
     home, pb = world

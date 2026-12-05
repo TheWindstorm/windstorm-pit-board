@@ -18,7 +18,7 @@ import subprocess
 import pytest
 
 from claude_list import LIST
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
@@ -183,13 +183,13 @@ def _a_loop(target):
 
 
 def _read_only(target):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root writes whatever the mode")
     os.chmod(str(target.parent), 0o555)
 
 
 def _read_only_file(target):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root writes whatever the mode")
     os.chmod(str(target), 0o444)
 
@@ -521,7 +521,7 @@ NO_READ = {"not JSON": lambda r: r.write_text("{"), "a list": lambda r: r.write_
 @pytest.mark.parametrize("which", sorted(NO_READ))
 def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setup_and_is_never_no_record(
         world, which, form, monkeypatch):
-    if which == "no read permission" and os.geteuid() == 0:
+    if which == "no read permission" and IS_ROOT:
         pytest.skip("root reads whatever the mode")
     home = world
     lane, ls = a_folder_of(home, None, monkeypatch)

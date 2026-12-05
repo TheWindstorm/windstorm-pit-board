@@ -8,6 +8,8 @@ import os
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli
 
 SAID = "could not be read"
@@ -46,7 +48,7 @@ def piped(monkeypatch, obj, *argv):
 @pytest.mark.parametrize("fault", ["not JSON", "no read permission", "not an object"])
 def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(made, fault, monkeypatch):
     home, cfg = made
-    if fault == "no read permission" and os.geteuid() == 0:
+    if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     rc, out, _ = run("version")
     assert rc == 0 and SAID not in out and "config" not in out          # a config that is read: no line

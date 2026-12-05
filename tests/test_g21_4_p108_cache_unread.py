@@ -6,9 +6,11 @@ import shutil
 
 import pytest
 
+from conftest import IS_ROOT
+
 from test_g21_launch import LAUNCH, _run, world  # noqa: F401  (the fixture)
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file with mode 000")
 SAID = "could not read Claude Code's plugin cache (PermissionError); nothing run\n"
 
 

@@ -18,12 +18,12 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import KEY, STAND_IN, calls, ls_of, rec_of, run
 from told import step_line
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 OWN, HAND = "Claude Code's own uninstall in the second folder", "the second folder's row taken out by hand"
 NOTHING = "nothing of Pit Board is here\n"
 

@@ -12,6 +12,8 @@ import os
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli, lane as L
 
 SIDS = [f"00000000-0000-4000-8000-00000000010{n}" for n in range(1, 5)]
@@ -68,7 +70,7 @@ FAULTS = {"not JSON": cut_in_half, "not an object": a_list, "no permission": no_
 
 @pytest.mark.parametrize("fault", sorted(FAULTS))
 def test_G3_4_P103_a_lane_map_that_cannot_be_read_is_never_taken_for_an_empty_one(home, monkeypatch, fault):
-    if fault == "no permission" and os.geteuid() == 0:
+    if fault == "no permission" and IS_ROOT:
         pytest.skip("root reads a file of mode 000")
     for sid, name in zip(SIDS[:3], NAMES):
         hook("session-start", sid, name)
