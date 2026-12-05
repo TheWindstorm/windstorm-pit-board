@@ -102,7 +102,7 @@ class Uncounted(Exception):
 def _asked(argv, name):
     """Run `ps` or `lsof` (20 seconds at most); Uncounted when it could not be started or did not answer in time."""
     try:
-        return subprocess.run(argv, capture_output=True, text=True, timeout=20)
+        return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
     except subprocess.TimeoutExpired:
         raise Uncounted(f"{name} did not answer in 20 seconds")
     except (OSError, subprocess.SubprocessError) as e:
@@ -276,6 +276,7 @@ def _claude(args, folder, run=None):
         return False, leave.NO_CLAUDE
     try:
         r = run([exe] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",                               # P195: UTF-8 on every system
                 timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)

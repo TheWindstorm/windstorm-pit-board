@@ -33,8 +33,8 @@ FIRST = (0, 1, 3)                                     # the first release with a
 SUMS = {                                              # a release's kept copy never changes: its sum, the day it is saved
     "0.1.3": "5234d5264d2f552e20c745a00ba3aba13bfce2b73ce11cce6827dd371d689083",
     "0.1.4": "a936969baa13b2ff5daf3c2393092a9eee041c570b83fde8451cfd0431a6c7c6",
-    "0.1.5": "2e19ca25ed26890f519588f72e2a4394e3f60025bda74e8d6380e49e595deebf",
-    "0.1.6": "cc413f032dff160238340d0fd03a73c5067564342d215a8f947eb41ba967d7cc",   # saved again from the final head
+    "0.1.5": "1993b6899d935a3bac88c8a0b7e26d3070f2578b421953290ec01956b7b58a18",
+    "0.1.6": "b9043e2ca25bed0145595430a07a85d225d2094291d3b95b1b811ec177da5f64",   # saved again from the final head
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.

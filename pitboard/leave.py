@@ -391,6 +391,7 @@ PROGRESS = ("SSH not configured, cloning via HTTPS:", RETRIED + ":")            
 NO_KEY = ("Host key verification failed", "Permission denied (publickey)")                        # ssh
 NOT_SET_UP = "this account is not set up for GitHub over SSH (GitHub accepted no key from it)"
 ERROR_LINES = 12
+ANSWER_UNREAD = "Claude Code's answer could not be read"   # P195: a reader that failed, never an empty answer
 WRAP = 100   # G6.8's width: these lines are wrapped to it, so the CLI never has to cut one
 
 
@@ -580,14 +581,21 @@ def claude(args, cwd, run=None, said=None):
         return False, NO_CLAUDE, True
     try:
         r = run([exe] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
+                encoding="utf-8", errors="replace", timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
     except FileNotFoundError:
         return False, NO_CLAUDE, True
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e), False
+    # P195: an output that is None was not read (its reader failed): said so, never shown as one that said nothing
     if r.returncode == 0 and said is not None:
-        said.append("\n".join((r.stdout or "").strip().splitlines()[-ERROR_LINES:]) or "nothing")
-    return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr)), False
+        said.append(ANSWER_UNREAD if r.stdout is None
+                    else "\n".join(r.stdout.strip().splitlines()[-ERROR_LINES:]) or "nothing")
+    if r.returncode == 0:
+        return True, "", False
+    got = error_text(r.stdout, r.stderr)
+    if r.stdout is None or r.stderr is None:
+        got = ANSWER_UNREAD + ("\n" + got if got else "")
+    return False, got, False
 
 
 def _installs(path, entries):
@@ -2362,7 +2370,25 @@ def _args(argv):
     return apply, delete, folder, as_json
 
 
+# P195: the same rule as cli._utf8_streams, written here too because this file runs before cli (and leave.py,
+# which imports nothing else of Pit Board, runs from here). Change one, change the three; a test holds them the same.
+def _utf8_streams():
+    """Pit Board's words are UTF-8 on every system. Python on Windows writes to a pipe in the console's code page
+    (cp1252, say), which has no red mark, and the launcher runs Python with -I, so PYTHONUTF8 is not read: the process's
+    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left.
+    stdin replaces a byte that is not UTF-8 on every system: one such byte in a hook's input (a folder's name) would
+    otherwise stop the read, and the hook, which never fails loudly, would drop the reminder without a word."""
+    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "replace")):
+        enc = (getattr(s, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+        if (enc != "utf8" or getattr(s, "errors", errors) != errors) and hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors=errors)
+            except (ValueError, OSError, AttributeError):
+                pass
+
+
 def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
+    _utf8_streams()                                           # P195: run by the launcher, or alone
     argv = list(sys.argv[1:] if argv is None else argv)
     stdin, stdout, stderr = stdin or sys.stdin, stdout or sys.stdout, stderr or sys.stderr
     parsed = _args(argv)

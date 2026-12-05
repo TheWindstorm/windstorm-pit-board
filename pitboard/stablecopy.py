@@ -115,7 +115,8 @@ def _answers(folder, home):
     env = dict(os.environ, PITBOARD_HOME=home)
     try:
         r = subprocess.run([os.path.join(folder, "bin", "pitboard"), "version"], stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=CHECK_SECONDS, env=env)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=CHECK_SECONDS, env=env)
     except subprocess.TimeoutExpired:
         return False, f"did not answer in {CHECK_SECONDS} s"
     except OSError as e:
