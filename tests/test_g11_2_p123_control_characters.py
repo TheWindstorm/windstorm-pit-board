@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from pitboard import cli, flags
+from pitboard import cli, flags, page
 
 SID = "00000000-0000-4000-8000-000000000001"
 MARK = "�"
@@ -109,6 +109,10 @@ def world(tmp, monkeypatch, c):
     see("board", ok(run("board")), "lane", "title", "suggested", "hand", "step")
     see("board --plain", ok(run("board", "--plain")), "lane", "title", "suggested", "hand", "step")
     see("list", ok(run("list")), "title", "hand")
+    see("list --all-lanes", ok(run("list", "--all-lanes")), "lane", "title", "hand")
+    ok(run("page"))
+    with open(page.path(), encoding="utf-8") as f:
+        see("the page", f.read(), "lane", "title", "suggested", "why", "detail", "hand", "step")
     see("show A1", ok(run("show", "A1")), "lane", "title", "suggested", "why", "detail")
     see("show A2", ok(run("show", "A2")), "hand", "step")
     see("the reminder", said(hook("session-start", tmp, source="resume", session_title=text("lane", c))),
@@ -244,9 +248,9 @@ def test_G11_2_P123_a_tab_and_a_line_feed_are_shown_as_every_view_showed_them_be
             faults.append(f"{view}: a tab or a line feed is shown as the mark")
 
     holds("add's own line", run("add", "--title", "seven\teight", "--suggested", "s")[1], '"A3: seven\teight"')
-    holds("board --plain", run("board", "--plain")[1], "  one\ttwo\n", "→ four\nfive\tsix\n", "1. s1\ns2\ts3\n")
-    holds("show A1", run("show", "A1")[1], "title: one\ttwo\n", "suggested: four\nfive\tsix\n", "detail: d1\nd2\td3\n",
-          "why: w1\nw2\tw3\n")
+    holds("board --plain", run("board", "--plain")[1], " · one\ttwo\n", "→ four\nfive\tsix\n", "1. s1\ns2\ts3\n")
+    holds("show A1", run("show", "A1")[1], "title: one\ttwo\n", "suggested: four\n  five\tsix\n",   # P89: a next line
+          "detail: d1\n  d2\td3\n", "why: w1\n  w2\tw3\n")                                    # is two spaces in
     holds("the reminder", said(hook("session-start", home, source="resume", session_title="api")),
           "] one\ttwo Suggested: four\nfive\tsix.\n")
     holds("the line that repeats a typed ok", said(hook("user-prompt-submit", home, prompt="ok A1")),

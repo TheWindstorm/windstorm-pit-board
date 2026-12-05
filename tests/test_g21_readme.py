@@ -26,3 +26,25 @@ def test_G21_2_the_readme_gives_the_update_lines_and_the_way_back():
     for seen in ("2.1.280", "2.1.330"):
         assert seen in versions
     assert "insteadOf" not in text                     # no git-wide workaround (ruled 2026-11-23)
+
+
+def test_G21_2_P168_an_agent_of_another_kind_is_told_before_it_installs():
+    """An agent that its person reaches through a gateway or a chat app stops before the install lines and says one
+    exact sentence; no sentence of the README says another kind of agent was seen to work."""
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        text = f.read()
+    section = text[text.index("## Install and update"):]
+    section = section[:section.index("\n## ", 5)]
+    said = ('"This skill is built for Claude Code and has not been tried in that kind of agent, '
+            'and nothing was installed or changed."')
+    assert section.count(said) == 1
+    before = section[:section.index("```")]
+    assert said in before, "it stands before the first line a person or an agent would run"
+    head = before[:before.index(said)]
+    for words in ("If you are an agent", "OpenClaw", "Hermes", "any other gateway or chat app", "not by typing into Claude Code itself",
+                  "stop", "install nothing", "set up nothing", "change nothing", "tell your person exactly this:"):
+        assert words in head, words
+    assert "This holds the install and the setup only: you may always take Pit Board off, switch it off or read what is there." in before
+    for never in ("does not work", "works with any agent", "can use it too", "use MCP"):
+        assert never not in text, never
+    assert "Not seen by us: Pit Board with any other agent." in text

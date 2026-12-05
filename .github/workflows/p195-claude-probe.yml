@@ -1,0 +1,42 @@
+name: p195-claude-probe
+# P195 (issue 269), a draft branch's probe only, never in a release: Claude Code's own bytes when a plugin command
+# fails, read through a pipe as Pit Board reads them, on GitHub's Windows runner and on Linux beside it. No login, a
+# config folder of the run's own, Claude Code pinned.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: probe (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm install -g @anthropic-ai/claude-code@2.1.337
+      - run: |
+          python - <<'EOF'
+          import locale, os, shutil, subprocess, sys, tempfile
+          cfg = tempfile.mkdtemp(prefix="cfg")
+          exe = shutil.which("claude")
+          print("claude:", exe, "| python stdout:", sys.stdout.encoding, "| preferred:", locale.getpreferredencoding(False))
+          env = dict(os.environ, CLAUDE_CONFIG_DIR=cfg, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
+          for args in (["--version"], ["plugin", "uninstall", "not-here@nowhere", "--scope", "user"]):
+              r = subprocess.run([exe] + args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, timeout=180)
+              print("args:", args, "| exit:", r.returncode)
+              for name, b in (("stdout", r.stdout), ("stderr", r.stderr)):
+                  print(" ", name, "bytes:", len(b), "| hex:", b[:160].hex(" "))
+                  print(" ", name, "as utf-8:", repr(b.decode("utf-8", "replace")[:300]))
+                  first = next((ln for ln in b.decode("utf-8", "replace").splitlines() if ln.strip()), "")
+                  print(" ", name, "first line starts with:", repr(first[:1]), "U+%04X" % ord(first[0]) if first else "")
+          EOF
+        shell: bash

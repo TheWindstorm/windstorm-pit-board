@@ -2,6 +2,8 @@
 import os
 import re
 
+from beside import an_unreadable_entry_beside
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WF = os.path.join(ROOT, ".github", "workflows")
 RUNNER = re.compile(r"^(ubuntu|macos|windows)-[0-9]+(\.[0-9]+)?$")       # G20.8 (plan 1.29, P22): an image, never latest
@@ -45,7 +47,16 @@ def test_G20_8_standard_github_hosted_runners_only():
 
 
 def test_G20_8_every_job_names_its_runner_image_never_latest():
-    """P22 (plan 1.29): ubuntu-latest moved to a new Ubuntu under the matrix and setup-python had no 3.9 for it."""
+    """P22 (plan 1.29): ubuntu-latest moved to a new Ubuntu under the matrix and setup-python had no 3.9 for it.
+    P111: this test, the one P22's row names, reads the workflow files itself, so a `latest` label in one of them
+    turns it red; until then it tried the label reader on made-up text alone and a broken workflow left it green.
+    The label reader's own cases stay below."""
+    read = 0
+    for name, text in workflows():
+        for label in runner_labels(text):
+            read += 1
+            assert RUNNER.match(label), f"{name}: the runner label {label!r} is not an image by its name and number"
+    assert read, "no runner label was read in any workflow file"
     for bad in ("runs-on: ubuntu-latest\n", "runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-latest]\n",
                 "runs-on: ${{ matrix.os }}\n        include:\n          - os: windows-latest\n", "runs-on: ubuntu-24.04-4-cores\n"):
         assert [x for x in runner_labels(bad) if not RUNNER.match(x)], bad
@@ -56,7 +67,8 @@ def test_G20_6_python_and_os_matrix_and_triggers():
     text = dict(workflows())["tests.yml"]
     assert re.search(r'python: \["3\.9", "3\.10", "3\.13"\]', text)          # 3.9: the floor (G21.15, plan 1.26)
     assert re.search(r"os: \[ubuntu-24\.04\]", text)
-    assert 'on:\n  push:\n    branches: [main, "release-*"]\n  pull_request:\n' in text   # each commit's checks once
+    assert ('on:\n  push:\n    branches: [main, "release-*"]\n    tags: ["v*"]\n  pull_request:\n'    # P141: and a release tag
+            in text)
 
 
 def _job(text, name):
@@ -81,7 +93,7 @@ def test_G20_6_a_pull_request_runs_one_mac_job_and_main_runs_them_all():
     assert json.loads(m.group(2)) == ["3.9", "3.10", "3.13"]                    # main and release-*: all
     assert _job(text, "test")[_job(text, "test").index("    steps:"):] == job[job.index("    steps:"):]   # same steps
     assert ("concurrency:\n  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, "
-            "github.event.pull_request.number) || format('{0}-push-{1}', github.workflow, github.sha) }}\n"
+            "github.event.pull_request.number) || format('{0}-push-{1}-{2}', github.workflow, github.ref, github.sha) }}\n"
             "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n") in text
 
 
@@ -122,6 +134,12 @@ PLANTED = """import os, pwd, shutil, subprocess, sys
 REAL = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
 PROBE = "no-such-file-pit-board-guard-probe"           # a name that is never there: nothing real is read
 
+def _stop(event, args):                    # P79: a write aimed at the real home never reaches the system, whatever
+    if event in ("os.rename", "os.replace") and os.fsdecode(args[1]).startswith(REAL + os.sep):   # the home holds;
+        raise OSError("stopped by the test's own code")       # the guard's hook was added first, so it has seen it
+
+sys.addaudithook(_stop)
+
 def test_reads_the_real_pit_board_home():
     try:
         open(os.path.join(REAL, ".pitboard", PROBE))
@@ -142,7 +160,7 @@ def test_reads_elsewhere_in_the_home():
 
 def test_renames_into_the_home(tmp_path):
     (tmp_path / "x").write_text("x")
-    try:                                    # a folder that is never there: the rename fails, the guard saw it
+    try:                                    # stopped by _stop above before the system is asked; the guard saw it
         os.rename(tmp_path / "x", os.path.join(REAL, PROBE + "-dir", "x"))
     except OSError:
         pass
@@ -199,9 +217,10 @@ def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_p
     (root / "tests" / "test_planted.py").write_text(PLANTED)
 
     def go():
-        r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
-                            "-c", os.devnull, str(root / "tests")], cwd=str(root), capture_output=True, text=True,
-                           timeout=120, stdin=subprocess.DEVNULL)
+        with an_unreadable_entry_beside(root):
+            r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
+                                "-c", os.devnull, "--confcutdir", str(root), str(root / "tests")], cwd=str(root),
+                               capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
         return r.stdout + r.stderr
 
     out = go()
@@ -282,8 +301,9 @@ def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
         report = root / "report.xml"
         if report.exists():
             report.unlink()
-        step = run([sys.executable] + cmd[1:3] + ["-p", "no:cacheprovider", "--rootdir", str(root), "-c", os.devnull]
-                   + cmd[3:])
+        with an_unreadable_entry_beside(root):
+            step = run([sys.executable] + cmd[1:3] + ["-p", "no:cacheprovider", "--rootdir", str(root),
+                                                       "-c", os.devnull, "--confcutdir", str(root)] + cmd[3:])
         return step, run([sys.executable, "-I", check, "report.xml", "tests/"])
 
     step, after = ci()

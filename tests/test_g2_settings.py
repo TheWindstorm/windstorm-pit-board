@@ -6,8 +6,11 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HOST = {"CLAUDE_CODE_SESSION_ID", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "TMUX_PANE", "NO_COLOR", "COLUMNS", "TZ"}
+HOST = {"CLAUDE_CODE_SESSION_ID", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "TMUX_PANE", "NO_COLOR", "COLUMNS", "TZ",
+        "TERM_PROGRAM", "KITTY_WINDOW_ID",       # P88: the terminal's own name for itself, read for setup's plan only
+        "CLAUDE_CONFIG_DIR"}                     # P80: Claude Code's config folder, where its list of running sessions is
 OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",   # the launcher's, to its own code
+       "PITBOARD_LAUNCH_HOME",                           # P134: the launcher's mark on a home it named for the call
        "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME"}                          # P54: the wrapper's, to status
 READ = re.compile(r"""(?:environ(?:\.get)?|env\.get|getenv)\s*[\[(]\s*["']([A-Z][A-Z0-9_]*)["']""")
 TOKEN = re.compile(r"""["']((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)["']""")      # quoted: a name, not a constant
