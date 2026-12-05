@@ -1896,7 +1896,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.7",
-   "seen": "Seen 2026-11-26 in a made home: a hook started from a version folder whose pitboard/ cannot be entered, or whose launch.py is gone, ended with exit 2 and Python's own line; a newest cli.py that cannot be opened gave a traceback to a typed command and a silent exit 0 to a hook. Seen 2026-11-27 with a PATH that holds no python3 (a made one): a typed command ended 127 with the shell's own line, \"exec: python: not found\". What Claude Code does with a hook's exit 2 (its blocking code) was read in its documentation, not seen in a session.",
+   "seen": "Seen 2026-11-26 in a made home: a hook started from a version folder whose pitboard/ cannot be entered, or whose launch.py is gone, ended with exit 2 and Python's own line; a newest cli.py that cannot be opened gave a traceback to a typed command and a silent exit 0 to a hook. Seen 2026-11-27 with a PATH that holds no python3 (a made one): a typed command ended 127 with the shell's own line, \"exec: python: not found\". What Claude Code does with a hook's exit 2 (its blocking code) was read in its documentation, not seen in a session. Read later (2026-12-05, a person's Windows laptop whose only python is the Store alias, read by another lane; no plugin of ours was installed there): the hook's shell start finds python3 and then python as the Store's aliases, which print Windows' own \"Python was not found ...\" and exit 9009, so on such a machine every hook would end in Windows' words at each event. The start's test takes this world too (an alias present that is no Python), and in a session with no person in it (P201) the start says nothing to the agent.",
    "promise": "Pit Board's own start fails plainly: a hook's start never ends with Claude Code's blocking code, never in a traceback and never in silence, and a typed command on a machine with no python3 says in Pit Board's words what is missing. The start only: the shell launcher looks first. A refusal Pit Board means keeps its own form (P136's is the JSON form, exit 0). A test takes each part of the start away and reads the exit and the line, seen red first.",
    "test": "",
    "proven": "",
@@ -2425,7 +2425,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
-   "seen": "2026-12-05, read in the code at windows-0-1-6's 45e06dd, not seen in a release: the promise gate judges a row from the test runner on the machine it runs on, and a test skipped there with a written reason is listed as not run here but never refused. So on Linux and macOS a row whose test runs on Windows alone (P197, P198's Windows half) counts as built while the test has never run, and the release suite (Linux) cannot hold it. On Windows the gate's own time limit stops nothing (os.getpgid/os.killpg do not exist there; red on run 47537759951, job 145728908887).",
+   "seen": "2026-12-05, read in the code at windows-0-1-6's 45e06dd, not seen in a release: the promise gate judges a row from the test runner on the machine it runs on, and a test skipped there with a written reason is listed as not run here but never refused. So on Linux and macOS a row whose test runs on Windows alone (P197, P198's Windows half) counts as built while the test has never run, and the release suite (Linux) cannot hold it. On Windows the gate's own time limit stops nothing (os.getpgid/os.killpg do not exist there; red on run 47537759951, job 145728908887). Read later (2026-12-05, a Linux suite at a load near 60): this row's own test gave the inner run 5 s of real time and once failed before the run reached the test that hangs (no pid written), while the limit itself fired. Its cure reads the outcome by what the inner run reached, not by a loaded machine's 5 s (ruled by the skill's owner: no row of its own; held by this row's test).",
    "promise": "A row is counted built only from a run of its test where the test ran and passed: a row whose test runs on one system alone is held until a PASSED line from that system is read, whichever machine runs the gate; and the gate's time limit stops its child on every system it runs on (on Windows by a Job Object).",
    "test": "test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind",
    "proven": "",
@@ -2442,6 +2442,42 @@
    "test": "test_G21_P200_on_windows_every_line_handed_to_type_is_one_form",
    "proven": "",
    "issue": 280
+  },
+  {
+   "id": "P201",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, read in 0.1.4's hooks and in the arguments a chat-gateway agent on a Linux server hands the machine's own Claude Code on each turn (-p, --setting-sources user, --resume): user-scope plugins load there, so Pit Board's four hooks run with no person at a terminal: SessionStart when a claude process starts or resumes the conversation (a gateway may keep one process alive across many messages, prompts on stream-json, so it may fire once for many), UserPromptSubmit and Stop on each message. The SessionStart hook adds its reminder to the agent's context: \"Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID.\" and names an operator; the hooks also write a lane row, an activity mark and an env line each turn. Rule 26 (a session with no person in it) was read for the first time against a real install of Pit Board; 0.1.4 tells no such session apart.",
+   "promise": "In a session with no person in it, told by rule 26's facts of the process (an entrypoint that begins sdk-, -p or --print in its arguments, CLAUDE_CODE_SESSION_ATTENDED 0, no terminal; never by the name of the program that started it, so every gateway is told apart the same way), no hook of Pit Board's adds anything to the agent's context or blocks a prompt, and none leaves a lane row, a lock, an activity mark or an env line behind; the hook's log line stays (bounded, P33). A session with a person in it is as before. A test starts each hook both ways a chat gateway does (a fresh -p run with --resume, and one kept stream-json process given several prompts) and reads the context and the store afterwards; another starts them as a terminal session and reads the reminder.",
+   "test": "test_G7_P201_a_session_with_no_person_in_it_gets_no_reminder_and_keeps_nothing",
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P202",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, read in 0.1.4's prompt hook while reading a chat-gateway agent on a Linux server: the hook takes a prompt of \"ok A1\", \"yes all\" or \"no A1\" as the operator's word (approve or decline) and a prompt of \"pb\" or \"/board\" as the operator asking for the board, which it blocks and answers with the board in place of the prompt. Behind a gateway the prompt is a chat message from whoever writes to the chat; Pit Board's operator (the person at the machine who reads the board) is not there.",
+   "promise": "Only the operator's own prompt is the operator's word: in a session with no person in it (P201's facts), a prompt is never taken as an approval or a decline and never blocked or swallowed for the board; it reaches the agent as written. The README says who the operator is and that a person writing through a chat app is not, in one line. A test sends each of the hook's own phrases as a gateway's prompt and reads that nothing was recorded or blocked.",
+   "test": "test_G7_P202_a_prompt_with_no_person_at_the_terminal_is_never_the_operators_word",
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P203",
+   "codon": "G21.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05: a Claude Code session installing for its owner put released Pit Board 0.1.4 into a chat-gateway agent on a Linux server, over ssh as that agent's account, after reading the README's first 60 lines; nothing there spoke to that case (P168's step speaks only to an agent inside a gateway). Family rule 46 (f) (1), added the same day.",
+   "promise": "Within the README's first 20 lines, a sentence says to any reader, a session installing for someone else included, that Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (any agent a person reaches through a chat app), and should not be installed into one. Once what Pit Board does there has been seen, the sentence says what was seen instead. A test reads that the sentence stands within the first 20 lines.",
+   "test": "test_G21_P203_the_readme_opens_by_saying_it_is_not_for_a_chat_gateway_agent",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

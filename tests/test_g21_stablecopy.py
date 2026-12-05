@@ -35,6 +35,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
     monkeypatch.delenv("PITBOARD_SELF_UPDATE", raising=False)
+    monkeypatch.setattr(SC, "CHECK_SECONDS", 120)   # the check's limit is the test's own, not 3 s of a loaded machine's time
     return home, pb, ver
 
 

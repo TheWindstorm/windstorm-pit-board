@@ -60,6 +60,7 @@ class World:
                 self.during()
             return real(folder, home)
         monkeypatch.setattr(SC, "_answers", answers)
+        monkeypatch.setattr(SC, "CHECK_SECONDS", 120)   # the check's limit is the test's own, not 3 s of a loaded machine's time
         self.fresh()
 
     def list(self, rows):
