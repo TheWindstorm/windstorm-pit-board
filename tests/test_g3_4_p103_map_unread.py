@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 from pitboard import cli, lane as L
 
@@ -61,8 +61,11 @@ def a_list(path, whole):
         f.write(b'["not", "an", "object"]\n')
 
 
+_GIVE_BACK = []                                      # what gives the read back, the last made first
+
+
 def no_permission(path, whole):
-    os.chmod(path, 0o000)
+    _GIVE_BACK.append(unreadable(path))
 
 
 FAULTS = {"not JSON": cut_in_half, "not an object": a_list, "no permission": no_permission}
@@ -84,12 +87,12 @@ def test_G3_4_P103_a_lane_map_that_cannot_be_read_is_never_taken_for_an_empty_on
     def as_left():
         st = os.stat(path)
         if fault == "no permission":
-            os.chmod(path, 0o600)
+            _GIVE_BACK.pop()()
         try:
             return open(path, "rb").read(), st.st_ino, st.st_mtime_ns
         finally:
             if fault == "no permission":
-                os.chmod(path, 0o000)
+                no_permission(path, None)
 
     before = as_left()
     faults = []                                    # every road is read, so a red run names each one that fails
@@ -134,8 +137,8 @@ def test_G3_4_P103_a_lane_map_that_cannot_be_read_is_never_taken_for_an_empty_on
     if code != 0:
         faults.append(f"the status line: exit {code}")
 
-    if fault == "no permission":
-        os.chmod(path, 0o600)
+    while fault == "no permission" and _GIVE_BACK:
+        _GIVE_BACK.pop()()
     with open(path, "wb") as f:                                            # put right: every session is its own lane
         f.write(whole)
     hook("session-start", SIDS[0], NAMES[0])

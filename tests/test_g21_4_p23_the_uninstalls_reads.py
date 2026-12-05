@@ -28,7 +28,7 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -80,8 +80,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude").mkdir(parents=True)
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     for k in ("PITBOARD_HOME", "XDG_CONFIG_HOME", "P23_STAND_IN"):

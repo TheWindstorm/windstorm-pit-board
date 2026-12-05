@@ -12,7 +12,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 from pitboard import cli, render, store
 
@@ -119,11 +119,11 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     assert obj["data"] == {"lanes": 3, "unread": []}
 
     if not IS_ROOT:                                           # a lane that cannot be read is said, never left out
-        os.chmod(store.log_path("night-batch"), 0o000)
+        give_back = unreadable(store.log_path("night-batch"))
         try:
             code, out, _ = run("list", "--all-lanes")
         finally:
-            os.chmod(store.log_path("night-batch"), 0o600)
+            give_back()
         assert code == 0 and out.splitlines()[-1] == "1 lane could not be read: night-batch" and len(out.splitlines()) == 5
     for key in LANES:                                          # nothing open anywhere is said, never an empty answer
         for i in ("A1", "A2"):

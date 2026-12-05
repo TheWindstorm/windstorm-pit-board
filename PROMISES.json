@@ -2382,6 +2382,42 @@
    "test": "test_G21_4_P195_the_launchers_uninstall_through_a_pipe_writes_and_reads_utf8",
    "proven": "Seen on GitHub's Windows runner (a stock Windows image, Python's code page cp1252, a pipe): jobs 145697114457 and 145697114671, the 8 cases PASSED; Claude Code 2.1.337's bytes job 145668084844. A real console not seen; the console case is made in the test.",
    "issue": 269
+  },
+  {
+   "id": "P196",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on CI's Windows runner (windows-2025, Python 3.9 and 3.13): the stable copy's check starts the new launcher, bin/pitboard, as a program, and Windows starts no file without an extension (WinError 193), so the refresh says 'the 0.1.6 launcher could not start (OSError)' and leaves the copy as it was. Red by name at c9876df (run 47515884226, jobs 145661208270 and 145661208481) and at 3bc6248 (run 47529870107, jobs 145704432536 and 145704432586): test_G21_4_refresh_replaces_an_older_copy_after_its_check, test_G21_4_refresh_mends_a_torn_copy and test_G21_4_many_hooks_at_once_leave_one_whole_copy; the same on 0.1.4's head on 2026-12-04. On CI's Windows runner; not met on a person's machine. 0.1.6 is the first version whose setup writes the copy on Windows and whose status line runs it; 0.1.5 writes none there.",
+   "promise": "On every system, the stable copy's check starts the new launcher as that system can (on Windows, Python on its launch.py, as the uninstall's run-again line does), so a copy that is older or torn is replaced after its check, on Windows as on Linux and macOS.",
+   "test": "test_G21_4_refresh_replaces_an_older_copy_after_its_check",
+   "proven": "",
+   "issue": 273
+  },
+  {
+   "id": "P197",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on CI's Windows runner (windows-2025, Python 3.9 and 3.13), on the 0.1.5 release head 3b9041a: with Claude Code's program, claude.exe, at its Windows installer's place (the account's .local\\bin), that folder not on the PATH, and no Claude Code session's names set, the leave's look at Claude Code's install places finds nothing, because it looks only for a file named claude, and `pitboard uninstall --apply` ends with exit 0 saying 'Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install places'. Claude Code's list still holds the plugin and its settings still switch it on; claude is never run. Red by name on p58w-red-ci at cb36261 (run 47534860853, jobs 145719916242 and 145719916519): test_G18_3_P58_on_windows_claude_exe_at_its_install_place_is_found and test_G18_3_P58_on_windows_the_uninstall_names_claude_exe_and_never_says_claude_code_is_gone. Read in the code, not seen: the plugin left on keeps its hooks running on every turn. Not met on a person's machine: 0.1.5 gives Windows no uninstall road outside a session, and inside one the leave never says Claude Code is gone. In 0.1.6, setup on Windows puts pitboard on the person's PATH, and the uninstall in a plain terminal becomes the README's road.",
+   "promise": "On every system, P58's look at Claude Code's own install places finds Claude Code's program by the names that system gives it (on Windows claude.exe, then claude.cmd, as PATHEXT orders them), at each place, and never runs it; so on Windows, as on Linux and macOS, a Claude Code that is at its install place and not on the PATH is named with its path and the one line, and is never said to be gone.",
+   "test": "test_G18_3_P58_on_windows_the_uninstall_names_claude_exe_and_never_says_claude_code_is_gone",
+   "proven": "",
+   "issue": 276
+  },
+  {
+   "id": "P198",
+   "codon": "G10.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, on CI's Windows runner (windows-2025, Python 3.13 and 3.9) at windows-0-1-6's 3bc6248 (run 47529870107, jobs 145704432586 and 145704432536): the count's link to the page of open asks is 'file://' with the computer's name and the page's path, encoded, run together. On Windows the path starts with a drive (C:\\...), not '/', so the address comes out as file://<name>C%3A%5CUsers%5C..., which names no file and opens nothing (test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text). The same code is in 0.1.5 (page.url), where nothing a person is told to run on Windows shows it. 0.1.6 is the first version whose status line shows the count on Windows.",
+   "promise": "On every system, the count's link is an address the system's own file opener reads as the page's path: turned back into a path, it names the page Pit Board wrote, on Windows (a drive and backslashes) as on Linux and macOS.",
+   "test": "test_G10_2_P198_the_pages_link_names_the_page_on_every_system",
+   "proven": "",
+   "issue": 277
   }
  ],
  "declined": [

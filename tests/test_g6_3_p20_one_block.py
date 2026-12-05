@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 import modes
 from pitboard import cli, leave, setup as S, store
@@ -111,10 +111,10 @@ def test_G6_3_P20_a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block(ar
     home, pb = armed
     assert run("setup", "--minimal", "--apply")[0] == 0
     own = pb / "pitboard" / "leave.py"
-    os.chmod(own, 0o000)
+    give_back = unreadable(own)
     code, out, err = run("setup", "--minimal", "--apply")
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
-    os.chmod(own, 0o644)                                      # the step: read permission on that file
+    give_back()                                               # the step: read permission on that file
     assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err
 
 

@@ -33,6 +33,7 @@ than SHORT_BASE characters, its report says so, since a width-bound line may the
 import os
 import shutil
 import site
+import subprocess
 import sys
 import sysconfig
 import tempfile
@@ -57,6 +58,32 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
     os.environ.pop(_k, None)
 if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
     os.environ["USERPROFILE"] = os.environ["HOME"]
+
+    # A test names its home as HOME, the way Linux and macOS read it; on Windows the same home is named USERPROFILE
+    # too (P192), both where the test sets HOME and in the environment it hands a child. Tests only: Pit Board itself
+    # reads USERPROFILE, never HOME, there.
+    _mp_setenv, _mp_delenv = pytest.MonkeyPatch.setenv, pytest.MonkeyPatch.delenv
+
+    def _setenv(self, name, value, prepend=None):
+        _mp_setenv(self, name, value, prepend)
+        if name == "HOME":
+            _mp_setenv(self, "USERPROFILE", value, prepend)
+
+    def _delenv(self, name, raising=True):
+        _mp_delenv(self, name, raising)
+        if name == "HOME":
+            _mp_delenv(self, "USERPROFILE", raising=False)
+
+    pytest.MonkeyPatch.setenv, pytest.MonkeyPatch.delenv = _setenv, _delenv
+    _popen_init = subprocess.Popen.__init__
+
+    def _popen(self, *a, **kw):
+        env = kw.get("env")
+        if env is not None and "HOME" in env:
+            kw["env"] = {k: v for k, v in env.items() if k.upper() != "USERPROFILE"} | {"USERPROFILE": env["HOME"]}
+        _popen_init(self, *a, **kw)
+
+    subprocess.Popen.__init__ = _popen
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
 SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
@@ -100,6 +127,67 @@ NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+_UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
+
+
+def unreadable(path):
+    """Make a file this account cannot read, as a person's file can be, and return what gives the read back. On Linux
+    and macOS: mode 000. Windows keeps no read bit in a mode (os.chmod there sets only read-only), but an unreadable
+    file exists there too: a deny entry on reading the file's data, in its access list (icacls), for Everyone (the
+    well-known S-1-1-0, so no setting names the account), so opening it to read fails with PermissionError while
+    looking at it (os.stat) still works, as with mode 000. The read is given back at the test's end, failed or not
+    (_unreadable_given_back), so no entry outlives its test in the run's temp folder."""
+    path = os.fspath(path)
+    if os.name != "nt":
+        mode = os.stat(path).st_mode & 0o7777
+        os.chmod(path, 0o000)
+        undo = lambda: os.chmod(path, mode)                                    # noqa: E731
+    else:
+        subprocess.run(["icacls", path, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+        undo = lambda: subprocess.run(["icacls", path, "/remove:d", "*S-1-1-0"], check=True,  # noqa: E731
+                                      capture_output=True)
+
+    def give_back():
+        if give_back in _UNREADABLE:
+            _UNREADABLE.remove(give_back)
+            if os.path.lexists(path):                                          # a test may have moved it away
+                undo()
+    _UNREADABLE.append(give_back)
+    return give_back
+
+
+@pytest.fixture(autouse=True)
+def _unreadable_given_back():
+    """P193: every file unreadable() made is readable again when its test ends, failed or not."""
+    yield
+    while _UNREADABLE:
+        _UNREADABLE[-1]()
+
+
+def stand_in_claude(folder, text):
+    """A stand-in for Claude Code's `claude` in `folder`, found on the PATH as the real one is, and the path found.
+    On Linux and macOS the file `claude`, mode 755, is `text` (a Python script). Windows finds a program on the PATH
+    only by an extension PATHEXT names, and starts no script: there `claude.cmd` runs this Python on `text`, kept
+    beside it."""
+    folder = os.fspath(folder)
+    os.makedirs(folder, exist_ok=True)
+    if sys.platform == "win32":
+        script = os.path.join(folder, "claude_stand_in.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(text)
+        found = os.path.join(folder, "claude.cmd")
+        with open(found, "w", encoding="ascii") as f:
+            f.write('@"%s" "%s" %%*\r\n' % (sys.executable, script))
+        return found
+    found = os.path.join(folder, "claude")
+    with open(found, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(found, 0o755)
+    return found
+
+
 def _libraries():
     out = [sys.prefix, sys.base_prefix, sys.exec_prefix, getattr(sys, "base_exec_prefix", sys.exec_prefix),
            *sysconfig.get_paths().values()]

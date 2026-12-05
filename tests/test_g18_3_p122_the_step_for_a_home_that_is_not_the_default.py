@@ -17,7 +17,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import STAND_IN, ls_of, rec_of, run
 from told import step_line
@@ -40,8 +40,7 @@ def made(tmp_path, monkeypatch, name, pb="other-pb", folder=False, at_uninstall=
     home = top / "home"
     (home / ".claude").mkdir(parents=True)
     (top / "bin").mkdir()
-    (top / "bin" / "claude").write_text(STAND_IN)
-    (top / "bin" / "claude").chmod(0o755)
+    stand_in_claude(top / "bin", STAND_IN)
     path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", path)

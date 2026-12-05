@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH, SHORT_TMP
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, unreadable
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -566,11 +566,11 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
     os.chmod(home, 0o700)                                                             # a 700 home keeps everyone out
     assert S.way_open(str(home / ".pitboard"), str(settings_file)) == []
     os.chmod(home, 0o755)
-    os.chmod(reg, 0o000)
+    give_back = unreadable(reg)
     try:
         out = S.way_open(str(home / ".pitboard"), str(settings_file))
     finally:
-        os.chmod(reg, 0o644)
+        give_back()
     assert out[0][2] == ("Claude Code's plugin registry could not be read, so the installed copy's folders were not "
                          "walked") and out[0][3] is None
 

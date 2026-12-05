@@ -17,7 +17,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
 from claude_list import LIST, found_only
 from pitboard import cli, leave as L
 
@@ -409,8 +409,7 @@ def folder(world, tmp_path, monkeypatch):
     (lane / ".claude" / "settings.local.json").write_text('{"model": "y"}\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     monkeypatch.setenv("STAND_IN_LOG", str(tmp_path / "calls.log"))
     from pitboard import folder as F

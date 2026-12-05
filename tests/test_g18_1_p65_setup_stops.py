@@ -14,7 +14,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 import modes
 from pitboard import cli, leave
@@ -71,7 +71,7 @@ def tree(top):
 
 
 def unread(home):
-    os.chmod(home / ".claude" / "settings.json", 0o000)
+    unreadable(home / ".claude" / "settings.json")
     return ("pitboard: setup: the settings file could not be read.\n"
             "  file: ~/.claude/settings.json\n"
             "  why: Permission denied\n"

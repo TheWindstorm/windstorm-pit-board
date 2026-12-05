@@ -24,7 +24,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, SHORT_TMP
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
 from pitboard import __version__, folder as F, leave as L
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
@@ -53,8 +53,7 @@ class World:
         (self.home / ".claude" / "settings.json").write_text(json.dumps(MINE))
         self.listed()
         (top / "bin").mkdir()
-        (top / "bin" / "claude").write_text(STAND_IN)
-        (top / "bin" / "claude").chmod(0o755)
+        stand_in_claude(top / "bin", STAND_IN)
         self.path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.setenv("PATH", self.path)

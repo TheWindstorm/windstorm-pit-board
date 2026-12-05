@@ -12,7 +12,7 @@ import os
 import pytest
 
 from claude_list import LIST
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
@@ -34,8 +34,7 @@ def lane(tmp_path, monkeypatch):
     (home / "dots").mkdir()
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     monkeypatch.setenv("COLUMNS", "300")

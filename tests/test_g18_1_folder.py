@@ -11,7 +11,7 @@ import tempfile
 
 import modes
 import pytest
-from conftest import IS_ROOT, _short_root
+from conftest import IS_ROOT, _short_root, stand_in_claude
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
@@ -74,8 +74,7 @@ def _world(tmp_path, monkeypatch):
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "my-line"}}')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("STAND_IN_LOG", str(tmp_path / "calls.log"))
     monkeypatch.setenv("HOME", str(home))
