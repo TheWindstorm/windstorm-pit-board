@@ -19,13 +19,16 @@ gives Windows its own form of the step, this parse follows it: the Windows form'
 import json
 import os
 import shlex
+import shutil
 import subprocess
+import sys
 
 import pytest
 
 from pitboard import folder as F
 from pitboard import leave as L
 from pitboard import setup as S
+from pitboard import winline as W
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, a_folder_of, everything, link, run, world  # noqa: F401
 
 PREFIX = "\\\\?\\"
@@ -95,7 +98,11 @@ def test_G18_1_P205_a_link_read_with_the_long_path_prefix_names_the_folder_as_th
     if road != "its .claude a link":
         return
     # the step it hands, taken as printed: the plugin goes off where the person set it up, and nowhere else
-    r = subprocess.run(["bash", "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
+    # in the shell it is written for: on Windows that is Git Bash, found as Claude Code finds it (a bare bash there
+    # can be WSL's launcher, a different system: seen at 0d38e10, "no installed distributions", nothing run)
+    sh = W.git_bash() if sys.platform == "win32" else shutil.which("bash")
+    assert sh, "no Git Bash (on Windows) or bash to take the step in: the step cannot be read as taken"
+    r = subprocess.run([sh, "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, timeout=60, cwd=str(home))
     out = r.stdout + r.stderr
     after = settings_files(home)
