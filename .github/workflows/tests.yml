@@ -84,6 +84,40 @@ jobs:
           COLUMNS: "4096"
       # P67: pytest exits 0 when a test ends its process early (os._exit(0)); the report holds every collected test.
       - run: python -I tests/report_check.py report.xml tests/
+  test-windows:
+    # 2026-12-03: Windows is a first-class platform. GitHub's own Windows runner, named (never latest),
+    # Windows' own CPython, native, not WSL; a stock Windows on every run. A test that cannot run on Windows is marked
+    # with its reason, never silently skipped, and the report check counts it.
+    name: test (windows-2025, ${{ matrix.python }})
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python --version && python -c "import os, sys; print(os.name, sys.platform)"
+      # The runner's text encoding, so a green job can be read against a Windows that runs in cp1252: values only.
+      - run: |
+          python -c "import locale, os, sys; print('preferred:', locale.getpreferredencoding(False)); print('stdout:', sys.stdout.encoding); print('utf8_mode:', sys.flags.utf8_mode); print('PYTHONUTF8:', os.environ.get('PYTHONUTF8')); print('PYTHONIOENCODING:', os.environ.get('PYTHONIOENCODING'))"
+      # chcp in cmd: Git Bash, the jobs' shell, said "chcp: command not found" (no pipe here for pipefail to guard).
+      - run: chcp
+        shell: cmd
+      - run: pip install pytest
+      # Draft branch only, never to merge: the W-SEGMENT test files by their paths alone (the W-SEGMENT head), because the whole
+      # suite does not collect on Windows on windows-0-1-6 (P193). Their own step, so the result is read by name. Base
+      # temp is the runner's own temp folder, outside the account's home, which the suite's guard watches.
+      - name: W-SEGMENT files by their paths alone
+        run: python -m pytest -v -rA -o console_output_style=classic --basetemp "$RUNNER_TEMP/wseg" --junitxml=report-wseg.xml tests/test_g10_5_p191_the_status_line_on_windows.py tests/test_g18_1_p180_no_folder_command_reaches_a_process_check_on_windows.py tests/test_g18_1_w_kill_no_windows_road_sends_a_signal.py
+        env:
+          COLUMNS: "4096"
+      - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
+        env:
+          COLUMNS: "4096"
+      - run: python -I tests/report_check.py report.xml tests/
   skills:
     # G9.5: the skill format gate (check C15). A gh without `skill` gets the pinned release.
     runs-on: ubuntu-24.04
