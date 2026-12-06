@@ -2593,6 +2593,18 @@
    "test": "",
    "proven": "",
    "issue": "291"
+  },
+  {
+   "id": "P213",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, read in the README and the code, not seen on a machine. The README said, with no system named, that a settings file setup makes new is mode 600 (your account and this computer's administrators can read and change it), and that the status line keeps one small file per session in the home's state folder, mode 600. On Windows Pit Board sets no mode: a new file takes the access list its folder hands down, which Pit Board neither sets nor reads, and setup's own printed words say so there (P188); the README did not. FALSE: on Windows the README's two sentences are not so; nothing is lost. Read in 0.1.5's code (98b24c5), not seen on a machine: setup's plan asks for os.getuid, which Windows has not, before it writes anything, so 0.1.5's setup makes no settings file on Windows and sets up no status line there, and neither sentence is reached.",
+   "promise": "Every README sentence that says mode 600 names Linux and macOS, and one sentence says that on Windows who can open the files Pit Board makes is set by the access list each folder hands down, which Pit Board neither sets nor reads, and that the umask checks run on Linux and macOS only.",
+   "test": "test_G18_1_P213_every_mode_600_in_the_readme_names_its_systems_and_windows_is_said_once",
+   "proven": "",
+   "issue": "292"
   }
  ],
  "declined": [
