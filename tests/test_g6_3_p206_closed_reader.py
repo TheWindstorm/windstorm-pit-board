@@ -74,6 +74,10 @@ def _closed(w, argv, stdin="", floor=False, both=False):
 def _no_stream(w, argv, stdin="", floor=False, both=False):
     """(exit code, stderr) with stdout (and, with both, stderr) closed before the program starts, as with
     `pitboard board --plain >&-`: Python finds no stream there at all and sys.stdout is None."""
+    return _no_stream_cmd(w, _cmd(*argv, floor=floor), stdin=stdin, both=both)
+
+
+def _no_stream_cmd(w, cmd, stdin="", both=False):
     err, inp = w["tmp"] / "err.txt", w["tmp"] / "in.txt"
     inp.write_bytes(stdin.encode("utf-8"))
     with open(inp, "rb") as i, open(err, "wb") as e:
@@ -85,13 +89,13 @@ def _no_stream(w, argv, stdin="", floor=False, both=False):
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESTDHANDLES
             si.hStdInput, si.hStdOutput, si.hStdError = hin, 0, (0 if both else herr)
-            p = subprocess.run(_cmd(*argv, floor=floor), env=w["env"], cwd=str(w["tmp"]), startupinfo=si,
+            p = subprocess.run(cmd, env=w["env"], cwd=str(w["tmp"]), startupinfo=si,
                                close_fds=False, timeout=60)
         else:
             def shut(fds=(1, 2) if both else (1,)):
                 for fd in fds:
                     os.close(fd)
-            p = subprocess.run(_cmd(*argv, floor=floor), stdin=i, stderr=e, env=w["env"], cwd=str(w["tmp"]),
+            p = subprocess.run(cmd, stdin=i, stderr=e, env=w["env"], cwd=str(w["tmp"]),
                                preexec_fn=shut, timeout=60)
     with open(err, encoding="utf-8", errors="replace") as f:
         return p.returncode, ("" if both else f.read())
@@ -160,6 +164,24 @@ def test_G6_3_P206_a_hook_whose_stdout_was_closed_before_it_started_still_exits_
     event, stdin, writes = hook
     got, err = _no_stream(world, ("hook", event), stdin=stdin, both=both)
     assert (got, err) == (0, ""), (event, err)
+
+
+PROBE = ("import sys; out, err = sys.stdout is None, sys.stderr is None; "
+         "err or sys.stderr.write('stdout None at its start: %s\\n' % out); sys.exit((not out) + 2 * (not err))")
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["stdout-closed-fd", "both-closed-fd"])
+def test_G6_3_P206_a_child_started_by_the_closed_before_road_finds_no_stream_there(tmp_path, both):
+    """The probe under the cases above: a Python child started by _no_stream's own road (on Windows, STARTUPINFO
+    with no handle in its place) finds sys.stdout None at its start, and with both sys.stderr None too, so those
+    cases test a stream closed before the run and not a stream Windows gave anyway. Its exit code says which was
+    None (1 = stdout had a stream, 2 = stderr had one); with stderr there it also says so in words."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PITBOARD_", "CLAUDE"))}
+    got, err = _no_stream_cmd({"env": env, "tmp": tmp_path}, [sys.executable, "-I", "-c", PROBE], both=both)
+    if both:
+        assert got == 0, "the child's start: stdout None %s, stderr None %s" % (not got & 1, not got & 2)
+    else:
+        assert (got, err.strip()) == (2, "stdout None at its start: True"), (got, err)
 
 
 def _source(path, names=("QuietStream", "quiet_streams", "end_with")):
