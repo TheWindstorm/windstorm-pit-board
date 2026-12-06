@@ -27,6 +27,9 @@ from conftest import IS_ROOT
 
 from pitboard import cli, lane, leave, page as page_module
 from told import told
+import winform as W
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(leave.__file__)))   # the running copy
 
 A = ("00000000-0000-4000-8000-000000000188", "API Server")
 B = ("00000000-0000-4000-8000-000000000189", '<i>Web</i> & "Shop"')
@@ -65,6 +68,15 @@ def run(*argv, stdin="", code=0):
         cli.sys.stdin = real
     assert got == code, (argv, got, out.getvalue(), err.getvalue())
     return out.getvalue() + err.getvalue()
+
+
+def own_line(launch, word):
+    """The person's `page` line: on Linux and macOS the word (the home's copy, or a bare pitboard); on Windows (P184,
+    P216) Python by its full path on that launch.py, in each shell's own form, by the rule written on its own in
+    winform.py."""
+    if os.name == "nt":
+        return W.said([[sys.executable, "-I", launch, "page"]], leave.NO_CMD_LINE)
+    return word + " page"
 
 
 def lane_of(who):
@@ -370,12 +382,15 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     out = run("add", "--lane", a, "--title", "Second ask?", "--suggested", "yes")       # a write holds, whatever is there
     if blocks:                                                 # a home with its own copy: the person's line names it
         copy = os.path.join(str(home), "bin", "pitboard")
-        os.makedirs(os.path.dirname(copy), exist_ok=True)
-        open(copy, "w").close()
+        launch = os.path.join(str(home), "pitboard", "launch.py")   # on Windows (P184, P216) the copy a line runs
+        for f in (copy, launch):
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            open(f, "w").close()
         got = told(run("page", code=1))
-        if not got or got[1] != leave._shell(copy) + " page":
+        if not got or got[1] != own_line(launch, leave._shell(copy)):
             faults.append(f"{which}: with the home's own copy there, the step is not typed from it: {got!r}")
-        os.remove(copy)
+        for f in (copy, launch):
+            os.remove(f)
     if not out.startswith("A2") or "Second ask?" not in run("list", "--lane", a):
         faults.append(f"{which}: an add did not hold: {out!r}")
     seg = run("status", "--lane", a, stdin="{}")
@@ -386,7 +401,8 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
             faults.append(f"{which}: the status line links to a page that is not Pit Board's, or does not name the command: {seg!r}")
         named = mine.get("a link named views") or mine["asks.html that is the person's own file"]
         got = told(said)                                       # P20: the step, in the numbered block printed last
-        if named not in lines or not got or got[1] != "pitboard page" or "Move it somewhere else" not in got[0][-1]:
+        bare = own_line(os.path.join(ROOT, "pitboard", "launch.py"), "pitboard")   # no copy: the running one
+        if named not in lines or not got or got[1] != bare or "Move it somewhere else" not in got[0][-1]:
             faults.append(f"{which}: `pitboard page` does not name the entry on a line of its own with the one step: {said!r}")
     else:
         if not LINK.search(seg) or "not known as Pit Board's own: pitboard page" not in seg:

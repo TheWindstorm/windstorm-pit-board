@@ -8,9 +8,14 @@ Windows shell runs. Read in the code: setup's way back, the page line, uninstall
 lines (cd DIR && ...) had no Windows form either.
 
 The cure, ruled by the skill's owner on 2026-12-06: one builder for every person's line (leave.Steps). On Windows it
-gives Python by its full path on the home's own launch.py (P184's road), one command a line, each line in the quoting
-of the shell it is for: PowerShell's first, then Command Prompt and Git Bash together, or each on its own where a word
-needs Git Bash's own form; a word holding % gets no Command Prompt line, and one sentence says so.
+gives Python by its full path on the home's own launch.py (P184's road), each line in the quoting of the shell it is
+for: PowerShell's first, then Command Prompt and Git Bash together, or each on its own where a word needs Git Bash's
+own form; a word holding % gets no Command Prompt line, and one sentence says so.
+
+Read in the project's CI on Windows (run 47678806248), ruled the same day: with one command a line, a block pasted
+whole ran Pit Board's uninstall --apply after claude's own uninstall had failed, and claude after a failed pushd
+(P158's gap). A step whose later commands wait on the earlier ones is ONE line in each shell, chained: A && B in
+Command Prompt and Git Bash, A; if ($?) { B } in PowerShell 5.1 and 7.
 
 Three parts. The forms, for each world, on every system. Each road that prints a line uses the builder, with Windows
 stood in (os.name, sys.platform) around the code only. On the Windows leg, each line is RUN in each shell, and what
@@ -27,6 +32,9 @@ import types
 
 import pytest
 
+import winform as W
+from test_g18_1_folder import PLUGIN
+from conftest import with_python
 from pitboard import cli, leave as L, setup as S, store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,14 +102,20 @@ def test_G18_P216_each_shell_gets_its_own_literal_form_powershell_first(world):
     assert "&&" not in step and "||" not in step and "bin\\pitboard" not in step
 
 
-def test_G18_P216_a_step_more_commands_says_each_on_its_own_line_and_then_adds_one_whole():
-    folder = win_path("space", "work")
-    first = L.Steps([["pushd", folder], ["claude", "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope",
-                                         "local"]])
-    more = first.then([EXE, "-I", win_path("space", "pb", "pitboard", "launch.py"), "uninstall", "--apply"])
+@pytest.mark.parametrize("world", sorted(WORLDS))
+def test_G18_P216_a_step_of_more_commands_is_one_chained_line_in_each_shell_and_then_adds_one_whole(world):
+    folder = win_path(world, "work")
+    cmds = [["pushd", folder], ["claude", "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope", "local"]]
+    first = L.Steps(cmds)
+    again = [EXE, "-I", win_path(world, "pb", "pitboard", "launch.py"), "uninstall", "--apply"]
+    more = first.then(again)
+    assert more == W.said(cmds + [again], L.NO_CMD_LINE), more                  # the rule, written on its own
     got = forms(more)
-    assert [len(v) for v in got.values()] == [3, 3], more
-    assert got[PS_LABEL][2].endswith("uninstall --apply") and got[BOTH_LABEL][2].endswith("uninstall --apply")
+    assert all(len([x for x in v if x != L.NO_CMD_LINE]) == 1 for v in got.values()), more   # one line a shell
+    assert got[PS_LABEL][0].endswith(" uninstall --apply } }") and got[PS_LABEL][0].count("; if ($?) { ") == 2, more
+    for label in (BOTH_LABEL, CMD_LABEL, BASH_LABEL):
+        if label in got:
+            assert got[label][0].count(" && ") == 2 and got[label][0].endswith(" uninstall --apply"), more
     assert str(more) == str(L.Steps(first.cmds + [more.cmds[2]]))
 
 
@@ -182,10 +196,10 @@ def test_G18_P216_a_folders_line_left_for_later_on_windows_adds_the_uninstall_as
         c = L.Census()
         c.left = [("Done: x. ", by_hand, True, False)]
         (text, line), = L.left_items(c, [pb])
-    assert "&&" not in line and line.split("\n")[0] == PS_LABEL, line
+    assert line.split("\n")[0] == PS_LABEL, line
     again = [sys.executable, "-I", os.path.join(pb, "pitboard", "launch.py"), "uninstall", "--apply"]
-    assert line == L.Steps(cmds + [again]), line
-    assert forms(line)[PS_LABEL][-1].endswith("uninstall --apply")
+    assert line == W.said(cmds + [again], L.NO_CMD_LINE), line                 # one chained line in each shell
+    assert forms(line)[PS_LABEL] == [W.ps_chained([W.ps(c) for c in cmds + [again]])], line
 
 
 # ------------------------------------------------------------------ each line run in each shell (the Windows leg)
@@ -258,7 +272,7 @@ def test_G18_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_
     raw = r.stdout
     assert r.returncode == 0, raw + r.stderr
     assert str(pb).encode("utf-8") in raw, raw              # the pipe carries UTF-8, as a 65001 console shows it
-    out = raw.decode("utf-8")
+    out = raw.decode("utf-8").replace("\r\n", "\n")         # Windows ends each line on the pipe with \r\n
     tail = out.split("keeps your asks.", 1)[1].split("\n")[1:]
     back = forms("\n".join(x[4:] for x in tail if x.startswith("    ")))
     assert list(back)[0] == PS_LABEL, out
@@ -276,3 +290,78 @@ def test_G18_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_
     said = _run_in(shell, exe, line, env, str(tmp_path))
     assert f"gone: {pb}\\config.json" in said and f"gone: {pb} (Pit Board's home" in said, said  # the home, whole
     assert not pb.exists()
+
+
+# ------------------------------------------------------------------ a chained step, run in each shell (the Windows leg)
+# The ruling's worlds for a step whose later commands wait on the earlier ones (P158's gap), taken from the whole
+# uninstall's own printed step (pushd the folder, claude's uninstall, Pit Board's uninstall again):
+# claude's uninstall fails (exit 1): Pit Board's uninstall never runs, the home is still there;
+# pushd to a folder that is gone: claude never runs;
+# all three end well: Pit Board's uninstall runs, its files are gone;
+# claude writes to stderr and ends 0: the chain goes on as for "all succeed" (the trap the skill's owner named for Windows
+# PowerShell 5.1, where a program's stderr can turn $? false).
+CHAIN_WORLDS = ("claude fails", "pushd to a folder that is gone", "all succeed", "stderr and exit 0")
+
+
+@pytest.fixture
+def uninstall_world(tmp_path, monkeypatch):
+    from test_g18_1_folder import _world
+    return _world(tmp_path, monkeypatch)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the chained forms are "
+                    "read on every system above")
+@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("world", CHAIN_WORLDS)
+def test_G18_P216_on_windows_a_chained_step_runs_each_part_only_after_the_one_before_ended_well(
+        uninstall_world, tmp_path, monkeypatch, world, shell):
+    from conftest import stand_in_claude
+    from test_g18_1_folder import STAND_IN, run as folder_run
+    exe = _shells()[shell]
+    assert exe, f"{shell} is not on this Windows; the promise names it, so this line was not run in it"
+    home, pb, lane = uninstall_world
+    warn = STAND_IN.replace("import json, os, sys\n", "import json, os, sys\nif os.environ.get('PB216_STDERR'):\n"
+                            "    sys.stderr.write('stand-in: a warning, and the work goes on\\n'); sys.stderr.flush()\n", 1)
+    assert warn != STAND_IN
+    stand_in_claude(tmp_path / "bin", warn)
+    rc, _, err = folder_run("setup", "--folder", str(lane), "--apply")
+    assert rc == 0, err
+    monkeypatch.setenv("STAND_IN_FAIL", "1")                    # the uninstall that leaves the step
+    rc, out, err = folder_run("uninstall", "--apply")
+    assert rc == L.INCOMPLETE and (pb / "bin" / "pitboard").exists(), out + err
+    printed = (out + err).rstrip("\n").split("\n")
+    block = []
+    while printed and printed[-1].startswith("    "):
+        block.insert(0, printed.pop()[4:])
+    got = forms("\n".join(block))
+    line = _form_for(shell, got)
+    assert line and len(line) == 1, block                      # one line in each shell
+    assert line[0].count(" && " if shell in ("cmd", "bash") else "; if ($?) { ") == 2, line
+
+    env = dict(os.environ)
+    env.pop("STAND_IN_FAIL", None)
+    if world == "claude fails":
+        env["STAND_IN_FAIL"] = "1"
+    elif world == "stderr and exit 0":
+        env["PB216_STDERR"] = "1"
+    elif world == "pushd to a folder that is gone":
+        shutil.move(str(lane), str(lane) + "-moved")
+    if shell == "bash":                                        # Git Bash finds a program by its name alone: a sh one
+        sh = tmp_path / "bash-bin"
+        sh.mkdir()
+        (sh / "claude").write_text('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (
+            sys.executable.replace("\\", "/"), str(tmp_path / "bin" / "claude_stand_in.py").replace("\\", "/")),
+            newline="\n")
+        env["PATH"] = str(sh) + os.pathsep + env["PATH"]
+    log = tmp_path / "calls.log"
+    log.write_text("")
+    said = _run_in(shell, exe, line, with_python(env), str(home))
+    calls = log.read_text()
+    ran = f"plugin uninstall {PLUGIN} --scope local" in calls
+    gone = not (pb / "bin" / "pitboard").exists()
+    if world == "claude fails":
+        assert ran and not gone, f"Pit Board's uninstall ran after claude's had failed\n{said}\n{calls}"
+    elif world == "pushd to a folder that is gone":
+        assert not ran and not gone, f"claude ran after pushd had failed\n{said}\n{calls}"
+    else:
+        assert ran and gone, f"the chain stopped where every part ended well ({world})\n{said}\n{calls}"

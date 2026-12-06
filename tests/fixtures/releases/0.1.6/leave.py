@@ -2278,11 +2278,11 @@ def no_claude(census, homes, cmd, where=None):
         on_path = []
     cd = f"cd {_shell(where)} && " if where else ""
     if place and os.path.dirname(place) not in [d.rstrip(os.sep) or os.sep for d in on_path]:
-        if os.name == "nt":                                   # P184: one command a line, no &&, no ~; pushd, as
-            steps = ([["pushd", os.path.abspath(where)]] if where else []) + [   # cd keeps cmd's drive
+        if os.name == "nt":                                   # P184: no ~, pushd (cd keeps cmd's drive); P216:
+            steps = ([["pushd", os.path.abspath(where)]] if where else []) + [   # one chained line in each shell
                 [place] + shlex.split(cmd)[1:], _again_argv(homes) + ["uninstall", "--apply"]]
-            return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until these are "
-                    f"run, one after the other:\n{_win_steps(steps)}", INCOMPLETE)
+            return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until this is "
+                    f"run:\n{_win_steps(steps)}", INCOMPLETE)
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
                 f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
     if place or why:
@@ -2345,14 +2345,27 @@ def _bash_line(argv):
     return " ".join(w if _plain(i, w) else "'" + w.replace("'", "'\\''") + "'" for i, w in enumerate(argv))
 
 
+def _ps_chain(lines):
+    """P216 (P158's gap): PowerShell's commands as one line, each after the first run only when the one before ended
+    well: A; if ($?) { B; if ($?) { C } }. Windows PowerShell 5.1 has no &&."""
+    out = lines[-1]
+    for line in reversed(lines[:-1]):
+        out = f"{line}; if ($?) {{ {out} }}"
+    return out
+
+
 def _win_steps(cmds):
-    """P184, P216: the lines of a step on Windows, one command a line, each program by its full path, run in the
-    order given; nothing joined by && or ||, no VAR= prefix. Each line is given in the quoting of the shell it is for,
-    each set under its shell's name, PowerShell's first (what Windows Terminal opens): then Command Prompt and Git
-    Bash together, or each on its own where a word needs Git Bash's own form, or Git Bash alone with one sentence
-    where a word holds a % or a ". Where no word needs quotes in any shell, the lines are given once, unlabelled."""
+    """P184, P216: a step on Windows, each program by its full path, no VAR= prefix. A step of more than one command
+    is ONE line in each shell, each command after the first run only when the one before ended well (a paste of the
+    whole never takes the home off after the plugin's uninstall failed, nor runs claude after a failed pushd):
+    A && B in Command Prompt and Git Bash, A; if ($?) { B } in PowerShell. Each line is given in the quoting of the
+    shell it is for, each set under its shell's name, PowerShell's first (what Windows Terminal opens): then Command
+    Prompt and Git Bash together, or each on its own where a word needs Git Bash's own form, or Git Bash alone with
+    one sentence where a word holds a % or a ". Where the line is the same in every shell, it is given once,
+    unlabelled."""
     cmds = [[str(w) for w in c] for c in cmds]
     ps, cmd, bash = ([f(c) for c in cmds] for f in (_ps_line, _cmd_line, _bash_line))
+    ps, cmd, bash = [_ps_chain(ps)], [" && ".join(cmd)], [" && ".join(bash)]
     if ps == cmd == bash:
         return "\n".join(ps)
     quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)]
