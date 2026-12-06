@@ -46,7 +46,7 @@ jobs:
       # each test ran. Never with -q (it cancels -v); -rA is not enough (it folds skips into one line without names).
       # pytest drops a skip's reason that does not fit the terminal (80 columns on CI, and some test IDs are long):
       # COLUMNS gives the room, and the classic style has no progress column, so lines are not padded to that width.
-      - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
+      - run: python -m pytest -v -rs -o console_output_style=classic --junitxml=report.xml tests/
         env:
           COLUMNS: "4096"
       # P67: pytest exits 0 when a test ends its process early (os._exit(0)); the report holds every collected test.
@@ -79,7 +79,7 @@ jobs:
       # each test ran. Never with -q (it cancels -v); -rA is not enough (it folds skips into one line without names).
       # pytest drops a skip's reason that does not fit the terminal (80 columns on CI, and some test IDs are long):
       # COLUMNS gives the room, and the classic style has no progress column, so lines are not padded to that width.
-      - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
+      - run: python -m pytest -v -rs -o console_output_style=classic --junitxml=report.xml tests/
         env:
           COLUMNS: "4096"
       # P67: pytest exits 0 when a test ends its process early (os._exit(0)); the report holds every collected test.
@@ -107,7 +107,7 @@ jobs:
       - run: chcp
         shell: cmd
       - run: pip install pytest
-      - run: python -m pytest -v -o console_output_style=classic --junitxml=report.xml tests/
+      - run: python -m pytest -v -rs -o console_output_style=classic --junitxml=report.xml tests/
         env:
           COLUMNS: "4096"
       - run: python -I tests/report_check.py report.xml tests/
