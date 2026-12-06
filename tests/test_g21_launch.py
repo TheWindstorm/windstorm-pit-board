@@ -213,7 +213,16 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # P195's same-source test (+18 lines); P206: a line into a reader that already stopped still ends with its own
     # code, so the launcher wraps its two streams before the floor line, with the class leave.py carries, held the
     # same by P206's own test, and it takes only a reader that stopped, by errno's numbers (+76 lines), and a stream
-    # closed before the run gets a writer on os.devnull (rule 55 (g), +6 lines)
+    # closed before the run gets a writer on os.devnull (rule 55 (g), +6 lines).
+    # Why 510 is the line (fixed 2026-12-06 by the skill's owner): the stable copy keeps no bytecode (P37), so every
+    # hook call and every status line redraw compiles this file anew. On the pilot machine, a desktop Linux machine
+    # with Python 3.12, that compile took about 7 microseconds of CPU per line (CPU time, median of 300: 3.44 ms at 499
+    # lines), so 510 lines is about 3.5 ms, about 7% of Part 9's 50 ms target for the status segment. That share is
+    # the pilot's, not everyone's: a slower laptop, or Python 3.9's slower compiler, pays more per line. On the
+    # Windows test laptop: not yet timed (owed before 0.1.6's tag). Reaching the line means the next launcher code
+    # either moves something out of the launcher into code that loads only when it is needed (cli, leave), or comes
+    # with the skill's owner's word to raise the line, with the new compile time, measured the same way, and its new
+    # share of the 50 ms in the same commit. The line never moves to follow the file.
     assert len(src.splitlines()) < 510
 
 
