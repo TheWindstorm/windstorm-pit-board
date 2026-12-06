@@ -23,6 +23,7 @@ import sys
 
 from conftest import IS_ROOT, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY
 
+import capped
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
 
@@ -131,8 +132,7 @@ def kept(w, data, shell=("sh",), shown=None, **env):
             return out, starts
         if times[-1] < S.STATUS_CAP_SECONDS:
             break                                        # not cut at the cap: nothing to try again
-    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries, times "
-                         + ", ".join(f"{x:.2f} s" for x in times))
+    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries; {capped.cut_or_not(times)}")
 
 
 def hold_first_run(w, seconds=10):
@@ -159,14 +159,17 @@ def until_quiet(w, data, shell=("sh",), tries=5, **env):
     again until an input written in the same second as its start lies in an earlier second. That is the safe side:
     it costs a run, never shows an old count. From the second Pit Board run on, each try waits for the next whole
     second."""
+    times = []
     for i in range(tries):
+        t = time.monotonic()
         out, starts = redraw(w, data, shell, **env)
         if starts == ["cat", "date"]:
             return out
+        times.append(time.monotonic() - t)
         assert "python3" in starts, starts
         if i:
             time.sleep(1.02 - time.time() % 1)
-    raise AssertionError(f"never quiet: {starts}")
+    raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
 
 
 def settle(w, data, shell=("sh",), **env):

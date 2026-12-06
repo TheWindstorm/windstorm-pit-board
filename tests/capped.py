@@ -39,3 +39,13 @@ def again_while_cut(call, has_part):
             return out                                   # not cut at the cap: the tree's own answer
     raise AssertionError(f"Pit Board's part was never printed: {len(times)} tries, each cut at the cap; times "
                          + ", ".join(f"{x:.2f} s" for x in times))
+
+
+def cut_or_not(times):
+    """What a failure says of its redraws' times, so a red under load names its cause: every one cut at the wrapper's
+    cap (Pit Board's run did not end in time, and a cut run keeps no segment), or not (the tree's own answer)."""
+    each = ", ".join(f"{x:.2f} s" for x in times)
+    if times and all(x >= S.STATUS_CAP_SECONDS for x in times):
+        return (f"every redraw that ran Pit Board was cut at the wrapper's {S.STATUS_CAP_SECONDS} s cap (a busy "
+                f"machine; a cut run keeps no segment, so the next redraw runs it again); times {each}")
+    return f"not every redraw was cut at the cap, so this is the tree's own answer; times {each}"

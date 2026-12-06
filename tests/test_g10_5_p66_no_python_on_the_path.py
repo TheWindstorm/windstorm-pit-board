@@ -16,6 +16,7 @@ import time
 
 import pytest
 
+import capped
 from conftest import SH_WRAPPER_ONLY
 from pitboard import __version__, cli, lane as L
 
@@ -92,13 +93,16 @@ def redraw(w, path="whole", shell=("sh",)):
 
 def kept(w):
     """Redraw with the whole PATH until the segment is kept and shown with no Python; returns its bytes."""
+    times = []
     for i in range(6):
+        t = time.monotonic()
         out, starts = redraw(w)
         if "python3" not in starts and "python" not in starts:
             return out
+        times.append(time.monotonic() - t)
         if i:
             time.sleep(1.02 - time.time() % 1)
-    raise AssertionError(f"never quiet: {starts}")
+    raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
 
 
 def past_its_time(w):
@@ -148,6 +152,6 @@ def test_G10_5_P66_the_line_stands_where_the_segment_stands_beside_the_persons_o
 
 
 def test_G10_5_P66_control_with_python3_the_line_is_never_said(world):
-    for _ in range(3):
-        out, starts = redraw(world)
+    for _ in range(3):                    # a redraw the cap cut (a busy machine) shows no count: made again, said
+        out = capped.again_while_cut(lambda: redraw(world)[0], lambda o: b"1 ask" in o)
         assert b"could not start" not in out and b"1 ask" in out, out
