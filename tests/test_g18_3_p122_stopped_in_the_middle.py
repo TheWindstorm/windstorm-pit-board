@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, with_python
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -83,7 +83,7 @@ def step_of(text):
 
 def take(line, home):
     """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH."""
-    r = subprocess.run(["bash", "-c", line], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"},
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
     return r.returncode, r.stdout + r.stderr
 

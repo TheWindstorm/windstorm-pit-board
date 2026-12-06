@@ -20,6 +20,8 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from conftest import SHORT_TMP
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
 # The nested run's limit. 2 x 113.8 s x after/before gives 551 s: 113.8 s is a whole run on a slow Mac with 55 names
@@ -103,9 +105,40 @@ def always_skipped(tests_dir):
     return out
 
 
+# Where the gate's own folder is made: the system's temporary folder, except on Windows, which keeps it inside the
+# home the suite's watch guards (P193); there this run's own folder (conftest.SHORT_TMP).
+GATE_TMP = None if os.name != "nt" else SHORT_TMP
+
+
+def _system32(name):
+    """A Windows system program by its full path, never by its bare name."""
+    return os.path.join(os.environ["SystemRoot"], "System32", name)
+
+
+def _pid_on_windows(pid):
+    """Is this process id running, read by Windows' own tasklist: "gone", "still there" or "could not be read"."""
+    try:
+        r = subprocess.run([_system32("tasklist.exe"), "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "could not be read"
+    if r.returncode != 0:
+        return "could not be read"
+    rows = [ln for ln in r.stdout.splitlines() if ln.startswith('"')]
+    return "still there" if any(ln.split('","')[1:2] == [str(pid)] for ln in rows) else "gone"
+
+
 def _stop(p):
     """Stop the child: its whole process group when it leads its own, else only the child by its exact
-    process id. Never the suite's group (or a person's shell), even if the new session did not take."""
+    process id. Never the suite's group (or a person's shell), even if the new session did not take.
+    On Windows, which has no process groups, the child's own tree by its exact process id (taskkill /T, by its
+    full path); its exit is read: 0, or 128 (not found: it had ended), and anything else fails here."""
+    if os.name == "nt":
+        r = subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode in (0, 128), f"taskkill ended {r.returncode}: {r.stdout}{r.stderr}"
+        p.communicate()
+        return
     try:
         group = os.getpgid(p.pid)
     except ProcessLookupError:
@@ -117,9 +150,14 @@ def _stop(p):
     p.communicate()
 
 
+FAILED_LINES = 40                                               # P209: what a failed inner case carries
+
+
 def runner_outcomes(root, names, seconds=RUN_SECONDS):
     """Plan 1.20: what the test runner itself reports for each name, from its own JUnit report:
-    {name: ("passed",) | ("skipped", reason) | ("failed",)}. A name the runner does not collect is absent.
+    {name: ("passed",) | ("skipped", reason) | ("failed", its last lines)}. A name the runner does not collect is absent.
+    P209: a failed case carries the last FAILED_LINES lines of what the runner said of it (its traceback), so a red seen
+    only in this inner run says its own cause, never the bare word "fails".
     Runs only those tests (never the gate), in its own process group with a time limit, and leaves
     nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
     if not names:
@@ -127,7 +165,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     if os.environ.get(INNER) and os.path.realpath(root) == os.path.realpath(ROOT):
         raise RuntimeError("the promise gate does not run itself again")
     out, cases = {}, collections.defaultdict(list)
-    with tempfile.TemporaryDirectory(prefix="pitboard-gate-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
         report = os.path.join(tmp, "report.xml")
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
                f"--junitxml={report}", f"--basetemp={os.path.join(tmp, 'base')}", "-k", " or ".join(sorted(names)),
@@ -148,8 +186,10 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
             if base not in names:
                 continue
             skipped = case.find("skipped")
-            if case.find("failure") is not None or case.find("error") is not None:
-                cases[base].append(("failed",))
+            bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
+            if bad:
+                said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
+                cases[base].append(("failed", "\n".join(said[-FAILED_LINES:])))
             elif skipped is not None:
                 cases[base].append(("skipped", (skipped.get("message") or "").strip()))
             else:
@@ -279,8 +319,8 @@ def unbuilt_problems(w):
         if got is None:
             out.append(f"{r['id']}: its test {t} is not one the test runner collects (renamed, in a string, "
                        "under a helper, or missing)")
-        elif got[0] == "failed":
-            out.append(f"{r['id']}: its test {t} fails")
+        elif got[0] == "failed":                                      # P209: with its own last lines, when read
+            out.append(f"{r['id']}: its test {t} fails" + (f", its last lines:\n{got[1]}" if got[1:] and got[1] else ""))
         elif got[0] == "skipped" and got[1] in NO_REASON:
             out.append(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
@@ -520,6 +560,8 @@ def test_G21_14_the_gate_counts_only_tests_the_runner_runs(tmp_path):
     root = _scratch(tmp_path)
     names = {f"test_G1_1_{n}" for n in SCRATCH_NAMES}
     got = runner_outcomes(str(root), names)
+    assert got["test_G1_1_fails"][0] == "failed" and "assert False" in got["test_G1_1_fails"][1], got   # P209
+    got["test_G1_1_fails"] = ("failed",)                                         # the rest of the check, as before
     assert got == {"test_G1_1_real": ("passed",), "test_G1_1_skipped_for_a_reason": ("skipped", "another system"),
                    "test_G1_1_skipped_bare": ("skipped", "unconditional skip"),
                    "test_G1_1_skipped_always_with_a_reason": ("skipped", "later"),
@@ -537,21 +579,47 @@ def test_G21_14_the_gate_counts_only_tests_the_runner_runs(tmp_path):
     assert not_run_here(w) == ["skipped_for_a_reason: its test test_G1_1_skipped_for_a_reason was not run here (another system)"]
 
 
+def test_G21_14_P209_a_failing_inner_run_carries_its_tests_last_40_lines(tmp_path):
+    """P209: a test the inner run sees fail (made to fail here on purpose, its words 60 numbered lines) is named by the
+    gate with the last 40 lines the runner said of it, so a red seen only there is read by its own cause."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_scratch.py").write_text(
+        'def test_G1_1_says_why():\n'
+        '    assert False, "\\n".join(f"cause line {i:02d}" for i in range(60))\n')
+    got = runner_outcomes(str(tmp_path), {"test_G1_1_says_why"})["test_G1_1_says_why"]
+    assert got[0] == "failed" and len(got) == 2, f"the inner run kept no lines of the failure: {got}"
+    lines = got[1].splitlines()
+    assert len(lines) == FAILED_LINES == 40, lines
+    assert "cause line 59" in got[1] and "cause line 00" not in got[1], got[1]     # the last 40, not the first
+    w = {"doc": {"rows": [{"id": "PX", "codon": "G1.1", "ship_in": "0.1.0", "promise": "x", "test": "test_G1_1_says_why"}]},
+         "version": (0, 1, 0), "runner": {"test_G1_1_says_why": got}, "twice": [], "always_skipped": set()}
+    said = unbuilt_problems(w)
+    assert len(said) == 1 and said[0].startswith("PX: its test test_G1_1_says_why fails, its last lines:\n"), said
+    assert said[0].endswith(got[1]) and "cause line 59" in said[0], said
+
+
 def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, monkeypatch):
     root = _scratch(tmp_path)
     pids = tmp_path / "pids"
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
-    before = set(os.listdir(tempfile.gettempdir()))
+    where = GATE_TMP or tempfile.gettempdir()
+    before = set(os.listdir(where))
     with pytest.raises(AssertionError, match="did not finish in 5 s"):
         runner_outcomes(str(root), {"test_G1_1_hangs"}, seconds=5)
-    pid = int(pids.read_text().split()[0])                                       # the test that hung, a grandchild
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
-    assert [n for n in set(os.listdir(tempfile.gettempdir())) - before if n.startswith("pitboard-gate-")] == []
+    pid = int(pids.read_text().split()[0])     # the test that hung: it runs inside the child itself (pytest, one process)
+    if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
+        assert _pid_on_windows(pid) == "gone", (pid, _pid_on_windows(pid))
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+    assert [n for n in set(os.listdir(where)) - before if n.startswith("pitboard-gate-")] == []
 
 
 def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp_path):
     """If the child did not get its own process group, only the child is stopped, by its exact process id."""
+    if os.name == "nt":
+        pytest.skip("Windows has no process groups: there _stop ends the child's own tree by its process id, which "
+                    "never holds the suite, its parent; the time-limit test holds that road on Windows")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))                   # P51: never the real home, even to sleep
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE)  # suite's group
     groups = []

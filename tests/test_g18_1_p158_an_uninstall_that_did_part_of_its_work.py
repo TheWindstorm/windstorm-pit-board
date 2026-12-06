@@ -12,6 +12,7 @@ import subprocess
 import pytest
 
 from pitboard import leave as L
+from conftest import claude_code_shell, with_python
 from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixture)
 
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
@@ -93,8 +94,10 @@ def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_inst
 
 def typed(step, home, tmp_path):
     """The line as a person types it, by /bin/sh, with the stand-in claude on the PATH."""
-    return subprocess.run(["/bin/sh", "-c", step.strip()], capture_output=True, text=True, timeout=60, cwd=str(home), env={
-        "HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}", "STAND_IN_LOG": str(tmp_path / "calls.log")})
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", step.strip()], capture_output=True, text=True, timeout=60,
+                          cwd=str(home), env=with_python({
+                              "HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                              "STAND_IN_LOG": str(tmp_path / "calls.log")}))
 
 
 @pytest.mark.parametrize("road", ["refuses", "another config folder", "keeps its row"])

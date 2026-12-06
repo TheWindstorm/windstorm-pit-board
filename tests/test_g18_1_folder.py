@@ -11,7 +11,7 @@ import tempfile
 
 import modes
 import pytest
-from conftest import IS_ROOT, _short_root, stand_in_claude
+from conftest import IS_ROOT, _short_root, stand_in_claude, claude_code_shell
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
@@ -328,7 +328,7 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)
     cmd = json.loads(ls_of(lane).read_text())["statusLine"]["command"]
-    r = subprocess.run(["/bin/sh", "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
                        cwd=str(lane), env={"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other})
     assert (r.returncode, r.stdout, r.stderr) == (0, b"mine", b"")
     assert "   set statusLine.command to the wrapper, as one word\n   the wrapper: " in out

@@ -191,6 +191,30 @@ def native(text, sep=None):
     return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
 
 
+def claude_code_shell(today):
+    """The shell a test takes a printed line in, the way Claude Code runs it: on Windows, Git Bash found as Claude Code
+    finds it (winline.git_bash; a bare "bash" there can be WSL's launcher, and there is no /bin/sh), and an assert
+    when there is none, never a skip; on Linux and macOS `today`, exactly what the calling test named before."""
+    if os.name != "nt":
+        return today
+    from pitboard import winline
+    sh = winline.git_bash()
+    assert sh, "no Git Bash on this Windows machine: Claude Code takes its lines there, so this test cannot run"
+    return sh
+
+
+def with_python(env):
+    """Opt-in, per call, never for the made world as a whole: on Windows the made world's PATH holds no Python (its
+    system folder is built from /usr/bin and /bin), where a person's holds one as the README needs; so the child's
+    PATH gains the running Python's own folder. `env` None stands for this process's own environment. On Linux and
+    macOS `env` is returned as it is. Never for a test about no Python on the PATH."""
+    if os.name != "nt":
+        return env
+    env = dict(os.environ if env is None else env)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    return env
+
+
 def stand_in_claude(folder, text):
     """A stand-in for Claude Code's `claude` in `folder`, found on the PATH as the real one is, and the path found.
     On Linux and macOS the file `claude`, mode 755, is `text` (a Python script). Windows finds a program on the PATH

@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude
+from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python
 from pitboard import cli, launch, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
@@ -85,8 +85,8 @@ def typed(line, world, cwd):
     log = tmp / "calls.log"
     if log.exists():
         log.unlink()
-    r = subprocess.run(["/bin/sh", "-c", line], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                       timeout=60, env=dict(os.environ, PATH=with_claude, STAND_IN_LOG=str(log)))
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", line], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       timeout=60, env=with_python(dict(os.environ, PATH=with_claude, STAND_IN_LOG=str(log))))
     calls, cur = [], None
     for ln in (log.read_text().splitlines() if log.exists() else []):
         if ln.startswith("cwd="):
@@ -176,7 +176,7 @@ def test_G18_3_P96_every_printed_line_typed_as_printed_does_what_it_says_and_an_
 
 def words(text, home):
     """The words a shell makes of the text, with HOME as given (so a ~ is opened as a shell opens it)."""
-    r = subprocess.run(["/bin/sh", "-c", "printf '%s\\n' " + text], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH},
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", "printf '%s\\n' " + text], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH},
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return r.stdout.splitlines()

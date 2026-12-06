@@ -12,7 +12,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, SHORT_TMP
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
 from pitboard import __version__, cli, leave, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,7 +55,7 @@ def command(home):
 
 def as_claude_code_runs_it(cmd, home):
     """/bin/sh -c with the setting as one string and the status line's input on stdin."""
-    return subprocess.run(["/bin/sh", "-c", cmd], input=INPUT, capture_output=True, timeout=30, cwd=str(home),
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=INPUT, capture_output=True, timeout=30, cwd=str(home),
                           env={"PATH": os.environ["PATH"], "HOME": str(home)})
 
 
@@ -140,9 +140,9 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
     assert step.endswith(" setup --minimal --apply"), step
     code, out, _ = run("setup", "--minimal")
     assert "an older setup wrote it in a form that is not read as one path here" in out and "printf mine" not in out
-    r = subprocess.run(["/bin/sh", "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
-                       env={"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
-                            "PITBOARD_MACHINE": "studio-1"})
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
+                       env=with_python({"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
+                                        "PITBOARD_MACHINE": "studio-1"}))
     assert r.returncode == 0, (r.stdout, r.stderr)
     r = as_claude_code_runs_it(command(home), home)
     assert r.returncode == 0 and r.stdout.decode().endswith("mine"), (command(home), r.stdout, r.stderr)
@@ -290,7 +290,7 @@ def test_G18_1_P99_no_character_tried_is_refused_and_each_is_run_as_one_path(tmp
     wrapper.chmod(0o755)
     word = S.wrapper_word(str(home))
     assert leave.reads_as(word, str(wrapper)) is True
-    r = subprocess.run(["/bin/sh", "-c", word], capture_output=True, timeout=30, cwd=str(tmp_path),
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", word], capture_output=True, timeout=30, cwd=str(tmp_path),
                        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)})
     assert (r.returncode, r.stdout, r.stderr) == (0, b"ran", b"")
     assert sorted(x.name for x in tmp_path.iterdir()) == [name]      # nothing in the name made a file

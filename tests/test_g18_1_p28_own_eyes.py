@@ -22,7 +22,7 @@ import time
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude
+from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
@@ -274,8 +274,8 @@ def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal
         if len(commands) != 1 or not commands[0].endswith(" uninstall --apply"):
             faults.append(f"setup's block names the one command of the way back, alone on its line: {body}")
             continue
-        r = subprocess.run(["/bin/sh", "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=LIMIT, cwd=str(tmp))        # the way back, run exactly as printed
+        r = subprocess.run([claude_code_shell("/bin/sh"), "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=LIMIT, cwd=str(tmp), env=with_python(None))        # the way back, run exactly as printed
         out = (r.stdout + r.stderr).split("\n")[:-1]
         at, body, fault = block_in(out, PASTE)
         if r.returncode != 0 or (home / ".claude" / "settings.json").read_text() != MINE or (home / ".pitboard").exists():
@@ -361,8 +361,8 @@ def test_G18_1_P28_the_one_folder_road_waits_and_says_its_own_lines(world, monke
     assert len(commands) == 1 and "uninstall --folder " in commands[0] and commands[0].endswith(" --apply"), body
     code, out = run("setup", "--folder", str(tmp / "work"), stdin=Tty(""), stdout=Tty())       # a plan asks nothing
     assert code == 0 and not any(PRESS in ln for ln in out)
-    r = subprocess.run(["/bin/sh", "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                       timeout=LIMIT, cwd=str(tmp))            # the folder's way back, run exactly as printed
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       timeout=LIMIT, cwd=str(tmp), env=with_python(None))            # the folder's way back, run exactly as printed
     out = (r.stdout + r.stderr).split("\n")[:-1]
     at, body, fault = block_in(out, PASTE)
     assert r.returncode == 0 and not fault and out[at + 1 + len(body):] == [], (r.returncode, fault, out)

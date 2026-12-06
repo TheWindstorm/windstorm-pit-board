@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, unreadable
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -233,6 +233,9 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     000: setup twice, a session's hooks, one ask, the status line. Every entry it made is read back: none writable by
     group or others (bin/ and pitboard/ were 777 and state/*.activity 666 before). The second setup is not refused,
     nor is a third in a home an older start left with 777 folders (P40's guard counts names, never modes)."""
+    if os.name == "nt":
+        pytest.skip("umask and mode bits have no meaning on Windows (another account's access is by ACL): held on "
+                    "Linux and macOS")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
@@ -593,7 +596,7 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         {"scope": "user", "version": __version__, "installPath": root}]}}))
 
     def sh(line):
-        return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60,
+        return subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True, encoding="utf-8", timeout=60,
                               stdin=subprocess.DEVNULL, cwd=str(home))
 
     readme = open(os.path.join(root, "README.md"), encoding="utf-8").read()
@@ -655,7 +658,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=dict(env, **more), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run(argv, env=with_python(dict(env, **more)), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)
@@ -667,7 +670,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     sh([pb, "setup", "--folder", str(proj), "--apply"])
     hook = json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     event = {"session_id": "s-p68", "cwd": str(proj), "hook_event_name": "SessionStart", "source": "startup"}
-    sh(["bash", "-c", hook], cwd=proj, given=json.dumps(event))
+    sh([claude_code_shell("bash"), "-c", hook], cwd=proj, given=json.dumps(event))
     sh([pb, "add", "--title", "Pick a name", "--suggested", "api"], cwd=proj, PITBOARD_LANE="api")
     sh([str(home / ".pitboard" / "statusline.sh")], cwd=proj,
        given=json.dumps({"session_id": "s-p68", "cwd": str(proj), "session_name": "api"}))

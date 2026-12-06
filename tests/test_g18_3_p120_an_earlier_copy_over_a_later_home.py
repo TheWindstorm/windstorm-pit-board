@@ -23,7 +23,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
 from pitboard import cli, leave as L
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -198,7 +198,7 @@ def moved_to(line, home):
 
 def take(line, home):
     """The README's line, as printed, by a shell whose HOME is the made home."""
-    r = subprocess.run(["bash", "-c", line], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"},
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, cwd=str(home))
     return r.returncode, r.stdout + r.stderr
 

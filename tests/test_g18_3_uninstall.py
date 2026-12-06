@@ -17,7 +17,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, claude_code_shell, with_python
 from claude_list import LIST, found_only
 from pitboard import cli, leave as L
 
@@ -612,12 +612,12 @@ def test_G18_3_the_readmes_by_hand_lines_for_a_home_from_before_0_1_3(world, own
     assert len(lines) == 1                                  # the maintainer's ruling: no removal line on the front page
     assert not re.search(r"\b(rm|rmdir|find|unlink|shutil|remove|delete)\b", lines[0]), lines[0]
     home_before = tree(pb)
-    r = subprocess.run(["bash", "-c", lines[0]], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60)
+    r = subprocess.run([claude_code_shell("bash"), "-c", lines[0]], env=with_python(_scrubbed(home)), capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     want = dict(MINE) if own else {"model": "x"}
     assert json.loads(st.read_text()) == want
     assert tree(pb) == home_before                          # Pit Board's home is the person's to delete
-    r = subprocess.run(["bash", "-c", lines[0]], env=_scrubbed(home),
+    r = subprocess.run([claude_code_shell("bash"), "-c", lines[0]], env=with_python(_scrubbed(home)),
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0 and json.loads(st.read_text()) == want                 # run again: nothing changes
 
@@ -640,7 +640,7 @@ def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     assert plan.endswith("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "
                          "plain one takes this command away), at your own terminal: "
                          "~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")                         # the copy is there while it is a plan
-    r = subprocess.run(["bash", "-c", plan.split("at your own terminal: ", 1)[1]], env=_scrubbed(home),
+    r = subprocess.run([claude_code_shell("bash"), "-c", plan.split("at your own terminal: ", 1)[1]], env=with_python(_scrubbed(home)),
                        capture_output=True, text=True, encoding="utf-8", timeout=60)         # run exactly as printed, here with no
     assert r.returncode == 2 and (pb / "bin" / "pitboard").exists()      # terminal: it refuses, changes nothing
     assert "--delete-asks-and-log runs only at your own terminal" in r.stderr
@@ -1031,7 +1031,7 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)                                         # as the file was left: 600 by setup, or the person's
     line, = _by_hand_lines()
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60,
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(_scrubbed(home)), capture_output=True, text=True, encoding="utf-8", timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
     now = json.loads(st.read_text())
@@ -1043,7 +1043,7 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     before = st.read_bytes()                                                               # through, never widened
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, encoding="utf-8", timeout=60,
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(_scrubbed(home)), capture_output=True, text=True, encoding="utf-8", timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL)
     assert r.returncode != 0 and (home / ".claude" / "settings.json.tmp").read_text() == "left by something else"
     assert json.loads(st.read_text())["statusLine"]["command"].endswith("statusline.sh") and before != st.read_bytes()
@@ -1056,6 +1056,8 @@ def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_
     file's mode, and the umask of the shell that ran the line took its own bits from it: a file of mode 644 came back
     600 under umask 077 and 640 under 027, and one of mode 664 came back 644 under the plain 022. Run exactly as
     printed, the line leaves the mode as it was under each."""
+    if os.name == "nt":
+        pytest.skip("umask has no meaning on Windows (no mode bits for a shell to take away): held on Linux and macOS")
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     st = home / ".claude" / "settings.json"
@@ -1067,7 +1069,7 @@ def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)                                         # as the person keeps it
     line, = _by_hand_lines()
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(_scrubbed(home)), capture_output=True, text=True, timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL, preexec_fn=lambda: os.umask(umask))
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
     assert json.loads(st.read_text()) == mine
@@ -1093,7 +1095,7 @@ def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_f
     st.write_text(planted, encoding="utf-8")                   # the person's own layout, with Pit Board's setting in it
     assert '\n    "name": "Zo\u00eb"' in planted
     line, = _by_hand_lines()
-    r = subprocess.run(["bash", "-c", line], env=_scrubbed(home), capture_output=True, text=True, timeout=60,
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(_scrubbed(home)), capture_output=True, text=True, timeout=60,
                        cwd=str(home), stdin=subprocess.DEVNULL)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", r
     assert json.loads(st.read_text(encoding="utf-8")) == mine              # every value, the status line back
@@ -1478,8 +1480,8 @@ def test_G7_P33_uninstall_counts_the_rotated_files_with_the_log(world):
     home, pb, st = world
     for n in (1, 2, 3):
         (pb / "logs" / f"pitboard.log.{n}").write_text("2026-11-22T00:00:00.000Z stop api idle v=0.1.4 step=5\n")
-    want = ("2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did, 4 files (logs/) "
-            "in ~/.pitboard (yours)")
+    want = native("2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did, 4 files (logs/) "
+                  "in ~/.pitboard (yours)")
     code, out, _ = run()
     assert code == 0 and f"  kept: {want}" in out, out
     code, out, _ = run("--apply")
