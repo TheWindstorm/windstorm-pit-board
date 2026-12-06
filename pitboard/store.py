@@ -259,11 +259,19 @@ def config():
 # ---------------------------------------------------------------- lock (G2.3)
 
 class LaneLock:
-    """Exclusive lock on lanes/<key>.lock; waits up to `timeout` seconds, then LaneBusy."""
+    """Exclusive lock on lanes/<key>.lock; waits up to `timeout` seconds, then LaneBusy.
 
-    def __init__(self, key, timeout=LOCK_WAIT_COMMAND, path=None):
+    `offset` (P212) is the byte that is locked on Windows, where msvcrt.locking locks a byte range from the file's
+    position: the lane map's lock holds byte 0 of lanes.json.lock and the log's rotation byte 1 of the same file, so
+    the two never stop each other, and every sign-in of the person meets the same byte. Byte 1 of an empty file is
+    past its end, which Windows allows: "You can lock bytes that are beyond the end of the current file." (LockFile,
+    https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfile). Off Windows the offset does
+    nothing (flock locks the whole file); there the rotation uses flock on the logs folder, never this file."""
+
+    def __init__(self, key, timeout=LOCK_WAIT_COMMAND, path=None, offset=0):
         self.path = path or lock_path(key)
         self.timeout = timeout
+        self.offset = offset
         self.fd = None
 
     def _at_path(self):
@@ -282,7 +290,7 @@ class LaneLock:
         while True:
             try:
                 if IS_WINDOWS:  # pragma: no cover
-                    os.lseek(self.fd, 0, 0)
+                    os.lseek(self.fd, self.offset, 0)
                     msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
                     return self
                 fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -303,7 +311,7 @@ class LaneLock:
         if self.fd is not None:
             try:
                 if IS_WINDOWS:  # pragma: no cover
-                    os.lseek(self.fd, 0, 0)
+                    os.lseek(self.fd, self.offset, 0)       # the same byte it locked: nothing is written in between
                     msvcrt.locking(self.fd, msvcrt.LK_UNLCK, 1)
                 else:
                     fcntl.flock(self.fd, fcntl.LOCK_UN)

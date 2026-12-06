@@ -45,7 +45,10 @@ def _rotate(path):
     One writer at a time, under a lock on the logs folder itself (no lock file is left): the size is read again
     under the lock, so a file another writer has just rotated is not rotated twice. A writer that holds the older
     file open writes its line there: every line is one write, so none is lost or split. A lock that is not free
-    within a moment leaves the rotation to the next writer."""
+    within a moment leaves the rotation to the next writer. On Windows (P212), where a folder cannot be opened to
+    lock, the lock is a byte of the lane map's lock file (_win_rotate)."""
+    if os.name == "nt":
+        return _win_rotate(path)
     import fcntl
     import time
     d = os.open(os.path.dirname(path), os.O_RDONLY)
@@ -58,21 +61,86 @@ def _rotate(path):
                 time.sleep(0.01)
         else:
             return
-        try:
-            if os.stat(path).st_size < LOG_MAX:
-                return
-        except FileNotFoundError:
-            return
-        old = sorted((int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
-                      if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()), reverse=True)
-        for n in old:
-            if n >= LOG_KEPT:
-                os.remove(f"{path}.{n}")
-            else:
-                os.replace(f"{path}.{n}", f"{path}.{n + 1}")
-        os.replace(path, f"{path}.1")
+        _shift(path)
     finally:
         os.close(d)                                         # closing the folder lets the lock go
+
+
+ROTATE_BYTE = 1     # P212: on Windows the rotation locks this byte of the lane map's lock file; the map locks byte 0
+
+
+def _win_rotate(path):
+    """P212: the rotation under store.LaneLock on the lane map's lock file (lanes.json.lock, which every copy of Pit
+    Board knows and uninstall removes), at byte ROTATE_BYTE: msvcrt.locking locks a byte range, so a map held long
+    (a busy add) never stops a rotation and a rotation never stops the map. It waits as long as the flock loop does
+    (0.5 s); not free, the next writer rotates. The lock is a byte range held by the open file in the system, not by
+    a sign-in, so every sign-in of the person meets the same lock and two never shift at once. Read in the system's
+    documentation, not seen with two sign-ins. A home that cannot hold the lock file is an OSError: no rotation,
+    which log() catches."""
+    try:
+        with store.LaneLock(None, timeout=0.5, path=lane.map_lock_path(), offset=ROTATE_BYTE):
+            _shift(path)
+    except store.LaneBusy:
+        return
+
+
+def _shift(path):
+    """P33, under the rotation lock: the size read again; then the log moves to .1 and each older file one up.
+    P212: the move is os.rename, which on Windows refuses a target that is there (no file is ever moved over
+    another), and the shift fills the lowest free number first: only with .1 to .LOG_KEPT all there does the oldest
+    go (with any past it). So a rotation that a failed move ended partway (on Windows a reader that does not share
+    delete refuses the move; the OSError ends the rotation) leaves a gap the next one fills, never deleting a kept
+    file early."""
+    try:
+        if os.stat(path).st_size < LOG_MAX:
+            return
+    except FileNotFoundError:
+        return
+    have = {int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
+            if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()}
+    free = next((n for n in range(1, LOG_KEPT + 1) if n not in have), None)
+    if free is None:                                        # .1 to .LOG_KEPT all there: the oldest goes, and any past it
+        for n in sorted((n for n in have if n >= LOG_KEPT), reverse=True):
+            os.remove(f"{path}.{n}")
+        free = LOG_KEPT
+    for n in range(free - 1, 0, -1):
+        os.rename(f"{path}.{n}", f"{path}.{n + 1}")
+    os.rename(path, f"{path}.1")
+
+
+def _kernel32():
+    """P212: the kernel32 call the log needs on Windows, with its argument and result types set (a HANDLE is as wide
+    as a pointer; ctypes' default int would cut it). Imported here only, never on Linux or macOS."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.CloseHandle.restype = wintypes.BOOL
+    return ctypes, k
+
+
+def _open_log(path):
+    """The log, opened for one line. On Windows (P212) through CreateFileW with FILE_APPEND_DATA, so the system adds
+    each write at the end in one step (the C runtime's O_APPEND seeks, then writes: two writers can meet), and
+    sharing delete, so a rotation can move the file while another writer holds it. A failed open raises OSError, as
+    os.open does on Linux and macOS: log()'s `except OSError` (the last lines of log()) drops the line, never
+    raises out of a hook."""
+    if os.name != "nt":
+        return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    import msvcrt
+    ctypes, k = _kernel32()
+    h = k.CreateFileW(path, 0x0004 | 0x0080, 0x1 | 0x2 | 0x4, None, 4, 0x80, None)
+    # FILE_APPEND_DATA | FILE_READ_ATTRIBUTES (fstat reads the size); share read, write, delete; OPEN_ALWAYS; normal
+    if h is None or h == ctypes.c_void_p(-1).value:         # NULL or INVALID_HANDLE_VALUE
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return msvcrt.open_osfhandle(h, 0)                  # the fd owns the handle from here: os.close closes it
+    except BaseException:
+        k.CloseHandle(h)
+        raise
 
 
 def log(hook, key, what):
@@ -81,14 +149,14 @@ def log(hook, key, what):
     try:
         path = os.path.join(store.home(), "logs", "pitboard.log")
         store.own_dir(os.path.dirname(path))
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = _open_log(path)
         if os.fstat(fd).st_size >= LOG_MAX:                 # P33: rotated before this line, never in the middle of one
             os.close(fd)
             try:
                 _rotate(path)
             except (OSError, ImportError):
                 pass
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = _open_log(path)
         try:
             step = os.environ.get("PITBOARD_LAUNCH_STEP") or "?"
             unread = os.environ.get("PITBOARD_LAUNCH_UNREAD")       # P19: the launcher could not read this
