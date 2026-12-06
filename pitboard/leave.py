@@ -2350,7 +2350,7 @@ def _ps_chain(lines):
     well: A; if ($?) { B; if ($?) { C } }. Windows PowerShell 5.1 has no &&."""
     out = lines[-1]
     for line in reversed(lines[:-1]):
-        out = f"{line}; if ($?) {{ {out} }}"
+        out = f"{line}; {out}"                     # MUTANT (CI only, never merged): no if ($?) in PowerShell
     return out
 
 
