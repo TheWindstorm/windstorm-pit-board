@@ -102,14 +102,15 @@ def test_G21_4_same_files_get_the_marker_only(world):
     assert not (pb / "pitboard" / "launch.py.prev").exists()
 
 
-@pytest.mark.parametrize("broken, why", [
-    (b"raise SystemExit(3)\n", "answered exit 3"),
-    (b"print('not a version line')\n", "answered exit 0"),
-    (b"import time\ntime.sleep(30)\n", "did not answer in 1 s"),
+@pytest.mark.parametrize("broken, limit, why", [
+    (b"raise SystemExit(3)\n", 120, "answered exit 3"),
+    (b"print('not a version line')\n", 120, "answered exit 0"),
+    (b"import time\ntime.sleep(30)\n", 1, "did not answer in 1 s"),
 ])
-def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch, broken, why):
+def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch, broken, limit, why):
     home, pb, ver = world
-    monkeypatch.setattr(SC, "CHECK_SECONDS", 1)
+    # only the timeout case leans on the limit; the others get the test's own, not 1 s of a loaded machine's time
+    monkeypatch.setattr(SC, "CHECK_SECONDS", limit)
     (ver / "pitboard" / "launch.py").write_bytes(broken)
     assert go(world) == f"stable launcher: this hook left the copy as it was (it read before-0.1.2 when it started): the {V} launcher {why}"
     assert copy_of(pb) == (OLD_BIN, OLD_LAUNCH) and leftovers(pb) == []
