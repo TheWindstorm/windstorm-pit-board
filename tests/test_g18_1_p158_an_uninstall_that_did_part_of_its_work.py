@@ -12,10 +12,17 @@ import subprocess
 import pytest
 
 from pitboard import leave as L
+import winform as W
 from conftest import claude_code_shell, with_python
 from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixture)
 
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
+
+
+def folder_step(lane):
+    """P216: on Windows the folder's step is pushd, then claude's uninstall, one chained line in each shell (the
+    rule written on its own in winform.py); on Linux and macOS cd DIR && claude ... as before."""
+    return W.said([["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]])
 
 
 def flat(t):
@@ -74,8 +81,12 @@ def test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and
     assert "the plugin may still be in Claude Code's list, and a new session in that folder may load it; we have not " \
            "seen one." in block
     assert block.count("One next step") == 1
-    step = out.rstrip().splitlines()[-1] if not err.strip() else (out + err).rstrip().splitlines()[-1]
-    assert f"plugin uninstall {PLUGIN} --scope local" in step and step.startswith("    cd "), step
+    text = out if not err.strip() else out + err
+    step = text.rstrip().splitlines()[-1]
+    if os.name == "nt":
+        assert W.ends_with_step(text, folder_step(lane)), text
+    else:
+        assert f"plugin uninstall {PLUGIN} --scope local" in step and step.startswith("    cd "), step
 
 
 def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_install_place(world, monkeypatch, tmp_path):
@@ -147,7 +158,10 @@ def test_G18_1_P158_the_folder_road_keeps_the_one_line_alone(world, monkeypatch,
     text = "".join(run("uninstall", "--folder", str(lane), "--apply")[1:])
     step = text.rstrip().splitlines()[-1]
     assert "once more" not in flat(text), text
-    assert step.strip() == f"cd {L._shell(str(lane))} && claude plugin uninstall {PLUGIN} --scope local", step
+    if os.name == "nt":
+        assert W.ends_with_step(text, folder_step(lane)), text
+    else:
+        assert step.strip() == f"cd {L._shell(str(lane))} && claude plugin uninstall {PLUGIN} --scope local", step
 
 
 @pytest.mark.parametrize("why", ["it is on the PATH after all", "a place could not be looked at"])

@@ -16,6 +16,7 @@ import shutil
 
 import pytest
 
+import winform as W
 from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli
 from pitboard import folder as F
@@ -210,7 +211,10 @@ def test_G21_4_P56_uninstall_of_a_folder_under_another_config_folder_runs_no_cla
     run, census = Run(home), leave.Census(apply)
     leave.folder_undo(str(lane), run=run, census=census, apply=apply)
     kept = [r for r in rows(census) if r.startswith("kept: plugin ")]
-    assert run.calls == [] and len(kept) == 1 and "run it yourself:\ncd " in kept[0], rows(census)
+    # P216: on Windows pushd, then claude's uninstall, one chained line in each shell (the rule in winform.py)
+    by_hand = (W.said([["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]])
+               if os.name == "nt" else "cd ")
+    assert run.calls == [] and len(kept) == 1 and "run it yourself:\n" + by_hand in kept[0], rows(census)
     assert "CLAUDE_CONFIG_DIR" in " ".join(rows(census)) and "failed" not in " ".join(rows(census))
     if apply:                                         # the folder's settings still go back (there were none)
         assert not (lane / ".claude" / "settings.local.json").exists()
