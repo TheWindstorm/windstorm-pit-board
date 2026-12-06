@@ -26,6 +26,8 @@ STEP = "pitboard: setup: stopped before any write: the settings file cannot be w
 # a folder made read-only by its mode is refused on Linux and macOS only (P65 on the Windows leg, 2026-12-05)
 NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
 ON_WINDOWS = sys.platform == "win32"
+# setup's steps: on Windows one more, "who else can write, on Windows" (setup.py, NOT_READ_ON_WINDOWS)
+STEPS = 9 if ON_WINDOWS else 8
 
 
 def told(said):
@@ -226,35 +228,42 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     faults = []
     if code != 6 or out != "":
         faults.append(f"exit {code}, stdout {out!r}")
-    if lines[:4] != ["pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.",
-                     "  where: ~/.claude/settings.json", f"  why: {why}",
+    if lines[:4] != [f"pitboard: setup: stopped at step 7 of {STEPS} (status line setting): the system refused the write.",
+                     native("  where: ~/.claude/settings.json"), f"  why: {why}",
                      "Written before the stop, and left on disk:"]:
         faults.append(f"the first lines: {lines[:4]}")
     baks = sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n)
+    # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows the whole path, quoted
+    command = (f"'{home / 'pb' / 'bin' / 'pitboard'}'" if ON_WINDOWS else "~/pb/bin/pitboard") + " uninstall --apply"
     if backup_stays:
         tail = ["From step 7 on, only this was written; uninstall does not know it (yours to delete):",
-                f"  ~/.claude/{baks[0] if baks else '?'}",
-                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
-                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
-                "and the steps before it are left on disk. Put that right and run setup once more. To take the rest "
-                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
+                native(f"  ~/.claude/{baks[0] if baks else '?'}"),
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step 7 of {STEPS}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take the rest back, run:") + "\n" + command])
     else:
         tail = ["Nothing from step 7 on was written.",
-                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
-                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
-                "and the steps before it are left on disk. Put that right and run setup once more. To take these "
-                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step 7 of {STEPS}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take these back, run:") + "\n" + command])
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
         faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
-    named = sorted(ln.split(": ", 1)[1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])
+    named = sorted(ln.split(": ", 1)[-1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])   # a line
+    # with no ": " is named whole, so it shows as a fault below and the checks after it still run
     on_disk = sorted(os.path.join(d, n) for d, _, names in os.walk(pb) for n in names)
     if named != on_disk or not all(ln.startswith("  ") for ln in lines[4:-len(tail)]):
         faults.append(f"named: {named}\non disk: {on_disk}")
     for word in ("unexpected error", "Errno", "Error:", "Traceback"):
         if word in err:
             faults.append(f"a bare system error: {word}")
-    if max(len(ln) for ln in lines) > 100:
-        faults.append("a line is over the CLI's 100 columns")
+    # G6.8: the command stands whole on the block's last line, four spaces in under its sentence, however long it
+    # is; every other line keeps to the CLI's 100 columns. Known by its place, never by its length.
+    if lines[-1] != "    " + command or lines[-2].startswith("    "):
+        faults.append(f"the block's last line is not the command alone under its sentence: {lines[-2:]}")
+    if max(len(ln) for ln in lines[:-1]) > 100:
+        faults.append("a line other than the command is over the CLI's 100 columns")
     now = tree(home / ".claude")
     for n in baks:                                             # the one thing more, byte for byte the file
         if now.pop(n) != before["settings.json"]:

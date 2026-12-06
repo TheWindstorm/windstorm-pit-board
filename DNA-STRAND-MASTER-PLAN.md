@@ -448,7 +448,7 @@ Reset after each coloured span: `\x1b[0m`.
 
 **G6.7 `add` fills `where`** by itself: `cwd` from the current folder, `host` from the short host name, `tmux_pane` from `TMUX_PANE`, and `tmux_session` / `tmux_window` from `tmux display -p -t $TMUX_PANE '#{session_name}'` and `'#{window_name}'` (1 s limit). Values that fail the G1.3 pattern are dropped. Hooks that write `asked` do the same.
 
-**G6.8** All text output fits in 100 columns unless `--width` is given; longer text is cut with `…`. `pitboard show ID` is never cut: it prints every word of the ask, every field, wrapped at the width, in a terminal and in a pipe alike; a line of the board, the list or the reminder that is cut ends with the way to read that ask whole (P89).
+**G6.8** All text output fits in 100 columns unless `--width` is given; longer text is cut with `…`. `pitboard show ID` is never cut: it prints every word of the ask, every field, wrapped at the width, in a terminal and in a pipe alike; a line of the board, the list or the reminder that is cut ends with the way to read that ask whole (P89). A command in a 'tell the person' block (P28) stands alone on its line, four spaces in, whole however long it is, and is never wrapped or cut; a person pastes it whole. The 100 columns hold for every other line of the block.
 
 ### G7 Hooks
 
