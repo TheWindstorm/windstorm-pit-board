@@ -9,6 +9,7 @@ Each case here takes the permission away and reads the words and the home.
 import errno
 import io
 import json
+import re
 import os
 import stat
 import sys
@@ -19,6 +20,7 @@ from conftest import IS_ROOT, unreadable, native
 
 import modes
 from pitboard import cli, leave
+from pitboard import setup as S
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
@@ -27,7 +29,7 @@ STEP = "pitboard: setup: stopped before any write: the settings file cannot be w
 NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
 ON_WINDOWS = sys.platform == "win32"
 # setup's steps: on Windows one more, "who else can write, on Windows" (setup.py, NOT_READ_ON_WINDOWS)
-STEPS = 9 if ON_WINDOWS else 8
+STEPS = (10 if S.CMD_RUNS else 9) if ON_WINDOWS else 8   # P217: the .cmd is a step where cmd.exe runs
 
 
 def told(said):
@@ -219,6 +221,10 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
     sp = home / ".claude" / "settings.json"
     sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    plan = run("setup", "--minimal")[1]                        # the step's place, counted from the plan's own items
+    steps = re.findall(r"(?m)^(\d+)\. ([^:\n]+): ", plan)
+    at, of = next(int(n) for n, name in steps if name == "status line setting"), len(steps)
+    assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == STEPS, plan
     why, backup_stays = fault(home, sp, monkeypatch)
     before = tree(home / ".claude")
     code, out, err = run("setup", "--minimal", "--apply")
@@ -228,7 +234,7 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     faults = []
     if code != 6 or out != "":
         faults.append(f"exit {code}, stdout {out!r}")
-    if lines[:4] != [f"pitboard: setup: stopped at step 7 of {STEPS} (status line setting): the system refused the write.",
+    if lines[:4] != [f"pitboard: setup: stopped at step {at} of {of} (status line setting): the system refused the write.",
                      native("  where: ~/.claude/settings.json"), f"  why: {why}",
                      "Written before the stop, and left on disk:"]:
         faults.append(f"the first lines: {lines[:4]}")
@@ -236,16 +242,16 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows the whole path, quoted
     command = (f"'{home / 'pb' / 'bin' / 'pitboard'}'" if ON_WINDOWS else "~/pb/bin/pitboard") + " uninstall --apply"
     if backup_stays:
-        tail = ["From step 7 on, only this was written; uninstall does not know it (yours to delete):",
+        tail = [f"From step {at} on, only this was written; uninstall does not know it (yours to delete):",
                 native(f"  ~/.claude/{baks[0] if baks else '?'}"),
                 native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
-                native(f"Pit Board's setup stopped at step 7 of {STEPS}: the system refused its write to "
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
                        "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
                        "setup once more. To take the rest back, run:") + "\n" + command])
     else:
-        tail = ["Nothing from step 7 on was written.",
+        tail = [f"Nothing from step {at} on was written.",
                 native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
-                native(f"Pit Board's setup stopped at step 7 of {STEPS}: the system refused its write to "
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
                        "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
                        "setup once more. To take these back, run:") + "\n" + command])
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):

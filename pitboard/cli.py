@@ -1063,6 +1063,8 @@ def cmd_setup(args):
         try:
             _make_home(setup_mod)
             made = True
+            if any(i.action == setup_mod.SPEAKER_LATER for i in items):   # P217: named now that the home is made
+                items = setup_mod.plan_minimal()
             applied = setup_mod.apply(items)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)

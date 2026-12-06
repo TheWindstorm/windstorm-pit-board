@@ -24,7 +24,8 @@ from pitboard import __version__, lane as L, leave, setup as S, winline as W
 from test_g10_5_p191_the_status_line_on_windows import ROOT, SID, as_windows, run, sample, setting
 
 ON_WINDOWS = sys.platform == "win32"
-WORLDS = ["pbplain", "pb sp test", "pb a&echo CANARY", "pb b^&echo CANARY", "pb o'neil c"]
+WORLDS = ["pbplain", "pb sp test", "pb a&echo CANARY", "pb b^&echo CANARY", "pb o'neil c", "pb\u00e9 echo CANARY"]
+# the last: a non-ASCII letter (family rule 58); its short form is whatever Windows gives, read on the Windows leg
 
 
 def user(tmp_path, monkeypatch, name, said=("yes", "python on the PATH")):
@@ -46,9 +47,9 @@ def user(tmp_path, monkeypatch, name, said=("yes", "python on the PATH")):
 
 # ------------------------------------------------------------------ the .cmd's path: one bare word, or why not
 SHORTS = {"pbplain": None, "pb sp test": "PBSPTE~1", "pb a&echo CANARY": "PBA&EC~1", "pb b^&echo CANARY": "PBB^&E~1",
-          "pb o'neil c": "PBO'NE~1"}
+          "pb o'neil c": "PBO'NE~1", "pb\u00e9 echo CANARY": None}         # none seen yet: stood in as no short form
 SAID = {"pbplain": None, "pb sp test": None, "pb a&echo CANARY": "'&'", "pb b^&echo CANARY": "'^'",
-        "pb o'neil c": '"\'"'}
+        "pb o'neil c": '"\'"', "pb\u00e9 echo CANARY": "'\u00e9'"}
 
 
 @pytest.mark.parametrize("name", WORLDS)
@@ -68,7 +69,8 @@ def test_G10_5_P217_the_cmds_path_is_one_bare_word_long_or_short_never_one_holdi
     else:
         assert word is None and odd == SAID[name], (word, odd)
     no_short = S.speaker_word(pb, short=lambda p: None)          # 8.3 names off on the disk: a space is named too
-    assert no_short == ((word, None) if name == "pbplain" else (None, "a space")), no_short
+    first = "'\u00e9'" if "\u00e9" in name else "a space"            # the first character that is not a bare word's
+    assert no_short == ((word, None) if name == "pbplain" else (None, first)), no_short
 
 
 def test_G10_5_P217_the_cmd_says_so_only_when_no_python_starts_and_passes_every_other_code_through():
@@ -137,6 +139,71 @@ def test_G10_5_P217_an_older_setups_python_line_moves_to_the_cmd(tmp_path, monke
         assert setting(home) == str(w.parent / "statusline.cmd").replace(os.sep, "/")
         rc, out, err = run("setup", "--minimal")
         assert rc == 0 and "keep (already points at the wrapper)" in out, out + err
+
+
+@pytest.mark.parametrize("names", ["on", "off"], ids=["8.3 names on", "8.3 names off"])
+def test_G10_5_P217_a_home_not_made_yet_is_named_once_setup_makes_it_and_the_same_at_every_run(tmp_path, monkeypatch,
+                                                                                               names):
+    """The maintainer's ruling (2026-12-06, after P99's test on the Windows leg went from the python line at the first
+    run to the .cmd at the second): where a folder of Pit Board's home is not made yet, the plan says the .cmd is named
+    once setup makes it; --apply makes the home, then names it. A volume with 8.3 names off gives the long form back
+    (GetShortPathNameW; stood in here): there the python line and the one line that says why, at every run."""
+    home = user(tmp_path, monkeypatch, "pbplain")
+    pb = home / "pb home"
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    short = str(home / "PBHOME~1").replace(os.sep, "/")
+    with monkeypatch.context() as m:
+        as_windows(m)
+        m.setattr(S, "CMD_RUNS", True)
+        m.setattr(S, "short_path", lambda p: short if names == "on" and p == str(pb) else p)
+        m.setattr(leave, "win_long", lambda p: p.replace("\\", "/").replace(short, str(pb).replace(os.sep, "/")))
+        rc, plan, err = run("setup", "--minimal")
+        assert rc == 0 and " ".join(S.SPEAKER_LATER.split()) in " ".join(plan.split()) and not pb.exists(), plan + err
+        line = " ".join(S.no_python_line("a space").split())
+        assert line not in " ".join(plan.split()), plan
+        rc, out, err = run("setup", "--minimal", "--apply")
+        assert rc == 0, out + err
+        first = setting(home)
+        if names == "on":
+            assert first == short + "/statusline.cmd" and (pb / "statusline.cmd").exists(), first
+            assert line not in " ".join(out.split()), out
+        else:
+            assert first == f'python -I "{str(pb / "statusline.py").replace(os.sep, "/")}"', first
+            assert not (pb / "statusline.cmd").exists() and line in " ".join(out.split()), out
+        rc, again, err = run("setup", "--minimal")
+        assert rc == 0 and "keep (already points at the wrapper)" in again, again + err
+        assert (line in " ".join(again.split())) is (names == "off"), again
+        assert run("setup", "--minimal", "--apply")[0] == 0 and setting(home) == first
+
+
+def test_G10_5_P217_a_setting_that_names_the_cmd_with_more_is_the_persons_change_never_other(tmp_path, monkeypatch):
+    """Uninstall reads whose the setting is (P99). The .cmd named with more words after it, in its long form or in
+    Windows' short form, is the person's change: kept and named, so uninstall never says done while the setting still
+    runs a .cmd it took away (seen on the Windows leg, 2026-12-06: P70's "--mine" world)."""
+    pb = tmp_path / "pb home" / ".pitboard"
+    w, cmd = str(pb / "statusline.py"), (str(pb / "statusline.cmd")).replace(os.sep, "/")
+    short = cmd.replace("/pb home/", "/PBHOME~1/")              # setup writes this one; the long one holds a space
+    with monkeypatch.context() as m:
+        as_windows(m)
+        m.setattr(leave, "win_long", lambda p: cmd if p.replace("\\", "/") == short else p)
+        kinds = {c: leave.setting_kind(c, w) for c in (cmd, short, cmd + " --mine", short + " --mine",
+                                                       '"' + cmd + '" --mine', "echo mine")}
+    assert kinds == {cmd: "changed", short: "ours", cmd + " --mine": "changed", short + " --mine": "changed",
+                     '"' + cmd + '" --mine': "changed", "echo mine": "other"}, kinds
+
+
+def test_G10_5_P217_the_home_a_cmd_setting_runs_is_named_as_the_python_lines_is(tmp_path, monkeypatch):
+    """P133 reads which Pit Board home the account's setting runs (a home apart from the one uninstall takes away is
+    named, never left unsaid). The .cmd form names the home it sits in, as the python line names its wrapper's."""
+    home = user(tmp_path, monkeypatch, "pbplain")
+    acct = str(home / ".claude" / "settings.json")
+    with monkeypatch.context() as m:
+        as_windows(m)
+        m.setattr(S, "CMD_RUNS", True)
+        assert run("setup", "--minimal", "--apply")[0] == 0
+        assert leave.win_cmd(setting(home))
+        named = leave._setting_names(acct)
+    assert named == str(home / ".pitboard"), named
 
 
 @pytest.mark.parametrize("exe,short,said", [

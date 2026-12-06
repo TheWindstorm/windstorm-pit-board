@@ -300,7 +300,9 @@ def speaker_path(home):
 def speaker_word(home, short=None):
     """P217: (the .cmd's path as one bare word, None), else (None, the character that stops it). The long path when it
     is bare; else Windows' short form of the deepest folder of it that is there, with the rest (setup makes the rest),
-    when that is bare. Windows keeps & ^ ' in a short name, and a bare word is never cmd /c's to unquote."""
+    when that is bare. Windows keeps & ^ ' in a short name, and a bare word is never cmd /c's to unquote. (None, None)
+    when it cannot be told yet: the part that is there can be named, and a folder after it is not made (the
+    maintainer's ruling, 2026-12-06: setup makes the home on --apply, then names the .cmd by what Windows gave it)."""
     p = speaker_path(home)
     word = _bare(p)
     if word:
@@ -312,7 +314,14 @@ def speaker_word(home, short=None):
     s = (short or short_path)(head) if os.path.isdir(head) else None
     cand = "/".join([s.replace("\\", "/").rstrip("/")] + rest) if s else None
     word = _bare(cand) if cand else None
-    return (word, None) if word else (None, odd_said(cand or p))
+    if word:
+        return word, None
+    if len(rest) > 1 and os.path.isdir(head) and _bare((s or head).replace("\\", "/").rstrip("/")):
+        return None, None                                     # named once the folder is made (8.3 names may be off)
+    return None, odd_said(cand or p)
+
+
+SPEAKER_LATER = "named by Windows' short form of this folder\nonce setup makes it"   # P217: the dry plan's words
 
 
 def no_python_line(odd):
@@ -981,7 +990,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     if sys.platform == "win32" and CMD_RUNS:                 # P217: the .cmd, or the one line that says why not
         sw, odd = speaker_word(home)
         items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
-                     if sw else Item("status line with no Python", home, no_python_line(odd), name_only=True))
+                     if sw else Item("status line speaker", speaker_path(home), SPEAKER_LATER, name_only=True)
+                     if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
     older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
 
     if kind == "ours" and leave.reads_as(current, wpath) is True and not older:

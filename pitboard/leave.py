@@ -1144,8 +1144,12 @@ def setting_kind(command, wpath, userhome=None):
     h = userhome or _home_dir()
     names = {wpath, one_word(wpath)} | ({"~" + wpath[len(h):]} if wpath.startswith(h + os.sep) else set())
     if sys.platform == "win32":                               # either separator, any case, as Windows reads a path
-        names = {wpath.lower().replace("\\", "/")}
+        cmdp = os.path.join(os.path.dirname(wpath), WRAPPER_CMD)
+        names = {wpath.lower().replace("\\", "/"), cmdp.lower().replace("\\", "/")}   # P217: the .cmd beside it too
         command_seen = command.lower().replace("\\", "/")
+        first = command.split(None, 1)[0] if command.strip() else ""
+        if first.lower().endswith(".cmd") and win_same(win_long(first), win_long(cmdp)):
+            names.add(first.lower().replace("\\", "/"))          # the .cmd in Windows' short form, more words after it
     else:
         command_seen = command
     if not any(x in command_seen for x in names):
@@ -2004,6 +2008,11 @@ def _runs_home(sl):
     if not isinstance(command, str):
         return None
     if sys.platform == "win32":
+        cmd = win_cmd(command)
+        if cmd is not None:                                   # P217: the .cmd names the home it sits in, by either form
+            home, name = os.path.split(win_long(cmd).replace("/", os.sep))
+            return (home if name.lower() == WRAPPER_CMD and os.path.isabs(home) and marked(home, wrapper_name())
+                    else None)
         word = win_line(command) or ""
     else:
         got = _literal_word(command)

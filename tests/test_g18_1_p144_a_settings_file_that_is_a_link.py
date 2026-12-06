@@ -95,8 +95,9 @@ def dots(home):
 
 HOWS = ["absolute", "relative", "chain"]
 
-# the status line setup writes: on Windows `<python> -I "<home>/statusline.py"` (P191), elsewhere the wrapper itself
-WRAPPER = "statusline.py" if os.name == "nt" else "statusline.sh"
+# the file the status line setting runs: on Windows statusline.cmd, named by one bare path (P217; these homes' paths
+# are bare), elsewhere the wrapper itself
+WRAPPER = "statusline.cmd" if os.name == "nt" else "statusline.sh"
 
 
 def same_path(a, b):
@@ -104,7 +105,10 @@ def same_path(a, b):
 
 
 def wrapper_of(command):
-    """The wrapper a status line command runs, read as the shell it is written for reads it: its last word."""
+    """The file a status line command runs: on Windows the .cmd it names, in its long form (P217); else read as the
+    shell it is written for reads it: its last word."""
+    if os.name == "nt" and L.win_cmd(command):
+        return L.win_long(L.win_cmd(command))
     return shlex.split(command)[-1]
 
 

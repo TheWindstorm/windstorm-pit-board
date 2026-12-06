@@ -54,9 +54,15 @@ def command(home):
 
 
 def as_claude_code_runs_it(cmd, home):
-    """/bin/sh -c with the setting as one string and the status line's input on stdin."""
+    """/bin/sh -c with the setting as one string and the status line's input on stdin. On Windows the child also has
+    SYSTEMROOT and COMSPEC, as every Windows process has (Claude Code's own included): Git Bash runs a .cmd through
+    cmd.exe, which it finds by them, and with neither it says "Not a directory" (read on a Windows 11 machine,
+    2026-12-06)."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(home)}
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC") if k in os.environ})
     return subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=INPUT, capture_output=True, timeout=30, cwd=str(home),
-                          env={"PATH": os.environ["PATH"], "HOME": str(home)})
+                          env=env)
 
 
 @pytest.mark.parametrize("made", list(PLANTED.values()), ids=list(PLANTED), indirect=True)
@@ -90,6 +96,8 @@ def test_G18_1_P99_setup_says_done_only_after_it_read_the_setting_back(made, mon
     (planted): could not be read back, exit 6, never Done."""
     home, pb = made
     monkeypatch.setattr(leave, "one_word", lambda path: path)               # the fault 0.1.3 had, planted
+    if S.CMD_RUNS:                          # P217: on Windows setup writes the .cmd's path; the same fault, planted there
+        monkeypatch.setattr(S, "speaker_word", lambda home, short=None: (S.speaker_path(home).replace("\\", "/"), None))
     monkeypatch.setattr(S, "plan_minimal", _no_guard(S.plan_minimal))
     with pytest.raises(cli.Fail) as e:
         cli.cmd_setup(_args(apply=True))
