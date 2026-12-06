@@ -239,7 +239,7 @@ def _env(user, pb):
     env = {k: v for k, v in os.environ.items() if k not in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR",
                                                             "PYTHONUTF8", "PYTHONIOENCODING", "NO_COLOR", "COLUMNS")}
     env.update(HOME=str(user), USERPROFILE=str(user), PITBOARD_HOME=str(pb), PITBOARD_MACHINE="studio-1")
-    env[PCT_NAME] = PCT_VALUE                                 # set, so Command Prompt would change the name
+    env.pop(PCT_NAME, None)                                   # MUTANT (CI only, never merged): the name left unset
     return env
 
 
