@@ -186,6 +186,15 @@ def _map_unread(event, e, more):
                      f"one written over it would lose that. {more}"])
 
 
+def _map_busy(event, more):
+    """P220: the lane map's lock was still held when the hook's wait ran out. Logged, and said to the model, as an
+    unread map is (P103); nothing is written to it."""
+    log(event, None, "map-busy")
+    return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
+                    ["Pit Board: the lane map (lanes.json) was in use by another Pit Board command, and the wait for "
+                     f"it ran out. {more}"])
+
+
 def session_start(inp, cfg):
     try:
         key, name = _lane(inp, refresh=True, reminded=True)
@@ -193,6 +202,9 @@ def session_start(inp, cfg):
         return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
                            "lane and shows no reminder. Tell the operator this once, in your next message. "
                            "Until then ask in the chat as usual.")
+    except store.LaneBusy:                                # P220: a busy map is said, never silent
+        return _map_busy("session-start", "So Pit Board does not know this session's lane yet and shows no "
+                         "reminder now; the session's next message names the lane and gives the reminder.")
     if key is None:
         log("session-start", None, "no session id")
         return None
@@ -460,6 +472,12 @@ def user_prompt_submit(inp, cfg):
             raise
         return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
                            "no board was shown. Tell the operator so, and take the message as it reads.")
+    except store.LaneBusy:                                # P220: so is a map whose lock the wait did not get
+        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS):
+            raise
+        return _map_busy("user-prompt-submit", "So the operator's message was not recorded by Pit Board, and no "
+                         "board was shown. Tell the operator so, and ask them to type it again.")
     if key is None:
         log("user-prompt-submit", None, "no session id")
         return None
