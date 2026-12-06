@@ -253,6 +253,15 @@ def _bare(path):
 
 
 PY_FIX = "Put Python on your PATH as python (the installer's \"Add python.exe to PATH\"), then run setup once more."
+HOOKS_ITEM = "Pit Board's hooks"
+
+
+def hooks_text(detail):
+    """P210: the hooks and bin/pitboard try python3, then python, on the PATH, and never py; where setup found the PATH's
+    python is not one that runs Pit Board, every hook will fail to start, and setup says so with the one next step."""
+    return (f"cannot start Pit Board until a Python 3.9 or newer answers as python on your PATH:\n{detail}.\n"
+            "Next step: install Python from python.org (in its full installer, tick\n"
+            "\"Add python.exe to PATH\", which is off by default), then start Claude Code again.")
 
 
 def python_word(probe=None, exe=None, short=None):
@@ -350,16 +359,17 @@ def speaker_text(word):
         ""])
 
 
-def windows_setting(home, word=None):
+def windows_setting(home, word=None, seen=None):
     """W-SEGMENT: (the status line setting on Windows, the python word). P217: the .cmd's path as one bare word where
     cmd.exe runs and the path can be named so; else `<python> -I "<home>/statusline.py"`, refused before any write
-    when the wrapper's path holds a character neither shell passes whole inside double quotes."""
+    when the wrapper's path holds a character neither shell passes whole inside double quotes. seen: python_on_path's
+    answer when the caller has it already (P210: asked once per plan)."""
     wpath = wrapper_path(home)
     odd = next((c for c in wpath if c in '"$`' or ord(c) < 32), None)
     if odd is not None:
         raise ValueError(f"the path of Pit Board's home holds a character this version cannot write in the status "
                          f"line setting on Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
-    word = word or python_word()
+    word = word or python_word(probe=(lambda: seen) if seen else None)
     sw = speaker_word(home)[0] if CMD_RUNS else None
     return sw or f'{word} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"', word
 
@@ -901,7 +911,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     root = root or _root()
     items = []
     wpath = wrapper_path(home)
-    word, pyw = windows_setting(home) if sys.platform == "win32" else (wrapper_word(home), None)
+    seen = python_on_path() if sys.platform == "win32" else None       # P210: asked once, for the line and the hooks
+    word, pyw = windows_setting(home, seen=seen) if seen else (wrapper_word(home), None)
 
     try:                                                      # P34: a home that is there with another mode is named,
         hm = stat.S_IMODE(os.stat(home).st_mode)              # and setup never makes it 700 (it is not setup's to choose)
@@ -992,6 +1003,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
                      if sw else Item("status line speaker", speaker_path(home), SPEAKER_LATER, name_only=True)
                      if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
+    if seen and seen[0] == "no":                             # P210: the hooks try python3, then python, never py
+        items.append(Item(HOOKS_ITEM, os.path.join(root, "hooks", "hooks.json"), hooks_text(seen[1]), name_only=True))
     older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
 
     if kind == "ours" and leave.reads_as(current, wpath) is True and not older:
@@ -1179,10 +1192,12 @@ def _apply_one(it, stamp, home, done, fresh):
 
 def must_hear(items, home):
     """P28: what a person must hear before this setup changes anything, each line a fact that stands by itself; the
-    last names the way back, its command alone on a line of its own. [] when no item changes anything."""
+    last names the way back, its command alone on a line of its own. When no item changes anything, only P210's line
+    that the hooks cannot start, or []."""
     changing = [it for it in items if not (it.action.startswith("keep") or it.name_only)]
+    hooks = [f"{it.name} {' '.join(it.action.split())}" for it in items if it.name == HOOKS_ITEM]   # P210
     if not changing:
-        return []
+        return hooks
     st = next((it for it in changing if it.name == "status line setting"), None)
     where = leave.path_in(home)                                # P28: these lines are the block's
     if st is None:
@@ -1197,8 +1212,9 @@ def must_hear(items, home):
                  ("That file is new: there was none to back up." if "no settings file before" in st.action else
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
     copy = leave._shell(os.path.join(home, "bin", "pitboard"))
-    return lines + ["The way back is the command below: it takes Pit Board off your account and keeps your asks.\n"
-                    f"{copy} uninstall --apply"]
+    return lines + hooks + [
+        "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n"
+        f"{copy} uninstall --apply"]
 
 
 def describe(items, applied=None):

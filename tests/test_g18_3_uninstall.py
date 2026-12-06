@@ -1403,6 +1403,7 @@ AGAIN = {
     ("leave.py", "uninstall --apply again"): "change first",
     ("leave.py", "Run again with --apply"): "other command",
     ("hooks.py", "ask them to type it again"): "wait",
+    ("setup.py", "then start Claude Code again"): "change first",
 }
 
 
