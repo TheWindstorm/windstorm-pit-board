@@ -353,10 +353,11 @@ def unproven_problems(w):
 
 
 def unissued_problems(w):
-    """P77: a row not yet built (it names no test) carries its tracking issue, whatever version it is due in."""
+    """P77: a row not yet built (it names no test) carries its tracking issue, whatever version it is due in. A filed
+    row waits for a real report and opens no issue (the family's filing rule wins over P77), so it is not asked one."""
     return [f"{r['id']} is due in {r['ship_in']}, is not built, and has no issue. Give it its tracking issue."
             for r in w["doc"]["rows"]
-            if not str(r.get("test") or "").strip()
+            if not str(r.get("test") or "").strip() and not filed(r)
             and (isinstance(r.get("issue"), bool) or not str(r.get("issue") or "").strip() or str(r["issue"]).strip() == "0")]
 
 
@@ -686,6 +687,13 @@ def test_G21_14_P77_a_row_not_yet_built_carries_its_issue():
     assert len(unissued_problems(p)) == 1
     assert unissued_problems(_planted(w, issue="", test="test_G10_5_wrapper_joins_the_operator_line_and_the_segment",
                                       first_ship_in="99.0.0", ship_in="99.0.0")) == []   # built: not looked at here
+    # a filed row waits for a real report and opens no issue (the filing rule wins over P77), now and later
+    by_word = "By the maintainer's word, 2026-12-05: waits for a real report."
+    for when in (later, dict(later, first_ship_in=now, ship_in=now)):
+        for empty in (None, "", "0"):
+            assert unissued_problems(_planted(w, owner="maintainer", filed=by_word, issue=empty, **when)) == [], empty
+    got = unissued_problems(_planted(w, filed="   ", issue="", **later))          # blank text is no filing
+    assert len(got) == 1 and got[0].startswith("PX "), got
 
 
 def test_G21_14_a_date_moves_only_with_a_reason_and_a_persons_row_only_by_their_word():
