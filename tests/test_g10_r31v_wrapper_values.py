@@ -7,7 +7,10 @@ import subprocess
 
 import pytest
 
+from conftest import NOT_ON_WINDOWS_SH
 from pitboard import setup as S
+
+pytestmark = NOT_ON_WINDOWS_SH
 
 OWN = [
     "printf 'mine'",

@@ -16,9 +16,11 @@ import io
 import json
 import os
 import shlex
+import sys
 
 import pytest
 
+from conftest import SH_WRAPPER_ONLY
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import MINE, NOTHING, ROOT, WORLDS, World
 
@@ -111,6 +113,8 @@ def no_record(home):
 
 def no_command_line(home):
     """Pit Board's own wrapper without the line that holds the command setup found."""
+    if sys.platform == "win32":
+        pytest.skip(SH_WRAPPER_ONLY)
     wr = home / L.WRAPPER
     text = wr.read_text()
     assert text.count(COMMAND_LINE) == 1, text

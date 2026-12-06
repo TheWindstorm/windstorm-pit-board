@@ -12,10 +12,11 @@ import io
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY
 from claude_list import found_only
 from pitboard import cli, leave as L
 from told import step_line
@@ -40,6 +41,8 @@ def reopen():
 def world(root, monkeypatch, record="gone", own=True):
     """A made HOME that setup set up over the person's own status line, with Pit Board in Claude Code's plugin list.
     record: "gone" (as a home first set up before 0.1.3), "empty" (0 bytes) or "whole"."""
+    if sys.platform == "win32":
+        pytest.skip(SH_WRAPPER_ONLY)
     home = root / "home"
     (home / ".claude" / "plugins").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT if own else json.dumps({"model": "kept"}) + "\n")

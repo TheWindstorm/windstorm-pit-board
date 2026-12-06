@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
+from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -120,6 +120,7 @@ def test_G18_1_existing_config_is_kept(world):
     assert json.loads((pb / "config.json").read_text()) == {"operator_name": "Sam"}
 
 
+@NOT_ON_WINDOWS_SH                                         # on Windows P65's not_json and not_an_object hold the rest
 def test_G18_1_no_settings_file_and_bad_settings(world):
     home, pb = world
     assert run("setup", "--minimal", "--apply")[0] == 0

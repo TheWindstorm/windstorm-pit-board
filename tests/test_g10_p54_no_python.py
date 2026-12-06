@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, NOT_ON_WINDOWS_SH
 
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
@@ -353,6 +353,7 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     assert out == good                                                      # Pit Board's own answer, never nothing
 
 
+@NOT_ON_WINDOWS_SH
 def test_G10_5_P54_a_pit_board_that_fails_shows_nothing_of_its_own_and_keeps_no_file(world):
     s = world["home"] / ".claude" / "settings.json"
     d = json.loads(s.read_text())

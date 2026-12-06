@@ -23,7 +23,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
+from conftest import NO_CLAUDE_PATH, SH_WRAPPER_ONLY, claude_code_shell, with_python
 from pitboard import cli, leave as L
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -113,7 +113,9 @@ def kept_copy(version):
 
 def later_home(root, monkeypatch):
     """A made HOME that the current code set up and wrote into (setup, one ask, the status line, the page), and then
-    one example of every other name the current table knows."""
+    one example of every other name the current table knows. On Windows its on_windows tests hold this row."""
+    if sys.platform == "win32":
+        pytest.skip(SH_WRAPPER_ONLY)
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)

@@ -17,7 +17,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, claude_code_shell, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
 from claude_list import LIST, found_only
 from pitboard import cli, leave as L
 
@@ -222,6 +222,8 @@ def _broken_record(home, pb, st):
 
 
 def _broken_wrapper_line(home, pb, st):
+    if sys.platform == "win32":
+        pytest.skip(SH_WRAPPER_ONLY)
     os.remove(pb / "setup-record.json")
     st.write_text(json.dumps(dict(json.loads(st.read_text()), theme="dark")))
     w = (pb / "statusline.sh").read_text().replace(L.MARK, L.MARK + "{", 1)

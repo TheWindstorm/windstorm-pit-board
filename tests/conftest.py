@@ -137,6 +137,11 @@ NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+# The sh wrapper (statusline.sh) and its setting are written on Linux and macOS only: on Windows setup writes
+# statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
+# run there (the Windows leg, 2026-12-06).
+SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
