@@ -67,6 +67,39 @@ def test_G21_4_refresh_replaces_an_older_copy_after_its_check(world):
     assert go(world) is None                                                    # up to date: nothing more
 
 
+
+def test_G21_4_P222_after_an_update_the_status_lines_road_runs_the_new_launcher(world, monkeypatch):
+    """P222, what the person gets first: after an update the home's copy is the new launcher, run by the road the
+    status line takes on this system (Windows: python -I <home>/pitboard/launch.py, pitboard/winline.py; elsewhere
+    statusline.sh runs <home>/bin/pitboard), and its version line is the new version's. Red first on the Windows leg:
+    the check could not start bin/pitboard, a #!/bin/sh file (WinError 193), so the copy stayed the earlier release's
+    and answered its own version. The form last: the check runs the copy as this system starts it."""
+    home, pb, ver = world
+    old = b"print('0.0.1 (installed by an earlier release)')\n"
+    (pb / "pitboard" / "launch.py").write_bytes(old)
+    ran, real = [], subprocess.run
+
+    def run(argv, *a, **k):
+        ran.append([str(x) for x in argv])
+        return real(argv, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(SC.subprocess, "run", run)
+        said = go(world)
+    road = ([sys.executable, "-I", str(pb / "pitboard" / "launch.py"), "version"] if os.name == "nt"
+            else [str(pb / "bin" / "pitboard"), "version"])
+    r = subprocess.run(road, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    first = (r.stdout.splitlines() or [""])[0]
+    assert (r.returncode, first.split(" (installed ")[0]) == (0, V), (said, r.returncode, r.stdout, r.stderr)
+    assert said == f"stable launcher before-0.1.2 -> {V}, backup kept"
+    assert copy_of(pb) == new_of(ver) and (pb / "pitboard" / "launch.py.prev").read_bytes() == old
+    assert len(ran) == 1, ran                                                     # the form, last
+    if os.name == "nt":
+        assert ran[0][:2] == [sys.executable, "-I"] and ran[0][3:] == ["version"], ran
+        assert ran[0][2].endswith(os.path.join("pitboard", "launch.py")), ran
+    else:
+        assert ran[0][1:] == ["version"] and ran[0][0].endswith(os.path.join("bin", "pitboard")), ran
+
+
 def test_G21_4_refresh_never_writes_older_over_newer(world):
     home, pb, ver = world
     (pb / "pitboard" / "copied-from").write_text("9.9.9\n")

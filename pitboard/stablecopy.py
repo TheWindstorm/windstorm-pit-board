@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -110,11 +111,20 @@ def _clear_leftovers(home):
                 pass
 
 
+def check_argv(folder):
+    """P222: the launcher in `folder`, run as this system starts it. bin/pitboard is a #!/bin/sh file that runs
+    launch.py with Python; Windows cannot start such a file (WinError 193), so there launch.py is run by this Python
+    itself, as the hooks run it."""
+    if os.name == "nt":
+        return [sys.executable, "-I", os.path.join(folder, "pitboard", "launch.py"), "version"]
+    return [os.path.join(folder, "bin", "pitboard"), "version"]
+
+
 def _answers(folder, home):
     """(ok, why): does the launcher in `folder` answer its version line against this home?"""
     env = dict(os.environ, PITBOARD_HOME=home)
     try:
-        r = subprocess.run([os.path.join(folder, "bin", "pitboard"), "version"], stdin=subprocess.DEVNULL,
+        r = subprocess.run(check_argv(folder), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=CHECK_SECONDS, env=env)
     except subprocess.TimeoutExpired:

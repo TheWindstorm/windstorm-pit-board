@@ -2706,10 +2706,10 @@
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
    "seen": "2026-12-06, in the project's CI on Windows (run 47702667270 (f1c054a; Python 3.9 and 3.13)), read down to the line: the launcher copy's check runs <copy>/bin/pitboard directly (stablecopy.py:117), a #!/bin/sh file that Windows cannot start (WinError 193), so the check always says it could not start and the copy is never refreshed. On Windows the status line and the way back run that copy (setup.py:1219), so after a newer version is installed they stay on the old one, against the README's line that the first session start of a newer version moves every part onto it. FALSE. 9 test ids on each Windows leg.",
-   "promise": "On Windows, as on Linux and macOS, the first session start of a newer installed version checks the new launcher copy by running it the way Windows can start it, and refreshes the copy when it answers; a copy that does not answer is kept as it is, as elsewhere.",
-   "test": "test_G21_4_P222_on_windows_the_launcher_copy_is_checked_by_a_road_windows_can_start",
+   "promise": "On Windows, as on Linux and macOS, after a newer version is installed its first session start refreshes the home's launcher copy, so the status line and the way back run the new version. The new copy is checked first by running it the way the system starts it (on Windows, Python on its launch.py); a copy that does not answer is kept as it is, as elsewhere.",
+   "test": "test_G21_4_P222_after_an_update_the_status_lines_road_runs_the_new_launcher",
    "proven": "",
-   "issue": ""
+   "issue": "#304"
   },
   {
    "id": "P223",
