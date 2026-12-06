@@ -11,10 +11,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
 
+from conftest import SH_WRAPPER_ONLY
 from pitboard import __version__, cli, lane as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,6 +35,9 @@ def run(*argv):
 @pytest.fixture
 def world(tmp_path, monkeypatch, request):
     """A home set up with the wrapper; `own` is the person's status line command from before setup, or None."""
+    if sys.platform == "win32":                   # on Windows the wrapper is Python itself: nothing runs to say it
+        pytest.skip(SH_WRAPPER_ONLY + "; with no Python at a redraw on Windows nothing of Pit Board's runs, "
+                    "and that case has no test yet (TODO)")
     own = getattr(request, "param", None)
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)

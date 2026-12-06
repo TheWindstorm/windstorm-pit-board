@@ -19,7 +19,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import IS_ROOT, NOT_ON_WINDOWS_SH
+import sys
+
+from conftest import IS_ROOT, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY
 
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
@@ -44,6 +46,9 @@ def run(*argv):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    if sys.platform == "win32":                   # Windows' own kept segment: test_G10_5_P191_P54_* (statusline.py)
+        pytest.skip(SH_WRAPPER_ONLY + "; its kept segment there is statusline.py's, "
+                    "test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board")
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
