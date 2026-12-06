@@ -281,7 +281,8 @@ def test_G18_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_
         assert line is None and L.NO_CMD_LINE in back.get(BASH_LABEL, []), out
         said = _run_in(shell, exe, [f'"{sys.executable}" -I "{pb}\\pitboard\\launch.py" uninstall --folder "{folder}"'],
                        env, str(tmp_path))
-        assert f"kept: {folder} (" not in said and str(folder).replace(f"%{PCT_NAME}%", PCT_VALUE) in said, said
+        # Command Prompt put the value in for %NAME%: the folder, and the home inside it, are not reached as named
+        assert f"a {PCT_VALUE} b" in said and f"kept: {folder} (" not in said, said
         return
     assert line, out
     folder_step = forms(L.home_steps(str(pb), "uninstall", "--folder", str(folder)))
