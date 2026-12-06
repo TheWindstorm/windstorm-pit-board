@@ -15,13 +15,20 @@ relative name that is not there, so setup does not stop at all. Each red is read
 
 The step's folder is read the way the shell the step is written for reads it, never by rebuilding the product's own
 form: today that is a POSIX shell's (shlex.split), the form the step is printed in on every system. When P200's cure
-gives Windows its own form of the step, this parse follows it: the Windows form's own reading, on Windows."""
+gives Windows its own form of the step, this parse follows it: the Windows form's own reading, on Windows.
+
+The second road takes the step as printed, in the shell it is written for: on Windows, Git Bash, found as Claude Code
+finds it (winline.git_bash). The made world's PATH holds no Python on Windows (its system folder is built from
+/usr/bin and /bin), where a person's holds one as the README needs; so on Windows only, the step's PATH gains the
+running Python's own folder, and the job's log lists the python names in it (a warning, never an assert). The step's
+exit and its work are asserted before the check that no other folder's settings changed is counted."""
 import json
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+import warnings
 
 import pytest
 
@@ -102,15 +109,27 @@ def test_G18_1_P205_a_link_read_with_the_long_path_prefix_names_the_folder_as_th
     # can be WSL's launcher, a different system: seen at 0d38e10, "no installed distributions", nothing run)
     sh = W.git_bash() if sys.platform == "win32" else shutil.which("bash")
     assert sh, "no Git Bash (on Windows) or bash to take the step in: the step cannot be read as taken"
-    r = subprocess.run([sh, "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
+    env = dict(os.environ)
+    if sys.platform == "win32":
+        # the made world's PATH holds no Python on Windows (NO_CLAUDE_PATH's system folder is built from /usr/bin and
+        # /bin, which Windows has not; seen at c56b73e: "exec: python: not found", exit 127). A person's PATH holds
+        # one, as the README needs: here the running Python's own folder, added for this step only. Which name the
+        # launcher's probe took is listed, not asserted (P184's ground).
+        py_dir = os.path.dirname(sys.executable)
+        env["PATH"] = env.get("PATH", "") + os.pathsep + py_dir
+        names = sorted(n for n in os.listdir(py_dir) if n.lower().startswith("python") and n.lower().endswith(".exe"))
+        warnings.warn(f"P205's step: PATH gains the running Python's folder {py_dir}, holding {names}"
+                      f" (python3.exe there: {'python3.exe' in [n.lower() for n in names]})")
+    r = subprocess.run([sh, "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, timeout=60, cwd=str(home))
     out = r.stdout + r.stderr
+    # the step did its work first: a step that changed nothing never lets the check below pass on its own
+    assert r.returncode == 0 and not (real / F.RECORD).exists(), out
+    assert (real / "settings.local.json").read_text() == LOCAL, out              # the person's own keys, as they were
     after = settings_files(home)
     elsewhere = {k for k in set(before) | set(after) if before.get(k) != after.get(k)
                  and not os.path.realpath(os.path.join(str(home), k)).startswith(str(real) + os.sep)}
     assert not elsewhere, f"LOSES: another folder's settings changed: {sorted(elsewhere)}\n{out}"
-    assert r.returncode == 0 and not (real / F.RECORD).exists(), out
-    assert (real / "settings.local.json").read_text() == LOCAL, out              # the person's own keys, as they were
     assert L._short(folder) in out or folder in out, out                         # the step names the folder truly
 
 
