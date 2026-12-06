@@ -42,6 +42,13 @@ class StandIn:
 @pytest.fixture
 def windows(monkeypatch):
     """A Windows with no time zone list, TZ not set, in December, its zone US Eastern."""
+    from zoneinfo import ZoneInfoNotFoundError
+    try:
+        eastern = StandIn("Eastern Standard Time", "America/New_York")
+    except ZoneInfoNotFoundError:                                # this system has no time zone list
+        pytest.skip("the stand-in needs zoneinfo's rules and this system has none; "
+                    "on Windows, test_G4_5_P185_on_windows_itself_kernel32_shows_each_time_at_its_own_dates_offset "
+                    "is this leg's own")
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.delenv("TZ", raising=False)
     real = timefmt._zoneinfo
@@ -53,7 +60,6 @@ def windows(monkeypatch):
     monkeypatch.setattr(time, "tzname", ("Eastern Standard Time", "Eastern Daylight Time"))
     dec = time.struct_time((2026, 12, 4, 20, 0, 0, 4, 338, 0))
     monkeypatch.setattr(time, "localtime", lambda *a: dec)
-    eastern = StandIn("Eastern Standard Time", "America/New_York")
     monkeypatch.setattr(timefmt, "_windows_source", lambda key=None: eastern, raising=False)
     return monkeypatch, real
 

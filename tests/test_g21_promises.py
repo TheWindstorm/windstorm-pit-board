@@ -31,6 +31,7 @@ WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
 RUN_SECONDS = 900
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
+PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: sys.platform values only
 
 
 def _read(*parts):
@@ -203,7 +204,8 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
 @functools.lru_cache(maxsize=1)
 def _real_runner():
     doc = json.loads(_read("PROMISES.json"))
-    return runner_outcomes(ROOT, {r["test"] for r in doc["rows"] if r.get("test")})
+    here = {"platform": sys.platform}
+    return runner_outcomes(ROOT, {asked(r, here)[0] for r in doc["rows"] if asked(r, here)[0]})
 
 
 def _world():
@@ -213,6 +215,7 @@ def _world():
         "version": _v(json.loads(_read(".claude-plugin", "plugin.json"))["version"]),
         "plan": _read("DNA-STRAND-MASTER-PLAN.md"),
         "runner": dict(_real_runner()),
+        "platform": sys.platform,
         "twice": twice_defined(os.path.join(ROOT, "tests")),
         "always_skipped": always_skipped(os.path.join(ROOT, "tests")),
     }
@@ -296,16 +299,50 @@ def declined_problems(w):
             for d in w["doc"].get("declined", []) if not (d.get("heard") and d.get("why"))]
 
 
+def asked(r, w):
+    """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
+    value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
+    on = r.get("test_on")
+    name = on.get(w.get("platform", sys.platform)) if isinstance(on, dict) else None
+    if isinstance(name, str) and name.strip():
+        return name, "test_on"
+    return r.get("test") or "", "test"
+
+
+def asked_lines(w):
+    """The gate's log: for each row with a test_on, which name it asked on this leg, why, and what the runner said."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if "test_on" in r:
+            t, why = asked(r, w)
+            out.append(f"{r['id']} on {w.get('platform', sys.platform)}: asked {t} ({why}), "
+                       f"{w['runner'].get(t, ('not collected',))[0]}")
+    return out
+
+
+def platform_name_problems(r):
+    """test_on, when given, maps sys.platform values to test names; any other key is named."""
+    on = r.get("test_on")
+    if not isinstance(on, dict) or not on:
+        return [f"{r.get('id')}: test_on, when given, maps a sys.platform value to a test name"]
+    return [f"{r.get('id')}: test_on names {k!r}, which is not a sys.platform value ({', '.join(PLATFORMS)})"
+            if k not in PLATFORMS else f"{r.get('id')}: test_on's {k} names no test"
+            for k, v in on.items() if k not in PLATFORMS or not (isinstance(v, str) and v.strip())]
+
+
 def unbuilt_problems(w):
     """Plan 1.20: a row's test counts only when the runner collects it and runs it to a pass. Every row that
     names a test is checked at every version; a row due by this version must name one."""
     out = []
     for r in w["doc"]["rows"]:
-        t = r.get("test") or ""
+        if "test_on" in r:
+            out += platform_name_problems(r)
+        t = asked(r, w)[0]
         rep = replaced_by(r, w)
         if rep and w["version"] >= rep[0]:
             by = rep[1]
-            if not (_v(by["ship_in"]) <= rep[0] and by.get("test") and w["runner"].get(by["test"], ("",))[0] == "passed"):
+            if not (_v(by["ship_in"]) <= rep[0] and asked(by, w)[0]
+                    and w["runner"].get(asked(by, w)[0], ("",))[0] == "passed"):
                 out.append(f"{r['id']}: replaced by {by['id']}, which is not built with its test passed here")
             continue
         if not t:
@@ -331,10 +368,10 @@ def unbuilt_problems(w):
 
 def not_run_here(w):
     """Rows whose test was skipped here for a written reason: listed, and not a pass."""
-    return [f"{r['id']}: its test {r['test']} was not run here ({w['runner'][r['test']][1]})"
-            for r in w["doc"]["rows"]
-            if r.get("test") and w["runner"].get(r["test"], ("",))[0] == "skipped"
-            and w["runner"][r["test"]][1] not in NO_REASON and r["test"] not in w["always_skipped"]]
+    return [f"{r['id']}: its test {t} was not run here ({w['runner'][t][1]})"
+            for r, t in ((r, asked(r, w)[0]) for r in w["doc"]["rows"])
+            if t and w["runner"].get(t, ("",))[0] == "skipped"
+            and w["runner"][t][1] not in NO_REASON and t not in w["always_skipped"]]
 
 
 def unproven_problems(w):
@@ -409,6 +446,8 @@ def test_G21_14_a_lesson_not_taken_is_written_down_with_its_reason():
 
 def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
     w = _world()
+    for line in asked_lines(w):
+        warnings.warn(line)                                                      # which name was asked here, and why
     assert unbuilt_problems(w) == []
     for line in not_run_here(w):
         warnings.warn(line)                                                      # listed, and not a pass
@@ -597,6 +636,55 @@ def test_G21_14_P209_a_failing_inner_run_carries_its_tests_last_40_lines(tmp_pat
     said = unbuilt_problems(w)
     assert len(said) == 1 and said[0].startswith("PX: its test test_G1_1_says_why fails, its last lines:\n"), said
     assert said[0].endswith(got[1]) and "cause line 59" in said[0], said
+
+
+WIN = "test_G1_1_on_windows_itself"
+OK, BAD = ("passed",), ("failed", "assert False")
+
+
+def _one_row(platform, runner, **row):
+    """A world of one row, its runner's word given, on one system (sys.platform's value)."""
+    r = {"id": "PX", "codon": "G1.1", "ship_in": "0.1.0", "promise": "x", "test": "test_G1_1_here"}
+    r.update(row)
+    return {"doc": {"rows": [r]}, "version": (0, 1, 0), "runner": runner, "twice": [], "always_skipped": set(),
+            "platform": platform}
+
+
+TEST_ON = {
+    "a_the_name_it_gives_fails": ("win32", {"test_G1_1_here": OK, WIN: BAD}, {"win32": WIN},
+                                  [f"PX: its test {WIN} fails, its last lines:\nassert False"]),
+    "b_the_name_it_gives_is_not_collected": ("win32", {"test_G1_1_here": OK}, {"win32": WIN},
+                                             [f"PX: its test {WIN} is not one the test runner collects (renamed, in a "
+                                              "string, under a helper, or missing)"]),
+    "c_the_name_it_gives_has_the_wrong_codon": ("win32", {"test_G1_1_here": OK, "test_G2_1_on_windows": OK},
+                                                {"win32": "test_G2_1_on_windows"},
+                                                ["PX: its test test_G2_1_on_windows is not named with its codon G1.1"]),
+    "d_on_its_system_its_name_is_asked_not_test": ("win32", {"test_G1_1_here": BAD, WIN: OK}, {"win32": WIN}, []),
+    "d_elsewhere_test_is_asked_not_its_name": ("linux", {"test_G1_1_here": BAD, WIN: OK}, {"win32": WIN},
+                                               ["PX: its test test_G1_1_here fails, its last lines:\nassert False"]),
+    "e_a_key_that_is_not_a_sys_platform_value": ("win32", {"test_G1_1_here": OK, WIN: OK}, {"windows": WIN},
+                                                 ["PX: test_on names 'windows', which is not a sys.platform value "
+                                                  "(win32, darwin, linux)"]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(TEST_ON))
+def test_G21_14_test_on_names_the_test_one_system_asks_instead(case):
+    """A row whose test can run on one system only names it in test_on, keyed by sys.platform's value. On that system
+    the gate asks that name, not 'test', for every check; elsewhere it asks 'test'. Any other key is named."""
+    platform, runner, test_on, said = TEST_ON[case]
+    assert unbuilt_problems(_one_row(platform, runner, test_on=test_on)) == said
+
+
+def test_G21_14_test_on_the_gate_says_which_name_it_asked_and_why():
+    assert asked_lines(_one_row("win32", {"test_G1_1_here": OK, WIN: OK}, test_on={"win32": WIN})) == [
+        f"PX on win32: asked {WIN} (test_on), passed"]
+    assert asked_lines(_one_row("linux", {"test_G1_1_here": OK}, test_on={"win32": WIN})) == [
+        "PX on linux: asked test_G1_1_here (test), passed"]
+    assert asked_lines(_one_row("linux", {"test_G1_1_here": OK})) == []                 # no test_on: nothing to say
+    skipped = {"test_G1_1_here": OK, WIN: ("skipped", "kernel32's own conversion: the Windows leg")}
+    assert not_run_here(_one_row("win32", skipped, test_on={"win32": WIN})) == [
+        f"PX: its test {WIN} was not run here (kernel32's own conversion: the Windows leg)"]
 
 
 def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, monkeypatch):

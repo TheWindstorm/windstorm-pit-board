@@ -3,6 +3,7 @@
  "how_to_use": [
   "A new lesson gets a row the day it is learned: what was seen, the promise, a codon in DNA-STRAND-MASTER-PLAN.md, the version it is due in, and a tracking issue when work is left.",
   "When it is built: put the name of its test in 'test'. The test must exist under tests/ and be named with the row's codon (test_G10_5_... for G10.5).",
+  "A test that can run on one system only may be named in 'test_on', keyed by that system's sys.platform value (win32, darwin or linux): {\"win32\": \"test_G4_5_...\"}. On that system the gate asks that name, not 'test', for every check, and says which it asked; elsewhere it asks 'test'.",
   "When it has been seen to work on a real machine: say which machine, which version and when in 'proven'.",
   "'ship_in' moves only with a reason in 'moved_why'. A row whose owner is 'person' was seen by the person Pit Board is for, on their own machine: its date moves only by their word, restated in 'moved_by_person'.",
   "A row is never deleted. A promise that turns out wrong is closed by a row that says why.",
@@ -2262,6 +2263,7 @@
    "seen": "2026-12-04, on Windows 11, under a test account on a laptop of ours, with Python 3.14 and TZ not set (Windows' zone \"Eastern Standard Time\"): Windows' Python has no time zone database (zoneinfo cannot load America/New_York, and no tzdata), so Pit Board fell back to today's offset from UTC, fixed, named in Windows' own words. A stored 2026-07-04T16:00Z time showed \"Jul 4 11:00 AM Eastern Standard Time\" (it was 12:00 PM EDT), 2026-03-20T16:00Z showed \"Mar 20 11:00 AM Eastern Standard Time\" (12:00 PM EDT), and 2026-12-04T01:00Z showed \"8:00 PM Eastern Standard Time\", which is right. On the Windows CI runner, a TZ set to a zone's name was not honoured either, for the same reason. The plan's G4.5 already said the fallback shows the offset; the code showed Windows' full name. There in 0.1.4 too. Named, not seen (2026-12-04): Windows zones outside the four US ones are shown by their offset from UTC. Arizona's key \"US Mountain Standard Time\" shows UTC-7 on Windows, where America/Phoenix shows MT on Linux and macOS (its abbreviation MST); the same holds for other Windows keys outside the four. If a person meets it, it becomes a row.",
    "promise": "On Windows, each time is shown at the offset that held on its own date, across a change to or from daylight saving time, with TZ honoured when it is set, and the zone is named in the form used elsewhere (ET) where the zone is known, else by its offset from UTC (UTC-5), as G4.5 says. A test on the Windows leg with TZ not set shows a time from each side of a daylight saving change at its own offset, and one with TZ set honours it, seen red first.",
    "test": "test_G4_5_P185_issue_252_on_windows_each_time_is_shown_at_its_own_dates_offset",
+   "test_on": {"win32": "test_G4_5_P185_on_windows_itself_kernel32_shows_each_time_at_its_own_dates_offset"},
    "proven": "",
    "issue": 252
   },
