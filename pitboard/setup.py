@@ -62,7 +62,8 @@ def why(e):
 
 
 def _can_write(path):
-    """Asked of the system for this process, not read from the mode: it also knows a read-only disk and access lists."""
+    """Asked of the system for this process, not read from the mode: on Linux and macOS it also knows a read-only disk
+    and access lists; on Windows it reads only the read-only attribute, and a folder passes whatever its attribute."""
     return os.access(path, os.W_OK | (os.X_OK if os.path.isdir(path) else 0),
                      effective_ids=os.access in os.supports_effective_ids)
 

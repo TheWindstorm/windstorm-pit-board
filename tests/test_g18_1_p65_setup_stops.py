@@ -11,6 +11,7 @@ import io
 import json
 import os
 import stat
+import sys
 
 import pytest
 
@@ -22,6 +23,9 @@ from pitboard import cli, leave
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
 STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
+# a folder made read-only by its mode is refused on Linux and macOS only (P65 on the Windows leg, 2026-12-05)
+NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
+ON_WINDOWS = sys.platform == "win32"
 
 
 def told(said):
@@ -133,17 +137,20 @@ def no_folder_and_none_can_be_made(home):
 
 CASES = [unread, not_json, not_an_object, file_no_write, folder_no_write, both_no_write, no_file_folder_no_write,
          no_folder_and_none_can_be_made]
+FOLDER_MODE = {folder_no_write, both_no_write, no_file_folder_no_write, no_folder_and_none_can_be_made}
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step(world, case):
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and case in FOLDER_MODE:
+        pytest.skip(NO_MODE_REFUSAL)
     home, pb = world
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
                                                                                 "command": "echo mine"}}))
     os.chmod(home / ".claude" / "settings.json", 0o644)
-    want = case(home)
+    want = native(case(home))                                  # P193: the form Pit Board shows on this system
     before = tree(home)
     faults = []
     for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):       # the plan says it too
@@ -177,7 +184,8 @@ def tmp_is_a_folder(home, sp, monkeypatch):
     os.mkdir(tmp)
     with pytest.raises(OSError) as e:                      # what setup does first to that name; the system's own word
         os.unlink(tmp)                                     # for it is not the same on every system
-    assert e.value.errno in (errno.EISDIR, errno.EPERM), e.value      # no third error becomes the expected text
+    known = (errno.EISDIR, errno.EPERM) + ((errno.EACCES,) if ON_WINDOWS else ())    # Windows: Access is denied
+    assert e.value.errno in known, e.value                 # no other error becomes the expected text
     return e.value.strerror, False
 
 
@@ -202,6 +210,8 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     takes back what the stop says it does."""
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and fault is permission_goes_at_the_write:
+        pytest.skip(NO_MODE_REFUSAL)
     home, _ = world
     pb = home / "pb"                                           # a short path: no line is cut at 100 columns
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
@@ -262,6 +272,8 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
     the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS:
+        pytest.skip(NO_MODE_REFUSAL)
     from pitboard import store
     home, pb = world
     shut = home / "shut"
