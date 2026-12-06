@@ -155,7 +155,8 @@ def stopped_text(e, home, made_home=False):
     copy = os.path.join(home, "bin", "pitboard")              # the person's line: a terminal has no bare `pitboard`
     return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. Put that right "
                               f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
-                              f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --apply"]
+                              + (str(leave.home_steps(home, "uninstall", "--apply")) if os.name == "nt"    # P216
+                                 else f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --apply")]
 
 
 def home_stop_text(e, home, fresh):
@@ -893,11 +894,14 @@ def ask_folder(settings_path, home):
                        if os.path.realpath(os.path.join(str(f), ".claude")) == d), folder)
     except (leave.Unread, ValueError):
         pass
-    line = f"{leave._shell(copy) if os.path.isabs(its) else 'pitboard'} uninstall --folder {shlex.quote(folder)} --apply"
+    line = leave.person_step(f"{leave._shell(copy) if os.path.isabs(its) else 'pitboard'} uninstall --folder "  # P216
+                             f"{shlex.quote(folder)} --apply",
+                             [leave._again_argv([its] if os.path.isabs(its) else []) + ["uninstall", "--folder",
+                                                                                         os.path.abspath(folder), "--apply"]])
     raise Stop("the settings file leads into a folder that Pit Board is set up in for another home.\n" + led
                + f"  the folder: {leave._short(folder)}\n  that folder's Pit Board home: {leave._short(its)}\n"
                f"  the home of this setup: {leave._short(home)}\n"
-               f"Take Pit Board off that folder first:\n  {line}\nNothing changed.",
+               f"Take Pit Board off that folder first:\n{leave.indented(line, '  ')}\nNothing changed.",
                tell=[f"Pit Board's setup changed nothing: your settings file, {leave.path_in(settings_path)}, leads into "
                      f"{leave.path_in(folder)}, where Pit Board is set up for another home, {leave.path_in(its)}. Take "
                      f"Pit Board off that folder with the command below, {NEXT}\n{line}"])
@@ -1211,10 +1215,10 @@ def must_hear(items, home):
                     "It shows Pit Board's count of open asks."),
                  ("That file is new: there was none to back up." if "no settings file before" in st.action else
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
-    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
+    back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
+                             [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
     return lines + hooks + [
-        "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n"
-        f"{copy} uninstall --apply"]
+        "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n" + back]
 
 
 def describe(items, applied=None):

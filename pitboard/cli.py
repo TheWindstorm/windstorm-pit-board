@@ -1202,6 +1202,15 @@ def _own_word():
     return leave._shell(copy) if os.path.exists(copy) else "pitboard"
 
 
+def _own_line(*words):
+    """P216: a person's line that runs the home's own copy with these words: on Windows Python on the home's
+    launch.py, in each shell's own form (a terminal has no bare `pitboard`, and no Windows shell runs the sh one)."""
+    from . import leave
+    if os.name == "nt":
+        return str(leave.home_steps(store.home(), *words))
+    return " ".join((_own_word(),) + words)
+
+
 def cmd_page(args):
     """P88: write the page of every lane's open asks anew, and say where it is: its place and its address, each on a
     line of its own. A page that could not be written is said with the age of the one there, exit 1. P123: its lines
@@ -1219,7 +1228,7 @@ def cmd_page(args):
         out.raw = True
         out.tell = [contract.shown(f"Pit Board's page of every lane's open asks was not written: {e.what} "
                                    f"({leave.path_in(e.where)}), and Pit Board writes nothing there. Move it "
-                                   f"somewhere else, then run:\n{_own_word()} page")]    # P20
+                                   f"somewhere else, then run:\n{_own_line('page')}")]    # P20
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()

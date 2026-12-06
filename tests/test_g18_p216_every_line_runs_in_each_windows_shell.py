@@ -17,6 +17,7 @@ stood in (os.name, sys.platform) around the code only. On the Windows leg, each 
 Pit Board's own output names (the home it took off, the folder it was handed) is compared with the stand-in's path,
 byte for byte: a path cut in two reaches no file, or reaches Pit Board as another path, and the compare is red.
 """
+import contextlib
 import os
 import re
 import shutil
@@ -46,6 +47,10 @@ WORLDS = {
     "percent": f"a %{PCT_NAME}% b",
 }
 EXE = "C:\\Program Files\\Python313\\python.exe"
+# On Windows setup refuses a home whose path holds " $ ` or a control character (W-SEGMENT: the status line setting
+# cannot hold it), before it writes anything. So in the run on Windows, that world's home holds the apostrophe only,
+# and the folder handed to --folder holds the whole name: ' and $ still go through every shell (ruled 2026-12-06).
+HOME_ON_WINDOWS = {"quote-dollar": "Sam's x"}
 
 
 def forms(text):
@@ -115,20 +120,28 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "CLAUDE_CONFIG_DIR", "COLUMNS"):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(sys, "platform", "win32")
-    monkeypatch.setattr(os, "name", "nt")
-    for name in ("getuid", "geteuid"):
-        monkeypatch.delattr(os, name, raising=False)
-    monkeypatch.setitem(sys.modules, "pwd", None)
-    monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("yes", EXE))
-    yield str(pb)
+
+    @contextlib.contextmanager
+    def win():
+        """Windows stood in around Pit Board's call only: pytest builds a failure's report after the test, and on
+        Python 3.9 and 3.10 a Path made while os.name is "nt" is a WindowsPath, which POSIX refuses (the run stops)."""
+        with monkeypatch.context() as m:
+            m.setattr(sys, "platform", "win32")
+            m.setattr(os, "name", "nt")
+            for name in ("getuid", "geteuid"):
+                m.delattr(os, name, raising=False)
+            m.setitem(sys.modules, "pwd", None)
+            m.setitem(sys.modules, "grp", None)
+            yield
+    yield str(pb), win
     os.chmod(home, 0o755)
 
 
 def test_G18_P216_setups_way_back_on_windows_is_python_on_the_homes_launch_py(windows):
-    pb = windows
-    said = S.must_hear(S.plan_minimal(), pb)[-1]
+    pb, win = windows
+    with win():
+        said = S.must_hear(S.plan_minimal(), pb)[-1]
     assert "bin" + os.sep + "pitboard" not in said and "&&" not in said, said    # the sh launcher: no Windows shell
     assert said.split("\n")[1] == PS_LABEL, said                                  # runs it
     want = L.Steps([[sys.executable, "-I", os.path.join(pb, "pitboard", "launch.py"), "uninstall", "--apply"]])
@@ -136,34 +149,39 @@ def test_G18_P216_setups_way_back_on_windows_is_python_on_the_homes_launch_py(wi
 
 
 def test_G18_P216_setups_stop_after_a_write_on_windows_names_the_way_back_in_each_shell(windows):
-    pb = windows
-    items = S.plan_minimal()
-    e = types.SimpleNamespace(items=items, at=items[2], done=[items[0]], kept=[], error=OSError(13, "refused"))
-    _, tell = S.stopped_text(e, pb)
+    pb, win = windows
+    with win():
+        items = S.plan_minimal()
+        e = types.SimpleNamespace(items=items, at=items[2], done=[items[0]], kept=[], error=OSError(13, "refused"))
+        _, tell = S.stopped_text(e, pb)
     assert "bin" + os.sep + "pitboard" not in tell[-1] and PS_LABEL in tell[-1], tell
     want = L.home_steps(pb, "uninstall", "--apply")
     assert tell[-1].endswith(":\n" + want), tell
 
 
 def test_G18_P216_the_page_line_on_windows_is_python_on_the_homes_launch_py(windows):
-    line = cli._own_line("page") if hasattr(cli, "_own_line") else f"{cli._own_word()} page"     # 0.1.6's road
+    pb, win = windows
+    with win():
+        line = cli._own_line("page") if hasattr(cli, "_own_line") else f"{cli._own_word()} page"  # 0.1.6's road
+        home = store.home()
     assert line.split("\n")[0] == PS_LABEL and "bin" + os.sep + "pitboard" not in line, line
-    assert line == str(L.home_steps(store.home(), "page"))
+    assert line == str(L.home_steps(home, "page"))
 
 
 def test_G18_P216_a_folders_line_left_for_later_on_windows_adds_the_uninstall_as_a_step_of_its_own(windows, tmp_path):
-    pb = windows
+    pb, win = windows
     (tmp_path / WORLDS["space"] / "pb" / "pitboard").mkdir(parents=True)
     (tmp_path / WORLDS["space"] / "pb" / "bin").mkdir(parents=True)
     for f in ("pitboard/launch.py", "pitboard/leave.py", "bin/pitboard"):
         (tmp_path / WORLDS["space"] / "pb" / f).write_text("#\n")
     folder = str(tmp_path / "work a")
     cmds = [["pushd", folder], ["claude", "plugin", "uninstall", "x@y", "--scope", "local"]]
-    by_hand = (L.person_step("posix", cmds) if hasattr(L, "person_step")             # 0.1.6's road: the line it made
-               else f"cd {L._shell(folder)} && claude plugin uninstall x@y --scope local")
-    c = L.Census()
-    c.left = [("Done: x. ", by_hand, True, False)]
-    (text, line), = L.left_items(c, [pb])
+    with win():
+        by_hand = (L.person_step("posix", cmds) if hasattr(L, "person_step")         # 0.1.6's road: the line it made
+                   else f"cd {L._shell(folder)} && claude plugin uninstall x@y --scope local")
+        c = L.Census()
+        c.left = [("Done: x. ", by_hand, True, False)]
+        (text, line), = L.left_items(c, [pb])
     assert "&&" not in line and line.split("\n")[0] == PS_LABEL, line
     again = [sys.executable, "-I", os.path.join(pb, "pitboard", "launch.py"), "uninstall", "--apply"]
     assert line == L.Steps(cmds + [again]), line
@@ -218,14 +236,22 @@ def _env(user, pb):
 def test_G18_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_whole(tmp_path, world, shell):
     exe = _shells()[shell]
     assert exe, f"{shell} is not on this Windows; the promise names it, so this line was not run in it"
-    top = tmp_path / WORLDS[world]
-    user, pb, folder = tmp_path / "user", top / "pb", top / "a folder"
+    user = tmp_path / "user"
+    pb = tmp_path / HOME_ON_WINDOWS.get(world, WORLDS[world]) / "pb"
+    folder = tmp_path / WORLDS[world] / "a folder"
     for d in (user, folder):
         d.mkdir(parents=True)
     assert str(pb).startswith(str(tmp_path)) and not any(       # a stand-in home of this test's own, no system place
         os.path.realpath(str(pb)).startswith(p) for p in L.SYSTEM_PLACES)
     which = shutil.which("claude")
     assert which is None or "stub" in which, f"a real claude is on the PATH this test hands on: {which}"
+    if world in HOME_ON_WINDOWS:                             # the home that holds $: refused, nothing made, no line
+        refused = tmp_path / WORLDS[world] / "pb"
+        r = subprocess.run([sys.executable, "-I", LAUNCH, "setup", "--minimal", "--apply"], env=_env(user, refused),
+                           cwd=str(tmp_path), capture_output=True, timeout=120)
+        said = (r.stdout + r.stderr).decode("utf-8", "replace")
+        assert r.returncode != 0 and "Nothing changed." in said and "keeps your asks." not in said, said
+        assert not refused.exists(), said
     env = _env(user, pb)
     r = subprocess.run([sys.executable, "-I", LAUNCH, "setup", "--minimal", "--apply"], env=env, cwd=str(tmp_path),
                        capture_output=True, timeout=120)

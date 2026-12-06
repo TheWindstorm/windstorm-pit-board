@@ -1224,13 +1224,15 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     "record stays for the next run", INCOMPLETE)
         return [], home
     via = f"through the link, into {_short(link_target(ls))}" if link_target(ls) else ""
-    by_hand = f"cd {_shell(folder)} && claude plugin uninstall {shlex.quote(plugin)} --scope local"
+    plugin_cmd = f"claude plugin uninstall {shlex.quote(plugin)} --scope local"
+    by_hand = person_step(f"cd {_shell(folder)} && {plugin_cmd}",                          # P216
+                          [["pushd", os.path.abspath(folder)], ["claude", "plugin", "uninstall", plugin, "--scope", "local"]])
     named = other_config()                                    # P56: claude is not run; said as that, in both runs
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
         not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
         if not_here:                                          # P58: as --apply says it
-            census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, by_hand.split(" && ", 1)[1], folder))
+            census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, plugin_cmd, folder))
         census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back") + (f"; {via}" if via else ""))
@@ -1261,7 +1263,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             went.append(plugin)
     elif missing and homes is not None:                       # P58: the leave's own three answers
         out.append(f"plugin {plugin}: {NO_CLAUDE}")
-        why, code = no_claude(census, homes, by_hand.split(" && ", 1)[1], folder)
+        why, code = no_claude(census, homes, plugin_cmd, folder)
         census.kept(f"plugin {plugin} in {folder}", why, code)
         if code:
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found", (why.split("\n") + [""])[1])
@@ -1691,7 +1693,7 @@ def next_step(census, homes, apply):
             elif _there(leave_py):
                 line = f"{own}python3 -I {_shell(leave_py)}{tail}"
         if line and h == census.apart:                        # P133: the agent's own step, the line it ran, again
-            return lines + ["Next step: run this in place of the line you ran; it names that home:", "  " + line], \
+            return lines + ["Next step: run this in place of the line you ran; it names that home:", indented(line, "  ")], \
                 [], line
         if line:
             return lines, [f"{what}. Put that right, then run:\n{line}"], line
@@ -1894,8 +1896,9 @@ def home_off(home, census, apply, blocked="", homes=None):
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
     if not apply and os.path.isfile(copy):                    # P48 (rule 23): the one way offered is Pit Board's own
         return back + ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
-                "plain one takes this command away), at your own terminal: "                 # no line is ever `rm -r`
-                f"{_shell(copy)} uninstall --apply --delete-asks-and-log")                   # P104: in place of
+                "plain one takes this command away), at your own terminal:"                  # no line is ever `rm -r`
+                + (f"\n{home_steps(home, 'uninstall', '--apply', '--delete-asks-and-log')}" if os.name == "nt"   # P216
+                   else f" {_shell(copy)} uninstall --apply --delete-asks-and-log"))        # P104: in place of
     return back + (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "
                     "no Pit Board command is left that deletes them.")
 
@@ -2193,8 +2196,10 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         where = project if scope in ("local", "project") and project else _home_dir()
         cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"
         if scope == "project":
+            step = person_step(f" cd {_shell(project)} && {cmd}",                  # P216
+                               [["pushd", os.path.abspath(project)], ["claude", "plugin", "uninstall", name, "--scope", scope]])
             census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
-                        f"settings; to take it off there: cd {_shell(project)} && {cmd}")
+                        f"settings; to take it off there:{step if os.name != 'nt' else chr(10) + step}")
             continue
         named = other_config()                                # P56: claude is not run; said as that
         if named:
@@ -2299,8 +2304,8 @@ def _again(homes):
     there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
     mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
     there.sort(key=lambda h: os.path.realpath(h) != mine)
-    if os.name == "nt":                                       # P184
-        return _win_steps([_again_argv(homes)])
+    if os.name == "nt":                                       # P184; P216: a caller on Windows adds words by argv
+        return Steps([_again_argv(homes)])
     return _shell(os.path.join(there[0], "bin", "pitboard")) if there else _running_copy()
 
 
@@ -2309,21 +2314,89 @@ def _python_argv(path):
     return [sys.executable, "-I", os.path.abspath(path)]
 
 
+# P216: each Windows shell's own literal quoting. PowerShell ends a '...' string at any of five characters, the
+# straight one and four curly ones, so each is doubled; its line starts with & where its first word is quoted.
+# Command Prompt takes "...", but changes a %NAME% inside it when NAME is set, so a word holding % (or ") gets no
+# Command Prompt line. Git Bash takes the Command Prompt line, unless a word holds $, `, ! or a backslash that ends
+# the word or stands before another: then it gets its own line in '...'.
+_PS_QUOTES = "'"                       # MUTANT (CI only, never merged): the curly quotes not doubled
+_PLAIN_ARG = re.compile(r"[A-Za-z0-9_.:=+/-][A-Za-z0-9_.:=@+/-]*\Z")
+_PLAIN_PROGRAM = re.compile(r"[A-Za-z0-9_.-]+\Z")         # a bare name: no folder, so no quotes in any shell
+_BASH_OWN = re.compile(r"[$`!]|\\\\|\\\Z")
+NO_CMD_LINE = ("Command Prompt gets no line here: it would change the % in this path. Run it in PowerShell, as "
+               "above.")
+
+
+def _plain(i, word):
+    return bool((_PLAIN_PROGRAM if i == 0 else _PLAIN_ARG).match(word))
+
+
+def _ps_line(argv):
+    words = [w if _plain(i, w) else "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in w) + "'"
+             for i, w in enumerate(argv)]
+    return ("& " if words[0].startswith("'") else "") + " ".join(words)
+
+
+def _cmd_line(argv):
+    return " ".join(w if _plain(i, w) else f'"{w}"' for i, w in enumerate(argv))
+
+
+def _bash_line(argv):
+    return " ".join(w if _plain(i, w) else "'" + w.replace("'", "'\\''") + "'" for i, w in enumerate(argv))
+
+
 def _win_steps(cmds):
-    """P184: the lines of a step on Windows, one command a line, each program by its full path, run in the order
-    given; nothing joined by && or ||, no VAR= prefix. Where a program's path needs quotes, PowerShell takes a quoted
-    first word for a string, so the lines are said twice, each labelled for its shell: PowerShell's with & in front,
-    Command Prompt's as they are."""
-    plain = [subprocess.list2cmdline(a) for a in cmds]
-    ps = [("& " + c) if c.startswith('"') else c for c in plain]
-    if ps == plain:
-        return "\n".join(plain)
-    return "\n".join(["In PowerShell:"] + ps + ["In Command Prompt:"] + plain)
+    """P184, P216: the lines of a step on Windows, one command a line, each program by its full path, run in the
+    order given; nothing joined by && or ||, no VAR= prefix. Each line is given in the quoting of the shell it is for,
+    each set under its shell's name, PowerShell's first (what Windows Terminal opens): then Command Prompt and Git
+    Bash together, or each on its own where a word needs Git Bash's own form, or Git Bash alone with one sentence
+    where a word holds a % or a ". Where no word needs quotes in any shell, the lines are given once, unlabelled."""
+    cmds = [[str(w) for w in c] for c in cmds]
+    ps, cmd, bash = ([f(c) for c in cmds] for f in (_ps_line, _cmd_line, _bash_line))
+    if ps == cmd == bash:
+        return "\n".join(ps)
+    quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)]
+    out = ["In PowerShell:"] + ps
+    if any("%" in w or '"' in w for w in quoted):
+        return "\n".join(out + ["In Git Bash:"] + bash + [NO_CMD_LINE])
+    if any(_BASH_OWN.search(w) for w in quoted):
+        return "\n".join(out + ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash)
+    return "\n".join(out + ["In Command Prompt or Git Bash:"] + cmd)
+
+
+def indented(text, pad):
+    """P216: every line of a step set in by pad, not only its first."""
+    return "\n".join(pad + line for line in str(text).split("\n"))
+
+
+class Steps(str):
+    """P216: a person's step on Windows: its text is what _win_steps gives for its commands, which it keeps (cmds),
+    so a step that has more to do after it is said again whole (then), never with words added to its last line."""
+    def __new__(cls, cmds):
+        cmds = [[str(w) for w in c] for c in cmds]
+        made = str.__new__(cls, _win_steps(cmds))
+        made.cmds = cmds
+        return made
+
+    def then(self, *more):
+        return Steps(self.cmds + [list(c) for c in more])
+
+
+def person_step(posix, cmds):
+    """P216: the one builder of a line a person runs in their own terminal: on Linux and macOS the line as it was
+    (posix), on Windows the commands (argument lists) in each shell's own form (Steps)."""
+    return Steps(cmds) if os.name == "nt" else posix
+
+
+def home_steps(home, *words):
+    """P216: on Windows, Python by its full path on a home's own launch.py (P184's road; the sh launcher is not run by
+    a Windows shell), with the words after it; on the running copy where that home has none."""
+    return Steps([_again_argv([home]) + list(words)])
 
 
 def _python_on(path, *more):
     """P184: the line that runs Python by its full path on one of Pit Board's files, as cmd and PowerShell run it."""
-    return _win_steps([_python_argv(path) + list(more)])
+    return Steps([_python_argv(path) + list(more)])
 
 
 def _again_argv(homes):
@@ -2370,12 +2443,14 @@ def left_items(census, homes):
     copy = any(os.path.isfile(os.path.join(h, "bin", "pitboard")) for h in homes)
     for text, line, more, again in census.left:
         if again:
-            line = f"{_again(homes)} uninstall --apply"
+            line = (Steps([_again_argv(homes) + ["uninstall", "--apply"]]) if os.name == "nt"     # P216
+                    else f"{_again(homes)} uninstall --apply")
             text += "One next step, if Claude Code is still on this account: put its claude command on the PATH, then run:"
         else:
             text += "One next step, to take it off Claude Code's list:"
             if more and copy:
-                line = f"{line} && {_again(homes)} uninstall --apply"
+                line = (line.then(_again_argv(homes) + ["uninstall", "--apply"]) if isinstance(line, Steps)  # P216
+                        else f"{line} && {_again(homes)} uninstall --apply")
             elif more:
                 text = text[:-1] + ". After it, run Pit Board's uninstall once more. The step:"
         out.append((text, line))
