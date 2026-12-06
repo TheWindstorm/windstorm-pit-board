@@ -35,9 +35,9 @@ def run(*argv):
 @pytest.fixture
 def world(tmp_path, monkeypatch, request):
     """A home set up with the wrapper; `own` is the person's status line command from before setup, or None."""
-    if sys.platform == "win32":                   # on Windows the wrapper is Python itself: nothing runs to say it
-        pytest.skip(SH_WRAPPER_ONLY + "; with no Python at a redraw on Windows nothing of Pit Board's runs, "
-                    "and that case is P217's (not built yet)")
+    if sys.platform == "win32":                   # on Windows the line that says it is statusline.cmd's (P217)
+        pytest.skip(SH_WRAPPER_ONLY + "; with no Python at a redraw on Windows, statusline.cmd says so: "
+                    "test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_so_in_every_shell")
     own = getattr(request, "param", None)
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)

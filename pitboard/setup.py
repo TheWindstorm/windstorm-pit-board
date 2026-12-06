@@ -272,23 +272,91 @@ def python_word(probe=None, exe=None, short=None):
     if word is None:
         s = (short or short_path)(exe)
         word = _bare(s) if s else None
-    if word is None:
+    if word is None:                                  # P217: the character it holds, named, never "a space" by default
+        where = ", and Windows gives the path no short form" if s is None else ", even in Windows' short form of it"
         raise Stop(f"setup cannot name a python for Pit Board's status line: {detail}, and the path of the Python it "
-                   f"runs under holds a space Windows gives no short form for.\n  python: {exe}\nNothing changed.",
+                   f"runs under holds {odd_said(s or exe)}{where}.\n  python: {exe}\nNothing changed.",
                    tell=[f"Pit Board's setup changed nothing: {detail}, and the Python it runs under cannot be named "
                          f"in the status line setting. {PY_FIX}"])
     return word
 
 
-def windows_line(home, word=None):
-    """W-SEGMENT: the status line setting on Windows, `<python> -I "<home>/statusline.py"`, refused before any write
+def odd_said(path):
+    """P217: the first character of a path that is not one bare word's, as a person reads it."""
+    c = next((c for c in path.replace("\\", "/") if not leave._WIN_PY.fullmatch(c)), "?")
+    return "a space" if c == " " else repr(c)
+
+
+# P217: where cmd.exe runs (Windows itself), the setting names statusline.cmd, which says so when no Python starts. A
+# Windows stood in for on another system has no cmd.exe: there the line stays `<python> -I "<home>/statusline.py"`.
+CMD_RUNS = os.name == "nt"
+CMD_NO_PYTHON = "Pit Board could not start: no Python to run its status line"
+
+
+def speaker_path(home):
+    return os.path.join(home, leave.WRAPPER_CMD)
+
+
+def speaker_word(home, short=None):
+    """P217: (the .cmd's path as one bare word, None), else (None, the character that stops it). The long path when it
+    is bare; else Windows' short form of the deepest folder of it that is there, with the rest (setup makes the rest),
+    when that is bare. Windows keeps & ^ ' in a short name, and a bare word is never cmd /c's to unquote."""
+    p = speaker_path(home)
+    word = _bare(p)
+    if word:
+        return word, None
+    head, rest = p, []
+    while not os.path.isdir(head) and os.path.dirname(head) != head:
+        rest.insert(0, os.path.basename(head))
+        head = os.path.dirname(head)
+    s = (short or short_path)(head) if os.path.isdir(head) else None
+    cand = "/".join([s.replace("\\", "/").rstrip("/")] + rest) if s else None
+    word = _bare(cand) if cand else None
+    return (word, None) if word else (None, odd_said(cand or p))
+
+
+def no_python_line(odd):
+    """P217 (the maintainer's ruling, 2026-12-06): what setup says where the .cmd cannot be named: what is not kept, why,
+    and the one next step."""
+    return (f"With no Python at a redraw, the status line shows nothing in this folder:\nits path holds {odd}, which "
+            "Windows shells do not read alike.\nNext step: set PITBOARD_HOME to a folder whose path holds only letters,"
+            "\ndigits and . _ -, then run setup once more.")    # short lines: the CLI's width cut never hides them
+
+
+def speaker_text(word):
+    """P217: statusline.cmd, whole. 9009 is what cmd gives when the python word is not found (the Store's alias gives
+    it too) and 3 when the folder of a named Python is gone (read on a Windows 11 machine, 2026-12-06); every other
+    code is the wrapper's own and passes through. Python's own errors stay on stderr, Claude Code's debug log."""
+    return "\r\n".join([
+        "@echo off",
+        "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this file.",
+        "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never nothing.",
+        f'{word} -I "%~dp0statusline.py"',
+        "if %errorlevel%==9009 goto nopython",
+        "if %errorlevel%==3 goto nopython",
+        "exit /b %errorlevel%",
+        ":nopython",
+        f"echo {CMD_NO_PYTHON}",
+        "exit /b 0",
+        ""])
+
+
+def windows_setting(home, word=None):
+    """W-SEGMENT: (the status line setting on Windows, the python word). P217: the .cmd's path as one bare word where
+    cmd.exe runs and the path can be named so; else `<python> -I "<home>/statusline.py"`, refused before any write
     when the wrapper's path holds a character neither shell passes whole inside double quotes."""
     wpath = wrapper_path(home)
     odd = next((c for c in wpath if c in '"$`' or ord(c) < 32), None)
     if odd is not None:
         raise ValueError(f"the path of Pit Board's home holds a character this version cannot write in the status "
                          f"line setting on Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
-    return f'{word or python_word()} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"'
+    word = word or python_word()
+    sw = speaker_word(home)[0] if CMD_RUNS else None
+    return sw or f'{word} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"', word
+
+
+def windows_line(home, word=None):
+    return windows_setting(home, word)[0]
 
 
 reads_as = leave.reads_as                # P99: how a shell takes a statusLine.command (True, False, None = unread)
@@ -824,7 +892,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     root = root or _root()
     items = []
     wpath = wrapper_path(home)
-    word = wrapper_word(home)
+    word, pyw = windows_setting(home) if sys.platform == "win32" else (wrapper_word(home), None)
 
     try:                                                      # P34: a home that is there with another mode is named,
         hm = stat.S_IMODE(os.stat(home).st_mode)              # and setup never makes it 700 (it is not setup's to choose)
@@ -910,8 +978,13 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755))
     if not setting:
         return items + [link_item(home)] + closing_items(home, settings_path)
+    if sys.platform == "win32" and CMD_RUNS:                 # P217: the .cmd, or the one line that says why not
+        sw, odd = speaker_word(home)
+        items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
+                     if sw else Item("status line with no Python", home, no_python_line(odd), name_only=True))
+    older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
 
-    if kind == "ours" and leave.reads_as(current, wpath) is True:
+    if kind == "ours" and leave.reads_as(current, wpath) is True and not older:
         items.append(Item("status line setting", settings_path, "keep (already points at the wrapper)"))
     elif kind == "changed":
         items.append(Item("status line setting", settings_path, "keep (it names the wrapper in a form setup did not "
@@ -922,7 +995,11 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         new_sl.update({"type": "command", "command": word})
         new["statusLine"] = new_sl
         said, more = mode_text(settings_path)           # short lines: the CLI's width cut never hides them
-        if kind == "ours":                              # the plain path an older setup wrote, not one word here
+        if older and kind == "ours":                    # P217: an older setup's Windows line, in the other form
+            was, more = "in this version's form", [
+                "an older setup's line shows nothing when no Python starts" if leave.win_cmd(word)
+                else "this folder's path cannot be named in the line that says so when no Python starts"] + more
+        elif kind == "ours":                            # the plain path an older setup wrote, not one word here
             was, more = "as one word", ["an older setup wrote it in a form that is not read as one path here"] + more
         elif current:                                   # never the person's command itself: it can hold a secret
             was = "your own status line command is kept"

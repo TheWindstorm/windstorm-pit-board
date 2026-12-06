@@ -73,7 +73,10 @@ def test_G10_5_P191_setup_on_windows_writes_the_python_wrapper_and_the_one_line_
         assert rc == 0, err
         w = pb / "statusline.py"
         assert w.exists() and not (pb / "statusline.sh").exists()
-        assert setting(home) == f'{world["py"]} -I "{str(w).replace(os.sep, "/")}"'
+        if S.CMD_RUNS:                                         # P217: where cmd.exe runs, the .cmd beside it
+            assert setting(home) == S.speaker_word(str(pb))[0] and (pb / "statusline.cmd").exists()
+        else:
+            assert setting(home) == f'{world["py"]} -I "{str(w).replace(os.sep, "/")}"'
         assert leave.reads_as(setting(home), str(w)) is True and leave.setting_kind(setting(home), str(w)) == "ours"
         assert leave.marked(str(pb), "statusline.py")
         assert S.original_from_wrapper(str(w)) == "echo mine"

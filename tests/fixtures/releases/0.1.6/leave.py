@@ -34,12 +34,13 @@ FOLDER_RECORD = "pitboard-folder.json"
 SETUP_RECORD = "setup-record.json"
 WRAPPER = "statusline.sh"
 WRAPPER_WIN = "statusline.py"    # W-SEGMENT: the wrapper on Windows, in Python (pitboard/winline.py)
+WRAPPER_CMD = "statusline.cmd"   # P217: beside it on Windows, what the setting names; says so when no Python starts
 MARK = "# pitboard-original-command: "
 CLAUDE_LIMIT_SECONDS = 120     # as G21.3
 LOCK_WAIT_SECONDS = 3          # as G2.3 for commands
 VIEWS = "views"                # P88: the folder of the pages Pit Board writes for a person to read (the page of the asks)
 PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
-TOOL = ("bin", "pitboard", WRAPPER, WRAPPER_WIN, "config.json", "update", "state", VIEWS)   # what Pit Board made in a home, to go
+TOOL = ("bin", "pitboard", WRAPPER, WRAPPER_WIN, WRAPPER_CMD, "config.json", "update", "state", VIEWS)   # what Pit Board made in a home, to go
 PERSON = ("lanes", "lanes.json", "logs", SETUP_RECORD)                   # the person's, to keep and count
 INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # P40 (the family's rule 23): what Pit Board makes in its home, by name, one level into its own folders. A home that
@@ -47,7 +48,7 @@ INCOMPLETE, BUSY, USAGE = 11, 7, 2
 # removes nothing from it.
 _S = r"(\.prev|\.bak-[0-9-]+|\.tmp|\.[0-9]+\.tmp)?"
 OWN_NAMES = {
-    "": re.compile(r"(bin|pitboard|state|update|views|lanes|logs|statusline\.(sh|py)|config\.json|lanes\.json|lanes\.json\.lock|"
+    "": re.compile(r"(bin|pitboard|state|update|views|lanes|logs|statusline\.(sh|py|cmd)|config\.json|lanes\.json|lanes\.json\.lock|"
                    r"setup-record\.json)" + _S + r"|\.refresh-.+"),
     "bin": re.compile(r"pitboard" + _S),
     "pitboard": re.compile(r"(launch\.py|leave\.py|copied-from|__pycache__)" + _S),
@@ -135,7 +136,7 @@ def foreign(home):
 
 MARKS = {"bin/pitboard": "# Windstorm Pit Board", "pitboard/launch.py": '"""Pit Board launcher',
          "pitboard/leave.py": '"""pitboard uninstall', "statusline.sh": "# Written by pitboard setup",
-         "statusline.py": "# Written by pitboard setup"}
+         "statusline.py": "# Written by pitboard setup", "statusline.cmd": "rem Written by pitboard setup"}
 _SUFFIX = re.compile(_S + "$")
 
 
@@ -1064,10 +1065,38 @@ _WIN_PY = re.compile(r"[A-Za-z0-9_.:/~\\-]+")
 _WIN_LINE = re.compile(r'[ \t]*([A-Za-z0-9_.:/~\\-]+)[ \t]+-I[ \t]+"([^"$`]*)"[ \t]*')
 
 
+# P217: from 0.1.6 the setting is the path of statusline.cmd beside the wrapper, as one bare word (its short form when
+# the long one is not bare): a bare word is run alike in Git Bash, PowerShell and cmd, and nothing in it is read as an
+# operator. A path holding & ^ ' or a space as Windows keeps it is never written so (cmd /c is never used: it strips
+# the outer quotes and runs what a folder name says).
+_WIN_CMD = re.compile(r"[ \t]*([A-Za-z0-9_.:/~\\-]+\.[Cc][Mm][Dd])[ \t]*")
+
+
 def win_line(command):
     """W-SEGMENT: the path a Windows status line setting of setup's form runs, or None when it is not of that form."""
     m = _WIN_LINE.fullmatch(command) if isinstance(command, str) else None
     return m.group(2) if m and not m.group(1).startswith("-") else None
+
+
+def win_cmd(command):
+    """P217: the .cmd path a Windows status line setting of setup's 0.1.6 form names, or None when it is not that."""
+    m = _WIN_CMD.fullmatch(command) if isinstance(command, str) else None
+    return m.group(1) if m and not m.group(1).startswith(("-", "~")) else None
+
+
+def win_long(path):
+    """P217: Windows' long form of a path that is there (GetLongPathNameW), else the path as given."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetLongPathNameW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
+        k.GetLongPathNameW.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(1024)
+        n = k.GetLongPathNameW(path, buf, len(buf))
+        return buf.value if 0 < n < len(buf) else path
+    except (OSError, AttributeError, ValueError):
+        return path
 
 
 def win_same(a, b):
@@ -1086,6 +1115,9 @@ def reads_as(command, wpath, userhome=None):
         path = win_line(command)
         if path is not None:
             return win_same(path, wpath)
+        cmd = win_cmd(command)
+        if cmd is not None:                                   # P217: the .cmd beside the wrapper, by either form
+            return win_same(win_long(cmd), win_long(os.path.join(os.path.dirname(wpath), WRAPPER_CMD)))
         return None if _literal_word(command) == "unread" else False
     got = _literal_word(command)
     if got == "unread":

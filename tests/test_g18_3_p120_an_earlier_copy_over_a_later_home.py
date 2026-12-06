@@ -34,11 +34,11 @@ SUMS = {                                              # a release's kept copy ne
     "0.1.3": "5234d5264d2f552e20c745a00ba3aba13bfce2b73ce11cce6827dd371d689083",
     "0.1.4": "a936969baa13b2ff5daf3c2393092a9eee041c570b83fde8451cfd0431a6c7c6",
     "0.1.5": "f7caa37a64e9b49b27eaa90197c79a7060efc88a328213e9fd0886e5c005b6cd",
-    "0.1.6": "f05185a4505faed104a242192db8f46d6c11d80b061721bbf3481fa24aad917b",   # saved again from the final head
+    "0.1.6": "502af73dc036f6e01ea7d8f27b6a70fe6ad765df278e5b5e3a2ec9c032edd97f",   # saved again from the final head
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.
-TABLE = "b9dc3bdf6657bfebad8eeb7d822ce2d155d09e357dee5a4d9ff3245850badcc0"
+TABLE = "4a6536032b4feea131158c2140fd29dfdf41015720c90baa089edf7cac92354b"
 # Ruled by the maintainer, name by name: the copies before this version take the name for the person's, and the
 # README paragraph that begins with these words says what they do with it and the one step that clears it.
 # Each ruling is its own: its paragraph's words, and what its one step moves (a folder or a file).
@@ -62,13 +62,25 @@ RULED = {
                                 "If you already went back", "then at once the older version's `pitboard uninstall --apply`",
                                 "Between the two your status line shows nothing", "puts your own setting back",
                                 "Nothing is deleted by the move")},
+    # P217 (the maintainer's ruling of 2026-12-06 for the speaker; its way back is statusline.py's, by the same form):
+    # 0.1.6 on Windows also writes statusline.cmd beside the wrapper, and the setting names it. One paragraph says
+    # both files, each with its own move line.
+    "statusline.cmd": {"before": (0, 1, 6), "readme": "**Going back from 0.1.6 or newer, on Windows.**", "kind": "file",
+                       "alone": True,
+                       "words": ("on Windows", "first run 0.1.6's own `pitboard uninstall --apply`",
+                                 "puts your status line setting back", "Then install the older version",
+                                 "If you already went back", "then at once the older version's `pitboard uninstall --apply`",
+                                 "Between the two your status line shows nothing", "puts your own setting back",
+                                 "Nothing is deleted by the move")},
 }
+WINDOWS_FILES = ("statusline.py", "statusline.cmd")      # the Windows paragraph's two files, moved by its two lines
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
 # Every name the table knows, by folder: (name, what it is). "copy of X" is X's own bytes under a name with one of the
 # endings Pit Board gives its copies; "folder" is a folder; anything else is the file's text.
 EVERY = {
     "": [("config.json.prev", "copy of config.json"), ("statusline.sh.bak-20261125-101500", "copy of statusline.sh"),
          ("statusline.py", "# the status line wrapper on Windows (W-SEGMENT)\n"),
+         ("statusline.cmd", "@echo off\r\nrem Written by pitboard setup (plan G10.5, P217).\r\n"),
          ("lanes.json", "{}\n"), ("lanes.json.lock", ""), ("lanes.json.tmp", "{}\n"),
          ("setup-record.json.4242.tmp", "copy of setup-record.json"), (".refresh-k3j2h1", "folder")],
     "bin": [("pitboard.prev", "copy of bin/pitboard")],
@@ -182,7 +194,9 @@ def way_back(name):
     m = re.search(re.escape(start) + r"((?:[^\n]|\n(?!\n))*)\n(\n```)?", readme())     # to the blank line
     assert m, f"the README has no paragraph that begins {start!r}"
     para = start + m.group(1)
-    lines = re.findall(r"`(mv [^`]+)`", para)
+    every = re.findall(r"`(mv [^`]+)`", para)
+    lines = [ln for ln in every if shlex.split(ln)[1:2] == [f"~/.pitboard/{name}"]]      # this name's own line
+    assert len(every) == len({shlex.split(ln)[1] for ln in every}), f"two lines move one file: {para}"
     if RULED[name].get("alone"):                                           # the line stands alone on its own line
         assert lines and re.search(r"\n`" + re.escape(lines[0]) + r"`\\?\n", para), f"the mv line is not alone: {para}"
     assert len(lines) == 1 and not m.group(2) and not re.search(r"`(rm|rmdir|sudo|find) ", para), (
@@ -371,6 +385,7 @@ def windows_home(root, monkeypatch):
         assert code == 0, (argv, out.getvalue(), err.getvalue())
     with monkeypatch.context() as m:
         as_windows(m)
+        m.setattr(S, "CMD_RUNS", True)                      # P217: as on Windows itself, the .cmd beside the wrapper
         pitboard("setup", "--minimal", "--apply")
         pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
         pitboard("page")
@@ -378,7 +393,8 @@ def windows_home(root, monkeypatch):
     (pb / "lanes.json.lock").write_text("")
     shutil.copyfile(pb / "config.json", pb / "config.json.prev")
     command = json.loads((home / ".claude" / "settings.json").read_text())["statusLine"]["command"]
-    assert (pb / "statusline.py").is_file() and command.endswith('/statusline.py"'), command
+    assert (pb / "statusline.py").is_file() and (pb / "statusline.cmd").is_file(), command
+    assert command.endswith("/statusline.cmd"), command
     return home, pb
 
 
@@ -402,19 +418,22 @@ def test_G18_3_P120_on_windows_going_back_from_0_1_6_its_own_uninstall_first_lea
         assert kept_copy(version).foreign(str(pb)) == [], version
 
 
-@pytest.mark.parametrize("version", [v for v in KEPT if ruled("statusline.py", v)])
+@pytest.mark.parametrize("version", [v for v in KEPT if all(ruled(n, v) for n in WINDOWS_FILES)])
 def test_G18_3_P120_on_windows_already_gone_back_the_move_then_the_older_uninstall_puts_the_setting_back(
         tmp_path, monkeypatch, version):
     """The second road: the README's mv line as printed, then at once the older version's uninstall. views is its own
     ruling (0.1.4 and 0.1.3): what that copy leaves for it is named here, not cleared."""
     home, pb = windows_home(tmp_path, monkeypatch)
     log = (pb / "lanes" / "api.jsonl").read_bytes()
-    wrapper = (pb / "statusline.py").read_bytes()
-    para, line = way_back("statusline.py")
-    rc, said = take(line, home)
-    assert rc == 0 and not (pb / "statusline.py").exists() and moved_to(line, home).read_bytes() == wrapper, said
+    kept = {}
+    for name in WINDOWS_FILES:                                 # the paragraph's two lines, as printed, in its order
+        before = (pb / name).read_bytes()
+        para, line = way_back(name)
+        rc, said = take(line, home)
+        assert rc == 0 and not (pb / name).exists() and moved_to(line, home).read_bytes() == before, said
+        kept[line] = before
     copy = kept_copy(version)
-    views = [n for n in RULED if n != "statusline.py" and ruled(n, version)]
+    views = [n for n in RULED if n not in WINDOWS_FILES and ruled(n, version)]
     assert copy.foreign(str(pb)) == views
     with monkeypatch.context() as m:
         as_windows(m)
@@ -422,12 +441,13 @@ def test_G18_3_P120_on_windows_already_gone_back_the_move_then_the_older_uninsta
     left = sorted(os.listdir(pb))
     person = sorted(n for n in copy.PERSON if n != copy.SETUP_RECORD and (pb / n).exists())
     assert code == 0 and own_setting_back(home), done
-    assert "gone: status line setting" in done and "statusline.py" not in done, done
+    assert "gone: status line setting" in done and not any(n in done for n in WINDOWS_FILES), done
     if views:                    # views' own ruling: it, setup's record and Pit Board's lock and spare copy beside it
         assert left == sorted(person + views + [copy.SETUP_RECORD, "config.json.prev", "lanes.json.lock"]), (left, done)
     else:
         assert left == person == ["lanes"], (left, done)
-    assert (pb / "lanes" / "api.jsonl").read_bytes() == log and moved_to(line, home).read_bytes() == wrapper
+    assert (pb / "lanes" / "api.jsonl").read_bytes() == log
+    assert all(moved_to(line, home).read_bytes() == before for line, before in kept.items())
 
 @pytest.mark.parametrize("version", KEPT)
 def test_G18_3_P120_a_name_no_copy_was_taught_and_nobody_ruled_is_caught(tmp_path, monkeypatch, version):
