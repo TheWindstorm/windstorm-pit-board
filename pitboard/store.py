@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import stat
 import time
 from datetime import timedelta
 
@@ -39,10 +40,65 @@ DEFAULTS = {
     "update_check_hours": 6,
 }
 ENV_OVERRIDES = {"PITBOARD_MACHINE": "machine", "PITBOARD_TZ": "display_tz"}   # P38: no hub setting until a hub exists
+NUMBERS = ("escalate_after_hours", "urgent_deadline_hours", "update_check_hours")
+
+
+def setting_kind(key):
+    """P66: the kind a setting's value must be of, in words: by its default, and a number may have a fraction."""
+    d = DEFAULTS[key]
+    return ("a number" if key in NUMBERS else "true or false" if isinstance(d, bool)
+            else "a whole number" if isinstance(d, int) else "text")
+
+
+def setting_ok(key, value):
+    """P66: a value of another kind than its setting's is not used (no version changed a setting's kind). null is
+    "not set" where that is the default."""
+    kind = setting_kind(key)
+    if value is None:
+        return DEFAULTS[key] is None
+    if kind == "true or false":
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, {"a number": (int, float), "a whole number": int, "text": str}[kind])
+
+
+class Recorded(Exception):
+    """P179: the events are in the lane's log, and a step after the write failed. `state` is the lane as folded in
+    memory when that was done, else None."""
+
+    def __init__(self, written, state, what, cause):
+        super().__init__(f"recorded; then {what} failed: {type(cause).__name__}")
+        self.written, self.state, self.what, self.cause = written, state, what, cause
 
 
 class LaneBusy(RuntimeError):
     """The lane lock was not free in time (exit code 7)."""
+
+
+class Unread(Exception):
+    """P66: a read a decision hangs on could not be made: the thing is there, or may be, and could not be read.
+    Never an OSError, so no reader takes it for "not there". Its text is a whole sentence for a command's own line."""
+
+    def __init__(self, what, path, why):
+        from . import leave
+        super().__init__(f"the {what} could not be read ({why}): {leave._short(path)}")
+        self.what, self.path, self.why = what, path, why
+
+
+AGAIN_SECONDS = 0.05
+
+
+def twice(read, also=()):
+    """P66: a read that fails once is made again before anything is said, so a file caught mid-write is not shown as
+    could-not-read. "Not there" is an answer and is raised at once; the second failure is raised as it came."""
+    try:
+        return read()
+    except FileNotFoundError:
+        raise
+    except (OSError,) + tuple(also):
+        time.sleep(AGAIN_SECONDS)
+        return read()
 
 
 # ---------------------------------------------------------------- paths (G2.1, G2.2)
@@ -51,9 +107,34 @@ def home():
     return os.environ.get("PITBOARD_HOME") or os.path.join(os.path.expanduser("~"), ".pitboard")
 
 
+def home_note():
+    """P39: one line that names Pit Board's home when a setting made it another folder than ~/.pitboard; else None.
+    The board and the reminder say it: asks recorded under another home are on no other board."""
+    h = home()
+    if os.path.abspath(h) == os.path.abspath(os.path.join(os.path.expanduser("~"), ".pitboard")):
+        return None
+    return f"Pit Board's home here: {h} (set by PITBOARD_HOME)"
+
+
 def _mkdir(path):
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    """P34: a folder of Pit Board's home, 700, and so is each folder made on the way down from the home, the home
+    itself too (os.makedirs gives its mode to the last folder only: the home came out with the process's default
+    when a folder under it was made first). A folder that is there is left as it is."""
+    top, todo, p = os.path.abspath(home()), [], os.path.abspath(path)
+    while not os.path.isdir(p) and (p == top or p.startswith(top + os.sep)):
+        todo.append(p)
+        p = os.path.dirname(p)
+    if not os.path.isdir(p):
+        os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
+    for d in reversed(todo):
+        try:
+            os.mkdir(d, 0o700)
+        except FileExistsError:
+            pass
     return path
+
+
+own_dir = _mkdir                                           # for the other modules: every folder under the home
 
 
 def ensure_home():
@@ -73,6 +154,10 @@ def lock_path(key):
 
 def state_path(key):
     return os.path.join(home(), "state", key + ".json")
+
+
+def activity_path(key):
+    return os.path.join(home(), "state", key + ".activity")
 
 
 # ---------------------------------------------------------------- config (G2.10)
@@ -96,12 +181,66 @@ def write_json_atomic(path, obj):
     leave.write_atomic(path, json.dumps(obj, ensure_ascii=False, separators=(",", ":")), 0o600)
 
 
+TMP_LEFT_SECONDS = 60
+_TMP_LEFT = re.compile(r"(.+)\.[0-9]+\.tmp")
+
+
+def clear_leftovers():
+    """P62: a run cut between its write and its rename (Claude Code cancels a status line run still going) leaves
+    `<name>.<pid>.tmp`. Nothing reads such a file; this takes away those older than a minute, in the two folders the
+    status line writes (the home and state/). Only a plain file whose name is one Pit Board gives a file there, with a
+    process id before `.tmp`; never a link, never a folder. A younger one may be a writer's at work: it stays (a writer
+    held longer than that loses its rename, and its run prints nothing, as any failed run does)."""
+    cut, gone = time.time() - TMP_LEFT_SECONDS, []
+    for sub in ("", "state"):
+        d = os.path.join(home(), sub) if sub else home()
+        try:
+            with os.scandir(d) as it:
+                found = [e for e in it if e.name.endswith(".tmp")]
+        except OSError:
+            continue
+        if not found:
+            continue
+        from . import leave                              # its table of Pit Board's own names; read only when needed
+        for e in found:
+            m = _TMP_LEFT.fullmatch(e.name)
+            try:
+                st = e.stat(follow_symlinks=False)
+                if m and leave.OWN_NAMES[sub].fullmatch(m.group(1)) and stat.S_ISREG(st.st_mode) and st.st_mtime < cut:
+                    os.unlink(e.path)
+                    gone.append(e.path)
+            except OSError:
+                continue
+    return gone
+
+
+def config_fault(path=None):
+    """P107: why a config file that is there cannot be used, in a word or two; None when it is read, or not there.
+    config() goes on with the defaults either way (an ask is never lost to a config fault); this is what says so."""
+    try:
+        with open(path or os.path.join(home(), "config.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        return type(e).__name__
+    return None if isinstance(d, dict) else "not a JSON object"
+
+
+def config_wrong(path=None):
+    """P66: the settings of a config file that was read whose value is of another kind than the setting's, as
+    [(setting, the kind it wants)]. config() leaves each out, so its default is in use; this is what says so."""
+    d = read_json(path or os.path.join(home(), "config.json"), {})
+    return [(k, setting_kind(k)) for k in sorted(d) if k in DEFAULTS and not setting_ok(k, d[k])] \
+        if isinstance(d, dict) else []
+
+
 def config():
     cfg = dict(DEFAULTS)
     user = read_json(os.path.join(home(), "config.json"), {})
     if isinstance(user, dict):
         for k, v in user.items():
-            if k in DEFAULTS:
+            if k in DEFAULTS and setting_ok(k, v):        # P66: a value of the wrong kind is never in use
                 cfg[k] = v
     for env, key in ENV_OVERRIDES.items():
         if os.environ.get(env):
@@ -123,6 +262,15 @@ class LaneLock:
         self.timeout = timeout
         self.fd = None
 
+    def _at_path(self):
+        """P31: the file this holds is the one at the path. A lock file goes with a session that recorded nothing;
+        a program that waited for it would else hold a file no other program can find."""
+        try:
+            a, b = os.fstat(self.fd), os.stat(self.path)
+        except OSError:
+            return False
+        return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
     def __enter__(self):
         _mkdir(os.path.dirname(self.path))
         self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -132,15 +280,20 @@ class LaneLock:
                 if IS_WINDOWS:  # pragma: no cover
                     os.lseek(self.fd, 0, 0)
                     msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return self
+                    return self
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if self._at_path():
+                    return self
             except OSError:
                 if time.monotonic() >= deadline:
                     os.close(self.fd)
                     self.fd = None
                     raise LaneBusy(f"lane busy: {os.path.basename(self.path)}")
                 time.sleep(0.02)
+                continue
+            os.close(self.fd)                          # P31: taken away while this waited: lock the file at the path
+            self.fd = None
+            self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
 
     def __exit__(self, *exc):
         if self.fd is not None:
@@ -158,15 +311,23 @@ class LaneLock:
 
 # ---------------------------------------------------------------- reading (G2.8)
 
+def _open_log(path, start):
+    with open(path, "rb") as f:
+        f.seek(start)
+        return f.read()
+
+
 def read_from(key, start=0):
     """Complete lines of the log from byte `start`: (events, bad_count, end), where `end`
-    is the offset just after the last complete line (a torn last line is left for later)."""
+    is the offset just after the last complete line (a torn last line is left for later).
+    P66: a log that is not there is an empty one; one that is there and cannot be read is Unread."""
+    path = log_path(key)
     try:
-        with open(log_path(key), "rb") as f:
-            f.seek(start)
-            raw = f.read()
+        raw = twice(lambda: _open_log(path, start))
     except FileNotFoundError:
         return [], 0, start
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
     cut = raw.rfind(b"\n") + 1
     events, bad = contract.read_events(raw[:cut])
     return events, bad, start + cut
@@ -179,17 +340,37 @@ def read_log(key):
 
 
 def log_size(key):
+    """P66: 0 for a log that is not there; Unread, never 0, for one whose size could not be read."""
+    path = log_path(key)
     try:
-        return os.path.getsize(log_path(key))
-    except OSError:
+        return twice(lambda: os.path.getsize(path))
+    except FileNotFoundError:
         return 0
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
+
+
+def log_there(key):
+    """P31: whether a lane has a log, in three answers: True, False (not there), Unread (could not be read)."""
+    path = log_path(key)
+    try:
+        twice(lambda: os.lstat(path))
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
 
 
 def lane_keys():
+    """P66: no lane for a lanes folder that is not there; Unread, never "none", for one that could not be read."""
+    path = os.path.join(home(), "lanes")
     try:
-        names = os.listdir(os.path.join(home(), "lanes"))
-    except OSError:
+        names = twice(lambda: os.listdir(path))
+    except FileNotFoundError:
         return []
+    except OSError as e:
+        raise Unread("lanes folder", path, type(e).__name__)
     return sorted(n[:-6] for n in names if n.endswith(".jsonl"))
 
 
@@ -312,16 +493,28 @@ def rebuild_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
 
 def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
     """G2.7: the cache, rebuilt first when its log_bytes differs from the log on disk.
-    If the lock is busy, fold without writing (readers never fail on a busy lane)."""
+    If the lock is busy, fold without writing (readers never fail on a busy lane). P66: nor on a cache or a lock
+    that cannot be written: the log is read and its asks are the answer. A log that cannot be read is Unread."""
     cfg = cfg or config()
     st = read_json(state_path(key))
     if _cache_fresh(st, log_size(key)):
         return st
     try:
         return rebuild_state(key, cfg, lock_timeout)
-    except LaneBusy:
+    except (LaneBusy, OSError):
         fold = _Fold(key)
         return _state(key, fold.asks, fold.stats, fold.end, cfg)
+
+
+def peek_state(key, cfg=None):
+    """P82: a lane's state read without a write and without its lock: the cache when it is fresh, else the log
+    folded here. For a reader that looks into lanes that are not its own."""
+    cfg = cfg or config()
+    st = read_json(state_path(key))
+    if _cache_fresh(st, log_size(key)):
+        return st
+    fold = _Fold(key)
+    return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
 def all_asks(key):
@@ -405,24 +598,34 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
         lines = [contract.serialize(ev) for ev in prepared]
         if lines:
             _write_lines(key, lines)
-        end = log_size(key)
-        known = set(asks)
-        last = stats.get("last_applied")
-        incremental = all(
-            (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
-            for ev in prepared)
-        if incremental:
-            for ev in sorted(prepared, key=_key):
-                k = "applied" if contract.apply_event(asks, ev) else "ignored"
-                stats[k] = stats.get(k, 0) + 1
-                stats["last_applied"] = list(_key(ev))
-                stats["lane_name"] = ev["lane_name"]
-                if ev["type"] == "asked":
-                    stats["max_ask"] = max(stats.get("max_ask", 0), contract.ask_number(ev["ask"]))
-        else:  # rare: an old timestamp, or an event for a closed ask the cache does not hold
-            events, _, end = read_from(key)
-            asks, stats = contract.fold(events)
-        state = _state(key, asks, stats, end, cfg)
-        _mkdir(os.path.dirname(state_path(key)))
-        write_json_atomic(state_path(key), state)
-    return prepared, state
+        state = None
+        try:
+            end = log_size(key)
+            known = set(asks)
+            last = stats.get("last_applied")
+            incremental = all(
+                (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
+                for ev in prepared)
+            if incremental:
+                for ev in sorted(prepared, key=_key):
+                    k = "applied" if contract.apply_event(asks, ev) else "ignored"
+                    stats[k] = stats.get(k, 0) + 1
+                    stats["last_applied"] = list(_key(ev))
+                    stats["lane_name"] = ev["lane_name"]
+                    if ev["type"] == "asked":
+                        stats["max_ask"] = max(stats.get("max_ask", 0), contract.ask_number(ev["ask"]))
+            else:  # rare: an old timestamp, or an event for a closed ask the cache does not hold
+                events, _, end = read_from(key)
+                asks, stats = contract.fold(events)
+            state = _state(key, asks, stats, end, cfg)
+            _mkdir(os.path.dirname(state_path(key)))
+            write_json_atomic(state_path(key), state)
+            if lines:                                    # P88: the page of every lane's open asks is written anew on
+                from . import page                       # every write, still under this lane's lock (a leave that
+                page.rebuild_quietly()                   # waits for the lock waits for the page too); a page that
+        except Exception as e:                           # the lines are in the log: what failed after them is said
+            if not lines:                                # with them, never as a bare failure (P179)
+                raise
+            raise Recorded(prepared, state, "writing the lane's state file" if state is not None
+                           else "working out the lane's state", e) from e
+    return prepared, state                               # cannot be written never fails the write

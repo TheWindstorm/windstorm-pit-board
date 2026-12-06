@@ -35,7 +35,8 @@ def made(monkeypatch, request):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)
+    os.umask(old | 0o022)
     (home / ".claude" / "settings.json").write_text(json.dumps(
         {"theme": "dark", "statusLine": {"type": "command", "command": "printf mine", "padding": 0}}))
     yield home, pb
@@ -163,7 +164,8 @@ def lived(monkeypatch):
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)
+    os.umask(old | 0o022)
     yield home, home / ".pitboard"
     os.umask(old)
     shutil.rmtree(top)

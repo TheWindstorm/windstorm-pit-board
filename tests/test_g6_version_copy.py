@@ -21,6 +21,7 @@ def home(tmp_path, monkeypatch):
     (claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@mk": [{"scope": "user", "version": NEW,
                                     "installPath": str(claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / NEW)}]}}))
+    (claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / NEW).mkdir(parents=True)   # P64: its folder is there
     pb = tmp_path / "pb"
     for rel in (os.path.join("bin", "pitboard"), os.path.join("pitboard", "launch.py")):
         (pb / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -49,7 +50,8 @@ def test_G6_2_version_says_when_the_launcher_copy_is_older(home):
 
 def test_G6_2_version_with_self_update_off_says_no_start_refreshes_it(home):
     (home / "config.json").write_text(json.dumps({"self_update": False}))
-    assert lines(cli.cmd_version(None))[1:] == ["launcher copy from before-0.1.2; self_update is off, so no start refreshes it"]
+    assert lines(cli.cmd_version(None))[1:] == ["launcher copy from before-0.1.2; self_update is off, so no start refreshes it",
+                                                "self-update: off (set in config.json)"]              # P39: whenever it is off
 
 
 def test_G6_2_version_has_no_second_line_while_a_pin_holds_the_home(home):

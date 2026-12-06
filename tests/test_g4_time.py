@@ -35,9 +35,9 @@ def test_G4_2_zone_labels(zone_name, expect):
 
 
 @pytest.mark.parametrize("ago,expect", [
-    (timedelta(seconds=30), "0m"), (timedelta(minutes=59), "59m"), (timedelta(minutes=60), "1h"),
-    (timedelta(hours=47, minutes=59), "47h"), (timedelta(hours=48), "2d"), (timedelta(days=9), "9d"),
-    (timedelta(minutes=-5), "0m"),
+    (timedelta(seconds=30), "under 1 min"), (timedelta(minutes=59), "59 min"), (timedelta(minutes=60), "1 h"),
+    (timedelta(hours=47, minutes=59), "47 h"), (timedelta(hours=48), "2 days"), (timedelta(days=9), "9 days"),
+    (timedelta(minutes=-5), "under 1 min"),                                  # P94: plain units
 ])
 def test_G4_3_ages(ago, expect):
     assert t.age(c.ts_of(NOW - ago), now=NOW) == expect

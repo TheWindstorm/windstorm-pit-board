@@ -5,8 +5,9 @@ $PITBOARD_HOME/pitboard/launch.py runs alone, and an older copy of it must alway
 able to run the newest code. It only picks a folder and calls cli.main(), with one exception
 (plan 1.28): `uninstall` runs leave.py beside it, so what stays on the computer can take itself off.
 
-Its first act is the Python floor check (G21.15). This file must stay readable by Python 3.6's grammar, so an
-older interpreter reaches that check instead of stopping on a syntax error.
+As a program, its first act keeps the named set of the environment (P56); the next is the Python floor check
+(G21.15). This file must stay readable by Python 3.6's grammar, so an older interpreter reaches that check instead of
+stopping on a syntax error.
 """
 import json
 import os
@@ -17,6 +18,37 @@ sys.dont_write_bytecode = True    # P37, rule 23: no .pyc in the version folder,
 PLUGIN = "windstorm-pit-board"
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 FLOOR = (3, 9)          # G21.15: the oldest Python Pit Board runs on; rule 4, the README and CI name the same
+
+# P56 (G21.4): the names of the environment Pit Board keeps; each with what reads it. The launcher's first act drops
+# every other name, so nothing else reaches Pit Board's own code or a program it starts.
+NAMES = frozenset((
+    # read by name in Pit Board's code: the settings the README names, its own marks, and what Claude Code and the
+    # terminal give (tests/test_g2_settings.py finds each of these)
+    "PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE", "PITBOARD_TZ",
+    "PITBOARD_LAUNCH_HOME", "PITBOARD_LAUNCH_NS", "PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD",
+    "PITBOARD_WRAPPER_NAME", "PITBOARD_WRAPPER_SID",
+    "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT",
+    "COLUMNS", "KITTY_WINDOW_ID", "NO_COLOR", "TERM_PROGRAM", "TMUX_PANE", "TZ",
+    # read with no name in the code
+    "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",     # os.path.expanduser; on Windows (P192) the last three, never HOME
+    "PATH", "PATHEXT", "SYSTEMROOT",    # programs started (tmux, ps, lsof, python3); Windows (P192): shutil.which, Winsock
+    "LANG", "LC_ALL", "LC_CTYPE",       # the text encoding of a Python started, and of ps and lsof
+    "TMPDIR", "TERM",                   # the programs started (tmux, ps)
+    "TMUX",                             # tmux reaches the pane's server, on whatever socket, only through it
+    "PYTHONTZPATH",                     # zoneinfo reads it when it is imported, -I or not (the time zone)
+))
+HANDED = None   # P56: the environment as it was handed over, kept aside for `claude plugin` alone (leave.person_env)
+
+
+def keep_named():
+    """P56: the launcher's first act as a program (bin/pitboard, the hooks, the status line), before any of Pit Board's
+    own modules is imported and before any program is started; G21.15's floor check comes next. Keep aside the
+    environment as it was handed over, then drop every name not in NAMES. A name kept stays exactly as it is, set to
+    nothing included. Nothing of what is kept aside is printed or logged."""
+    global HANDED
+    HANDED = dict(os.environ)
+    for name in [n for n in os.environ if n not in NAMES]:
+        del os.environ[name]
 
 
 def _found():
@@ -36,7 +68,8 @@ def floor_refusal(argv):
     line = "Pit Board needs Python {} or newer; found {} at {}\n".format(want, got, sys.executable or "python")
     if cmd == "hook":                                     # a hook never breaks the session (rule 6)
         return 0, "", line
-    return 10, "", line + "pitboard: install Python {} or newer, or put one first on PATH as python3\n".format(want)
+    name = "python" if sys.platform == "win32" else "python3"     # P184: on Windows "python3" is the Store's alias
+    return 10, "", line + "pitboard: install Python {} or newer, or put one first on PATH as {}\n".format(want, name)
 
 
 def floor_stop(refusal, stdout=None, stderr=None):
@@ -56,6 +89,10 @@ def _claude_dir():
 
 UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not make, as (path, error name)
 REMOVED = "Pit Board was removed by Claude Code"
+NOT_HERE = ("pitboard: setup: nothing run: Claude Code has no installed version of Pit Board ({}). Nothing changed.\n"
+            "  to install it:\n    claude plugin marketplace add TheWindstorm/windstorm-pit-stop\n"       # P63: the
+            "    claude plugin install windstorm-pit-board@thewindstorm\n"                # README's two lines
+            "  then, in a new Claude Code session: pitboard setup --minimal\n")
 
 
 def _lines(path):
@@ -90,8 +127,23 @@ def _self_update(home):
         return True
 
 
-def _runnable(root):
-    return bool(root) and os.path.isfile(os.path.join(root, "pitboard", "cli.py"))
+def _runnable(root, unseen=None):
+    """Three answers (P23): yes; no (its code is not there); could not be looked at: no, with the folder added to
+    `unseen` and a note in UNREAD by its version, never its path (P68); P108's note for that folder stands for it."""
+    if not root:
+        return False
+    path = os.path.join(root, "pitboard", "cli.py")
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as e:
+        v, why = os.path.basename(os.path.normpath(root)), type(e).__name__
+        if ("Claude Code's plugin cache", why) not in UNREAD:
+            UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(v) if _vkey(v) else "Pit Board's own code", why))
+        (unseen if unseen is not None else []).append(root)
+        return False
+    return os.path.isfile(path)
 
 
 def _vkey(v):
@@ -103,9 +155,10 @@ def _installed(claude_dir):
     return _registry(claude_dir) or []
 
 
-def _registry(claude_dir):
-    """installed_plugins.json entries for Pit Board, the user-scope install first: [(path, version)]. Three answers
-    (P19): [] when the registry is missing, None when it cannot be opened, decoded or is not an object of plugins."""
+def _registry(claude_dir, full=False):
+    """installed_plugins.json entries for Pit Board, the user-scope install first: [(path, version)], with full also
+    scope and projectPath. Three answers (P19): [] when the registry is missing or has no key for Pit Board, None
+    when it cannot be opened, decoded, is not an object of plugins, or (P64) its key names no folder."""
     path = os.path.join(claude_dir, "plugins", "installed_plugins.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -119,38 +172,66 @@ def _registry(claude_dir):
     if not isinstance(plugins, dict):
         UNREAD.append((path, "not a JSON object with plugins"))
         return None
-    rows = []
+    rows, keyed = [], False
     for name, entries in plugins.items():
-        if name.split("@", 1)[0] != PLUGIN or not isinstance(entries, list):
+        if name.split("@", 1)[0] != PLUGIN:
             continue
-        for e in entries:
+        keyed = True
+        for e in entries if isinstance(entries, list) else []:
             if isinstance(e, dict) and isinstance(e.get("installPath"), str):
-                rows.append((e.get("scope") != "user", e["installPath"], str(e.get("version") or "")))
+                rows.append((e.get("scope") != "user", e["installPath"], str(e.get("version") or ""),
+                             e.get("scope"), e.get("projectPath")))
+    if keyed and not rows:      # P64: Claude Code's own uninstall takes the key off, so this is "could not be read"
+        UNREAD.append((path, "its key for Pit Board names no folder"))
+        return None
     rows.sort(key=lambda r: r[0])
-    return [(p, v) for _, p, v in rows]
+    return [r[1:] if full else r[1:3] for r in rows]
+
+
+def gone(rows):
+    """P64: (version, the one next step) when the newest version the list's full rows name has no folder. The step
+    was seen to put it back and to change nothing else; for a local or project install only in the project's folder."""
+    named = [r for r in rows or [] if _vkey(r[1])]
+    top = max(named, key=lambda r: _vkey(r[1])) if named else None          # of equal versions, the user row
+    if top is None or os.path.isdir(top[0]):
+        return None
+    where = " in " + top[3] if top[2] in ("local", "project") and isinstance(top[3], str) else ""
+    return top[1], f"run{where}:\n    claude plugin list"                   # the command alone on its own line
 
 
 def _cached(claude_dir):
     """Version folders in the plugin cache: {version: folder}, skipping orphaned ones."""
     out = {}
     cache = os.path.join(claude_dir, "plugins", "cache")
-    try:
-        markets = os.listdir(cache)
-    except OSError:
-        return out
-    for m in markets:
+    for m in _ls(cache):
         base = os.path.join(cache, m, PLUGIN)
-        try:
-            names = os.listdir(base)
-        except OSError:
-            continue
-        for v in names:
+        for v in _ls(base):
             if _vkey(v) and not _orphaned(os.path.join(base, v)):
                 out.setdefault(v, os.path.join(base, v))
     return out
 
 
+def _ls(folder):
+    """P108: a folder of Claude Code's plugin cache: [] when not there; not read is said, never by its path (P68)."""
+    try:
+        return os.listdir(folder)
+    except OSError as e:
+        if not isinstance(e, (FileNotFoundError, NotADirectoryError)):
+            UNREAD.append(("Claude Code's plugin cache", type(e).__name__))
+        return []
+
+
 def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
+    """G21.4: (folder, step) for the version to run, or (None, 7); the steps are _choose's. P23: when a version folder
+    on the way could not be looked at, no other version starts on this pass: the launcher's own folder, or nothing."""
+    unseen = []
+    got = _choose(home, claude_dir, own_root, skip_pin, unseen)
+    if unseen:
+        return (own_root, 5) if _runnable(own_root) and not _orphaned(own_root) else (None, 7)
+    return got
+
+
+def _choose(home, claude_dir, own_root, skip_pin, unseen):
     """G21.4: (folder, step) for the version to run, or (None, 7).
 
     A version in update/bad-versions is never picked (G21.10), except by step 2:
@@ -169,23 +250,25 @@ def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
         return None, 7
     good, bad, pin = set(good), set(bad), (pins or [None])[0]
     cached = _cached(claude_dir)
+    for path, _ in installed:                          # P108: the folder the list names, there and not read
+        _ls(path)
 
-    if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin)):      # 1
+    if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin), unseen):      # 1
         return cached[pin], 1
     if not _self_update(home):                                                      # 2
         for path, _ in installed:
-            if _runnable(path):
+            if _runnable(path, unseen):
                 return path, 2
     for path, v in installed:                                                       # 3
-        if v in good and v not in bad and _runnable(path):
+        if v in good and v not in bad and _runnable(path, unseen):
             return path, 3
     for v in sorted(cached, key=_vkey, reverse=True):                               # 4
-        if v in good and v not in bad and _runnable(cached[v]):
+        if v in good and v not in bad and _runnable(cached[v], unseen):
             return cached[v], 4
     if _runnable(own_root) and os.path.basename(own_root) not in bad and not _orphaned(own_root):   # 5
         return own_root, 5
     for path, v in sorted(installed, key=lambda r: _vkey(r[1]) or (-1,), reverse=True):  # 6
-        if v not in bad and _runnable(path):                # the highest version, never the first entry (P8)
+        if v not in bad and _runnable(path, unseen):        # the highest version, never the first entry (P8)
             return path, 6
     return None, 7
 
@@ -215,31 +298,157 @@ def _leave(argv):
 
 
 def _copy_cmd(sub):
-    home, user = _home(), os.path.expanduser("~")      # the command only while the copy that runs it is there
-    shown = os.path.join("~" + home[len(user):] if home.startswith(user + os.sep) else home, "bin", "pitboard")
-    return " · run {} {}".format(shown, sub) if os.path.isfile(os.path.join(home, "bin", "pitboard")) else ""
+    p, u = os.path.join(_home(), "bin", "pitboard"), os.path.expanduser("~") + os.sep    # P96: one shell word, always
+    shown = ("~/" + p[len(u):] if p.startswith(u) else p) if re.fullmatch(r"[\w/.-]+", p) else "'" + p.replace("'", "'\\''") + "'"
+    return " · run {} {}".format(shown, sub) if os.path.isfile(p) else ""   # the command only while its copy is there
+
+
+def _seat(own, argv):
+    """P134: a home's own copy acts for the home it sits in when PITBOARD_HOME is not set. A home's copy has
+    `copied-from` beside it (setup and the refresh write it); the plugin's own folder and a clone have none, and go on
+    as before, on the default home. None: go on. A marker that is there and could not be looked at stops the call."""
+    mark = os.path.join(own, "pitboard", "copied-from")
+    if os.environ.get("PITBOARD_HOME"):                # the variable, when set, wins
+        return None
+    try:
+        os.stat(mark)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        if argv[:1] == ["hook"]:                       # a hook never breaks the session
+            return 0
+        if argv[:1] == ["status"]:                     # an error is never shown as nothing
+            sys.stdout.write("Pit Board cannot read its files")
+            return 0
+        sys.stderr.write("pitboard: could not read {} ({}); nothing run\n".format(mark, type(e).__name__))
+        return 1
+    if os.path.realpath(own) != os.path.realpath(_home()):
+        os.environ["PITBOARD_HOME"] = os.environ["PITBOARD_LAUNCH_HOME"] = own    # the mark: not the person's setting
+    return None
+
+
+# P195: the same rule as cli._utf8_streams, written here too because this file runs before cli (and leave.py,
+# which imports nothing else of Pit Board, runs from here). Change one, change the three; a test holds them the same.
+def _utf8_streams():
+    """Pit Board's words are UTF-8 on every system. Python on Windows writes to a pipe in the console's code page
+    (cp1252, say), which has no red mark, and the launcher runs Python with -I, so PYTHONUTF8 is not read: the process's
+    own streams are set to UTF-8 here, before anything is read or written. A stream that cannot be set is left.
+    stdin replaces a byte that is not UTF-8 on every system: one such byte in a hook's input (a folder's name) would
+    otherwise stop the read, and the hook, which never fails loudly, would drop the reminder without a word."""
+    for s, errors in ((sys.stdout, "replace"), (sys.stderr, "replace"), (sys.stdin, "replace")):
+        enc = (getattr(s, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+        if (enc != "utf8" or getattr(s, "errors", errors) != errors) and hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors=errors)
+            except (ValueError, OSError, AttributeError):
+                pass
+
+
+# P206 (G6.3, the family's rule 55): the same class in launch.py and leave.py, the two files that run as a program;
+# change one, change both (a test holds them the same).
+class QuietStream(object):
+    """A program's own stdout or stderr, as a program it starts with. A write or a flush to a reader that has stopped
+    reading (a broken pipe on POSIX, errno 22 on Windows) points the stream's file at the null device and goes on, so
+    the program still ends with the code its line promises, and Python's own flush at exit has nowhere to fail. Only
+    a reader that stopped is taken: any other OSError (a full disk) goes up as before, and a ValueError is taken only
+    for a stream that is closed; any other is a fault of Pit Board's and goes up."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def _quiet(self):
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(null, self._stream.fileno())
+            finally:
+                os.close(null)
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    def _closed(self, e):
+        if not getattr(self._stream, "closed", False):
+            raise e
+
+    def _stopped(self, e):
+        # the family's rule 55 (a): a broken pipe (EPIPE, 32) or errno 22 (EINVAL, Windows' word for the same) and no
+        # other; the numbers, not errno's names, because the launcher imports nothing it need not (G21.4), and both
+        # are the same on every system Pit Board runs on
+        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (32, 22)):
+            raise e
+        self._quiet()
+
+    def write(self, text):
+        try:
+            return self._stream.write(text)
+        except OSError as e:
+            self._stopped(e)
+        except ValueError as e:
+            self._closed(e)
+        return len(text)
+
+    def flush(self):
+        try:
+            self._stream.flush()
+        except OSError as e:
+            self._stopped(e)
+            try:
+                self._stream.flush()                      # what waits in the buffer goes to the null device now
+            except (OSError, ValueError):
+                pass
+        except ValueError as e:
+            self._closed(e)
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def quiet_streams():
+    """P206: stdout and stderr through QuietStream, a program's first act after its floor and environment. A stream
+    closed before the run (Python leaves it None) is a reader already gone (rule 55 (g)): its words go to os.devnull."""
+    for name in ("stdout", "stderr"):
+        s = getattr(sys, name)
+        if s is None:
+            try:
+                s = open(os.devnull, "w", encoding="utf-8")
+            except OSError:
+                continue
+        if not isinstance(s, QuietStream):
+            setattr(sys, name, QuietStream(s))
+
+
+def end_with(code):
+    """P206: flush both streams through QuietStream, then the line's own code."""
+    for s in (sys.stdout, sys.stderr):
+        if isinstance(s, QuietStream):
+            s.flush()
+    return code
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
-    refusal = floor_refusal(argv)                      # G21.15: the first act, before anything is read or written
+    refusal = floor_refusal(argv)                      # G21.15: main's first act, before anything is read or written
     if refusal:
         return floor_stop(refusal)
+    _utf8_streams()                                    # P195: before anything else is written
     os.environ["PITBOARD_LAUNCH_NS"] = str(time.time_ns())   # P54: before anything is read; the status line's file
+    own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    seat = _seat(own, argv)                            # P134: before the home is read by anything below
+    if seat is not None:
+        return seat
     if argv[:1] == ["uninstall"]:                      # plan 1.28: the one exception, no orphaned code runs
         code = _leave(argv)
         if code is not None:
             return code
     is_hook = bool(argv) and argv[0] == "hook"
-    own = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
     except Exception:  # noqa: BLE001 - a hook never breaks the session (INV6)
         if is_hook:
             return 0
         raise
-    unread = "; ".join("{} ({})".format(p, e) for p, e in UNREAD)
+    unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:
         if unread:                                     # P19: nothing run, and say which read failed
             if is_hook:
@@ -251,7 +460,8 @@ def main(argv=None):
             sys.stderr.write("pitboard: could not read {}; nothing run\n".format(unread))
             return 1
         reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")
-        removed = os.path.isfile(reg) and _registry(_claude_dir()) == []   # read, no row: Claude Code's uninstall
+        rows = _registry(_claude_dir(), True)
+        removed = os.path.isfile(reg) and rows == []       # read, no key for Pit Board: Claude Code's uninstall
         if is_hook:
             if removed:
                 _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
@@ -259,6 +469,13 @@ def main(argv=None):
         if removed and argv[:1] == ["status"]:
             sys.stdout.write(REMOVED + _copy_cmd("uninstall"))
             return 0
+        if gone(rows):                                     # P64: said as that, with the one next step
+            sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
+                             "  to put it back, {}\n".format(*gone(rows)))
+            return 1
+        if argv[:1] == ["setup"] and not rows:             # P63: what was found, and the one way in
+            sys.stderr.write(NOT_HERE.format("its plugin list has no Pit Board in it" if removed else "it has no plugin list"))
+            return 1
         sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + _copy_cmd("uninstall") + "\n" if removed else ""))
         return 1
     os.environ["PITBOARD_LAUNCH_STEP"] = str(step)     # P15: each hook log line names the step that picked it
@@ -277,4 +494,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
+    quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
+    sys.exit(end_with(main()))
