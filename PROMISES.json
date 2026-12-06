@@ -2567,6 +2567,19 @@
    "test": "",
    "proven": "",
    "issue": "289"
+  },
+  {
+   "id": "P211",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, once in a whole suite on a Linux machine under heavy load (the same run's other status line tests had Pit Board's real part cut at the cap on tries 1 to 4, at 1.0 to 1.94 s): test_G10_5_wrapper_fails_soft_slow_or_broken_segment[sleep 5; printf 'LATE'-True], with no timeout program on the PATH and a stand-in that sleeps 5 s, took 5.37 s against its bound of the cap (1 s) plus 2 s; the person's own line was printed alone, as it should be. The test kept only the time. The next suite on the same tree was clean. Read since in a scratch copy, the stand-in sleeping 9 s and the wrapper pinned to two cores: 3 runs with no added load took 1.03 s each, 10 runs with 8 busy loops on those cores 1.09 to 1.18 s, and 10 with 24 busy loops 1.07 to 1.54 s; in every run the cap's runner started within 0.22 s and ended at the cap with exit 124, so nothing waited for the stand-in's 9 s. That load did not make a 5 s time either, so the cause of the 5.37 s is not read. MISS: the person's line was right; the time bound was missed once, with no cause kept.",
+   "promise": "When a status line wrapper test's time bound fails, its words carry what ran: when the cap's runner started, when it ended and with what exit, and how long the wrapper took after it, so the cause is read from the run that saw it.",
+   "test": "",
+   "proven": "",
+   "issue": "290",
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen once in the suite under load; its cure may ride 0.1.6 if built; it holds nothing."
   }
  ],
  "declined": [
