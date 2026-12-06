@@ -66,7 +66,7 @@ def _rotate(path):
         os.close(d)                                         # closing the folder lets the lock go
 
 
-ROTATE_BYTE = 1     # P212: on Windows the rotation locks this byte of the lane map's lock file; the map locks byte 0
+ROTATE_BYTE = 0     # P212: on Windows the rotation locks this byte of the lane map's lock file; the map locks byte 0
 
 
 def _win_rotate(path):
