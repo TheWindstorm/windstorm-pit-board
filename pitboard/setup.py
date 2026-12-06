@@ -482,9 +482,12 @@ def posix_owners():
     return sys.platform != "win32"
 
 
-NOT_READ_ON_WINDOWS = ("Windows keeps who may write a file in its access list (ACL).\n"      # short lines: the CLI
-                       "This version reads no access list and changes none,\n"               # cuts a long one
-                       "so it does not say whether another account can write here.")
+NOT_READ_ON_WINDOWS = ("Windows keeps who may open a file in its access list (ACL).\n"      # short lines: the CLI
+                       "Pit Board reads none and sets none, so it does not say\n"           # cuts a long one
+                       "whether another account can write here. When setup or\n"
+                       "uninstall rewrites your settings file, the file and its\n"            # P214: a rewrite is a new
+                       "backup take its folder's access list in place of a list\n"           # file moved into place
+                       "set on the file itself.")
 
 
 def mode_text(path):

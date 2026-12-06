@@ -2605,6 +2605,18 @@
    "test": "test_G18_1_P213_every_mode_600_in_the_readme_names_its_systems_and_windows_is_said_once",
    "proven": "",
    "issue": "292"
+  },
+  {
+   "id": "P214",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, read in the code at 0.1.6's head and seen on a laptop of ours (Windows 11, Python 3.14), not a fresh machine. Every write of a person's settings file (setup, setup --folder, uninstall) is a new temporary file beside it moved into place with os.replace, and setup's backup is a new file with the bytes copied. On the laptop, in a throwaway folder, a settings file whose access list was the account alone (inheritance off, by icacls) was written by setup's own write and backup: after it, the file and its backup each carried the folder's inherited list (SYSTEM, Administrators and the account); the bytes were whole. The README said setup keeps the file's mode and so does its backup, with no system named, and setup's printed words on Windows (its item \"who else can write, on Windows\", in the plan and after --apply) said \"This version reads no access list and changes none\". FALSE: on Windows a list set on the file itself is replaced by the folder's; nothing is lost. 0.1.5 (98b24c5) does not reach it on Windows: setup and setup --folder stop at os.getuid before they write, and uninstall rewrites a settings file only where setup wrote first.",
+   "promise": "On Windows, the README and setup's printed words say that when setup or uninstall rewrites a settings file, the file and its backup take the folder's access list in place of one set on the file itself; the README names Linux and macOS for keeping the mode. Keeping the person's own list is not built: it needs Windows security calls outside the standard library, and on the default profile the inherited list is the account, SYSTEM and Administrators; it has no due version.",
+   "test": "test_G18_1_P214_on_windows_a_rewrite_is_said_to_take_the_folders_access_list",
+   "proven": "",
+   "issue": "293"
   }
  ],
  "declined": [
