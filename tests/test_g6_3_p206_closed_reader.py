@@ -88,7 +88,7 @@ def _no_stream_cmd(w, cmd, stdin="", both=False):
             os.set_handle_inheritable(herr, True)
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESTDHANDLES
-            si.hStdInput, si.hStdOutput, si.hStdError = hin, 0, (0 if both else herr)
+            si.hStdInput, si.hStdOutput, si.hStdError = hin, herr, herr  # MUTANT: a handle given in each stream's place
             p = subprocess.run(cmd, env=w["env"], cwd=str(w["tmp"]), startupinfo=si,
                                close_fds=False, timeout=60)
         else:
