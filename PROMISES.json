@@ -2617,6 +2617,19 @@
    "test": "test_G18_1_P214_on_windows_a_rewrite_is_said_to_take_the_folders_access_list",
    "proven": "",
    "issue": "293"
+  },
+  {
+   "id": "P215",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-05, seen on a laptop of ours (Windows 11, Python 3.14), not a fresh machine: Pit Board's whole-or-nothing write onto a settings file with the read-only bit failed at the move into place ([WinError 5] Access is denied) and left its temporary file, <file>.<pid>.tmp, beside it. Read in the code at 0.1.6's head: setup asks before it writes and stops first; uninstall does not, so where a person made the settings file read-only after setup, uninstall says the setting could not be written and leaves that temporary file, a whole copy of the new settings, which can carry what the person keeps in that file, and no line names it. MISS: nothing is lost and nothing false is said; a file is left behind unnamed. Linux and macOS do not reach it.",
+   "promise": "A write that fails at the move into place takes its own temporary file away, on every system; where it cannot, the stop names that file.",
+   "test": "",
+   "proven": "",
+   "issue": "",
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen on a laptop of ours, reached by uninstall in the code only; its cure may ride 0.1.6 if built; it holds nothing."
   }
  ],
  "declined": [
