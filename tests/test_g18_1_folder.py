@@ -11,7 +11,7 @@ import tempfile
 
 import modes
 import pytest
-from conftest import IS_ROOT, _short_root, stand_in_claude, claude_code_shell
+from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, setup as S
@@ -50,8 +50,9 @@ if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
 @pytest.fixture
 def short_tmp():
     """A short folder at any --basetemp, so a plan line with a path in it is not cut at the CLI's width (P106: the gate
-    runs a named test under a longer folder than the suite's own)."""
-    d = tempfile.mkdtemp(prefix="pb", dir=_short_root())
+    runs a named test under a longer folder than the suite's own). On Windows the temp folder is inside the home the
+    suite's guard watches: there, this run's own folder (SHORT_TMP), as the width-bound tests take."""
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP if os.name == "nt" else _short_root())
     yield pathlib.Path(d)
     modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)
