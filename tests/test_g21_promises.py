@@ -20,11 +20,18 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from conftest import SHORT_TMP
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
-RUN_SECONDS = 120
+# The nested run's limit. 2 x 113.8 s x after/before gives 551 s: 113.8 s is a whole run on a slow Mac with 55 names
+# (the run before it was stopped at the old limit, 120 s), and after/before, 2.42, is the largest of three pairs,
+# 55 names then 115: 46.7/113.0, 62.0/110.0 and 55.0/108.0 s. Those pairs were timed on one Linux desktop; CI's
+# hosted machines, the Macs most of all, have not run 115 names yet, so the limit is 900 s, not 600.
+RUN_SECONDS = 900
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
+PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: sys.platform values only
 
 
 def _read(*parts):
@@ -99,9 +106,40 @@ def always_skipped(tests_dir):
     return out
 
 
+# Where the gate's own folder is made: the system's temporary folder, except on Windows, which keeps it inside the
+# home the suite's watch guards (P193); there this run's own folder (conftest.SHORT_TMP).
+GATE_TMP = None if os.name != "nt" else SHORT_TMP
+
+
+def _system32(name):
+    """A Windows system program by its full path, never by its bare name."""
+    return os.path.join(os.environ["SystemRoot"], "System32", name)
+
+
+def _pid_on_windows(pid):
+    """Is this process id running, read by Windows' own tasklist: "gone", "still there" or "could not be read"."""
+    try:
+        r = subprocess.run([_system32("tasklist.exe"), "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return "could not be read"
+    if r.returncode != 0:
+        return "could not be read"
+    rows = [ln for ln in r.stdout.splitlines() if ln.startswith('"')]
+    return "still there" if any(ln.split('","')[1:2] == [str(pid)] for ln in rows) else "gone"
+
+
 def _stop(p):
     """Stop the child: its whole process group when it leads its own, else only the child by its exact
-    process id. Never the suite's group (or a person's shell), even if the new session did not take."""
+    process id. Never the suite's group (or a person's shell), even if the new session did not take.
+    On Windows, which has no process groups, the child's own tree by its exact process id (taskkill /T, by its
+    full path); its exit is read: 0, or 128 (not found: it had ended), and anything else fails here."""
+    if os.name == "nt":
+        r = subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode in (0, 128), f"taskkill ended {r.returncode}: {r.stdout}{r.stderr}"
+        p.communicate()
+        return
     try:
         group = os.getpgid(p.pid)
     except ProcessLookupError:
@@ -113,9 +151,14 @@ def _stop(p):
     p.communicate()
 
 
+FAILED_LINES = 40                                               # P209: what a failed inner case carries
+
+
 def runner_outcomes(root, names, seconds=RUN_SECONDS):
     """Plan 1.20: what the test runner itself reports for each name, from its own JUnit report:
-    {name: ("passed",) | ("skipped", reason) | ("failed",)}. A name the runner does not collect is absent.
+    {name: ("passed",) | ("skipped", reason) | ("failed", its last lines)}. A name the runner does not collect is absent.
+    P209: a failed case carries the last FAILED_LINES lines of what the runner said of it (its traceback), so a red seen
+    only in this inner run says its own cause, never the bare word "fails".
     Runs only those tests (never the gate), in its own process group with a time limit, and leaves
     nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
     if not names:
@@ -123,7 +166,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     if os.environ.get(INNER) and os.path.realpath(root) == os.path.realpath(ROOT):
         raise RuntimeError("the promise gate does not run itself again")
     out, cases = {}, collections.defaultdict(list)
-    with tempfile.TemporaryDirectory(prefix="pitboard-gate-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
         report = os.path.join(tmp, "report.xml")
         cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
                f"--junitxml={report}", f"--basetemp={os.path.join(tmp, 'base')}", "-k", " or ".join(sorted(names)),
@@ -144,8 +187,10 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
             if base not in names:
                 continue
             skipped = case.find("skipped")
-            if case.find("failure") is not None or case.find("error") is not None:
-                cases[base].append(("failed",))
+            bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
+            if bad:
+                said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
+                cases[base].append(("failed", "\n".join(said[-FAILED_LINES:])))
             elif skipped is not None:
                 cases[base].append(("skipped", (skipped.get("message") or "").strip()))
             else:
@@ -159,7 +204,8 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
 @functools.lru_cache(maxsize=1)
 def _real_runner():
     doc = json.loads(_read("PROMISES.json"))
-    return runner_outcomes(ROOT, {r["test"] for r in doc["rows"] if r.get("test")})
+    here = {"platform": sys.platform}
+    return runner_outcomes(ROOT, {asked(r, here)[0] for r in doc["rows"] if asked(r, here)[0]})
 
 
 def _world():
@@ -169,6 +215,7 @@ def _world():
         "version": _v(json.loads(_read(".claude-plugin", "plugin.json"))["version"]),
         "plan": _read("DNA-STRAND-MASTER-PLAN.md"),
         "runner": dict(_real_runner()),
+        "platform": sys.platform,
         "twice": twice_defined(os.path.join(ROOT, "tests")),
         "always_skipped": always_skipped(os.path.join(ROOT, "tests")),
     }
@@ -186,11 +233,23 @@ def whole_problems(w):
             out.append(f"{r.get('id')}: kind, when given, must be 'guard'")
         if "proven_after_release" in r and not str(r["proven_after_release"] or "").strip():   # plan 1.29, P18
             out.append(f"{r.get('id')}: proven_after_release, when given, names the reason")
+        if r.get("proof_owed") is not None and not isinstance(r["proof_owed"], str):   # P74: words, or nothing
+            out.append(f"{r.get('id')}: proof_owed, when given, is words")
         # a promise whose words changed after the row was written says so in a field of its own: which part, the day,
         # by whose word. `moved_why` keeps its one job, a moved date.
         if "promise_changed" in r and not re.search(r"\bPart \([a-z]\).* changed on 20[0-9]{2}-[0-9]{2}-[0-9]{2} by ",
                                                     str(r["promise_changed"] or "")):
             out.append(f"{r.get('id')}: promise_changed, when given, says which part changed, the day and by whose word")
+        if "replaced" in r:                     # a row a later row replaced: the form, and the row it names
+            m = REPLACED.match(r["replaced"]) if isinstance(r["replaced"], str) else None
+            by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
+            if not m:
+                out.append(f"{r.get('id')}: replaced, when given, begins \"Replaced in X.Y.Z by PNNN\"")
+            elif by is None:
+                out.append(f"{r.get('id')}: replaced names {m.group(2)}, which is not a row")
+            elif not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(by.get("ship_in", ""))) \
+                    or _v(by["ship_in"]) > _v(m.group(1)):
+                out.append(f"{r.get('id')}: replaced names {m.group(2)}, which is not due in {m.group(1)} or earlier")
         for k in ("first_ship_in", "ship_in"):
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(r.get(k, ""))):
                 out.append(f"{r.get('id')}: {k} is not MAJOR.MINOR.PATCH")
@@ -199,9 +258,76 @@ def whole_problems(w):
     return out
 
 
+# A row a later row replaced (the promise's words no longer hold from that version on): its field begins "Replaced in
+# X.Y.Z by PNNN". From X.Y.Z on, the row is not asked for its own test, only while the row it names is due in X.Y.Z or
+# earlier and is built, its test PASSED by the runner here. Before X.Y.Z it is asked as any row. Its proof is still
+# owed as any row's (unproven_problems does not read this field).
+REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
+
+
+def replaced_by(r, w):
+    """(version, the replacing row) when r carries a 'replaced' of the right form naming a row; else None."""
+    m = REPLACED.match(r["replaced"]) if isinstance(r.get("replaced"), str) else None
+    by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
+    return (_v(m.group(1)), by) if m and by is not None else None
+
+
+FILED = re.compile(r"By the (maintainer|owner)'s word, 20[0-9]{2}-[0-9]{2}-[0-9]{2}: ")
+
+
+def filed(r):
+    """A row whose `filed` holds text waits for a real report: kept, and due in no version."""
+    return bool(str(r.get("filed") or "").strip())
+
+
+def filed_problems(w):
+    """The text's first words say whose word filed the row, and the day. A person's row is filed by the owner only."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if not filed(r):
+            continue
+        m = FILED.match(r["filed"]) if isinstance(r["filed"], str) else None
+        if not m:
+            out.append(f"{r.get('id')}: filed, when given, begins with whose word it was and the day")
+        elif r.get("owner") == "person" and m.group(1) != "owner":
+            out.append(f"{r.get('id')}: only the owner's word files a row whose owner is 'person'")
+    return out
+
+
 def declined_problems(w):
     return ["a declined lesson needs what was heard and why it was not taken"
             for d in w["doc"].get("declined", []) if not (d.get("heard") and d.get("why"))]
+
+
+def asked(r, w):
+    """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
+    value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
+    on = r.get("test_on")
+    name = on.get(w.get("platform", sys.platform)) if isinstance(on, dict) else None
+    if isinstance(name, str) and name.strip():
+        return name, "test_on"
+    return r.get("test") or "", "test"
+
+
+def asked_lines(w):
+    """The gate's log: for each row with a test_on, which name it asked on this leg, why, and what the runner said."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if "test_on" in r:
+            t, why = asked(r, w)
+            out.append(f"{r['id']} on {w.get('platform', sys.platform)}: asked {t} ({why}), "
+                       f"{w['runner'].get(t, ('not collected',))[0]}")
+    return out
+
+
+def platform_name_problems(r):
+    """test_on, when given, maps sys.platform values to test names; any other key is named."""
+    on = r.get("test_on")
+    if not isinstance(on, dict) or not on:
+        return [f"{r.get('id')}: test_on, when given, maps a sys.platform value to a test name"]
+    return [f"{r.get('id')}: test_on names {k!r}, which is not a sys.platform value ({', '.join(PLATFORMS)})"
+            if k not in PLATFORMS else f"{r.get('id')}: test_on's {k} names no test"
+            for k, v in on.items() if k not in PLATFORMS or not (isinstance(v, str) and v.strip())]
 
 
 def unbuilt_problems(w):
@@ -209,9 +335,18 @@ def unbuilt_problems(w):
     names a test is checked at every version; a row due by this version must name one."""
     out = []
     for r in w["doc"]["rows"]:
-        t = r.get("test") or ""
+        if "test_on" in r:
+            out += platform_name_problems(r)
+        t = asked(r, w)[0]
+        rep = replaced_by(r, w)
+        if rep and w["version"] >= rep[0]:
+            by = rep[1]
+            if not (_v(by["ship_in"]) <= rep[0] and asked(by, w)[0]
+                    and w["runner"].get(asked(by, w)[0], ("",))[0] == "passed"):
+                out.append(f"{r['id']}: replaced by {by['id']}, which is not built with its test passed here")
+            continue
         if not t:
-            if _v(r["ship_in"]) <= w["version"]:
+            if _v(r["ship_in"]) <= w["version"] and not filed(r):
                 out.append(f"{r['id']} ({r['promise'][:60]}...) is due in {r['ship_in']} and has no test. "
                            "Build it, or have its date moved (see how_to_use in PROMISES.json).")
             continue
@@ -221,8 +356,8 @@ def unbuilt_problems(w):
         if got is None:
             out.append(f"{r['id']}: its test {t} is not one the test runner collects (renamed, in a string, "
                        "under a helper, or missing)")
-        elif got[0] == "failed":
-            out.append(f"{r['id']}: its test {t} fails")
+        elif got[0] == "failed":                                      # P209: with its own last lines, when read
+            out.append(f"{r['id']}: its test {t} fails" + (f", its last lines:\n{got[1]}" if got[1:] and got[1] else ""))
         elif got[0] == "skipped" and got[1] in NO_REASON:
             out.append(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
@@ -233,15 +368,34 @@ def unbuilt_problems(w):
 
 def not_run_here(w):
     """Rows whose test was skipped here for a written reason: listed, and not a pass."""
-    return [f"{r['id']}: its test {r['test']} was not run here ({w['runner'][r['test']][1]})"
-            for r in w["doc"]["rows"]
-            if r.get("test") and w["runner"].get(r["test"], ("",))[0] == "skipped"
-            and w["runner"][r["test"]][1] not in NO_REASON and r["test"] not in w["always_skipped"]]
+    return [f"{r['id']}: its test {t} was not run here ({w['runner'][t][1]})"
+            for r, t in ((r, asked(r, w)[0]) for r in w["doc"]["rows"])
+            if t and w["runner"].get(t, ("",))[0] == "skipped"
+            and w["runner"][t][1] not in NO_REASON and t not in w["always_skipped"]]
 
 
 def unproven_problems(w):
-    return [f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"
-            for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and not r.get("proven")]
+    """P74: a row due in an earlier version is proven when its proven line is not empty and its proof_owed, what is
+    still to be seen on a real machine, holds nothing (absent, empty or spaces). No word in the proven line decides."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if _v(r["ship_in"]) < w["version"] and not filed(r):
+            owed = r["proof_owed"].strip() if isinstance(r.get("proof_owed"), str) else str(r.get("proof_owed") or "")
+            if not str(r.get("proven") or "").strip():
+                out.append(f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"
+                           + (f"; owed: {owed}" if owed else ""))
+            elif owed:
+                out.append(f"{r['id']} was due in {r['ship_in']} and part of its proof is owed: {owed}")
+    return out
+
+
+def unissued_problems(w):
+    """P77: a row not yet built (it names no test) carries its tracking issue, whatever version it is due in. A filed
+    row waits for a real report and opens no issue (the family's filing rule wins over P77), so it is not asked one."""
+    return [f"{r['id']} is due in {r['ship_in']}, is not built, and has no issue. Give it its tracking issue."
+            for r in w["doc"]["rows"]
+            if not str(r.get("test") or "").strip() and not filed(r)
+            and (isinstance(r.get("issue"), bool) or not str(r.get("issue") or "").strip() or str(r["issue"]).strip() == "0")]
 
 
 def moved_problems(w):
@@ -292,6 +446,8 @@ def test_G21_14_a_lesson_not_taken_is_written_down_with_its_reason():
 
 def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
     w = _world()
+    for line in asked_lines(w):
+        warnings.warn(line)                                                      # which name was asked here, and why
     assert unbuilt_problems(w) == []
     for line in not_run_here(w):
         warnings.warn(line)                                                      # listed, and not a pass
@@ -301,6 +457,68 @@ def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
     assert unbuilt_problems(_planted(w, test="", first_ship_in="99.0.0", ship_in="99.0.0")) == []   # not due yet
     assert len(unbuilt_problems(_planted(w, test="test_G10_5_does_not_exist", first_ship_in="99.0.0",
                                          ship_in="99.0.0"))) == 1                # a named test: checked at any version
+
+
+def test_G21_14_a_replaced_row_is_not_asked_for_its_own_test_only_while_its_replacing_row_is_built(tmp_path):
+    """A row whose promise a later row replaced: from the replacing version on, its own test may leave the tree, while
+    the row it names is due no later and its test passed here. Every other shape is refused by name; the gate's
+    other refusals hold with such a row present."""
+    w = _world()
+    by_id, no_row = "P" + str(9998), "P" + str(9999)      # made row numbers, built so no text names them (P78)
+    base_u, base_w = unbuilt_problems(w), whole_problems(w)        # the real world as it is: only what is new is read
+
+    def new(got, base):
+        return [x for x in got if x not in base]
+    now = ".".join(str(n) for n in w["version"])
+    nxt = f"{w['version'][0]}.{w['version'][1]}.{w['version'][2] + 1}"
+    passed = next(t for t, got in w["runner"].items() if got[0] == "passed" and t.startswith("test_G10_5_"))
+    by = dict(id=by_id, codon="G10.5", owner="maintainer", test=passed, first_ship_in=now, ship_in=now)
+    gone = "test_G18_1_PX_this_test_left_the_tree"
+    good = f"Replaced in {now} by {by_id} (the setup it promised is built); this row held for 0.0.1."
+
+    def world(replaced, by_row=by, test=gone, **more):
+        p = _planted(w, **by_row)
+        return _planted(p, codon="G18.1", owner="maintainer", test=test, replaced=replaced, **more)
+
+    p = world(good)
+    assert new(unbuilt_problems(p), base_u) == [] and new(whole_problems(p), base_w) == []
+    later = dict(w, version=_v(nxt))
+    assert new(unbuilt_problems(dict(p, version=_v(nxt))), unbuilt_problems(later)) == []    # and in every later version
+    early = world(f"Replaced in {nxt} by {by_id}.", by_row=dict(by, first_ship_in=nxt, ship_in=nxt))
+    assert new(unbuilt_problems(early), base_u) == [f"PX: its test {gone} is not one the test runner collects (renamed, in a "
+                                       "string, under a helper, or missing)"]          # before its version: asked
+    for bad in (f"Replaced by {by_id}.", f"replaced in {now} by {by_id}", "", 7, f"In {now}, replaced by {by_id}."):
+        assert 'PX: replaced, when given, begins "Replaced in X.Y.Z by PNNN"' in whole_problems(world(bad)), bad
+    assert f"PX: replaced names {no_row}, which is not a row" in whole_problems(world(f"Replaced in {now} by {no_row}."))
+    late = world(good, by_row=dict(by, first_ship_in=nxt, ship_in=nxt))
+    assert f"PX: replaced names {by_id}, which is not due in {now} or earlier" in whole_problems(late)
+    assert new(unbuilt_problems(late), base_u) == [f"PX: replaced by {by_id}, which is not built with its test passed here"]
+    for t in ("", "test_G10_5_does_not_exist"):                                   # the replacing row not built
+        got = unbuilt_problems(world(good, by_row=dict(by, test=t)))
+        assert f"PX: replaced by {by_id}, which is not built with its test passed here" in got, (t, got)
+    failing = dict(w["runner"], **{passed: ("failed", "")})
+    assert f"PX: replaced by {by_id}, which is not built with its test passed here" in unbuilt_problems(dict(p, runner=failing))
+    for row, n in ((dict(test=""), 1), (dict(test="test_G10_5_does_not_exist"), 1),            # the gate's other
+                   (dict(test="test_INV2_cache_can_be_deleted_without_loss"), 1),             # refusals hold with
+                   (dict(test="", first_ship_in="99.0.0", ship_in="99.0.0"), 0),             # a replaced row there
+                   (dict(test="test_G10_5_does_not_exist", first_ship_in="99.0.0", ship_in="99.0.0"), 1)):
+        q = copy.deepcopy(p)
+        q["doc"]["rows"].append(dict(q["doc"]["rows"][-1], id="PZ", replaced=None, codon="G10.5", **row))
+        q["doc"]["rows"][-1].pop("replaced")
+        assert len([x for x in unbuilt_problems(q) if x.startswith("PZ")]) == n, row
+    assert len(unproven_problems(_planted(dict(p, version=_v(nxt)), id="PW", proven="", first_ship_in=now,
+                                          ship_in=now))) >= 1                    # the proof gate is not touched
+    root = _scratch(tmp_path)                                    # P11's six ways still refuse with a replaced row there
+    got = runner_outcomes(str(root), {f"test_G1_1_{n}" for n in SCRATCH_NAMES})
+    six = {"doc": {"rows": [{"id": n, "codon": "G1.1", "ship_in": "0.1.0", "promise": n, "test": f"test_G1_1_{n}"}
+                            for n in SCRATCH_NAMES]},
+           "version": (0, 1, 0), "runner": got, "twice": twice_defined(str(root / "tests")),
+           "always_skipped": always_skipped(str(root / "tests"))}
+    before = unbuilt_problems(six)
+    six["doc"]["rows"] += [dict(id=by_id, codon="G1.1", ship_in="0.1.0", promise=by_id, test="test_G1_1_real"),
+                           dict(id="PX", codon="G1.1", ship_in="0.1.0", promise="PX", test="test_G1_1_PX_gone",
+                                replaced=f"Replaced in 0.1.0 by {by_id}.")]
+    assert len(before) == 8 and unbuilt_problems(six) == before
 
 
 SCRATCH = '''import os
@@ -382,6 +600,8 @@ def test_G21_14_the_gate_counts_only_tests_the_runner_runs(tmp_path):
     root = _scratch(tmp_path)
     names = {f"test_G1_1_{n}" for n in SCRATCH_NAMES}
     got = runner_outcomes(str(root), names)
+    assert got["test_G1_1_fails"][0] == "failed" and "assert False" in got["test_G1_1_fails"][1], got   # P209
+    got["test_G1_1_fails"] = ("failed",)                                         # the rest of the check, as before
     assert got == {"test_G1_1_real": ("passed",), "test_G1_1_skipped_for_a_reason": ("skipped", "another system"),
                    "test_G1_1_skipped_bare": ("skipped", "unconditional skip"),
                    "test_G1_1_skipped_always_with_a_reason": ("skipped", "later"),
@@ -399,21 +619,96 @@ def test_G21_14_the_gate_counts_only_tests_the_runner_runs(tmp_path):
     assert not_run_here(w) == ["skipped_for_a_reason: its test test_G1_1_skipped_for_a_reason was not run here (another system)"]
 
 
+def test_G21_14_P209_a_failing_inner_run_carries_its_tests_last_40_lines(tmp_path):
+    """P209: a test the inner run sees fail (made to fail here on purpose, its words 60 numbered lines) is named by the
+    gate with the last 40 lines the runner said of it, so a red seen only there is read by its own cause."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_scratch.py").write_text(
+        'def test_G1_1_says_why():\n'
+        '    assert False, "\\n".join(f"cause line {i:02d}" for i in range(60))\n')
+    got = runner_outcomes(str(tmp_path), {"test_G1_1_says_why"})["test_G1_1_says_why"]
+    assert got[0] == "failed" and len(got) == 2, f"the inner run kept no lines of the failure: {got}"
+    lines = got[1].splitlines()
+    assert len(lines) == FAILED_LINES == 40, lines
+    assert "cause line 59" in got[1] and "cause line 00" not in got[1], got[1]     # the last 40, not the first
+    w = {"doc": {"rows": [{"id": "PX", "codon": "G1.1", "ship_in": "0.1.0", "promise": "x", "test": "test_G1_1_says_why"}]},
+         "version": (0, 1, 0), "runner": {"test_G1_1_says_why": got}, "twice": [], "always_skipped": set()}
+    said = unbuilt_problems(w)
+    assert len(said) == 1 and said[0].startswith("PX: its test test_G1_1_says_why fails, its last lines:\n"), said
+    assert said[0].endswith(got[1]) and "cause line 59" in said[0], said
+
+
+WIN = "test_G1_1_on_windows_itself"
+OK, BAD = ("passed",), ("failed", "assert False")
+
+
+def _one_row(platform, runner, **row):
+    """A world of one row, its runner's word given, on one system (sys.platform's value)."""
+    r = {"id": "PX", "codon": "G1.1", "ship_in": "0.1.0", "promise": "x", "test": "test_G1_1_here"}
+    r.update(row)
+    return {"doc": {"rows": [r]}, "version": (0, 1, 0), "runner": runner, "twice": [], "always_skipped": set(),
+            "platform": platform}
+
+
+TEST_ON = {
+    "a_the_name_it_gives_fails": ("win32", {"test_G1_1_here": OK, WIN: BAD}, {"win32": WIN},
+                                  [f"PX: its test {WIN} fails, its last lines:\nassert False"]),
+    "b_the_name_it_gives_is_not_collected": ("win32", {"test_G1_1_here": OK}, {"win32": WIN},
+                                             [f"PX: its test {WIN} is not one the test runner collects (renamed, in a "
+                                              "string, under a helper, or missing)"]),
+    "c_the_name_it_gives_has_the_wrong_codon": ("win32", {"test_G1_1_here": OK, "test_G2_1_on_windows": OK},
+                                                {"win32": "test_G2_1_on_windows"},
+                                                ["PX: its test test_G2_1_on_windows is not named with its codon G1.1"]),
+    "d_on_its_system_its_name_is_asked_not_test": ("win32", {"test_G1_1_here": BAD, WIN: OK}, {"win32": WIN}, []),
+    "d_elsewhere_test_is_asked_not_its_name": ("linux", {"test_G1_1_here": BAD, WIN: OK}, {"win32": WIN},
+                                               ["PX: its test test_G1_1_here fails, its last lines:\nassert False"]),
+    "e_a_key_that_is_not_a_sys_platform_value": ("win32", {"test_G1_1_here": OK, WIN: OK}, {"windows": WIN},
+                                                 ["PX: test_on names 'windows', which is not a sys.platform value "
+                                                  "(win32, darwin, linux)"]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(TEST_ON))
+def test_G21_14_test_on_names_the_test_one_system_asks_instead(case):
+    """A row whose test can run on one system only names it in test_on, keyed by sys.platform's value. On that system
+    the gate asks that name, not 'test', for every check; elsewhere it asks 'test'. Any other key is named."""
+    platform, runner, test_on, said = TEST_ON[case]
+    assert unbuilt_problems(_one_row(platform, runner, test_on=test_on)) == said
+
+
+def test_G21_14_test_on_the_gate_says_which_name_it_asked_and_why():
+    assert asked_lines(_one_row("win32", {"test_G1_1_here": OK, WIN: OK}, test_on={"win32": WIN})) == [
+        f"PX on win32: asked {WIN} (test_on), passed"]
+    assert asked_lines(_one_row("linux", {"test_G1_1_here": OK}, test_on={"win32": WIN})) == [
+        "PX on linux: asked test_G1_1_here (test), passed"]
+    assert asked_lines(_one_row("linux", {"test_G1_1_here": OK})) == []                 # no test_on: nothing to say
+    skipped = {"test_G1_1_here": OK, WIN: ("skipped", "kernel32's own conversion: the Windows leg")}
+    assert not_run_here(_one_row("win32", skipped, test_on={"win32": WIN})) == [
+        f"PX: its test {WIN} was not run here (kernel32's own conversion: the Windows leg)"]
+
+
 def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, monkeypatch):
     root = _scratch(tmp_path)
     pids = tmp_path / "pids"
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
-    before = set(os.listdir(tempfile.gettempdir()))
+    where = GATE_TMP or tempfile.gettempdir()
+    before = set(os.listdir(where))
     with pytest.raises(AssertionError, match="did not finish in 5 s"):
         runner_outcomes(str(root), {"test_G1_1_hangs"}, seconds=5)
-    pid = int(pids.read_text().split()[0])                                       # the test that hung, a grandchild
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
-    assert [n for n in set(os.listdir(tempfile.gettempdir())) - before if n.startswith("pitboard-gate-")] == []
+    pid = int(pids.read_text().split()[0])     # the test that hung: it runs inside the child itself (pytest, one process)
+    if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
+        assert _pid_on_windows(pid) == "gone", (pid, _pid_on_windows(pid))
+    else:
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+    assert [n for n in set(os.listdir(where)) - before if n.startswith("pitboard-gate-")] == []
 
 
 def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp_path):
     """If the child did not get its own process group, only the child is stopped, by its exact process id."""
+    if os.name == "nt":
+        pytest.skip("Windows has no process groups: there _stop ends the child's own tree by its process id, which "
+                    "never holds the suite, its parent; the time-limit test holds that road on Windows")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))                   # P51: never the real home, even to sleep
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE)  # suite's group
     groups = []
@@ -436,6 +731,57 @@ def test_G21_14_the_version_after_needs_proof_on_a_real_machine():
                if x.startswith("PX ")]
     assert len(planted) == 1                                                     # the next version is refused
     assert unproven_problems(_planted(w, proven="", first_ship_in=now, ship_in=now)) == []   # its own version is not
+
+
+def test_G21_14_P74_a_proven_line_that_still_owes_part_is_not_proof():
+    """P74: the gate after a release reads proof_owed. The file's own rows first: none past due owes unseen, and the
+    gate sees what is set on one. Then rows made here."""
+    w = _world()
+    assert unproven_problems(w) == []
+    past = next(r for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and r.get("proven"))
+    p = copy.deepcopy(w)
+    next(r for r in p["doc"]["rows"] if r["id"] == past["id"])["proof_owed"] = "the Mac half"
+    got = unproven_problems(p)
+    assert len(got) == 1 and got[0].startswith(past["id"] + " ") and "the Mac half" in got[0], got
+    for word in ("", "  ", None):                                 # nothing owed
+        assert unproven_problems(_planted(w, proof_owed=word)) == [], word
+    assert "PX: proof_owed, when given, is words" in whole_problems(_planted(w, proof_owed=["the Mac half"]))
+    assert "PX: proof_owed, when given, is words" not in whole_problems(_planted(w, proof_owed=""))
+    got = unproven_problems(_planted(w, proven="seen on Linux", proof_owed="a round on a Mac"))
+    assert len(got) == 1 and got[0].startswith("PX ") and "a round on a Mac" in got[0], got
+    got = unproven_problems(_planted(w, proven="", proof_owed="a round on a Mac"))
+    assert len(got) == 1 and "a round on a Mac" in got[0] and "no real machine" in got[0], got
+    assert unproven_problems(_planted(w, proven="   ")) != []
+    assert unproven_problems(_planted(w, proven="Seen on Linux; not proven yet on a Mac.")) == []   # words decide nothing
+    now = ".".join(str(n) for n in w["version"])
+    assert unproven_problems(_planted(w, proof_owed="a round on a Mac", first_ship_in=now, ship_in=now)) == []
+
+
+def test_G21_14_P77_a_row_not_yet_built_carries_its_issue():
+    """P77: from 0.1.5, a row that is not built names its issue, in this version and in every later one."""
+    w = _world()
+    assert unissued_problems(w) == []
+    later = dict(test="", proven="", first_ship_in="99.0.0", ship_in="99.0.0")
+    for empty in (None, "", " ", 0, "0"):
+        got = unissued_problems(_planted(w, issue=empty, **later))
+        assert len(got) == 1 and got[0].startswith("PX "), (empty, got)
+    for given in (227, "227"):
+        assert unissued_problems(_planted(w, issue=given, **later)) == [], given
+    now = ".".join(str(n) for n in w["version"])
+    got = unissued_problems(_planted(w, test="", issue="", first_ship_in=now, ship_in=now))      # in this version too
+    assert len(got) == 1 and got[0].startswith("PX "), got
+    p = _planted(w, **later)
+    p["doc"]["rows"][-1].pop("issue", None)                       # no field at all
+    assert len(unissued_problems(p)) == 1
+    assert unissued_problems(_planted(w, issue="", test="test_G10_5_wrapper_joins_the_operator_line_and_the_segment",
+                                      first_ship_in="99.0.0", ship_in="99.0.0")) == []   # built: not looked at here
+    # a filed row waits for a real report and opens no issue (the filing rule wins over P77), now and later
+    by_word = "By the maintainer's word, 2026-12-05: waits for a real report."
+    for when in (later, dict(later, first_ship_in=now, ship_in=now)):
+        for empty in (None, "", "0"):
+            assert unissued_problems(_planted(w, owner="maintainer", filed=by_word, issue=empty, **when)) == [], empty
+    got = unissued_problems(_planted(w, filed="   ", issue="", **later))          # blank text is no filing
+    assert len(got) == 1 and got[0].startswith("PX "), got
 
 
 def test_G21_14_a_date_moves_only_with_a_reason_and_a_persons_row_only_by_their_word():

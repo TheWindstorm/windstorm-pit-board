@@ -19,6 +19,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import sys
+
+from conftest import IS_ROOT, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY
+
+import capped
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
 
@@ -42,6 +47,9 @@ def run(*argv):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    if sys.platform == "win32":                   # Windows' own kept segment: test_G10_5_P191_P54_* (statusline.py)
+        pytest.skip(SH_WRAPPER_ONLY + "; its kept segment there is statusline.py's, "
+                    "test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board")
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -50,7 +58,8 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "PITBOARD_LAUNCH_NS", "PITBOARD_WRAPPER_SID",
               "PITBOARD_WRAPPER_NAME"):
         monkeypatch.delenv(k, raising=False)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)                                 # P116: put back what was found, not 0
+    os.umask(old | 0o022)
     assert run("setup", "--minimal", "--apply")[0] == 0
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -123,8 +132,7 @@ def kept(w, data, shell=("sh",), shown=None, **env):
             return out, starts
         if times[-1] < S.STATUS_CAP_SECONDS:
             break                                        # not cut at the cap: nothing to try again
-    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries, times "
-                         + ", ".join(f"{x:.2f} s" for x in times))
+    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries; {capped.cut_or_not(times)}")
 
 
 def hold_first_run(w, seconds=10):
@@ -151,14 +159,17 @@ def until_quiet(w, data, shell=("sh",), tries=5, **env):
     again until an input written in the same second as its start lies in an earlier second. That is the safe side:
     it costs a run, never shows an old count. From the second Pit Board run on, each try waits for the next whole
     second."""
+    times = []
     for i in range(tries):
+        t = time.monotonic()
         out, starts = redraw(w, data, shell, **env)
         if starts == ["cat", "date"]:
             return out
+        times.append(time.monotonic() - t)
         assert "python3" in starts, starts
         if i:
             time.sleep(1.02 - time.time() % 1)
-    raise AssertionError(f"never quiet: {starts}")
+    raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
 
 
 def settle(w, data, shell=("sh",), **env):
@@ -331,7 +342,7 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     elif spoil == "cut short":
         f.write_bytes(b"\n".join(lines[:2]))
     elif spoil == "unreadable":
-        if os.geteuid() == 0:
+        if IS_ROOT:
             pytest.skip("root reads a 000 file")
         os.chmod(f, 0)
     elif spoil == "written in the future":                # the clock went back after it was written
@@ -350,6 +361,7 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     assert out == good                                                      # Pit Board's own answer, never nothing
 
 
+@NOT_ON_WINDOWS_SH
 def test_G10_5_P54_a_pit_board_that_fails_shows_nothing_of_its_own_and_keeps_no_file(world):
     s = world["home"] / ".claude" / "settings.json"
     d = json.loads(s.read_text())
@@ -432,7 +444,7 @@ def test_G10_5_P54_old_files_go_and_only_ours(world):
     kept(world, fixture("no-name.json"))
     left = sorted(p.name for p in state.iterdir() if p.name.endswith(".seg"))
     assert left == sorted([not_ours.name, other_name.name, SID + ".seg"]
-                          + ([unreadable.name] if os.geteuid() != 0 else []))
+                          + ([unreadable.name] if not IS_ROOT else []))
     os.chmod(unreadable, 0o600) if unreadable.exists() else None
 
 
@@ -508,8 +520,8 @@ def test_G10_5_P54_rule2_the_persons_status_script_gets_the_environment_and_inpu
                               capture_output=True, env=env, timeout=30).stdout.decode()
 
     for _ in range(3):                                               # Pit Board run, then the quiet road
-        text = again_while_cut(one, lambda t: " ask · oldest " in t) if asks else one()   # P142: a cut is made again
-        assert (" ask · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
+        text = again_while_cut(one, lambda t: " ask (word) · oldest " in t) if asks else one()   # P142: a cut is made again
+        assert (" ask (word) · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
         got = json.loads(text[text.index("{"):])
         want = json.loads(direct)
         assert got["n"] == want["n"] == len(data)

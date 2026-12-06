@@ -35,6 +35,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
     monkeypatch.delenv("PITBOARD_SELF_UPDATE", raising=False)
+    monkeypatch.setattr(SC, "CHECK_SECONDS", 120)   # the check's limit is the test's own, not 3 s of a loaded machine's time
     return home, pb, ver
 
 
@@ -101,14 +102,15 @@ def test_G21_4_same_files_get_the_marker_only(world):
     assert not (pb / "pitboard" / "launch.py.prev").exists()
 
 
-@pytest.mark.parametrize("broken, why", [
-    (b"raise SystemExit(3)\n", "answered exit 3"),
-    (b"print('not a version line')\n", "answered exit 0"),
-    (b"import time\ntime.sleep(30)\n", "did not answer in 1 s"),
+@pytest.mark.parametrize("broken, limit, why", [
+    (b"raise SystemExit(3)\n", 120, "answered exit 3"),
+    (b"print('not a version line')\n", 120, "answered exit 0"),
+    (b"import time\ntime.sleep(30)\n", 1, "did not answer in 1 s"),
 ])
-def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch, broken, why):
+def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch, broken, limit, why):
     home, pb, ver = world
-    monkeypatch.setattr(SC, "CHECK_SECONDS", 1)
+    # only the timeout case leans on the limit; the others get the test's own, not 1 s of a loaded machine's time
+    monkeypatch.setattr(SC, "CHECK_SECONDS", limit)
     (ver / "pitboard" / "launch.py").write_bytes(broken)
     assert go(world) == f"stable launcher: this hook left the copy as it was (it read before-0.1.2 when it started): the {V} launcher {why}"
     assert copy_of(pb) == (OLD_BIN, OLD_LAUNCH) and leftovers(pb) == []
@@ -130,5 +132,5 @@ def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
     assert (pb / "pitboard" / "launch.py.prev").read_bytes() == OLD_LAUNCH and leftovers(pb) == []
     log = (pb / "logs" / "pitboard.log").read_text()
     assert log.count(f"stable launcher before-0.1.2 -> {V}, backup kept") >= 1   # a hook slowed past its check keeps the copy
-    r = subprocess.run([str(pb / "bin" / "pitboard"), "version"], capture_output=True, text=True, env=env, timeout=60)
+    r = subprocess.run([str(pb / "bin" / "pitboard"), "version"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith(f"{V} (installed {V}")

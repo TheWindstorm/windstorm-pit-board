@@ -164,7 +164,7 @@ def test_G21_4_broken_files_do_not_crash(world):
 
 def _run(w, script, *args):
     env = dict(os.environ, HOME=str(w.home), PITBOARD_HOME=str(w.pb))
-    return subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, env=env,
+    return subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, encoding="utf-8", env=env,
                           timeout=60)
 
 
@@ -203,7 +203,27 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     assert top <= {"json", "os", "re", "sys", "time", "pitboard"}        # time: P19's log line when no folder runs
     # the only Pit Board import is the chosen version's cli, inside main()
     assert src.count("from pitboard import cli") == 1 and "from ." not in src
-    assert len(src.splitlines()) < 285      # 200 until plan 1.29: the floor check (P16) and three answers (P19); P54: its start time
+    # 200 until plan 1.29: the floor check (P16) and three answers (P19); P54: its start time; P64: the folder that
+    # is gone and the key with no folder are said by the copy that runs alone (+21 lines); P23: a version folder that
+    # could not be looked at is noted, and no other version starts (+25 lines); P63: setup's own words where nothing
+    # is installed, with the two install lines (+7 lines); P134: a home's own copy names the home it sits in for
+    # the call, and stops where its marker could not be looked at (+27 lines); P56: the names of the environment kept,
+    # each with its reader, and the first act that keeps them (+32 lines); P195: the launcher writes paths itself
+    # before cli or leave runs, so it carries its own copy of the stream rule, held the same as cli's and leave's by
+    # P195's same-source test (+18 lines); P206: a line into a reader that already stopped still ends with its own
+    # code, so the launcher wraps its two streams before the floor line, with the class leave.py carries, held the
+    # same by P206's own test, and it takes only a reader that stopped, by errno's numbers (+76 lines), and a stream
+    # closed before the run gets a writer on os.devnull (rule 55 (g), +6 lines).
+    # Why 510 is the line (fixed 2026-12-06 by the skill's owner): the stable copy keeps no bytecode (P37), so every
+    # hook call and every status line redraw compiles this file anew. On the pilot machine, a desktop Linux machine
+    # with Python 3.12, that compile took about 7 microseconds of CPU per line (CPU time, median of 300: 3.44 ms at 499
+    # lines), so 510 lines is about 3.5 ms, about 7% of Part 9's 50 ms target for the status segment. That share is
+    # the pilot's, not everyone's: a slower laptop, or Python 3.9's slower compiler, pays more per line. On the
+    # Windows test laptop: not yet timed (owed before 0.1.6's tag). Reaching the line means the next launcher code
+    # either moves something out of the launcher into code that loads only when it is needed (cli, leave), or comes
+    # with the skill's owner's word to raise the line, with the new compile time, measured the same way, and its new
+    # share of the 50 ms in the same commit. The line never moves to follow the file.
+    assert len(src.splitlines()) < 510
 
 
 def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):
@@ -218,6 +238,6 @@ def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):
     for argv, stdin in [(["version"], ""), (["hook", "session-start"], '{"session_id":"s1","source":"startup"}'),
                         (["status"], '{"session_id":"s1"}')]:
         subprocess.run(["sh", str(plug / "bin" / "pitboard")] + argv, input=stdin, env=env, capture_output=True,
-                       text=True, timeout=60)
+                       text=True, encoding="utf-8", timeout=60)
     assert (tmp_path / "pb" / "lanes.json").exists()                 # the hook ran, so its imports happened
     assert [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("__pycache__")] == []

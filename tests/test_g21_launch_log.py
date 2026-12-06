@@ -28,7 +28,7 @@ def test_G21_4_every_hook_line_names_the_version_and_the_step(tmp_path):
     """Through the real launcher, as a hook runs: with nothing installed it runs its own folder (step 5)."""
     env = _env(tmp_path)
     for name, inp in (("stop", {"session_id": "s1"}), ("user-prompt-submit", {"session_id": "s1", "prompt": "hello"})):
-        r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "hook", name], input=json.dumps(inp), text=True,
+        r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "hook", name], input=json.dumps(inp), text=True, encoding="utf-8",
                            capture_output=True, env=env, timeout=60)
         assert r.returncode == 0 and r.stderr == ""
     log = (tmp_path / "pb" / "logs" / "pitboard.log").read_text().splitlines()
@@ -41,7 +41,7 @@ def test_G21_4_a_launch_variable_left_in_the_shell_is_never_logged(tmp_path):
     shell, neither reaches the log: the step is the launcher's, and with every read readable there is no unread."""
     env = dict(_env(tmp_path), PITBOARD_LAUNCH_STEP="9", PITBOARD_LAUNCH_UNREAD="left in the shell")
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "hook", "stop"], input='{"session_id": "s1"}',
-                       text=True, capture_output=True, env=env, timeout=60)
+                       text=True, encoding="utf-8", capture_output=True, env=env, timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     line = (tmp_path / "pb" / "logs" / "pitboard.log").read_text()
     assert line.endswith(f" v={V} step=5\n") and "unread" not in line, line
@@ -81,7 +81,7 @@ def test_G21_4_version_names_what_the_status_line_runs(copy_home):
     (copy_home / "update" / "good-versions").write_text(V + "\n")
     assert last(cli.cmd_version(None)) == f"status line runs {V} (step 3)"     # a version that passed its check
     out = cli.cmd_version(None)
-    assert out.code == 0 and set(out.data) == {"running", "installed", "pinned", "generation"}
+    assert out.code == 0 and set(out.data) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
 
 
 def test_G21_4_the_status_line_line_never_fails_version(copy_home):

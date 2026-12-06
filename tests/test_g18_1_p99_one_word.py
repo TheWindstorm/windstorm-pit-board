@@ -12,7 +12,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
 from pitboard import __version__, cli, leave, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +26,7 @@ INPUT = b'{"session_id":"s-p99","cwd":"/"}'
 def made(monkeypatch, request):
     """A person's home and a Pit Board home whose own folder name holds the planted character, under a short folder:
     a printed step with a path in it is then not cut at the CLI's width (pytest's own paths are long)."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     home, pb = top / "home", top / request.param
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -35,7 +35,8 @@ def made(monkeypatch, request):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)
+    os.umask(old | 0o022)
     (home / ".claude" / "settings.json").write_text(json.dumps(
         {"theme": "dark", "statusLine": {"type": "command", "command": "printf mine", "padding": 0}}))
     yield home, pb
@@ -53,9 +54,15 @@ def command(home):
 
 
 def as_claude_code_runs_it(cmd, home):
-    """/bin/sh -c with the setting as one string and the status line's input on stdin."""
-    return subprocess.run(["/bin/sh", "-c", cmd], input=INPUT, capture_output=True, timeout=30, cwd=str(home),
-                          env={"PATH": os.environ["PATH"], "HOME": str(home)})
+    """/bin/sh -c with the setting as one string and the status line's input on stdin. On Windows the child also has
+    SYSTEMROOT and COMSPEC, as every Windows process has (Claude Code's own included): Git Bash runs a .cmd through
+    cmd.exe, which it finds by them, and with neither it says "Not a directory" (read on a Windows 11 machine,
+    2026-12-06)."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(home)}
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC") if k in os.environ})
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=INPUT, capture_output=True, timeout=30, cwd=str(home),
+                          env=env)
 
 
 @pytest.mark.parametrize("made", list(PLANTED.values()), ids=list(PLANTED), indirect=True)
@@ -89,6 +96,8 @@ def test_G18_1_P99_setup_says_done_only_after_it_read_the_setting_back(made, mon
     (planted): could not be read back, exit 6, never Done."""
     home, pb = made
     monkeypatch.setattr(leave, "one_word", lambda path: path)               # the fault 0.1.3 had, planted
+    if S.CMD_RUNS:                          # P217: on Windows setup writes the .cmd's path; the same fault, planted there
+        monkeypatch.setattr(S, "speaker_word", lambda home, short=None: (S.speaker_path(home).replace("\\", "/"), None))
     monkeypatch.setattr(S, "plan_minimal", _no_guard(S.plan_minimal))
     with pytest.raises(cli.Fail) as e:
         cli.cmd_setup(_args(apply=True))
@@ -139,9 +148,9 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
     assert step.endswith(" setup --minimal --apply"), step
     code, out, _ = run("setup", "--minimal")
     assert "an older setup wrote it in a form that is not read as one path here" in out and "printf mine" not in out
-    r = subprocess.run(["/bin/sh", "-c", step], capture_output=True, text=True, timeout=60, cwd=str(home),
-                       env={"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
-                            "PITBOARD_MACHINE": "studio-1"})
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
+                       env=with_python({"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
+                                        "PITBOARD_MACHINE": "studio-1"}))
     assert r.returncode == 0, (r.stdout, r.stderr)
     r = as_claude_code_runs_it(command(home), home)
     assert r.returncode == 0 and r.stdout.decode().endswith("mine"), (command(home), r.stdout, r.stderr)
@@ -154,7 +163,7 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
 def lived(monkeypatch):
     """A person's home whose own path holds a space, Pit Board's home in its default place under it, set up by this
     version; the person's own status line command was there before."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     home = top / "ho me"
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -163,7 +172,8 @@ def lived(monkeypatch):
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)
+    os.umask(old | 0o022)
     yield home, home / ".pitboard"
     os.umask(old)
     shutil.rmtree(top)
@@ -288,7 +298,7 @@ def test_G18_1_P99_no_character_tried_is_refused_and_each_is_run_as_one_path(tmp
     wrapper.chmod(0o755)
     word = S.wrapper_word(str(home))
     assert leave.reads_as(word, str(wrapper)) is True
-    r = subprocess.run(["/bin/sh", "-c", word], capture_output=True, timeout=30, cwd=str(tmp_path),
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", word], capture_output=True, timeout=30, cwd=str(tmp_path),
                        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)})
     assert (r.returncode, r.stdout, r.stderr) == (0, b"ran", b"")
     assert sorted(x.name for x in tmp_path.iterdir()) == [name]      # nothing in the name made a file

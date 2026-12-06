@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -48,7 +49,7 @@ def add(*extra, title="Merge #651 now?", lane="api"):
 def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
     env = dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home"))
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
-                        "--suggested", "yes"], capture_output=True, text=True, env=env, timeout=60)
+                        "--suggested", "yes"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith("A1 recorded"), r.stderr
     with open(os.path.join(ROOT, "bin", "pitboard"), encoding="utf-8") as f:
         src = f.read()
@@ -60,7 +61,13 @@ def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
 
 def test_G6_2_add_text_and_defaults():
     code, out, _ = add()
-    assert code == 0 and out == 'A1 recorded (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
+    assert code == 0 and out == (                                   # P94: recorded, and how to say what it stops
+        'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
+        'A1 does not say what work it stops, so every list shows "stops: not said". To say it\n'
+        '(or --stops-all "WORDS" for all of this lane\'s work, or --stops-nothing):\n'
+        '  pitboard update A1 --lane api --stops "WORDS"\n')
+    code, out, _ = add("--stops", "the review of #651")
+    assert code == 0 and out == 'A2 recorded in lane api (RED). Ask it in chat as: "A2: Merge #651 now?"\n'
     a = s.read_state("api")["asks"][0]
     assert (a["kind"], a["severity"], a["source"]) == ("question", "blocking", "agent")
     ev = s.read_log("api")[0][0]
@@ -75,7 +82,7 @@ def test_G6_2_json_shape_for_every_command():
         obj = js(*argv, "--lane", "api")
         assert obj["ok"] is True, (argv, obj)
     assert js("lane", "--lane", "api")["data"] == {"lane": "api", "lane_name": "api"}
-    assert set(js("version")["data"]) == {"running", "installed", "pinned", "generation"}
+    assert set(js("version")["data"]) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
     bad = js("done", "A9", "--lane", "api")
     assert bad["ok"] is False and bad["exit"] == 4
 
@@ -85,7 +92,7 @@ def test_G6_2_update_answer_no_done_withdraw_reopen_texts():
     add(title="Second?")
     assert run("update", "A1", "--lane", "api", "--severity", "can-wait")[1] == "A1 updated.\n"
     assert run("answer", "A1", "--lane", "api", "--answer", "Yes, merge it")[1] == "A1 answered.\n"
-    assert run("no", "A2", "--lane", "api")[1] == "Declined: A2.\n"
+    assert run("no", "A2", "--lane", "api")[1] == "Declined in lane api: A2.\n"
     assert run("done", "A1", "--lane", "api", "--note", "merged")[1] == "A1 done.\n"
     assert run("reopen", "A1", "--lane", "api", "--reason", "reverted")[1] == "A1 reopened.\n"
     assert run("withdraw", "A1", "--lane", "api", "--reason", "moot")[1] == "A1 withdrawn.\n"
@@ -104,12 +111,12 @@ def test_G6_2_answer_default_by_agent_and_via_text():
 
 def test_G6_2_ok_list_and_all_with_skips():
     add()
-    run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in")
+    run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in", "--yours", "device")
     add(title="Third?")
     code, out, _ = run("ok", "a1", "A2", "--lane", "api")      # lower case accepted
-    assert code == 0 and out == "Approved: A1. Skipped (no suggested answer): A2.\n"
+    assert code == 0 and out == "Approved in lane api: A1. Skipped (no suggested answer): A2.\n"
     code, out, _ = run("ok", "all", "--lane", "api")
-    assert out == "Approved: A3. Skipped (no suggested answer): A2.\n"
+    assert out == "Approved in lane api: A3. Skipped (no suggested answer): A2.\n"
     a = {x["ask"]: x for x in s.read_state("api")["asks"]}
     assert a["A1"]["answer"] == "Yes" and a["A1"]["answered_via"] == "ok" and a["A2"]["status"] == "open"
 
@@ -119,7 +126,7 @@ def test_G6_2_show_every_field_and_event_oldest_first():
     run("ok", "A1", "--lane", "api")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and "title: Merge #651 now?" in out and "detail: the long story" in out
-    ev_lines = out.split("events:\n")[1].splitlines()
+    ev_lines = [ln for ln in out.split("events:\n")[1].splitlines() if not ln.startswith("      ")]   # P89: wrapped
     assert [ln.split()[3] for ln in ev_lines] == ["asked", "answered"] and "ET" in ev_lines[0]
     assert len(js("show", "A1", "--lane", "api")["data"]["events"]) == 2
 
@@ -145,7 +152,7 @@ def test_G6_2_export_jsonl_and_csv_all_lanes():
 def test_G6_2_version_text(tmp_home, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_home.parent / "home"))
     code, out, _ = run("version")
-    assert code == 0 and out.startswith(cli.__version__ + " (installed none, hooks gen ")
+    assert code == 0 and out.startswith(cli.__version__ + " (installed not known: no plugin list, hooks gen ")   # P64
     (tmp_home / "update").mkdir(parents=True)
     (tmp_home / "update" / "pin").write_text("0.1.0\n")
     assert "pinned 0.1.0" in run("version")[1]
@@ -155,7 +162,9 @@ def test_G6_2_no_unlisted_commands_or_flags():
     names = set(cli.COMMANDS)
     plan = {"add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show",
             "status", "badge", "lane", "sync", "inbox", "hook", "hub", "setup", "doctor", "export", "mcp",
-            "version", "self-update"}                                             # plan 1.15 names the updater
+            "version", "self-update",                                             # plan 1.15 names the updater
+            "lanes",                                                              # P24: the one that names the lanes
+            "page"}                                                               # P88: every lane's open asks as a page
     assert names <= plan
     p = cli.parser()
     sub = next(a for a in p._actions if isinstance(a, cli.argparse._SubParsersAction))
@@ -222,7 +231,8 @@ def test_G6_5_hand_needs_steps_question_needs_suggested():
         code, _, err = run("add", "--lane", "api", "--kind", kind, "--title", "Go?")
         assert code == 6 and "--suggested" in err
     assert run("add", "--lane", "api", "--kind", "permission", "--title", "Run rm?")[0] == 0
-    assert run("add", "--lane", "api", "--kind", "hand", "--title", "Plug", "--step", "a", "--step", "b")[0] == 0
+    assert run("add", "--lane", "api", "--kind", "hand", "--title", "Plug", "--step", "a", "--step", "b",
+               "--yours", "device")[0] == 0                                   # P93: and why it is a person's
     assert s.all_asks("api")  # nothing refused was written
     assert len(s.read_log("api")[0]) == 2
 
@@ -254,12 +264,64 @@ def test_G6_7_tmux_lookup_has_a_1s_limit(monkeypatch):
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert cli._tmux("%1", "#{session_name}") is None
-    assert seen["timeout"] == 1 and seen["cmd"][:5] == ["tmux", "display", "-p", "-t", "%1"]
+    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["tmux", "-u", "display", "-p", "-t", "%1"]
+
+
+TMUX_STAND_IN = r"""#!/bin/sh
+# A stand-in for tmux 3.4 whose client has no UTF-8 language: unless the call carries -u, it prints "_" for each letter
+# outside ASCII and for each tab between a format's fields. The session is named with such a letter; the window a_b.
+u=0; [ "$1" = "-u" ] && { u=1; shift; }
+for a in "$@"; do fmt=$a; done
+case "$u:$fmt" in
+  '1:#{session_name}') printf 't\303\251st\n' ;;
+  '0:#{session_name}') printf 't_st\n' ;;
+  '1:#{window_name}'|'0:#{window_name}') printf 'a_b\n' ;;
+  1:*) printf 't\303\251st\tw\303\257n\n' ;;
+  *) printf 't_st_w_n\n' ;;
+esac
+"""
+
+
+def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_never_kept(tmp_path):
+    """P71 (seen 2026-11-24 with tmux 3.4: a session named with a letter outside ASCII, read with LC_ALL=C and no TMUX,
+    was kept in the ask's `where` with "_" in the letter's place). Every tmux call of Pit Board's own carries -u. One
+    world reads such a session from an environment with LC_ALL=C and no TMUX, in a child of its own: the name is read
+    whole (and `where` then drops it by its pattern), never kept changed; a name with a real "_" is kept; a format of
+    two fields keeps its tab."""
+    import glob
+    root, calls, faults = ROOT, [], []
+    for path in sorted(glob.glob(os.path.join(root, "pitboard", "*.py"))):
+        with open(path, encoding="utf-8") as f:
+            calls += [(os.path.basename(path), m.group(0)) for m in re.finditer(r'\[\s*"tmux"[^\]]*\]', f.read())]
+    assert calls
+    faults += [f"a tmux call without -u: {c}" for c in calls if not re.match(r'\[\s*"tmux",\s*"-u",', c[1])]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "tmux").write_text(TMUX_STAND_IN)
+    os.chmod(bin_ / "tmux", 0o755)
+    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "LANG", "LC_CTYPE")}
+    env.update(LC_ALL="C", TMUX_PANE="%7", PATH=str(bin_) + os.pathsep + os.environ["PATH"], PYTHONPATH=root)
+    code = ("import json; from pitboard import cli; "
+            "print(json.dumps([cli.where(), cli._tmux('%7', '#{session_name}'), "
+            "cli._tmux('%7', '#{session_name}\\t#{window_name}')]))")
+    r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60,
+                       cwd=str(tmp_path), stdin=subprocess.DEVNULL, encoding="utf-8")
+    assert r.returncode == 0, r.stderr[-2000:]
+    w, name, two = json.loads(r.stdout)
+    if name != "tést" or two != "tést\twïn":                       # read whole, the tab kept
+        faults.append(f"read: {name!r} and {two!r}")
+    if "tmux_session" in w:                                                      # never kept changed
+        faults.append(f"kept in where: {w['tmux_session']!r}")
+    assert w["tmux_window"] == "a_b" and w["tmux_pane"] == "%7", w               # a real "_" is a name's own
+    assert not faults, faults
 
 
 def test_G6_8_text_fits_in_100_columns():
-    add("--detail", "word " * 300)
+    """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py); a command's own line is
+    still cut at 100 columns."""
+    code, out, _ = add("--detail", "word " * 300, title="Merge " + "the long branch " * 7)
+    assert code == 0 and max(len(ln) for ln in out.splitlines()) == 100 and out.splitlines()[0].endswith("…")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and max(len(ln) for ln in out.splitlines()) <= 100
-    assert any(ln.endswith("…") for ln in out.splitlines())
+    assert not any(ln.endswith("…") for ln in out.splitlines()) and out.count("word") == 600   # the field and its event
     assert cli.fit("x" * 150) == "x" * 99 + "…" and cli.fit("short") == "short"

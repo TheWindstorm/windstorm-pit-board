@@ -1,0 +1,314 @@
+"""P65 (G18.1): setup asks before its first write whether the settings file and its folder can be read and written,
+and every stop says what happened and the one next step, never a bare system error.
+
+Seen 2026-11-24 in scratch homes: a settings file that could not be read stopped the plan with a bare system error
+and no next step; one that could not be written (the file 444 in a 555 folder) was found only at the last step, after
+the config file, the launcher copies, the wrapper and setup's record were written, and setup said "unexpected error".
+Each case here takes the permission away and reads the words and the home.
+"""
+import errno
+import io
+import json
+import re
+import os
+import stat
+import sys
+
+import pytest
+
+from conftest import IS_ROOT, unreadable, native
+
+import modes
+from pitboard import cli, leave
+from pitboard import setup as S
+
+NEXT = "then run setup once more."
+WRITE_ATOMIC = leave.write_atomic
+STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
+# a folder made read-only by its mode is refused on Linux and macOS only (P65 on the Windows leg, 2026-12-05)
+NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
+ON_WINDOWS = sys.platform == "win32"
+# setup's steps: on Windows one more, "who else can write, on Windows" (setup.py, NOT_READ_ON_WINDOWS)
+STEPS = (10 if S.CMD_RUNS else 9) if ON_WINDOWS else 8   # P217: the .cmd is a step where cmd.exe runs
+
+
+def told(said):
+    """P20: the step is the person's, so it is the numbered block, printed last (wrapped by P28's own helper)."""
+    return "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([said]))
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    home, pb = tmp_path / "home", tmp_path / "pb"
+    (home / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
+    for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "COLUMNS"):
+        monkeypatch.delenv(k, raising=False)
+    os.chmod(home / ".claude", 0o755)
+    old = os.umask(0)
+    os.umask(old | 0o022)
+    yield home, pb
+    os.umask(old)
+    modes.chmod_folders(home, 0o755)                   # the test's own folders: pytest can clear them
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
+
+
+def tree(top):
+    """Every name under a folder with its mode, size and time of change and, for a file that can be read, its bytes.
+    No mode is changed for the read."""
+    found = {}
+    for d, dirs, files in os.walk(top):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            st = os.lstat(p)
+            body = None
+            if stat.S_ISREG(st.st_mode):
+                try:
+                    with open(p, "rb") as f:
+                        body = f.read()
+                except PermissionError:
+                    body = ("not read", st.st_size, st.st_mtime_ns)
+            found[os.path.relpath(p, top)] = (stat.S_IMODE(st.st_mode), body)
+    return found
+
+
+def unread(home):
+    unreadable(home / ".claude" / "settings.json")
+    return ("pitboard: setup: the settings file could not be read.\n"
+            "  file: ~/.claude/settings.json\n"
+            "  why: Permission denied\n"
+            + told("Pit Board's setup changed nothing: it could not read your settings file, ~/.claude/settings.json. "
+                   "Give yourself read permission on that file, then run setup once more."))
+
+
+def not_json(home):
+    (home / ".claude" / "settings.json").write_text('{"statusLine": {\n  "type" "command"}}\n')
+    return ("pitboard: setup: the settings file could not be read as JSON (line 2, column 10).\n"
+            "  file: ~/.claude/settings.json\n"
+            + told("Pit Board's setup changed nothing: your settings file, ~/.claude/settings.json, could not be read as JSON (line 2, "
+                   "column 10). Correct that file (Claude Code reads it too), then run setup once more."))
+
+
+def not_an_object(home):
+    (home / ".claude" / "settings.json").write_text('["a", "list"]\n')
+    return ("pitboard: setup: the settings file is not a JSON object.\n"
+            "  file: ~/.claude/settings.json\n"
+            + told("Pit Board's setup changed nothing: your settings file, ~/.claude/settings.json, is not a JSON object. "
+                   "Correct that file (Claude Code reads it too), then run setup once more."))
+
+
+def file_no_write(home):
+    os.chmod(home / ".claude" / "settings.json", 0o444)
+    return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json. Give yourself write permission there, then run setup once more."))
+
+
+def folder_no_write(home):
+    os.chmod(home / ".claude", 0o555)
+    return (STEP + "  no write permission in its folder: ~/.claude (mode 555)\n"
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude. Give yourself write permission there, then run setup once more."))
+
+
+def both_no_write(home):                               # as seen 2026-11-24: the file 444 in a 555 folder
+    os.chmod(home / ".claude" / "settings.json", 0o444)
+    os.chmod(home / ".claude", 0o555)
+    return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
+            "  no write permission in its folder: ~/.claude (mode 555)\n"
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json and ~/.claude. "
+                   "Give yourself write permission there, then run setup once more."))
+
+
+def no_file_folder_no_write(home):
+    os.unlink(home / ".claude" / "settings.json")
+    os.chmod(home / ".claude", 0o555)
+    return (STEP + "  no write permission in its folder: ~/.claude (mode 555)\n"
+            + told("Pit Board's setup changed nothing: it cannot write to ~/.claude. Give yourself write permission there, then run setup once more."))
+
+
+def no_folder_and_none_can_be_made(home):
+    os.unlink(home / ".claude" / "settings.json")
+    os.rmdir(home / ".claude")
+    os.chmod(home, 0o555)
+    return (STEP + "  ~/.claude is not there, and it cannot be made: no write permission in ~ (mode 555)\n"
+            + told("Pit Board's setup changed nothing: it cannot write to ~. Give yourself write permission there, then run setup once more."))
+
+
+CASES = [unread, not_json, not_an_object, file_no_write, folder_no_write, both_no_write, no_file_folder_no_write,
+         no_folder_and_none_can_be_made]
+FOLDER_MODE = {folder_no_write, both_no_write, no_file_folder_no_write, no_folder_and_none_can_be_made}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
+def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step(world, case):
+    if IS_ROOT:
+        pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and case in FOLDER_MODE:
+        pytest.skip(NO_MODE_REFUSAL)
+    home, pb = world
+    (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
+                                                                                "command": "echo mine"}}))
+    os.chmod(home / ".claude" / "settings.json", 0o644)
+    want = native(case(home))                                  # P193: the form Pit Board shows on this system
+    before = tree(home)
+    faults = []
+    for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):       # the plan says it too
+        code, out, err = run(*argv)
+        if (code, out, err) != (6, "", want):
+            faults.append(f"{' '.join(argv)}: exit {code}, {out!r}\n{err}")
+        if pb.exists() or tree(home) != before:                                    # stopped having made nothing
+            faults.append(f"{' '.join(argv)}: something was made or changed: {sorted(tree(home))}, {pb.exists()}")
+    if max(len(ln) for ln in want.splitlines()) > 100:
+        faults.append("a line is over the CLI's 100 columns")
+    assert not faults, "\n".join(faults)
+
+
+def test_G18_1_P65_a_settings_file_setup_does_not_write_is_not_asked(world):
+    """Asked only for what will be written: with the setting already at the wrapper, a read-only settings file in a
+    read-only folder stops nothing."""
+    if IS_ROOT:
+        pytest.skip("root reads and writes whatever the mode")
+    home, pb = world
+    assert run("setup", "--minimal", "--apply")[0] == 0
+    os.chmod(home / ".claude" / "settings.json", 0o444)
+    os.chmod(home / ".claude", 0o555)
+    for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):
+        code, out, err = run(*argv)
+        assert code == 0 and "keep (already points at the wrapper)" in out and err == "", (argv, code, out, err)
+
+
+def tmp_is_a_folder(home, sp, monkeypatch):
+    """The name setup writes its new file under is taken by a folder: the system refuses the write."""
+    tmp = f"{sp}.{os.getpid()}.tmp"
+    os.mkdir(tmp)
+    with pytest.raises(OSError) as e:                      # what setup does first to that name; the system's own word
+        os.unlink(tmp)                                     # for it is not the same on every system
+    known = (errno.EISDIR, errno.EPERM) + ((errno.EACCES,) if ON_WINDOWS else ())    # Windows: Access is denied
+    assert e.value.errno in known, e.value                 # no other error becomes the expected text
+    return e.value.strerror, False
+
+
+def permission_goes_at_the_write(home, sp, monkeypatch):
+    """The folder is made read-only as the settings file is about to be written, after its backup was made: the
+    backup cannot be taken away, so it is named, and not under uninstall's name."""
+    real = leave.write_atomic
+
+    def write_atomic(path, *a, **kw):
+        if str(path) == str(sp):
+            os.chmod(home / ".claude", 0o555)
+        return real(path, *a, **kw)
+
+    monkeypatch.setattr(leave, "write_atomic", write_atomic)
+    return "Permission denied", True
+
+
+@pytest.mark.parametrize("fault", (tmp_is_a_folder, permission_goes_at_the_write), ids=lambda f: f.__name__)
+def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_next_step(world, monkeypatch, fault):
+    """Setup's question was answered yes and its last write is refused: the stop names the step, what was written
+    before it, and the one next step; the settings file is as it was, with no half-written file beside it; uninstall
+    takes back what the stop says it does."""
+    if IS_ROOT:
+        pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and fault is permission_goes_at_the_write:
+        pytest.skip(NO_MODE_REFUSAL)
+    home, _ = world
+    pb = home / "pb"                                           # a short path: no line is cut at 100 columns
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    sp = home / ".claude" / "settings.json"
+    sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    plan = run("setup", "--minimal")[1]                        # the step's place, counted from the plan's own items
+    steps = re.findall(r"(?m)^(\d+)\. ([^:\n]+): ", plan)
+    at, of = next(int(n) for n, name in steps if name == "status line setting"), len(steps)
+    assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == STEPS, plan
+    why, backup_stays = fault(home, sp, monkeypatch)
+    before = tree(home / ".claude")
+    code, out, err = run("setup", "--minimal", "--apply")
+    monkeypatch.setattr(leave, "write_atomic", WRITE_ATOMIC)        # the real one, for uninstall
+    os.chmod(home / ".claude", 0o755)
+    lines = err.splitlines()
+    faults = []
+    if code != 6 or out != "":
+        faults.append(f"exit {code}, stdout {out!r}")
+    if lines[:4] != [f"pitboard: setup: stopped at step {at} of {of} (status line setting): the system refused the write.",
+                     native("  where: ~/.claude/settings.json"), f"  why: {why}",
+                     "Written before the stop, and left on disk:"]:
+        faults.append(f"the first lines: {lines[:4]}")
+    baks = sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n)
+    # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows the whole path, quoted
+    command = (f"'{home / 'pb' / 'bin' / 'pitboard'}'" if ON_WINDOWS else "~/pb/bin/pitboard") + " uninstall --apply"
+    if backup_stays:
+        tail = [f"From step {at} on, only this was written; uninstall does not know it (yours to delete):",
+                native(f"  ~/.claude/{baks[0] if baks else '?'}"),
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take the rest back, run:") + "\n" + command])
+    else:
+        tail = [f"Nothing from step {at} on was written.",
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take these back, run:") + "\n" + command])
+    if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
+        faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
+    named = sorted(ln.split(": ", 1)[-1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])   # a line
+    # with no ": " is named whole, so it shows as a fault below and the checks after it still run
+    on_disk = sorted(os.path.join(d, n) for d, _, names in os.walk(pb) for n in names)
+    if named != on_disk or not all(ln.startswith("  ") for ln in lines[4:-len(tail)]):
+        faults.append(f"named: {named}\non disk: {on_disk}")
+    for word in ("unexpected error", "Errno", "Error:", "Traceback"):
+        if word in err:
+            faults.append(f"a bare system error: {word}")
+    # G6.8: the command stands whole on the block's last line, four spaces in under its sentence, however long it
+    # is; every other line keeps to the CLI's 100 columns. Known by its place, never by its length.
+    if lines[-1] != "    " + command or lines[-2].startswith("    "):
+        faults.append(f"the block's last line is not the command alone under its sentence: {lines[-2:]}")
+    if max(len(ln) for ln in lines[:-1]) > 100:
+        faults.append("a line other than the command is over the CLI's 100 columns")
+    now = tree(home / ".claude")
+    for n in baks:                                             # the one thing more, byte for byte the file
+        if now.pop(n) != before["settings.json"]:
+            faults.append("the backup is not the settings file as it was")
+    if now != before:                                          # the file as it was, no temporary file of setup's
+        faults.append(f"the settings folder is not as it was: {sorted(now)}")
+    code, out, err = run("uninstall", "--apply")               # the next step it names does what it says
+    if code != 0 or pb.exists() or {k: v for k, v in tree(home / ".claude").items() if k not in baks} != before:
+        faults.append(f"uninstall after the stop: exit {code}, home there: {pb.exists()}\n{out}{err}")
+    assert not faults, "\n".join(faults) + "\n" + "\n".join(lines)
+
+
+def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world, monkeypatch, tmp_path):
+    """The folder Pit Board's home goes in is made read-only after setup's question was answered yes (P87 asks it of
+    the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
+    if IS_ROOT:
+        pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS:
+        pytest.skip(NO_MODE_REFUSAL)
+    from pitboard import store
+    home, pb = world
+    shut = home / "shut"
+    shut.mkdir()
+    monkeypatch.setenv("PITBOARD_HOME", str(shut / "pb"))
+    before = tree(home)
+    real = store.ensure_home
+
+    def ensure_home():
+        os.chmod(shut, 0o555)
+        return real()
+
+    monkeypatch.setattr(store, "ensure_home", ensure_home)
+    code, out, err = run("setup", "--minimal", "--apply")
+    os.chmod(shut, 0o755)
+    assert (code, out) == (6, "") and err == (
+        native("pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
+        "  home: ~/shut/pb\n"
+        "  why: Permission denied\n"
+        "Nothing changed.\n") + "".join(ln + "\n" for ln in leave.tell_block([
+            native("Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
+            "nothing. Put that right, then run setup once more.")]))), err
+    assert os.listdir(shut) == [] and tree(home) == before

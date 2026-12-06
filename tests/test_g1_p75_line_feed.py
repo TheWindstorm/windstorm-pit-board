@@ -96,7 +96,7 @@ def world(ch):
     """Every text field of every event type that takes text holds `ch`. (A deadline is a stored time, not text.)"""
     t = tch(ch)
     ok("add", "--title", f"t{t}MT1", "--suggested", f"s{ch}MS1", "--why", f"w{ch}MW1", "--detail", f"d{ch}MD1")
-    ok("add", "--kind", "hand", "--title", f"h{t}MT2", "--step", f"p{ch}MP2", "--step", "plain")
+    ok("add", "--kind", "hand", "--title", f"h{t}MT2", "--step", f"p{ch}MP2", "--step", "plain", "--yours", "device")
     ok("update", "A2", "--detail", f"ud{ch}MUD2", "--step", f"q{ch}MQ2", "--suggested", f"us{ch}MUS2",
        "--why", f"uw{ch}MUW2", "--title", f"ut{t}MT2")
     ok("add", "--title", "three MT3", "--suggested", "y")

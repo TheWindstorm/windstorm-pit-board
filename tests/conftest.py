@@ -17,10 +17,24 @@ test takes the hook out only in its own planted copy of this file, and a test ho
 setting.
 Not seen by the hook: a read that only stats a path (no audit event), and what a child does by itself (parts 1 and 2
 are for those).
+
+The umask (P116). Before anything imports the tool, the whole run gets the umask the launcher gives every command (022
+added to that of the shell that started the run), so a test that calls a command in its own process, past the launcher,
+sees the modes a real run makes. A test that leaves the process umask changed fails in its own result, and the umask
+is put back for the next one; a fixture that leaves it changed is an error at its test's teardown. The gate test is
+tests/test_g20_3_p116_umask.py.
+
+The width and the temp path. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never
+widens a test's output (a test that wants a width sets its own). The run's temporary folders sit under a short base
+of the suite's own (the temp folder when its path is short, else /tmp, else the temp folder), so a line a test holds
+to a width is not cut by a long temp path. A run given --basetemp keeps it; when a test fails and the base is longer
+than SHORT_BASE characters, its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
+import re
 import shutil
 import site
+import subprocess
 import sys
 import sysconfig
 import tempfile
@@ -28,6 +42,8 @@ import tempfile
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_RUN_UMASK = os.umask(0) | 0o022                       # P116: the launcher's first act, for the whole run
+os.umask(_RUN_UMASK)
 try:
     import pwd
     REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
@@ -41,8 +57,53 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
            "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
     os.environ.pop(_k, None)
+if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
+    os.environ["USERPROFILE"] = os.environ["HOME"]
+
+    # A test names its home as HOME, the way Linux and macOS read it; on Windows the same home is named USERPROFILE
+    # too (P192), both where the test sets HOME and in the environment it hands a child. Tests only: Pit Board itself
+    # reads USERPROFILE, never HOME, there.
+    _mp_setenv, _mp_delenv = pytest.MonkeyPatch.setenv, pytest.MonkeyPatch.delenv
+
+    def _setenv(self, name, value, prepend=None):
+        _mp_setenv(self, name, value, prepend)
+        if name == "HOME":
+            _mp_setenv(self, "USERPROFILE", value, prepend)
+
+    def _delenv(self, name, raising=True):
+        _mp_delenv(self, name, raising)
+        if name == "HOME":
+            _mp_delenv(self, "USERPROFILE", raising=False)
+
+    pytest.MonkeyPatch.setenv, pytest.MonkeyPatch.delenv = _setenv, _delenv
+    _popen_init = subprocess.Popen.__init__
+
+    def _popen(self, *a, **kw):
+        # A child handed HOME gets the same folder as USERPROFILE, unless the test chose the Windows home itself: a
+        # USERPROFILE other than the one this run set, or HOMEDRIVE and HOMEPATH with no USERPROFILE (P192 reads both).
+        env = kw.get("env")
+        if env is not None and "HOME" in env:
+            up = [k for k in env if k.upper() == "USERPROFILE"]
+            chosen = (any(env[k] != os.environ["HOME"] for k in up)          # this run keeps USERPROFILE = HOME
+                      or (not up and any(k.upper() in ("HOMEDRIVE", "HOMEPATH") for k in env)))
+            if not chosen:
+                kw["env"] = {k: v for k, v in env.items() if k not in up} | {"USERPROFILE": env["HOME"]}
+        _popen_init(self, *a, **kw)
+
+    subprocess.Popen.__init__ = _popen
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
+SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
+
+
+def _short_root():
+    """The temp folder when its real path is short, else /tmp when it can be written, else the temp folder."""
+    tmp = os.path.realpath(tempfile.gettempdir())
+    if len(tmp) + 13 <= SHORT_BASE or not os.path.isdir("/tmp") or not os.access("/tmp", os.W_OK | os.X_OK):
+        return tmp
+    return os.path.realpath("/tmp")
+
+
 _SYSTEM = ("claude", "tmux", "crontab", "systemctl", "loginctl", "launchctl")
 _STUBS = os.path.join(_SESSION_TMP, "stubs")
 os.makedirs(_STUBS)
@@ -50,6 +111,9 @@ for _n in _SYSTEM:
     with open(os.path.join(_STUBS, _n), "w") as _f:
         _f.write(f'#!/bin/sh\necho "rule 17 stub: {_n} $* (a test brings its own {_n})" >&2\nexit 97\n')
     os.chmod(os.path.join(_STUBS, _n), 0o755)
+    if os.name == "nt":                                # Windows finds a program only by an extension PATHEXT names
+        with open(os.path.join(_STUBS, _n + ".cmd"), "w", newline="") as _f:
+            _f.write(f"@echo rule 17 stub: {_n} %* (a test brings its own {_n}) 1>&2\r\n@exit /b 97\r\n")
 os.environ["PATH"] = _STUBS + os.pathsep + os.environ.get("PATH", "")
 # A child that must find no `claude` is handed NO_CLAUDE_PATH, never /usr/bin:/bin (the family's rule 17, a child's own
 # PATH is watched too): the stand-ins for the other programs above, then the system folders' programs linked one by
@@ -70,6 +134,114 @@ os.makedirs(_NOCLAUDE)
 for _n in _SYSTEM[1:]:
     os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
+# there at all: so the files ask this instead.
+IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
+# The sh wrapper (statusline.sh) and its setting are written on Linux and macOS only: on Windows setup writes
+# statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
+# run there (the Windows leg, 2026-12-06).
+SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
+
+
+_UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
+
+
+def unreadable(path):
+    """Make a file this account cannot read, as a person's file can be, and return what gives the read back. On Linux
+    and macOS: mode 000. Windows keeps no read bit in a mode (os.chmod there sets only read-only), but an unreadable
+    file exists there too: a deny entry on reading the file's data, in its access list (icacls), for Everyone (the
+    well-known S-1-1-0, so no setting names the account), so opening it to read fails with PermissionError while
+    looking at it (os.stat) still works, as with mode 000. The read is given back at the test's end, failed or not
+    (_unreadable_given_back), so no entry outlives its test in the run's temp folder."""
+    path = os.fspath(path)
+    if os.name != "nt":
+        mode = os.stat(path).st_mode & 0o7777
+        os.chmod(path, 0o000)
+        undo = lambda: os.chmod(path, mode)                                    # noqa: E731
+    else:
+        subprocess.run(["icacls", path, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+        undo = lambda: subprocess.run(["icacls", path, "/remove:d", "*S-1-1-0"], check=True,  # noqa: E731
+                                      capture_output=True)
+
+    def give_back():
+        if give_back in _UNREADABLE:
+            _UNREADABLE.remove(give_back)
+            if os.path.lexists(path):                                          # a test may have moved it away
+                undo()
+    _UNREADABLE.append(give_back)
+    return give_back
+
+
+@pytest.fixture(autouse=True)
+def _unreadable_given_back():
+    """P193: every file unreadable() made is readable again when its test ends, failed or not."""
+    yield
+    while _UNREADABLE:
+        _UNREADABLE[-1]()
+
+
+_TILDE_PATH = re.compile(r"(?<![\w/~.:-])~/[^\s'\"()<>,;]*")
+
+
+def native(text, sep=None):
+    """P193 (SEP): an expected line written with "~/..." paths, in the form Pit Board shows on this system: on Windows
+    each path token that begins with "~/" is spelled with backslashes, as Pit Board prints it there; on Linux and macOS
+    the text is unchanged. Only such tokens turn: a URL, a "/" in ordinary words, a --flag/value and an absolute POSIX
+    path stay as written. Never for a line a person is told to type or paste: that line stays literal, so a form that
+    fails in the person's shell shows red (its shell is read on its own)."""
+    sep = os.sep if sep is None else sep
+    if sep == "/":
+        return text
+    return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
+
+
+def claude_code_shell(today):
+    """The shell a test takes a printed line in, the way Claude Code runs it: on Windows, Git Bash found as Claude Code
+    finds it (winline.git_bash; a bare "bash" there can be WSL's launcher, and there is no /bin/sh), and an assert
+    when there is none, never a skip; on Linux and macOS `today`, exactly what the calling test named before."""
+    if os.name != "nt":
+        return today
+    from pitboard import winline
+    sh = winline.git_bash()
+    assert sh, "no Git Bash on this Windows machine: Claude Code takes its lines there, so this test cannot run"
+    return sh
+
+
+def with_python(env):
+    """Opt-in, per call, never for the made world as a whole: on Windows the made world's PATH holds no Python (its
+    system folder is built from /usr/bin and /bin), where a person's holds one as the README needs; so the child's
+    PATH gains the running Python's own folder. `env` None stands for this process's own environment. On Linux and
+    macOS `env` is returned as it is. Never for a test about no Python on the PATH."""
+    if os.name != "nt":
+        return env
+    env = dict(os.environ if env is None else env)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    return env
+
+
+def stand_in_claude(folder, text):
+    """A stand-in for Claude Code's `claude` in `folder`, found on the PATH as the real one is, and the path found.
+    On Linux and macOS the file `claude`, mode 755, is `text` (a Python script). Windows finds a program on the PATH
+    only by an extension PATHEXT names, and starts no script: there `claude.cmd` runs this Python on `text`, kept
+    beside it."""
+    folder = os.fspath(folder)
+    os.makedirs(folder, exist_ok=True)
+    if sys.platform == "win32":
+        script = os.path.join(folder, "claude_stand_in.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(text)
+        found = os.path.join(folder, "claude.cmd")
+        with open(found, "w", encoding="ascii") as f:
+            f.write('@"%s" "%s" %%*\r\n' % (sys.executable, script))
+        return found
+    found = os.path.join(folder, "claude")
+    with open(found, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(found, 0o755)
+    return found
+
+
 def _libraries():
     out = [sys.prefix, sys.base_prefix, sys.exec_prefix, getattr(sys, "base_exec_prefix", sys.exec_prefix),
            *sysconfig.get_paths().values()]
@@ -87,7 +259,18 @@ _ALLOWED = sorted({r for r in map(os.path.realpath, [ROOT, _SESSION_TMP] + [p fo
                    if r != REAL_HOME and not REAL_HOME.startswith(r + os.sep)
                    and not any(k == r or k.startswith(r + os.sep) for k in _KEPT)})
 _TEMP = sorted({os.path.realpath(tempfile.gettempdir()), "/tmp", os.path.realpath("/tmp"), _SESSION_TMP})
-_seen = {"test": None, "hits": []}
+_seen = {"test": None, "hits": [], "umask": None}
+
+
+def _umask_now():
+    m = os.umask(0)
+    os.umask(m)
+    return m
+
+
+def _umask_says(found, left):
+    return (f"P116: this test left the process umask changed: it found {oct(found)} and left {oct(left)} "
+            "(put back for the next test)")
 
 
 def _under(p, roots):
@@ -96,6 +279,11 @@ def _under(p, roots):
     except (TypeError, ValueError):
         return False
     return any(p == r or p.startswith(r + os.sep) for r in roots)
+
+
+# Where a width-bound test makes its short folder: /tmp on Unix (short, and any account can pass it). Windows has no
+# /tmp, and its temp folder is inside the home, which the watch guards (P193): there, this run's own folder.
+SHORT_TMP = "/tmp" if os.name != "nt" else _SESSION_TMP
 
 
 def _audit(event, args):
@@ -135,13 +323,60 @@ def _guard_says(hits):
             + "; ".join(hits[:5]) + (f"; and {len(hits) - 5} more" if len(hits) > 5 else ""))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp. Windows
+    keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there the base
+    goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
+    if config.option.basetemp:
+        return
+    if _under(tempfile.gettempdir(), [REAL_HOME]):
+        config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
+        return
+    config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
+    _seen["made_base"] = os.path.dirname(config.option.basetemp)
+
+
+@pytest.fixture(autouse=True)
+def _no_runners_width(monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_machines_claude(monkeypatch):
+    """P58: which programs the machine has in its system places, and whether the suite runs inside a Claude Code
+    session, are never a test's input (P51)."""
+    for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        import pitboard.leave
+    except ModuleNotFoundError:                               # a planted folder of a nested run holds no Pit Board
+        return
+    monkeypatch.setattr(pitboard.leave, "SYSTEM_PLACES", ())
+
+
 @pytest.fixture(autouse=True)
 def _own_home_only(request):
-    _seen.update(test=request.node.nodeid, hits=[])
+    _seen.update(test=request.node.nodeid, hits=[], umask=None)
+    found = _umask_now()
     yield
     hits, _seen["test"] = _seen["hits"], None
+    left = _umask_now()
+    if left != found:                                   # a fixture put back another umask than it found
+        os.umask(found)
+        pytest.fail(_umask_says(found, left), pytrace=False)
     if hits:
         pytest.fail(_guard_says(hits), pytrace=False)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    before = _umask_now()                               # after the fixtures: one of them may set its own, and undo it
+    yield
+    left = _umask_now()
+    if left != before:
+        os.umask(before)
+        _seen["umask"] = (before, left)
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -151,10 +386,22 @@ def pytest_runtest_makereport(item, call):
     if call.when == "call" and _seen["hits"] and rep.passed:
         rep.outcome, rep.longrepr = "failed", _guard_says(_seen["hits"])
         _seen["hits"] = []                              # said once, in the test's own result
+    if rep.failed and call.when == "call":
+        base = os.path.realpath(str(item.config.option.basetemp or ""))
+        if len(base) > SHORT_BASE:
+            rep.sections.append(("the temp path", f"this run's base temp path is {len(base)} characters long, over "
+                                 f"the {SHORT_BASE} the suite is written for: a line held to a width may be cut by "
+                                 "the path alone"))
+    if call.when == "call" and _seen["umask"]:
+        if rep.passed:
+            rep.outcome, rep.longrepr = "failed", _umask_says(*_seen["umask"])
+        _seen["umask"] = None
 
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)
+    if _seen.get("made_base"):
+        shutil.rmtree(_seen["made_base"], ignore_errors=True)
 
 
 if ROOT not in sys.path:

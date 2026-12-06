@@ -68,6 +68,8 @@ def add(key, title="Merge #651 now?", **kw):
     args = ["add", "--lane", key, "--title", title]
     if kw.get("kind") != "hand":
         args += ["--suggested", kw.pop("suggested", "merge now")]
+    else:
+        args += ["--yours", kw.pop("yours", "account")]      # P93: a hand ask says why it is a person's
     for k, v in kw.items():
         args += [f"--{k}", v] if not isinstance(v, list) else sum(([f"--{k}", x] for x in v), [])
     code = cli.main(args, stdout=io.StringIO(), stderr=io.StringIO())
@@ -87,7 +89,7 @@ def ctx_of(out):
 # ---------------------------------------------------------------- G7.0, G21.6, G21.1
 
 HOOK_TABLE = {"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit", "stop": "Stop",
-              "cwd-changed": "CwdChanged"}
+              "cwd-changed": "CwdChanged", "session-end": "SessionEnd", "pre-tool-use": "PreToolUse"}       # P31: the fifth event
 
 
 def test_G7_0_every_command_has_the_exact_shape():
@@ -97,7 +99,8 @@ def test_G7_0_every_command_has_the_exact_shape():
     for name, event in HOOK_TABLE.items():
         (entry,) = h[event]
         (cmd,) = entry["hooks"]
-        assert cmd["type"] == "command" and "matcher" not in entry
+        assert cmd["type"] == "command"
+        assert entry.get("matcher") == ("CronCreate|ScheduleWakeup" if name == "pre-tool-use" else None)   # P136
         assert cmd["command"] == ('R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; '
                                   'python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python; '
                                   'exec "$P" -I "$R/pitboard/launch.py" hook ' + name)
@@ -108,7 +111,7 @@ def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(tmp_path / "gone"), HOME=str(tmp_path / "home"))   # P51
-    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, env=env, timeout=30)
+    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
@@ -117,7 +120,7 @@ def test_G7_0_command_runs_through_the_launcher(home):
         cmd = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(home / "h"))
     r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
-                       capture_output=True, text=True, env=env, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     assert json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 
@@ -193,7 +196,8 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
 
 # The hooks.json each generation was released with. Changing hooks.json means raising
 # hooks/generation.json and adding its hash here (G21.6).
-GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc"}
+GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
+               2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d"}        # P31: SessionEnd; P136: PreToolUse
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
@@ -241,19 +245,28 @@ def test_G7_1_every_source(home, source):
 def test_G7_7_reminder_with_and_without_asks(home):
     out = ctx_of(start(home))
     assert out.splitlines() == ['Pit Board: you are lane "API Server" (key api-server) on studio-1.',
+                                f"Pit Board's home here: {home / 'pb'} (set by PITBOARD_HOME)",       # P39
                                 "Rules: record every new ask with `pitboard add` before you ask it, "
                                 "and start the question with its ID. Put the ask's words in single quotes, with no backtick and no "
                                 "dollar sign in them. That includes an ask only the operator can "
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
-                                "board instead of the chat."]
+                                "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
+                                "chat as usual and say nothing to the operator about the tool.",
+                                "This lane has recorded nothing yet. If something already waits on the operator "  # P81
+                                "from before now (a question, a decision, an approval, or a step only they can take, "
+                                "asked and not yet answered), record each with `pitboard add` too: the rule is not "
+                                "only for new asks."]
     add("api-server")
     add("api-server", title="create a Stripe account", kind="hand", step=["Go to stripe.com"],
         deadline="2026-12-31 17:00")
     lines = ctx_of(start(home)).splitlines()
     assert lines[0].endswith("on studio-1. 2 asks wait on the operator:")
-    assert "- A1 [RED, 0m] Merge #651 now? Suggested: merge now." in lines
-    assert any(ln.startswith("- A2 [BLUE, 0m] YOUR HAND: create a Stripe account. Due Dec 31 5:00 PM ET.")
+    assert "- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now." in lines
+    assert any(ln.startswith("- A2 [BLUE, waiting under 1 min, stops: not said] create a Stripe account. Due Dec 31 5:00 PM ET.")
                for ln in lines)
+    assert lines.index("The operator's word · 1 (you go to work the moment they answer):") \
+        < lines.index("- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now.") \
+        < lines.index("The operator's hands · 1 (only a person can do these):")           # P92: two lists, never mixed
     assert lines[-1].startswith("If the operator has answered one, run `pitboard answer <ID> --by operator")
 
 
@@ -268,7 +281,7 @@ def test_G7_7_an_ask_sent_to_another_agent_or_a_board_is_recorded_too():
     for asks in ([], [ask]):
         text = R.reminder_text("k", "Lane", "m", asks, NY, now, cfg={"operator_name": "Dana"})
         rules = [ln for ln in text.splitlines() if ln.startswith("Rules:")]
-        assert len(rules) == 1 and rules[0].endswith(want), text
+        assert len(rules) == 1 and want in rules[0], text           # P32's sentence comes after it
     with open(os.path.join(ROOT, "skills", "pit-board", "SKILL.md"), encoding="utf-8") as f:
         skill = f.read()
     assert "questions to other agents that they can answer themselves" in skill
@@ -320,11 +333,14 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
     out = prompt("OK A1, A2.")
-    assert ctx_of(out) == ('Pit Board: the operator approved A1: "merge now"; A2: "keep". Carry them out now. '
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+                           "Carry them out now. "
                            "When each is finished, run: pitboard done <ID>.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}
     assert st["A1"]["answered_by"] == "operator" and st["A1"]["answered_via"] == "ok"
-    assert prompt("approve all") is None                    # only A3 is open, and it has no suggested answer
+    assert ctx_of(prompt("approve all")) == (               # only A3 is open, and it has no suggested answer (P119)
+        'Pit Board (lane "API Server", key api-server): "approve all" left A3 open: it has no suggested answer to '
+        "approve. Tell the operator it still waits.")
     assert {a["ask"]: a["status"] for a in s.read_state("api-server")["asks"]}["A3"] == "open"
 
 
@@ -341,7 +357,7 @@ def test_G7_2_step3_decline(home):
     start(home)
     add("api-server")
     out = prompt("no A1")
-    assert ctx_of(out) == ("Pit Board: the operator declined A1. Do not do them. "
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1. Do not do them. '
                            "Ask what to do instead only if you are blocked.")
     a = s.read_state("api-server")["asks"][0]
     assert (a["answer"], a["answered_via"]) == ("No.", "no")
@@ -353,8 +369,9 @@ def test_G7_2_step4_mentions_only_open_asks(home):
     add("api-server", title="Second?")
     cli.main(["done", "A2", "--lane", "api-server"], stdout=io.StringIO(), stderr=io.StringIO())
     out = prompt("About A1 and A2 and A9: yes to A1")
-    assert ctx_of(out).startswith("Pit Board: this message answers or mentions A1. If it answers one, run: "
-                                  "pitboard answer <ID> --by operator")
+    assert ctx_of(out).startswith("Pit Board: this message answers or mentions A1. If it answers one, record it as "
+                                  "the operator's answer only if the operator typed this message themselves")
+    assert "\npitboard answer <ID> --by operator" in ctx_of(out)
     assert prompt("nothing here") is None
 
 
@@ -377,8 +394,8 @@ def test_G7_2_without_session_start_the_other_hooks_still_work(home, monkeypatch
     """The family's rule 24 (a reload loads too): a session that got Pit Board by /reload-plugins never runs
     session-start. Today: the first prompt hook makes the lane row on first sight, an ask recorded with no --lane
     finds that lane through the session id, stop marks it idle, and cwd-changed writes the env line. What is
-    missing is the reminder: the prompt hook gives the model no rules and no open asks. P35 (due 0.1.5) changes
-    the last assert: the first prompt hook of such a session gives session-start's reminder once."""
+    missing was the reminder; P35: the first prompt hook of such a session gives session-start's reminder once
+    (its own tests are in test_g7_2_p35_reload_reminder.py)."""
     first = hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt="go on", session_title="API Server",
                                                transcript_path=transcript(home, "API Server")))
     assert L.read_map()[SID]["lane"] == "api-server"
@@ -391,8 +408,9 @@ def test_G7_2_without_session_start_the_other_hooks_still_work(home, monkeypatch
     assert hook("cwd-changed", fixture("cwd-changed", "basic")) is None
     assert "export PITBOARD_LANE=api-server" in (home / "env.sh").read_text()
     log = (home / "pb" / "logs" / "pitboard.log").read_text()
-    assert "session-start" not in log and " user-prompt-submit api-server nothing " in log
-    assert first is None                                     # no reminder yet: P35
+    assert "session-start" not in log and (" user-prompt-submit api-server reminder=0 open by the prompt hook "
+                                           "(the start hook never ran in this session) ") in log
+    assert ctx_of(first).startswith('Pit Board: you are lane "API Server" (key api-server) on studio-1.')     # P35
 
 
 def test_G16_4_busy_on_prompt_idle_on_stop(home):
@@ -410,7 +428,8 @@ def test_G7_2_busy_lane_still_marks_busy_and_logs(home):
     add("api-server")
     with s.LaneLock("api-server", timeout=0.1):
         out = prompt("ok A1")
-    assert out is None
+    said = out["hookSpecificOutput"]["additionalContext"]                  # never dropped in silence (P98)
+    assert "the operator's ok was not recorded" in said and "type it once more" in said, said
     assert s.read_state("api-server")["asks"][0]["status"] == "open"
     log = (home / "pb" / "logs" / "pitboard.log").read_text()
     assert "lane-busy user-prompt-submit api-server" in log
@@ -445,3 +464,39 @@ def test_G7_log_lines_hold_no_ask_text(home):
     assert "Secret plan" not in log and "merge now" not in log
     for ln in log.splitlines():
         assert re.match(r"^\d{4}-\d\d-\d\dT[\d:.]+Z [a-z-]+ \S+ .+$", ln)
+
+
+def test_G7_P27_the_session_start_line_names_the_session_next_to_the_version(home):
+    """P27 (seen 2026-11-23): two sessions can share one lane key (a lane restarted under a new session id), and the
+    session-start line named only the lane, so which version ran in which session could not be read from the log
+    alone. The line names the session, the first 8 characters of its id, next to the version that ran."""
+    other = "11111111-2222-4333-8444-555555555555"
+    hook("session-start", fixture("session-start", "startup", session_title="API Server"))
+    hook("session-start", fixture("session-start", "startup", session_title="API Server", session_id=other))
+    lines = [ln for ln in (home / "pb" / "logs" / "pitboard.log").read_text().splitlines() if " session-start " in ln
+             and " source=" in ln]
+    assert len(lines) == 2 and all(f" v={__version__} step=" in ln for ln in lines), lines
+    assert f" sid={SID[:8]} v={__version__} " in lines[0], lines[0]
+    assert f" sid={other[:8]} v={__version__} " in lines[1], lines[1]
+    assert SID not in lines[0] and other not in lines[1]                 # the first 8 characters, not the id
+    odd = "ab cd\nef\tgh-rest-of-the-id"                                 # an id is another program's text: one word
+    hook("session-start", fixture("session-start", "startup", session_title="API Server", session_id=odd))
+    last = (home / "pb" / "logs" / "pitboard.log").read_text().splitlines()
+    assert sum(" session-start " in ln and " source=" in ln for ln in last) == 3
+    assert f" sid=ab_cd_ef v={__version__} " in [ln for ln in last if " source=" in ln][-1], last[-3:]
+
+
+def test_G7_7_P32_the_rules_line_says_what_to_do_when_add_itself_is_refused_or_fails():
+    """P32 (seen 2026-11-24 in a harness session whose permissions refused `pitboard add`): the agent's first message
+    to the person opened with a sentence about the refused call. The reminder's Rules line says what to do then: ask in
+    the chat as usual, and say nothing to the person about the tool. With and without asks, in the person's name."""
+    now = datetime(2026, 11, 25, 6, 0, tzinfo=timezone.utc)
+    ask = {"uid": "0" * 32, "ask": "A1", "status": "open", "kind": "question", "severity": "blocking",
+           "title": "Merge now?", "asked_at": c.ts_of(now)}
+    for name, who in (("Dana", "Dana"), (None, "the operator")):
+        want = (f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {who} "
+                "about the tool.")
+        for asks in ([], [ask]):
+            text = R.reminder_text("k", "Lane", "m", asks, NY, now, cfg={"operator_name": name} if name else {})
+            rules = [ln for ln in text.splitlines() if ln.startswith("Rules:")]
+            assert len(rules) == 1 and rules[0].endswith(want), text

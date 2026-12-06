@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 def collected(folder):
     r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", folder],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, stdin=subprocess.DEVNULL)
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         return None
     return sum(1 for ln in r.stdout.splitlines() if "::" in ln)
