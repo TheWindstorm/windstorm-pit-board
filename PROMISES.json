@@ -2718,10 +2718,10 @@
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
    "seen": "2026-12-06, in the project's CI on Windows (run 47702667270 (f1c054a; Python 3.9 and 3.13)), in P31's own tests, read down to the line: at a session's end the lane's lock is held while its lock file is removed (lane.py:311 and 326-328); Windows does not remove a file that is open, the error is let go, and lanes/<key>.lock stays. A session that recorded nothing leaves its lock file behind on Windows, against P31's promise (\"leaves nothing of its own behind: no row in the lane map, no lock file, no state files\") and the README's line 25 (\"a lane with no asks also has a lock file and two small state files. A session that ends without recording an ask takes its row and those files with it at its end.\"). FALSE. 6 test ids on each Windows leg.",
-   "promise": "On Windows, as on Linux and macOS, a session that starts and ends without recording an ask leaves nothing of its own behind: its lane's lock file goes with its row and state files; P31's tests pass on the Windows leg by name.",
+   "promise": "On Windows, as on Linux and macOS, a session that starts and ends without recording an ask leaves nothing of its own behind: its lane's lock file goes with its row and state files. On Windows the lock file goes once the lock is let go; while another program has it open it stays, and the log counts only what went and says the lock file stays. P31's tests pass on the Windows leg by name, except two worlds that are not read on Windows, each skipped there with its reason: a lanes folder that cannot be listed (every account opens a file by its full path in a folder it may not list), and a lock file taken away and made again while a program waits for it (Windows takes away no file a program has open).",
    "test": "test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own",
    "proven": "",
-   "issue": ""
+   "issue": "#305"
   },
   {
    "id": "P224",
@@ -2761,6 +2761,19 @@
    "proven": "",
    "issue": "",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. Its world needs an access list set by hand on a lane log; the access-list sitting may give it a sighting; it holds nothing."
+  },
+  {
+   "id": "P227",
+   "codon": "G3.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-06, in the project's CI on Windows (run 47709372606 (014fa31; Python 3.13)), in P31's own tests, read down to the line: at a session's end, any OSError while the lane map is written (lane.py:373 and 378, at 82d2530) is caught with the lock's own (lane.py:383-385) and logged as \"nothing taken out: the lane's lock could not be opened\". Seen with a lane map that has the read-only bit (Windows): its rename over the map fails, the line blames the lane's lock, and the map's <file>.<pid>.tmp stays until P62 sweeps it a minute later (the same move into place as P215). The same line is said on every system for any failed write of the map (a full disk, a home on a read-only mount). FALSE, narrow: the read-only bit is set by hand (the file's Properties, attrib +R) or by a tool that copies files back with it; no ordinary use of Pit Board sets it.",
+   "promise": "At a session's end, a failed write of the lane map is said as that, with its error, never as the lane's lock; the lock's own failure keeps its words.",
+   "test": "",
+   "proven": "",
+   "issue": "",
+   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A read-only lane map is not a road a person reaches by ordinary use; it holds nothing."
   }
  ],
  "declined": [

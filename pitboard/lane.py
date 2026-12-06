@@ -310,26 +310,50 @@ def _take_out(m, sid):
                 return False
             del m[sid]
             return True
+        last = False
         with store.LaneLock(key, timeout=0):
             if store.log_there(key):
                 return False
             del m[sid]
             if not any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
                 _lane_files_out(key)
-            return True
+                last = True
+        if last:
+            _lock_file_out(key)                       # P223: on Windows, once the lock is let go; one that stays is
+                                                      # a program's that waits for the lane
+        return True
     except (store.Unread, store.LaneBusy, OSError):
         return False
 
 
 def _lane_files_out(key):
+    """The lane's two state files, inside the lane's lock. Off Windows its lock file goes too, while it is held (P31: a
+    program waiting for the lock then finds the file at the path is another and locks that one). Windows cannot remove
+    a file that is open: there the lock file goes once the lock is let go (_lock_file_out, P223)."""
     out = 0
-    for p in (store.state_path(key), store.activity_path(key), store.lock_path(key)):
+    for p in (store.state_path(key), store.activity_path(key)) + (() if store.IS_WINDOWS else (store.lock_path(key),)):
         try:
             os.unlink(p)
             out += 1
         except OSError:
             pass
     return out
+
+
+def _lock_file_out(key):
+    """P223: on Windows, the lane's lock file after the lock is let go. Windows removes a file only when no program has
+    it open, so a program that opened it to wait for the lane keeps it there (the removal fails, the file stays), and
+    no two programs ever hold two files of one lane. (1, "") when it went; (0, "") when it was not there or off
+    Windows (it went while held); (0, the words for the log) when it stays."""
+    if not store.IS_WINDOWS:
+        return 0, ""
+    try:
+        os.unlink(store.lock_path(key))
+        return 1, ""
+    except FileNotFoundError:
+        return 0, ""
+    except OSError as e:
+        return 0, f"; the lock file stays ({type(e).__name__}: another program may have it open)"
 
 
 def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
@@ -367,13 +391,17 @@ def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
         key = row["lane"]
         try:
             if not store.log_there(key):
+                out = None
                 with store.LaneLock(key, timeout=0):
                     if not store.log_there(key):         # else recorded while this waited for the map
                         del m[session_id]
                         store.write_json_atomic(map_path(), m)
                         if any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
                             return key, "no ask recorded: row out, the lane's files stay (another session's too)"
-                        return key, f"no ask recorded: row out, {_lane_files_out(key)} file(s) out"
+                        out = _lane_files_out(key)
+                if out is not None:                      # P223: on Windows the lock file once the lock is let go
+                    n, stays = _lock_file_out(key)
+                    return key, f"no ask recorded: row out, {out + n} file(s) out{stays}"
             row["ended"] = contract.now_ts()              # P80 (A): the next first sight judges it by its asks
             store.write_json_atomic(map_path(), m)
             return key, "lane kept (it has a log)"

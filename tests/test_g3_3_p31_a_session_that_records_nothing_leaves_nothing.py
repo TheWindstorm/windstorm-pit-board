@@ -378,7 +378,30 @@ def test_G3_3_P31_the_hook_is_wired_for_the_sessions_end(home):
 @pytest.mark.parametrize("again", [False, True], ids=["taken away", "taken away and made again"])
 def test_G3_3_P31_a_lock_file_taken_away_never_leaves_two_holders(home, again):
     """The lane's lock file goes with the session. A program that was waiting for that lock must end up holding the
-    file that is at the path, not the one that was taken away, or two programs could each believe they hold the lane."""
+    file that is at the path, not the one that was taken away, or two programs could each believe they hold the lane.
+    P223: on Windows the lock file goes only after the lock is let go, and Windows removes no file a program has open.
+    There a session's end, while another program has the lane's lock file open, counts in its log only what went and
+    says the lock file stays; the file stays at the path, and a program that waits then locks that same file."""
+    if os.name == "nt":
+        if again:
+            pytest.skip("on Windows a lock file that a program has open cannot be taken away, so it is never made "
+                        "again under a program that waits; the case that is left is the other one")
+        live(A, NAME)                                     # a session of the lane, no ask recorded
+        path = s.lock_path(KEY)
+        held = open(path, "rb")                           # a program that opened the lane's lock file to wait
+        try:
+            assert end(A, NAME) == ""
+            assert log_tail(home) == (f"session-end {KEY} reason=other no ask recorded: row out, 2 file(s) out; the lock "
+                                      "file stays (PermissionError: another program may have it open) sid=00000000")
+            assert os.path.exists(path) and A not in json.loads((home / "lanes.json").read_text())
+            lk = s.LaneLock(KEY, timeout=5).__enter__()
+            try:
+                assert os.fstat(lk.fd).st_ino == os.stat(path).st_ino
+            finally:
+                lk.__exit__(None, None, None)
+        finally:
+            held.close()
+        return
     os.makedirs(home / "lanes")
     path = s.lock_path(KEY)
     first = s.LaneLock(KEY, timeout=0).__enter__()
