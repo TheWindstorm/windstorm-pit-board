@@ -2644,6 +2644,18 @@
    "test": "",
    "proven": "",
    "issue": "294"
+  },
+  {
+   "id": "P217",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-06, on a laptop of ours (Windows 11, Git Bash and Windows PowerShell 5.1), with the status line setting in the form setup writes on Windows (python -I \"<home>/statusline.py\", the bare python when the PATH's python answered at setup) and a stand-in wrapper in a folder whose path holds a space. With a PATH whose only python is Windows' Store alias, the command printed nothing on stdout and ended 49, the alias's own words on stderr (\"Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut ...\"); PowerShell 5.1 gave the same words and nothing on stdout. With the Python setup named by its full path gone, nothing on stdout, exit 127, \"No such file or directory\". The plugin's hook command printed the alias's words and ran nothing. With the real Python first on the PATH, the same commands printed the segment. On Windows the wrapper is Python itself, so with no Python at a redraw nothing of Pit Board's runs: its segment, an open ask with it, and the person's own status line are gone, and nothing says why (the sh wrapper elsewhere says \"Pit Board could not start: no python3 on the PATH of the status line\"). FALSE: an empty status line reads as nothing waiting. Read in Claude Code's own code (2.1.337): a status line command that ends other than 0 shows nothing (its stdout is dropped) and its stderr goes only to the debug log, so the alias's words never reach the person. The same day on the same laptop, run as Claude Code runs it (Git Bash -c; PowerShell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command), in Windows PowerShell 5.1, PowerShell 7 and Git Bash, and in Command Prompt: today's form printed nothing in each with only the Store alias or a removed Python, and the segment with the real Python first. A machine whose only python is the Store alias was met in ordinary use on 2026-12-05.",
+   "promise": "On Windows, when the status line cannot start Python at a redraw (no python on its PATH, Windows' Store alias in its place, or the Python setup named since removed), the status line says in one short line that Pit Board could not start and why, in Git Bash and in PowerShell, as the sh wrapper says it elsewhere; never nothing.",
+   "test": "",
+   "proven": "",
+   "issue": "295"
   }
  ],
  "declined": [
