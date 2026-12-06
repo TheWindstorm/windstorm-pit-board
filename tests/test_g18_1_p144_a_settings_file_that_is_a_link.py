@@ -24,6 +24,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 
 import pytest
 
@@ -539,9 +540,13 @@ def test_G18_1_P144_the_line_that_stop_prints_taken_as_printed_takes_the_folder_
     assert code == 6, said
     line, words, folder = the_step(said)
     assert folder == os.path.realpath(str(lane)), (words, said)
-    prog = os.environ["HOME"] + words[0][1:] if words[0].startswith("~/") else words[0]   # a bare ~/ as the shell reads it
-    assert same_path(prog, os.path.join(its.format(home=home) if its else str(home / ".pitboard"), "bin",
-                                        "pitboard")), (words, said)
+    its_home = its.format(home=home) if its else str(home / ".pitboard")
+    if os.name == "nt":                                       # P184, P216: Python by its full path on the home's own
+        assert same_path(words[0], sys.executable) and words[1] == "-I", (words, said)     # launch.py (no Windows
+        assert same_path(words[2], os.path.join(its_home, "pitboard", "launch.py")), (words, said)  # shell runs sh)
+    else:
+        prog = os.environ["HOME"] + words[0][1:] if words[0].startswith("~/") else words[0]   # a bare ~/ as the shell
+        assert same_path(prog, os.path.join(its_home, "bin", "pitboard")), (words, said)       # reads it
     # in the shell it is written for, as Claude Code runs it (on Windows Git Bash), a Python on its PATH as a person's
     r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(dict(os.environ)),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, cwd=str(home))

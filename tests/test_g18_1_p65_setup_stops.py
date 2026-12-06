@@ -19,6 +19,7 @@ import pytest
 from conftest import IS_ROOT, unreadable, native
 
 import modes
+import winform as W
 from pitboard import cli, leave
 from pitboard import setup as S
 
@@ -239,8 +240,11 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
                      "Written before the stop, and left on disk:"]:
         faults.append(f"the first lines: {lines[:4]}")
     baks = sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n)
-    # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows the whole path, quoted
-    command = (f"'{home / 'pb' / 'bin' / 'pitboard'}'" if ON_WINDOWS else "~/pb/bin/pitboard") + " uninstall --apply"
+    # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows (P184, P216) Python by its
+    # full path on the home's own launch.py, in each shell's own form (the rule written on its own in winform.py)
+    command = (W.said([[sys.executable, "-I", str(pb / "pitboard" / "launch.py"), "uninstall", "--apply"]])
+               if ON_WINDOWS else "~/pb/bin/pitboard uninstall --apply")
+    cl = command.split("\n")                                  # the command's lines: one, or a shell's form each
     if backup_stays:
         tail = [f"From step {at} on, only this was written; uninstall does not know it (yours to delete):",
                 native(f"  ~/.claude/{baks[0] if baks else '?'}"),
@@ -266,9 +270,9 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
             faults.append(f"a bare system error: {word}")
     # G6.8: the command stands whole on the block's last line, four spaces in under its sentence, however long it
     # is; every other line keeps to the CLI's 100 columns. Known by its place, never by its length.
-    if lines[-1] != "    " + command or lines[-2].startswith("    "):
-        faults.append(f"the block's last line is not the command alone under its sentence: {lines[-2:]}")
-    if max(len(ln) for ln in lines[:-1]) > 100:
+    if lines[-len(cl):] != ["    " + c for c in cl] or lines[-len(cl) - 1].startswith("    "):
+        faults.append(f"the block's last lines are not the command alone under its sentence: {lines[-len(cl) - 1:]}")
+    if max(len(ln) for ln in lines[:-len(cl)]) > 100:
         faults.append("a line other than the command is over the CLI's 100 columns")
     now = tree(home / ".claude")
     for n in baks:                                             # the one thing more, byte for byte the file
