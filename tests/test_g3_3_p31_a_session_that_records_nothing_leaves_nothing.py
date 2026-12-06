@@ -25,7 +25,7 @@ import time
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 import modes
 from pitboard import cli, lane as L, store as s
@@ -96,13 +96,14 @@ def add(sid, title="Go?"):
 
 
 def listing(home, logs=False):
-    """Every file under the home with its bytes' sum, the hook log left out (it is the record and stays)."""
+    """Every file under the home with its bytes' sum, the hook log left out (it is the record and stays). Each path
+    with "/" between its parts, on every system, as the tests write them."""
     got = {}
     for d, _, files in os.walk(home):
         for n in files:
             p = os.path.join(d, n)
-            rel = os.path.relpath(p, home)
-            if rel.split(os.sep)[0] == "logs" and not logs:
+            rel = os.path.relpath(p, home).replace(os.sep, "/")
+            if rel.split("/")[0] == "logs" and not logs:
                 continue
             try:
                 with open(p, "rb") as f:
@@ -147,7 +148,7 @@ def test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own(home,
     if out != "":
         faults.append(f"the hook printed {out!r}")
     left = sorted(listing(home))
-    if [x for x in left if x not in ("lanes.json", "lanes.json.lock") and x.split(os.sep)[0] in ("lanes", "state")]:
+    if [x for x in left if x not in ("lanes.json", "lanes.json.lock") and x.split("/")[0] in ("lanes", "state")]:
         faults.append(f"in lanes/ or state/ still: {left}")
     try:
         if json.loads((home / "lanes.json").read_text()) != {}:
@@ -231,21 +232,26 @@ def test_G3_3_P31_another_sessions_things_are_never_taken(home):
 @NOT_ROOT
 @pytest.mark.parametrize("world", ["the lanes folder cannot be read", "the lane map is not JSON", "the lane map cannot be opened"])
 def test_G3_3_P31_what_could_not_be_read_takes_nothing_out(home, world):
+    """The product's own words for what it could not read are the test's: a world that was not made cannot pass."""
+    if world == "the lanes folder cannot be read" and os.name == "nt":
+        pytest.skip("not read on Windows: there a program opens a file by its full path in a folder it may not list "
+                    "(every account bypasses the traverse check), so a lanes folder that cannot be listed is no such "
+                    "world for the hook")
     live(A, NAME)
     segment(home, A)
     if world == "the lane map is not JSON":
         (home / "lanes.json").write_text('{"cut sho')
         want = "session-end - nothing taken out: the lane map could not be read (not JSON)"
     before = listing(home)                                # read while everything can still be read
+    give_back = lambda: None                              # noqa: E731
     if world == "the lanes folder cannot be read":
-        os.chmod(home / "lanes", 0)
+        give_back = unreadable(home / "lanes")            # mode 000
         want = f"session-end {KEY} reason=other nothing taken out: the lane's log could not be read (PermissionError) sid=00000000"
     elif world == "the lane map cannot be opened":
-        os.chmod(home / "lanes.json", 0)
+        give_back = unreadable(home / "lanes.json")       # mode 000; on Windows a deny entry on reading its data
         want = "session-end - nothing taken out: the lane map could not be read (PermissionError)"
     out = end(A, NAME)
-    os.chmod(home / "lanes", 0o700)
-    os.chmod(home / "lanes.json", 0o600)
+    give_back()
     after = listing(home)
     faults = []
     if {k: v for k, v in before.items() if not k.endswith(".seg")} != {k: v for k, v in after.items() if not k.endswith(".seg")}:
