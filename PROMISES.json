@@ -2658,6 +2658,44 @@
    "proven": "",
    "proof_owed": "Before 0.1.6's tag, in real Claude Code on Windows, signed in: the status line drawn, and its one line with no Python at a redraw; on a laptop of ours (written as such) or a stock Windows VM if the owner says yes.",
    "issue": "295"
+  },
+  {
+   "id": "P218",
+   "codon": "G3.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-06, on a Windows CI machine (Python 3.13), in the test of two sessions adding asks to one lane at once: one of two programs adding asks to one lane at once gave up after 3 seconds with \"lane busy\"; seen once. The lane lock is taken by a try that does not wait, made again every 20 ms until the wait runs out, and no turn is kept (Linux and macOS take it the same way as Windows), so a program that lets the lock go and takes it again at once can keep a waiting one out past its wait. Counted before any fix, 50 rounds of that test's race on each system (200 programs, 3000 asks): 0 of 3000 gave up on a Linux machine of ours and 0 of 3000 on a Windows laptop of ours; there 10 of the 200 programs waited over 1 second for the lock, none over 2 seconds.",
+   "promise": "Two programs adding asks to one lane at once both record every ask; one that still cannot take the lane in its wait says that its ask was not recorded and the one next step.",
+   "test": "test_G3_5_two_live_sessions_one_lane_unique_ids",
+   "proven": "",
+   "issue": "",
+   "filed": "By the staff owner's word, 2026-12-06: waits for a real report. Seen once on a CI machine, not seen again in 100 rounds counted on two machines; whether the hooks' wait of 1 second should be longer is this row's question for 0.1.7; it holds nothing."
+  },
+  {
+   "id": "P219",
+   "codon": "G2.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-06, read in the code: when `pitboard add` cannot take the lane in its wait it ends 7 and prints \"pitboard: lane busy: <lane>\" and \"Another Pit Board command is writing this lane's log now; the next run waits for it again.\" Nothing is written and no ID is printed, but the stop does not say that the ask was not recorded, and it names the next step only as \"the next run\".",
+   "promise": "The lane-busy stop of a command that records says that nothing was recorded and gives the one next step: run the same command again. A test reads the stop whole, seen red first on the code before the change.",
+   "test": "test_G2_3_P219_the_lane_busy_stop_says_nothing_was_recorded_and_the_one_next_step",
+   "proven": "",
+   "issue": "",
+   "filed": "By the staff owner's word, 2026-12-06: waits for a real report. Read in the code only; nothing is written and no ID is printed, so nothing is lost; it holds nothing."
+  },
+  {
+   "id": "P220",
+   "codon": "G3.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-06, read in the code, not seen on a machine: the hooks take the lane map's lock to name a session's lane (at session start always, on a prompt when the map holds no row for the session yet) and wait 1 second for it. A map that cannot be read is said (P103); a map whose lock is still held after the wait is not: the hook ends with nothing, its log says only that it failed. At session start the session gets no reminder and nothing says why; on a session's first prompt the operator's typed ok, no or pb line is neither recorded nor said not recorded, and the agent gets the bare words. LOSES: an operator's answer dropped in silence. In real use on a Linux machine of ours, 2026-11-17 to 2026-12-06, the hooks' log holds 45,588 lines (session start, prompt and stop) and none says the lane map or a lane was busy.",
+   "promise": "A busy lane map is never silent, at session start or on a prompt. An operator's typed ok, no or pb line is either recorded or said not recorded with its next step, the same as when the map cannot be read; a session start says why it shows no reminder. Tests hold the map's lock past the hooks' wait: one sends \"ok A1\" as a session's first prompt, one starts a session; seen red first on the code before the change.",
+   "test": "test_G3_4_P220_a_busy_lane_map_is_never_silent_at_session_start_or_on_a_prompt",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
