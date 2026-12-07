@@ -463,10 +463,15 @@ IN_SESSION = ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID")
 
 def _leads_nowhere(path):
     """P58: the path was not there. Is that because a link on the way to it, or itself one, leads nowhere (a folder on
-    a disk that is not mounted, say)? Unread then: what it would hold could not be looked at. Else nothing."""
-    parts, at = path.split(os.sep), os.sep if os.path.isabs(path) else ""
-    for part in [p for p in parts if p]:
-        at = os.path.join(at, part)
+    a disk that is not mounted, say)? Unread then: what it would hold could not be looked at. Else nothing.
+    P239: each step is built from the path's drive and root (C:\\, or \\\\server\\share\\ on Windows), then its folders:
+    never from the separator alone, which on Windows left a drive with no separator (C:Users), a step read from that
+    drive's current folder instead of the path asked about."""
+    drive, rest = os.path.splitdrive(path)
+    seps = (os.sep, os.altsep) if os.altsep else (os.sep,)
+    at = drive + (os.sep if rest[:1] in seps else "")
+    for part in [p for p in rest.replace(os.altsep or os.sep, os.sep).split(os.sep) if p]:
+        at = os.path.join(at, part) if at else part
         try:
             if not stat.S_ISLNK(os.lstat(at).st_mode):
                 continue
