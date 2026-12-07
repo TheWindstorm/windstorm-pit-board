@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 from scratch import scratch_env
 
 import winform as W
@@ -302,15 +302,17 @@ def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_non
 @pytest.mark.skipif(IS_ROOT, reason="root reads a folder of mode 0")
 def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as_gone(world):
     """The folder above the version folder is shut: whether the version folder is there cannot be read. That is
-    P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X"."""
+    P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X".
+    Shut as a person's folder is shut (conftest.unreadable): mode 000 on Linux and macOS; on Windows, where chmod
+    shuts nothing, a deny on listing it in its access list (the skill's owner, 2026-12-07)."""
     home, pb, ver, reg = world
-    os.chmod(ver.parent, 0)
+    give_back = unreadable(ver.parent)
     try:
         code, out, _ = by_code("version")
         d = data("version")
         r = by_copy(home, "board")
     finally:
-        os.chmod(ver.parent, 0o755)
+        give_back()
     faults = []
     want = f"{V} (installed not known: the folder of {V} could not be read{gen_part(first(out))}"
     if code != 0 or first(out) != want:
