@@ -375,7 +375,7 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
     assert code == 0 and "Pit Board holds no ask of yours here, so nothing of yours goes with it." in flat(text), text
     assert run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")[0] == 0
     code, text = at_terminal("--apply")
-    assert code == 0 and "Your asks and the log of what Pit Board did stay where they are" in flat(text), text
+    assert code == 0 and "Your asks stay where they are" in flat(text), text     # P161: its logs/ is empty, so it goes
     assert L.NOT_GONE_ON in text and (pbh / "bin" / "pitboard").exists()
 
     log, lp = pbh / "lanes" / "api.jsonl", home / ".claude" / "plugins" / "installed_plugins.json"
@@ -392,7 +392,7 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
         code, text = at_terminal("--apply")
         if "holds no ask of yours" in flat(text):
             faults.append(f"{state}: 'holds no ask of yours' is said: {text!r}")
-        if ("Any asks of yours and the log of what Pit Board did stay where they are: this run did not count them, "
+        if ("Any asks of yours and any log of what Pit Board did stay where they are: this run did not count them, "
                 "and the census says why.") not in flat(text):
             faults.append(f"{state}: not said that the asks were not counted: {text!r}")
         if L.NOT_GONE_ON not in text:

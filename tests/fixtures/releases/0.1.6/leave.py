@@ -720,6 +720,7 @@ class Census:
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
+        self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
         self.apart = None          # P133: a home the account's status line setting names and this run does not undo
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
         self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
@@ -976,14 +977,19 @@ def must_hear(census, folder=None, delete=False):
     lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
              "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
              + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."]
+    seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
+    named = " and ".join(seen)                                # P161: only what this run saw is named
+    many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
     if delete:
-        lines.append("Because you gave --delete-asks-and-log, your asks and the log of what Pit Board did are "
-                     "deleted too, once you have typed their count.")
+        lines.append(f"Because you gave --delete-asks-and-log, {named or 'what is yours in its home'} "
+                     f"{'are' if many else 'is'} deleted too, once you have typed their count.")
     elif any(state == "kept" and why == "yours" for state, _, why in census.rows):
-        lines.append("Your asks and the log of what Pit Board did stay where they are: they are yours, to keep or "
-                     "to delete.")
-    elif census.not_counted:                                  # P23: not counted is never "none"
-        lines.append("Any asks of yours and the log of what Pit Board did stay where they are: this run did not "
+        lines.append(named[0].upper() + named[1:] + (" stay where they are: they are" if many else
+                                                     " stays where it is: it is") + " yours, to keep or to delete."
+                     if seen else "Pit Board holds no ask of yours here and no log of what it did; what it keeps "
+                     "of yours, the census names: it is yours, to keep or to delete.")
+    elif census.not_counted:                                  # P23: not counted is never "none"; P161: nor seen
+        lines.append("Any asks of yours and any log of what Pit Board did stay where they are: this run did not "
                      "count them, and the census says why.")
     else:
         lines.append("Pit Board holds no ask of yours here, so nothing of yours goes with it.")
@@ -1887,6 +1893,7 @@ def home_off(home, census, apply, blocked="", homes=None):
         parts += [f"the log of what Pit Board did{f', {n_logs} files' if n_logs > 1 else ''} (logs/)"] \
             if "logs" in kept else []
         parts += [f"setup's record ({SETUP_RECORD})"] if SETUP_RECORD in kept else []
+        census.mine |= ({"asks"} if "lanes" in kept and asks else set()) | ({"log"} if "logs" in kept else set())
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone

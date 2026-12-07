@@ -2030,7 +2030,7 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-01 on a stock Linux guest, Claude Code 2.1.332: in a home where an ask had been kept and no log of what Pit Board did had been written, the uninstall's line for the person said \"Your asks and the log of what Pit Board did stay where they are\". The asks stayed; the log it names was not there. Nothing was lost, and what the same output said was taken was right.",
    "promise": "The uninstall's lines for the person name the log of what Pit Board did as staying only where the run saw such a log, and Pit Board's asks only where it saw some. Where it could not look, it says that it could not.",
-   "test": "",
+   "test": "test_G18_3_P161_the_uninstall_names_only_what_it_saw_stay",
    "proven": "",
    "issue": 235,
    "proof_needed": "A test with a home that holds asks and no log, one that holds a log and no ask, and one whose logs folder cannot be read."

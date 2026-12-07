@@ -334,7 +334,7 @@ def test_G18_1_P28_with_the_delete_flag_the_block_stands_before_the_count_and_th
     count = next(i for i, ln in enumerate(out) if ln.startswith("Type 1 to do both"))
     assert at + len(body) < count and not any(PRESS in ln for ln in out), out
     said = " ".join(ln.strip() for ln in body)
-    assert "Because you gave --delete-asks-and-log, your asks and the log of what Pit Board did are deleted too" in said
+    assert "Because you gave --delete-asks-and-log, your asks are deleted too" in said   # P161: no log was written
     assert code == 0 and not (home / ".pitboard").exists() and (home / ".claude" / "settings.json").read_text() == MINE
 
 
