@@ -82,3 +82,30 @@ def test_G18_3_P161_the_delete_line_names_only_what_the_run_saw(mine, said):
     census.mine = set(mine)
     text = " ".join(L.must_hear(census, delete=True))
     assert f"Because you gave --delete-asks-and-log, {said}, once you have typed their count." in text, text
+
+
+NOT_COUNTED = ("Any asks of yours and any log of what Pit Board did stay where they are: this run did not count them, "
+               "and the census says why.")
+
+
+@pytest.mark.parametrize("mine,said", [
+    (set(), None),
+    ({"asks"}, ASKS),
+], ids=["b-keeps-no-ask-and-no-log", "b-keeps-asks"])
+def test_G18_3_P161_with_two_homes_one_not_counted_the_line_says_so_and_never_none(mine, said):
+    """The reviewer's finding on 0381e72: home A could not be read (not counted); home B keeps something of the
+    person's. The not-counted line is said in every case, and "holds no ask" is never said while a home went
+    uncounted (P23)."""
+    census = L.Census(apply=False)
+    census.kept("Pit Board's files and your asks in ~/a/.pitboard", "PermissionError at ~/a/.pitboard/lanes; nothing "
+                "in this home was changed", L.INCOMPLETE)
+    census.failed = census.not_counted = True
+    census.gone("~/b/.pitboard/config.json")
+    census.kept("setup's record (setup.json) in ~/b/.pitboard" if not mine else
+                "your asks (lanes/, 2 asks) in ~/b/.pitboard", "yours")
+    census.mine = set(mine)
+    text = " ".join(L.must_hear(census))
+    assert NOT_COUNTED in text, text
+    assert "holds no ask" not in text, text
+    assert said is None or said in text, text
+    assert "log of what Pit Board did stay" not in text.replace(NOT_COUNTED, ""), text

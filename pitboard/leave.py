@@ -983,15 +983,18 @@ def must_hear(census, folder=None, delete=False):
     if delete:
         lines.append(f"Because you gave --delete-asks-and-log, {named or 'what is yours in its home'} "
                      f"{'are' if many else 'is'} deleted too, once you have typed their count.")
-    elif any(state == "kept" and why == "yours" for state, _, why in census.rows):
+        return lines
+    kept = any(state == "kept" and why == "yours" for state, _, why in census.rows)
+    if seen:                                                  # P161: only what this run saw is named as staying
         lines.append(named[0].upper() + named[1:] + (" stay where they are: they are" if many else
-                                                     " stays where it is: it is") + " yours, to keep or to delete."
-                     if seen else "Pit Board holds no ask of yours here and no log of what it did; what it keeps "
-                     "of yours, the census names: it is yours, to keep or to delete.")
-    elif census.not_counted:                                  # P23: not counted is never "none"; P161: nor seen
+                                                     " stays where it is: it is") + " yours, to keep or to delete.")
+    elif kept and not census.not_counted:                     # P23: "none" only when nothing went uncounted
+        lines.append("Pit Board holds no ask of yours here and no log of what it did; what it keeps of yours, the "
+                     "census names: it is yours, to keep or to delete.")
+    if census.not_counted:                                    # P23: not counted is never "none"; said in every case
         lines.append("Any asks of yours and any log of what Pit Board did stay where they are: this run did not "
                      "count them, and the census says why.")
-    else:
+    elif not kept:
         lines.append("Pit Board holds no ask of yours here, so nothing of yours goes with it.")
     return lines
 
