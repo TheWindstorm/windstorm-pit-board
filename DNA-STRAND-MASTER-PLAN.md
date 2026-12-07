@@ -375,7 +375,7 @@ A lane must keep the same key across restarts, compactions and resumes, and two 
 - Relative: `+Nm`, `+Nh`, `+Nd`.
 Anything else: exit code 6, `pitboard: deadline not understood: <text>`. A local time in the hour repeated when clocks go back means its first occurrence; a local time in the hour skipped when clocks go forward is read with the offset in force before the jump (Python `zoneinfo` with `fold=0`).
 
-**G4.5 Time zone data.** Use `zoneinfo`. If the zone cannot be loaded (Windows without tz data), fall back to the machine's own zone: on Windows, Windows' own conversion (P185); where that cannot be had either, the machine's clock gives each date its own offset (`time.localtime` of that moment), shown as the offset (`UTC-5`) on Windows and as that moment's own abbreviation elsewhere; a moment the clock refuses is shown in UTC, `UTC+0` (P229).
+**G4.5 Time zone data.** Use `zoneinfo`. If the zone cannot be loaded (Windows without tz data), fall back to the machine's own zone: on Windows, Windows' own conversion (P185); where that cannot be had either, the machine's clock gives each date its own offset (`time.localtime` of that moment), shown as the offset (`UTC-5`) on Windows and as that moment's own abbreviation elsewhere; a moment the clock refuses is shown in UTC, `UTC+0` (P229). When `TZ` is set it decides, always: a zone the zone database reads is that zone, any other `TZ` (a POSIX rule, a leading colon) is the machine's clock, and a `TZ` naming a zone the machine does not have is UTC, `UTC+0`, with a note saying so; only an unset `TZ` lets the `/etc/localtime` link decide. `display_tz` and `PITBOARD_TZ` come first; on Windows `TZ` is read as P185 says (P230).
 
 ### G5 Flags: colour and order
 

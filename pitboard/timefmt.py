@@ -204,11 +204,37 @@ class LocalClock(tzinfo):
         return "LocalClock()"
 
 
+UTC_NAMES = {"UTC", "UCT", "GMT", "Universal", "Zulu", "Etc/UTC", "Etc/UCT", "Etc/GMT", "Etc/Universal", "Etc/Zulu"}
+
+def _tz_zone(tz):
+    """P230: (the zone TZ names, the name this machine has no zone for or None), off Windows. Empty is UTC, as libc
+    reads it; a zone the zone database reads is that zone; a POSIX rule (it carries an offset, so a digit) or a
+    colon naming a file that is there is the machine's clock, where libc applies TZ. A bare name, or a colon name
+    whose file is missing, names a zone this machine does not have: UTC, which libc shows under that name."""
+    name = tz[1:] if tz.startswith(":") else tz
+    if not name.strip() or name in UTC_NAMES:  # empty, or UTC by one of its names: UTC with no zone data at all
+        return timezone.utc, None
+    if not name.startswith("/"):
+        z = _zoneinfo(name)
+        if z is not None:
+            return z, None
+    if tz.startswith(":"):
+        return (LocalClock(), None) if name.startswith("/") and os.path.isfile(name) else (timezone.utc, name)
+    if any(ch.isdigit() for ch in name):
+        return LocalClock(), None
+    return timezone.utc, name
+
 def zone_note(name=None):
     """P185: on Windows with no zone database, a zone asked for by its name (TZ, PITBOARD_TZ, display_tz) is not
-    read, and times are shown in Windows' own zone. Said once, where the board names its home; None elsewhere."""
+    read, and times are shown in Windows' own zone. P230: elsewhere, a TZ naming a zone this machine does not have
+    is shown as UTC, and that is said. Said once, where the board names its home; None where nothing is unread."""
     if sys.platform != "win32":
-        return None
+        tz = os.environ.get("TZ")
+        if tz is None or (name and _zoneinfo(name) is not None):
+            return None
+        missing = _tz_zone(tz)[1]
+        return (f"The time zone {missing} is not read on this machine: it has no such zone. Times are shown in UTC."
+                if missing else None)
     asked = name or os.environ.get("TZ", "").lstrip(":")
     if not asked or _zoneinfo(asked) is not None:
         return None
@@ -219,8 +245,15 @@ def zone_note(name=None):
 def zone(name=None):
     """G4.5: the display zone. None = the system zone, by its IANA name when it can be found
     (so the label is ET, not UTC-5); on Windows, Windows' own zone at each date's offset (P185);
-    else the machine's own clock, each date at its own offset (P229)."""
+    else the machine's own clock, each date at its own offset (P229). When TZ is set, TZ decides, always (P230):
+    a zone the zone database reads, with or without a slash, is that zone; any other TZ (a POSIX rule, a leading
+    colon) is the machine's clock, where libc applies TZ. Only when TZ is not set does /etc/localtime decide."""
     z = _zoneinfo(name) if name else None
+    if z is not None:
+        return z
+    tz = os.environ.get("TZ")
+    if tz is not None and sys.platform != "win32":
+        return _tz_zone(tz)[0]
     if z is None:
         sysname = _system_zone_name()
         z = _zoneinfo(sysname) if sysname else None

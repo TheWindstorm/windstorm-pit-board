@@ -2802,11 +2802,23 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
-   "seen": "2026-12-07, read in the code, not seen on a machine (pitboard/timefmt.py, zone()): where no zone database can load the zone and, on Windows, Windows' own zone cannot be had (GetDynamicTimeZoneInformation answers that the zone is not valid, ctypes cannot be imported, or kernel32 cannot be loaded), the fallback read today's offset once and gave it to every date, so in December a July time was shown an hour early (FALSE). On Windows it named that offset with Windows' long zone name, such as \"Coordinated Universal Time\"; in the project's CI on Windows (run 47784214643, a mutant that took this road on purpose) that name pushed lines of the board past their width, 13 tests red that pass on the real code. The same fallback serves Linux and macOS where the machine's zone has no name that can be read: named, not seen there.",
+   "seen": "2026-12-07, read in the code, not seen on a machine (pitboard/timefmt.py, zone()): where no zone database can load the zone and, on Windows, Windows' own zone cannot be had (GetDynamicTimeZoneInformation answers that the zone is not valid, ctypes cannot be imported, or kernel32 cannot be loaded), the fallback read today's offset once and gave it to every date, so in December a July time was shown an hour early (FALSE). On Windows it named that offset with Windows' long zone name, such as \"Coordinated Universal Time\"; in the project's CI on Windows (run 47784214643, a mutant that took this road on purpose) that name pushed lines of the board past their width, 13 tests red that pass on the real code. The same fallback serves Linux and macOS where the machine's zone has no name that can be read: named, not seen there. Read again after P230 (2026-12-07): off Windows the machine's clock is reached where TZ is a POSIX rule or a colon naming a file that is there, and where TZ is not set and /etc/localtime is a plain file or is absent (a small container); no road off Windows reaches a single offset any more.",
    "promise": "Where neither a zone database nor Windows' own zone can be had (on Windows: kernel32 refuses, or Python has no ctypes), each time is shown at its own date's offset as the machine's clock reads it (time.localtime of that moment), so a July time and a December time each show their own offset. On Windows the label is UTC±N, never Windows' long zone name, so no line of the board grows past its width. Elsewhere the label is that moment's own zone abbreviation.",
    "test": "test_G4_5_P229_where_no_zone_can_be_read_each_time_is_shown_at_its_own_dates_offset",
    "proven": "",
    "issue": 338
+  },
+  {
+   "id": "P230",
+   "codon": "G4.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in the code and run in a scratch process (pitboard/timefmt.py, _system_zone_name): TZ was read only when it held a zone name with a slash. Set to a zone named without one (UTC, EST5EDT), to a POSIX rule (EST5EDT,M3.2.0,M11.1.0) or with a leading colon, it was skipped and the /etc/localtime link chose the zone: with TZ='EST5EDT,M3.2.0,M11.1.0' and the link at Etc/UTC, a July 16:00 UTC time showed 4:00 PM UTC+0 where the machine's clock says 12:00 PM EDT (FALSE). Read the same day: a TZ naming a zone the machine does not have (TZ=Japan on an Ubuntu without its old alias names) is UTC to libc, which shows it under that name (`TZ=Japan date` printed UTC time labelled Japan).",
+   "promise": "When TZ is set, the board shows TZ's zone, always: a zone the zone database reads, with or without a slash, is that zone; any other TZ (a POSIX rule, or a leading colon) is the machine's clock, where libc applies TZ, each date at its own offset. Only when TZ is not set does the /etc/localtime link decide. A display_tz or PITBOARD_TZ the person set still comes first. On Windows TZ is read as P185 says. A TZ naming a zone this machine does not have is shown as UTC, labelled UTC+0, with a note saying so.",
+   "test": "test_G4_5_P230_when_tz_is_set_the_board_shows_its_zone",
+   "proven": "",
+   "issue": 341
   }
  ],
  "declined": [
