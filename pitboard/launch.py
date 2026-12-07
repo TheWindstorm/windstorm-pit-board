@@ -457,6 +457,19 @@ def main(argv=None):
         if is_hook:
             return 0
         raise
+    if root is not None:                               # its code imported before anything is said of it
+        sys.path.insert(0, root)
+        for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
+            del sys.modules[name]
+        try:
+            from pitboard import cli
+        except Exception as e:  # noqa: BLE001
+            if not (isinstance(e, OSError) and os.path.normcase(str(e.filename)).startswith(os.path.normcase(root))):
+                if is_hook:
+                    return 0
+                raise                                  # P234: its code could not be read at its import: P19's words
+            UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
+            root = None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:
         if unread:                                     # P19: nothing run, and say which read failed
@@ -490,15 +503,6 @@ def main(argv=None):
         return 1
     os.environ["PITBOARD_LAUNCH_STEP"] = str(step)     # P15: each hook log line names the step that picked it
     os.environ.update(PITBOARD_LAUNCH_UNREAD=unread) if unread else os.environ.pop("PITBOARD_LAUNCH_UNREAD", None)  # P19, never stale
-    sys.path.insert(0, root)
-    for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
-        del sys.modules[name]
-    try:
-        from pitboard import cli
-    except Exception:  # noqa: BLE001
-        if is_hook:
-            return 0
-        raise
     sys.argv = [sys.argv[0]] + list(argv)
     return cli.main()
 

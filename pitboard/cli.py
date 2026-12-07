@@ -1381,6 +1381,29 @@ def _generation(root):
         return None
 
 
+def _code_reads(root):
+    """P234: False when a file of the version's code (its pitboard folder) refuses to be opened for reading. A folder
+    can be looked at while its files cannot be read: a file's own mode, or on Windows an account with the backup
+    privilege on, which a look at a folder lets past a deny entry that a read meets. A file or folder not there is
+    not this answer's (P64, P232)."""
+    folder = os.path.join(root, "pitboard")
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    for name in names:
+        if name.endswith(".py"):
+            try:
+                with open(os.path.join(folder, name), "rb"):
+                    pass
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return False
+    return True
+
 def _installed_words(claude_dir):
     """P64: (the first line's words, the lines under it, the installed version or None, the list's state).
     "installed X" only when Claude Code's plugin list names X and the folder it names is there. Every form begins
@@ -1405,6 +1428,9 @@ def _installed_words(claude_dir):
         pass
     except OSError:                                          # P108's state: not "installed X", and not "gone"
         return f"installed not known: the folder of {top[1]} could not be read", [], None, "could not be read"
+    else:
+        if not _code_reads(top[0]):                          # P234: a look is not a read
+            return f"installed not known: the code of {top[1]} could not be read", [], None, "could not be read"
     lost = launch.gone(rows)
     if lost:
         return (f"installed folder gone: the plugin list names {lost[0]}", [f"  to put it back, {lost[1]}"],

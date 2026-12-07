@@ -214,6 +214,15 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # code, so the launcher wraps its two streams before the floor line, with the class leave.py carries, held the
     # same by P206's own test, and it takes only a reader that stopped, by errno's numbers (+76 lines), and a stream
     # closed before the run gets a writer on os.devnull (rule 55 (g), +6 lines).
+    # P234 (2026-12-07, raised by the skill's owner's word): a read of the version's code refused at its import is
+    # said with P19's words, so the import moved before the words and catches that refusal (+4 lines, 509 to 513;
+    # the line 510 to 515, for P234 alone). The room was first to come from moving the "no installed version found"
+    # words into leave.py; that could not hold: after uninstall the home's leave.py is gone, and the version folder
+    # Claude Code keeps never runs its own (plan 1.28), so those words stay in the launcher. The cost, by
+    # test_G21_4_the_launchers_compile_time_is_said_on_each_leg's measure: on the pilot machine (Python 3.12.3)
+    # 2.44 to 2.49 ms of CPU; CI's Windows legs at 509 lines (run 47866880857): 3.12 ms (Python 3.9.13) and 3.28 ms
+    # (3.13.17), at 513 lines: said by the next run. P232 makes its own room by moving code that loads only when
+    # needed; the 515 is not spent on it.
     # Why 510 is the line (fixed 2026-12-06 by the skill's owner): the stable copy keeps no bytecode (P37), so every
     # hook call and every status line redraw compiles this file anew. On the pilot machine, a desktop Linux machine
     # with Python 3.12, that compile took about 7 microseconds of CPU per line (CPU time, median of 300: 3.44 ms at 499
@@ -223,13 +232,13 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # either moves something out of the launcher into code that loads only when it is needed (cli, leave), or comes
     # with the skill's owner's word to raise the line, with the new compile time, measured the same way, and its new
     # share of the 50 ms in the same commit. The line never moves to follow the file.
-    assert len(src.splitlines()) < 510
+    assert len(src.splitlines()) < 515
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
-    """P232, P234: the 510 line is a compile cost, so each leg says what compiling the launcher costs there, as a
-    warning in the run's log (the Windows legs among them: owed before 0.1.6's tag). The measure: CPU time of 100
-    compiles in a row, divided by 100, the median of 3 such runs. A run of 100 and not one compile at a time,
+    """P232, P234: the launcher's line (515) is a compile cost, so each leg says what compiling the launcher costs
+    there, as a warning in the run's log (the Windows legs among them: owed before 0.1.6's tag). The measure: CPU time
+    of 100 compiles in a row, divided by 100, the median of 3 such runs. A run of 100 and not one compile at a time,
     because Windows' CPU clock moves in steps of about 15.6 ms, more than one compile takes."""
     import platform
     import statistics
