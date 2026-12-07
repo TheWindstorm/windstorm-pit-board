@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from claude_list import CLAUDE
 from conftest import NO_CLAUDE_PATH, native
 from scratch import scratch_env
 from pitboard import cli, leave as L
@@ -284,7 +285,7 @@ def test_G18_3_P58_a_folder_of_the_path_is_the_same_folder_with_and_without_its_
         home, tmp_path, monkeypatch, tail):
     """Claude Code is in a folder of the PATH, and it could not be started (its interpreter is gone, say): its own place
     is not named as one outside the PATH."""
-    exe = program(home / ".local" / "bin" / "claude")
+    exe = program(home / ".local" / "bin" / CLAUDE)
     monkeypatch.setenv("PATH", f"{home / '.local' / 'bin'}{tail}{os.pathsep}{NO_CLAUDE_PATH}")
 
     def run(args, **kw):
@@ -363,7 +364,7 @@ def test_G18_3_P58_the_launcher_drops_the_name_and_the_leave_still_sees_the_sess
 
 def test_G18_3_P58_a_place_is_looked_at_and_never_run(home):
     """A program at a place that would write a file, if run: the leave does not run it (it looks, and no more)."""
-    exe = home / ".local" / "bin" / "claude"
+    exe = home / ".local" / "bin" / CLAUDE
     program(exe).write_text(f"#!/bin/sh\ntouch {home}/was-run\n")
     code, out = leave("--apply")
     assert code == L.INCOMPLETE and not (home / "was-run").exists(), out
