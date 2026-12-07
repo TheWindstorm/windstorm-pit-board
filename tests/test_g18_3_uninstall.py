@@ -275,6 +275,30 @@ def test_G18_3_delete_is_refused_without_a_terminal(world):
         assert code == L.USAGE and "runs only at your own terminal" in err and tree(home) == before
 
 
+@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.7): on Windows the line is Python on a launch.py, the builder's")
+@pytest.mark.parametrize("copy", ["the home's copy there", "no copy in the home"])
+def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it_keeps_the_asks(world, copy):
+    """P171 with P162: the refused delete line's own next step is never the bare word `pitboard`, which a plain
+    terminal does not know: the home's own copy where it is there, else the running copy by its full path. Run exactly
+    as printed, in a shell with no `pitboard` on its PATH, it takes Pit Board off and keeps the asks and the log."""
+    home, pb, st = world
+    if copy == "no copy in the home":
+        (pb / "bin" / "pitboard").unlink()
+    code, out, err = run("--apply", "--delete-asks-and-log", stdin=io.StringIO("2\n"))
+    lines = err.splitlines()
+    assert code == L.USAGE and lines[-2] == "Nothing changed. This takes Pit Board off and keeps them:", err
+    line = lines[-1][2:]
+    assert lines[-1].startswith("  ") and line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), err
+    if copy == "the home's copy there":
+        assert line == "~/.pitboard/bin/pitboard uninstall --apply", line
+    env = {"HOME": str(home), "PATH": os.environ["PATH"]}               # the world's: its stand-in claude, no pitboard
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+    assert r.returncode == 0, (line, r.returncode, r.stdout, r.stderr)
+    assert (pb / "lanes" / "api.jsonl").exists() and (pb / "logs" / "pitboard.log").exists()
+    assert not (pb / "bin" / "pitboard").exists() and st.read_text() == MINE_TEXT, (line, r.stdout)
+
+
 def test_G18_3_delete_at_a_terminal_only_when_the_count_is_typed(world):
     home, pb, st = world
     before = tree(home)

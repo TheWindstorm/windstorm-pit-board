@@ -2043,7 +2043,7 @@
    "ship_in": "0.1.6",
    "seen": "Read 2026-12-01 in the code of 0.1.5: where a setup stops before Pit Board's launcher copy is written (its first steps), the line printed for the person to take back what was written is the bare word `pitboard`, which a plain terminal does not know.",
    "promise": "The line printed for a person after a setup that stopped before the copy was written is one a plain terminal can run.",
-   "test": "",
+   "test": "test_G18_1_P162_a_setup_stopped_before_the_launcher_copy_names_a_line_a_plain_terminal_runs",
    "proven": "",
    "issue": 236
   },

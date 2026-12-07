@@ -153,11 +153,10 @@ def stopped_text(e, home, made_home=False):
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     steps = f"the steps up to {n}" if written else "the steps before it"
-    copy = os.path.join(home, "bin", "pitboard")              # the person's line: a terminal has no bare `pitboard`
     return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. Put that right "
                               f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
                               + (str(leave.home_steps(home, "uninstall", "--apply")) if os.name == "nt"    # P216
-                                 else f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --apply")]
+                                 else leave.copy_line(home, "uninstall", "--apply"))]    # P162: no bare `pitboard`
 
 
 def home_stop_text(e, home, fresh):

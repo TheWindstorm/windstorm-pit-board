@@ -2456,6 +2456,17 @@ def own_step(posix, home, *words):
     return home_steps(home, *words) if os.name == "nt" else posix
 
 
+def copy_line(home, *words):
+    """P162, P171: off Windows, the line a plain terminal runs for this home, never a bare `pitboard`: the home's own
+    copy where it is there (it acts for its home, P134), else the running copy with the home named before it."""
+    copy = os.path.join(home, "bin", "pitboard")
+    if os.path.isfile(copy):
+        return " ".join([_shell(copy), *words])
+    own = ("" if os.path.realpath(home) == os.path.realpath(default_home())
+           else f"PITBOARD_HOME={shlex.quote(os.path.abspath(home))} ")
+    return own + " ".join([str(_running_copy()), *words])
+
+
 def home_steps(home, *words):
     """P216: on Windows, Python by its full path on a home's own launch.py (P184's road; the sh launcher is not run by
     a Windows shell), with the words after it; on the running copy where that home has none."""
@@ -2670,9 +2681,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         return USAGE
     apply, delete, folder, as_json = parsed
     if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
+        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.7
+                else copy_line(os.environ.get("PITBOARD_HOME") or default_home(), "uninstall", "--apply"))   # P171
         stderr.write("pitboard: --delete-asks-and-log runs only at your own terminal, with --apply: your asks are "
-                     "yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n"
-                     "  pitboard uninstall --apply\n")
+                     f"yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n  {line}\n")
         return USAGE
     counted, went_on = {}, False
     if apply:                                                 # P122: the plan is made first, without a change; an

@@ -11,12 +11,14 @@ import io
 import json
 import re
 import os
+import shlex
 import stat
+import subprocess
 import sys
 
 import pytest
 
-from conftest import IS_ROOT, unreadable, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, native, unreadable, with_python
 
 import modes
 import winform as W
@@ -316,3 +318,42 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
             native("Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
             "nothing. Put that right, then run setup once more.")]))), err
     assert os.listdir(shut) == [] and tree(home) == before
+
+
+def test_G18_1_P162_a_setup_stopped_before_the_launcher_copy_names_a_line_a_plain_terminal_runs(world, monkeypatch):
+    """P162 (issue 236): setup stops at its first launcher copy write, so the home has no copy of its own. The line
+    printed to take back what was written is never the bare word `pitboard`, which a plain terminal does not know: it
+    is the running copy by its full path, with the home named before it (this home is not the default). Run exactly
+    as printed, in a shell with no PITBOARD_HOME and no `pitboard` on its PATH, it takes back what the stop said. On
+    Windows the line is the builder's (P216): Python by its full path on the running copy's launch.py."""
+    home, pb = world
+    sp = home / ".claude" / "settings.json"
+    sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    copy = str(pb / "bin" / "pitboard")
+
+    def write_atomic(path, *a, **kw):
+        if str(path) == copy:
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return WRITE_ATOMIC(path, *a, **kw)
+
+    monkeypatch.setattr(leave, "write_atomic", write_atomic)
+    code, out, err = run("setup", "--minimal", "--apply")
+    monkeypatch.setattr(leave, "write_atomic", WRITE_ATOMIC)
+    lines = err.splitlines()
+    assert code == 6 and "stopped at step 2 of" in lines[0] and not os.path.exists(copy), err
+    assert (pb / "config.json").exists(), err                    # step 1 was written before the stop
+    if ON_WINDOWS:                  # P184, P216: Python by its full path on the running copy's launch.py, each shell's form
+        cl = str(leave.home_steps(str(pb), "uninstall", "--apply")).split("\n")
+        assert lines[-len(cl):] == ["    " + c for c in cl], err
+        assert any("launch.py" in c for c in cl) and not any(c.strip().startswith("pitboard ") for c in cl), cl
+        return
+    line = lines[-1]
+    assert line.startswith("    ") and not lines[-2].startswith("    "), err          # G6.8: the command, alone
+    line = line[4:]
+    assert line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), line
+    assert line.startswith(f"PITBOARD_HOME={shlex.quote(str(pb))} "), line
+    env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}                 # no PITBOARD_HOME, no `pitboard`, no claude
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+    assert r.returncode == 0 and not pb.exists(), (line, r.returncode, r.stdout, r.stderr)
+    assert json.loads(sp.read_text()) == {"statusLine": {"type": "command", "command": "echo mine"}}
