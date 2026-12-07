@@ -139,6 +139,8 @@ CASES = {
     "leave.py _entries raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _path_folders raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _installs raise Unread 1": READ + " (as above)",
+    "leave.py _staying raise Unread 1": "test_g18_3_p236_the_plugin_cache_on_every_road.py::"
+                                        "test_G18_3_P236_a_plugin_list_that_cannot_be_read_is_said_for_an_unmarked_folder",
     "leave.py listed_after raise Unread 1": READ + " (as above)",
     "leave.py folder_undo raise NoRecord 1": READ + " (as above)",
     "leave.py _original_from_wrapper raise Unread 1": READ + " (as above)",
