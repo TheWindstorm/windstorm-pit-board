@@ -453,6 +453,7 @@ HOME_PLACES = tuple(p.replace("/", os.sep) for p in (
     "Library/pnpm", ".local/share/pnpm", ".asdf/shims", ".nix-profile/bin", "n/bin"))
 HOME_VERSIONS = os.path.join(".local", "share", "claude", "versions")      # each entry is the program itself
 HOME_NODES = os.path.join(".nvm", "versions", "node")                      # each entry is a node with its own bin/
+WINDOWS = os.name == "nt"
 SYSTEM_PLACES = ("/usr/local/bin", "/usr/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin")
 # Claude Code sets both for what it runs. CLAUDE_CODE_SESSION_ID is on launch.NAMES. CLAUDECODE is not, and no check of
 # the names the code reads sees it here: launch.keep_named() keeps aside the whole environment it was handed and drops
@@ -519,6 +520,19 @@ def _path_folders():
     return [d if os.path.isabs(d) else os.path.join(here, d) if d else here for d in path.split(os.pathsep)]
 
 
+def _program_names():
+    """P197: the names Claude Code's program has at an install place on this system. Off Windows: claude. On Windows:
+    claude.exe and claude.cmd, in the order the person's PATHEXT gives them, and Windows' own order (.exe, then .cmd)
+    for any it does not name. A file named claude with no extension at a place there is a script for another shell
+    (npm puts one beside claude.cmd), which PowerShell and Command Prompt cannot run as printed: not taken. The
+    installer's versions entries are the program itself and are looked at by their own names."""
+    if not WINDOWS:
+        return ("claude",)
+    named = ((person_env() or os.environ).get("PATHEXT") or "").split(";")
+    order = [e.strip().lower() for e in named if e.strip().lower() in (".exe", ".cmd")]
+    return tuple("claude" + e for e in dict.fromkeys(order + [".exe", ".cmd"]))
+
+
 def in_session():
     """P58: the name that says this command runs inside a Claude Code session, or None."""
     handed = person_env() or {}
@@ -539,10 +553,12 @@ def claude_place():
     except Unread as e:
         folders, why = [], why or str(e)
     folders += [os.path.join(here, d) for d in HOME_PLACES] + list(SYSTEM_PLACES)
-    places = [os.path.join(d, "claude") for d in dict.fromkeys(folders)]
-    for tree, tail in ((HOME_VERSIONS, ()), (HOME_NODES, ("bin", "claude"))):
+    names = _program_names()
+    places = [os.path.join(d, n) for d in dict.fromkeys(folders) for n in names]
+    for tree, tails in ((HOME_VERSIONS, [()]), (HOME_NODES, [("bin", n) for n in names])):
         try:
-            places += [os.path.join(here, tree, n, *tail) for n in reversed(_entries(os.path.join(here, tree)))]
+            places += [os.path.join(here, tree, e, *tail) for e in reversed(_entries(os.path.join(here, tree)))
+                       for tail in tails]
         except Unread as e:
             why = why or str(e)
     for place in places:
