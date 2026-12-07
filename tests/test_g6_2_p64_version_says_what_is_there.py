@@ -386,6 +386,26 @@ def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never
     check(faults)
 
 
+
+@pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 0")
+@pytest.mark.parametrize("sub", ["board", "status"])
+def test_G6_2_P234_no_version_and_its_words_not_readable_is_one_line_never_a_traceback(world, sub):
+    """P234 (P232's room, the skill's owner 2026-12-07): the launcher's words for "no installed version found" live in
+    the leave.py beside it, loaded only when said. That branch runs when something is already wrong, so a leave.py
+    that cannot be read there gets one line of the launcher's own: what it could not read, by its full path, and the
+    one next step, never a traceback."""
+    home, pb, ver, reg = world
+    reg.unlink()                                                     # no plugin list: no installed version found
+    leave_py = pb / "pitboard" / "leave.py"
+    give_back = unreadable(leave_py)
+    try:
+        r = by_copy(home, sub, stdin="{}")
+    finally:
+        give_back()
+    want = (f"pitboard: no installed version found, and could not read {leave_py} (PermissionError); nothing run\n"
+            "  to put it back, install Pit Board again: claude plugin install windstorm-pit-board@thewindstorm\n")
+    assert (r.returncode, r.stdout, r.stderr) == (1, "", want), r.stderr[-400:]
+
 BY_HAND = [u for u in UNREADABLE if u[2] == NO_FOLDER]
 
 

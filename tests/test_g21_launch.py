@@ -226,6 +226,29 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     assert len(src.splitlines()) < 510
 
 
+def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
+    """P232, P234: the 510 line is a compile cost, so each leg says what compiling the launcher costs there, as a
+    warning in the run's log (the Windows legs among them: owed before 0.1.6's tag). The measure: CPU time of 100
+    compiles in a row, divided by 100, the median of 3 such runs. A run of 100 and not one compile at a time,
+    because Windows' CPU clock moves in steps of about 15.6 ms, more than one compile takes."""
+    import platform
+    import statistics
+    import time
+    import warnings
+    with open(L.__file__, encoding="utf-8") as f:
+        src = f.read()
+    per = []
+    for _ in range(3):
+        t = time.process_time()
+        for _ in range(100):
+            compile(src, L.__file__, "exec")
+        per.append((time.process_time() - t) / 100)
+    ms = statistics.median(per) * 1000
+    warnings.warn(f"launch.py compile: {ms:.2f} ms of CPU at {len(src.splitlines())} lines "
+                  f"(Python {platform.python_version()}, {sys.platform})")
+    assert ms > 0
+
+
 def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):
     """P37 (the family's rule 23): the version folder is Claude Code's. A command, a hook and the status line run
     through the launcher, as Claude Code and the person run them, leave no __pycache__ in it or in the home."""

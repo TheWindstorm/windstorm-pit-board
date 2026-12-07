@@ -180,33 +180,39 @@ def code_unreadable(folder):
     and folder in it, and a deny on listing its parent: CI's runner and an elevated account have the backup privilege
     on, which lets a look at a folder (os.stat, os.listdir) past both, while opening a file to read is refused. No
     entry holds READ_CONTROL or WRITE_DAC (one that does blocks its own removal), and the parent's is given back
-    first. The give-back reads the result: every file readable again, and on Windows no deny entry left."""
+    first. The give-back is registered before the first change, so a planting that fails half way is undone too, and
+    it reads the result: every file readable again, and on Windows no deny entry left. A folder a test moved away is
+    not given back (as unreadable())."""
     folder = os.fspath(folder)
     parent = os.path.dirname(folder)
     files = [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs]
-    if os.name != "nt":
-        modes = [(p, os.stat(p).st_mode & 0o7777) for p in files]
-        for p, _ in modes:
-            os.chmod(p, 0o000)
-        undo = lambda: [os.chmod(p, m) for p, m in modes]                     # noqa: E731
-    else:
-        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(CI)(RD,RA,REA)"], check=True, capture_output=True)
-        subprocess.run(["icacls", parent, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+    modes = [(p, os.stat(p).st_mode & 0o7777) for p in files]
 
-        def undo():
-            for p in (parent, folder):                                         # the parent first
-                subprocess.run(["icacls", p, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
-            r = subprocess.run(["icacls", parent, "/T"], capture_output=True, text=True, errors="replace")
-            assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folders"
+    def undo():
+        if os.name != "nt":
+            for p, m in modes:
+                os.chmod(p, m)
+            return
+        for p in (parent, folder):                                             # the parent first
+            subprocess.run(["icacls", p, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+        r = subprocess.run(["icacls", parent, "/T"], capture_output=True, text=True, errors="replace")
+        assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folders"
 
     def give_back():
         if give_back in _UNREADABLE:
             _UNREADABLE.remove(give_back)
-            undo()
-            for p in files:
-                with open(p, "rb"):
-                    pass
+            if os.path.lexists(folder):                                        # a test may have moved it away
+                undo()
+                for p in files:
+                    with open(p, "rb"):
+                        pass
     _UNREADABLE.append(give_back)
+    if os.name != "nt":
+        for p in files:
+            os.chmod(p, 0o000)
+    else:
+        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(CI)(RD,RA,REA)"], check=True, capture_output=True)
+        subprocess.run(["icacls", parent, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
     return give_back
 
 
