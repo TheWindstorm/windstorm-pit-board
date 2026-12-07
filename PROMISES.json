@@ -2897,7 +2897,7 @@
    "seen": "2026-12-07, on the same laptop at the same head, by the road P235's line hands the person (Claude Code's `plugin uninstall` typed first, then `uninstall --apply`): Claude Code 2.1.336 took the plugin off its list and kept its cache folder of Pit Board's code (plugins\\cache\\thewindstorm\\windstorm-pit-board\\0.1.6, marked .orphaned_at). The second `--apply` found no plugin on the list, so its census had no line for that folder (the line is written only when Pit Board runs claude plugin uninstall itself), and it ended: \"Pit Board's own files are removed. Whatever it has to leave, it names with the reason.\" Pit Board's code stayed on the account, not named. A false last line, on a road Pit Board itself hands the person.",
    "promise": "Whatever road took the plugin off (Pit Board's own call to Claude Code, or the line it handed the person, typed first), the uninstall names every version folder of Pit Board's code that Claude Code keeps in its plugin cache, with its .orphaned_at mark when it has one, as Claude Code's to clean up; and its last lines never say that Pit Board's files are removed while such a folder is kept unnamed.",
    "proof_needed": "CI read by test name on every leg: the plugin taken off first by the person's road, with a cache folder kept (marked .orphaned_at, and not marked); the census names the folder and the last lines say what was kept; the test seen red first. Then the same road on the Windows test laptop.",
-   "test": "",
+   "test": "test_G18_3_P236_the_persons_road_names_each_folder_claude_code_kept",
    "proven": "",
    "issue": 365
   },
