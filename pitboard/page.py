@@ -442,12 +442,20 @@ def door():
     if behind() and not rebuild_quietly():
         old = age_text()
         note = (f"asks page not written anew, {old} old" if old else
-                "asks page could not be looked at: pitboard page" if seen()[1] else
-                "asks page not written: pitboard page")
+                _page_step("asks page could not be looked at") if seen()[1] else
+                _page_step("asks page not written"))
     n = len(strangers()) if note is None else 0
     if n:
-        note = f"{n} entr{'y' if n == 1 else 'ies'} beside the asks page not known as Pit Board's own: pitboard page"
+        note = _page_step(f"{n} entr{'y' if n == 1 else 'ies'} beside the asks page not known as Pit Board's own")
     return (url() if written() is not None else None), note
+
+
+def _page_step(head):
+    """P200: a door's note with the page's step, by the status line's rule (on Windows ruling B: PowerShell's whole
+    line where it fits, else the pointer; a Windows terminal has no bare `pitboard`)."""
+    if os.name == "nt":
+        return leave.launcher_step(head, "page", store.home())
+    return head + ": pitboard page"
 
 
 TMUX_LINE = 'set -as terminal-features ",*:hyperlinks"'

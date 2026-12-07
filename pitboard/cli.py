@@ -962,7 +962,12 @@ def _unread(out, why):
     """P66: the status line's answer for a read that could not be made: said, with the one command that says more
     (`version` names what and where), never nothing and never kept for the wrapper. `status --json` says ok false,
     and null for the asks and their ids, never an empty list. The exit stays 0: the wrapper shows what was printed."""
-    out.message = f"Pit Board could not read its asks ({why})" + launch._copy_cmd("version")
+    head = f"Pit Board could not read its asks ({why})"
+    if os.name == "nt":                                       # P200: the status line's step by ruling B
+        from . import leave
+        out.message = leave.launcher_step(head, "version", store.home())
+    else:
+        out.message = head + launch._copy_cmd("version")
     out.ids, out.asks, out.ok, out.data = None, None, False, {"could_not_read": why}
     return out
 

@@ -464,7 +464,7 @@ def main(argv=None):
                 _log(argv[1] if len(argv) > 1 else "hook", "launcher could not read " + unread + "; nothing run")
                 return 0
             if argv[:1] == ["status"]:                 # plan 1.31: an error is never shown as nothing (rule 6)
-                sys.stdout.write("Pit Board cannot read its files" + _copy_cmd("version"))
+                sys.stdout.write(_step("Pit Board cannot read its files", "version"))
                 return 0
             sys.stderr.write("pitboard: could not read {}; nothing run\n".format(unread))
             return 1
@@ -476,7 +476,7 @@ def main(argv=None):
                 _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
             return 0
         if removed and argv[:1] == ["status"]:
-            sys.stdout.write(REMOVED + _copy_cmd("uninstall"))
+            sys.stdout.write(_step(REMOVED, "uninstall"))
             return 0
         if gone(rows):                                     # P64: said as that, with the one next step
             sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
