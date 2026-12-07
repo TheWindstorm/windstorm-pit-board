@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from conftest import NO_CLAUDE_PATH, native
+from scratch import scratch_env
 from pitboard import cli, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
@@ -352,7 +353,7 @@ def test_G18_3_P58_the_launcher_drops_the_name_and_the_leave_still_sees_the_sess
             "__main__.HANDED = launch.HANDED\n"
             "assert 'CLAUDECODE' not in os.environ\n"
             "sys.exit(leave.main(['--apply']))\n")
-    env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}
+    env = scratch_env({"HOME": str(home), "PATH": NO_CLAUDE_PATH})                                  # P233
     for extra, want in (({"CLAUDECODE": "1"}, L.INCOMPLETE), ({"CLAUDE_CODE_SESSION_ID": "s-1"}, L.INCOMPLETE), ({}, 0)):      # last: without it the leave is whole
         r = subprocess.run([sys.executable, "-B", "-c", code],
                            capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env={**env, **extra})

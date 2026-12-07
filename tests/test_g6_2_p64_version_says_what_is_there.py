@@ -27,6 +27,7 @@ import sys
 import pytest
 
 from conftest import IS_ROOT
+from scratch import scratch_env
 
 import winform as W
 from pitboard import cli, launch, stablecopy, winline
@@ -75,7 +76,7 @@ def by_code(*argv):
 
 def by_copy(home, *argv, stdin=""):
     """The command by the home's launcher copy: what a person types, and what the status line runs."""
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1"}
+    env = scratch_env({"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1"})       # P233
     return subprocess.run([sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), *argv],
                           input=stdin, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)   # it writes UTF-8 (P195)
 

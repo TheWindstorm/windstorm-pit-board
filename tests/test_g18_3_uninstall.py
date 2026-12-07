@@ -19,6 +19,7 @@ import threading
 import pytest
 
 from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
+from scratch import scratch_env
 from claude_list import LIST, found_only
 import winform as W
 from pitboard import cli, leave as L
@@ -493,7 +494,7 @@ def test_G18_3_folder_alone_leaves_the_rest(world, folder):
 def _scrubbed(home):
     """A clean environment: no PITBOARD_HOME, no `claude` on the PATH. A shifted-clock run (the family's rule 25)
     hands on its two variables, so the programs started here read the shifted clock too."""
-    env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}
+    env = scratch_env({"HOME": str(home), "PATH": NO_CLAUDE_PATH})                                  # P233
     env.update({k: os.environ[k] for k in ("LD_PRELOAD", "SHIFT_SECONDS") if k in os.environ})
     return env
 

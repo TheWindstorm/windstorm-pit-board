@@ -2848,6 +2848,19 @@
    "proven": "",
    "issue": 355,
    "proof_needed": "A test for each of the three roads, seen red on the code before the change; the launcher's compile time measured before and after on Linux and Windows."
+  },
+  {
+   "id": "P233",
+   "codon": "G20.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-06 (run 47702667270, the Windows tail read by cause) and 2026-12-07 (run 47818932285) on CI's Windows leg with Python 3.9: tests that started Pit Board's launcher, or Python, with a scratch environment of a few names (HOME, PATH, sometimes NO_COLOR) got `Fatal Python error: _Py_HashRandomization_Init: failed to get random numbers` and exit 1 before any of Pit Board's code ran. Python 3.9 on Windows needs SYSTEMROOT to start; 3.13 starts without it. 19 tests red on the 3.9 leg for this cause alone (13 in test_g6_2_p64, 5 in test_g18_3_uninstall, 1 in test_g18_3_p58), and P231's P64 status line test joined them. A fault found on Windows, in the tests only: the product builds no scratch environment.",
+   "promise": "A scratch environment the tests hand a child process holds what Windows' Python needs to start (scratch.scratch_env: SYSTEMROOT on Windows, never replacing a name the test set; elsewhere the environment as it is), so a test of what Pit Board prints never reads Python's own start-up error instead. A test starts Python with it on every leg.",
+   "test": "test_G20_2_P233_a_python_started_with_a_scratch_env_runs_its_first_line",
+   "proven": "",
+   "issue": 357,
+   "proof_needed": "CI on the Windows 3.9 leg, read by test name: each of the 20 tests red for this cause passes; the test seen red there first with the helper left out."
   }
  ],
  "declined": [
