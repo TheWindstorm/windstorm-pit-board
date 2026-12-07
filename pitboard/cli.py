@@ -803,7 +803,7 @@ def cmd_board(args):
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     note = timefmt.zone_note(ctx.cfg["display_tz"])
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
-        text += "\n" + contract.shown("\n".join(render.wrap(note, width)))
+        text += "\n" + contract.shown("\n".join(render.wrap_whole(note, width)))   # MUTANT P230: broken anywhere
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True
     return out
