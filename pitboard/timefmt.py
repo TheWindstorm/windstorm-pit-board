@@ -230,7 +230,11 @@ def zone(name=None):
         source = _windows_source()
         if source is not None:
             return WindowsZone(source)
-    return LocalClock()
+    dst = time.daylight and time.localtime().tm_isdst   # MUTANT P229: one offset, read at start, for every date
+    offset = -(time.altzone if dst else time.timezone)
+    abbr = time.tzname[1 if dst else 0] or None
+    return timezone(timedelta(seconds=offset), abbr) if abbr and abbr[0].isalpha() else \
+        timezone(timedelta(seconds=offset))
 
 
 def label(dt):
