@@ -174,7 +174,7 @@ def zone(name=None):
         z = _zoneinfo(sysname) if sysname else None
     if z is not None:
         return z
-    if sys.platform == "win32":
+    if sys.platform == "win32" and name is None:   # MUTANT: a named zone not read falls to a fixed offset
         source = _windows_source()
         if source is not None:
             return WindowsZone(source)
