@@ -2268,7 +2268,7 @@
    "promise": "On Windows, each time is shown at the offset that held on its own date, across a change to or from daylight saving time, with TZ honoured when it is set, and the zone is named in the form used elsewhere (ET) where the zone is known, else by its offset from UTC (UTC-5), as G4.5 says. A test on the Windows leg with TZ not set shows a time from each side of a daylight saving change at its own offset, and one with TZ set honours it, seen red first.",
    "test": "test_G4_5_P185_issue_252_on_windows_each_time_is_shown_at_its_own_dates_offset",
    "test_on": {"win32": "test_G4_5_P185_on_windows_itself_kernel32_shows_each_time_at_its_own_dates_offset"},
-   "proven": "",
+   "proven": "Seen 2026-12-07 on Windows 11 (26300), under a test account on a laptop of ours, zone Eastern Standard Time with TZ not set, Python 3.14.2, Pit Board 0.1.6 at 082640d installed by the README's road from windows-0-1-6 (log sha256 cb761a826a94fa30, part s3-items.log 06f19073ffdd078e): two asks with deadlines 2027-03-13T17:00Z and 2027-03-15T16:00Z, on each side of the change to daylight saving time on 2027-03-14, each shown by show as 12:00 PM ET on its own date (Mar 13 12:00 PM ET, Mar 15 12:00 PM ET); the board's line cut the date at its width. On GitHub's Windows runner at 082640d (run 47884292761), test_on's test_G4_5_P185_on_windows_itself_kernel32_shows_each_time_at_its_own_dates_offset PASSED on Python 3.9 (job 146857066489) and 3.13 (job 146857066523); the row's test PASSED on the Linux and macOS legs.",
    "issue": 252
   },
   {
@@ -2913,6 +2913,19 @@
    "test": "",
    "proven": "",
    "issue": 366
+  },
+  {
+   "id": "P238",
+   "codon": "G7.0",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read, not yet seen: Claude Code's hooks documentation says a hook command runs in sh -c on macOS and Linux, in Git Bash on Windows, and in PowerShell when Git Bash is not installed. Every command in hooks/hooks.json is written in sh and sets no shell, so on Windows with no Git Bash it would run in PowerShell, where sh's words do not run. Two sittings on the Windows test laptop (2026-12-03, and 2026-12-07 at 082640d with Claude Code 2.1.336) set CLAUDE_CODE_GIT_BASH_PATH to a file that is not there: SessionStart and UserPromptSubmit still ran and answered, but Git for Windows stayed installed at its own place, and neither run showed which shell ran them. A world with no Git Bash has not been seen.",
+   "promise": "On Windows with no Git Bash installed, where Claude Code runs hook commands in PowerShell, each of Pit Board's hooks runs and does its work (the session start's reminder, the prompt hook's answer), or Pit Board says plainly, in setup and in the README, that Git for Windows is needed and names the one step; never a hook that fails at every turn in silence.",
+   "proof_needed": "The first stock Windows 11 virtual machine with no Git for Windows: a session start's reminder and an answer taken by the prompt hook, with the shell that ran each hook shown by the hook itself. On the Windows test laptop, which has Git Bash, a hook that reports its shell is a sighting of the Git Bash road only and is written as that.",
+   "test": "",
+   "proven": "",
+   "issue": 367
   }
  ],
  "declined": [
