@@ -734,27 +734,39 @@ def test_G21_14_the_version_after_needs_proof_on_a_real_machine():
 
 
 def test_G21_14_P74_a_proven_line_that_still_owes_part_is_not_proof():
-    """P74: the gate after a release reads proof_owed. The file's own rows first: none past due owes unseen, and the
-    gate sees what is set on one. Then rows made here."""
+    """P74: the gate after a release reads proof_owed, in rows made here: the gate sees what is set on one of the
+    file's proven rows, and on planted rows. Whether the file's own rows past due are proven is
+    test_G21_14_the_version_after_needs_proof_on_a_real_machine's to say (it names them, and stays red until a real
+    machine has proven them), so here only what this row adds is read: the problems the file's rows already have are
+    the same before and after each plant, and each check reads what the plant adds."""
     w = _world()
-    assert unproven_problems(w) == []
-    past = next(r for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and r.get("proven"))
+    before = unproven_problems(w)
+    assert "PX" not in {r["id"] for r in w["doc"]["rows"]}         # each plant's id is one the file does not hold,
+    assert not [g for g in before if g.startswith("PX ")]         # so no line of the file's own can hide a plant's
+
+    def added(world):
+        return [g for g in unproven_problems(world) if g not in before]
+
+    past = next(r for r in w["doc"]["rows"] if _v(r["ship_in"]) < w["version"] and str(r.get("proven") or "").strip()
+                and not str(r.get("proof_owed") or "").strip() and not filed(r))
+    assert not [g for g in before if g.startswith(past["id"] + " ")]
     p = copy.deepcopy(w)
     next(r for r in p["doc"]["rows"] if r["id"] == past["id"])["proof_owed"] = "the Mac half"
-    got = unproven_problems(p)
+    got = added(p)
     assert len(got) == 1 and got[0].startswith(past["id"] + " ") and "the Mac half" in got[0], got
     for word in ("", "  ", None):                                 # nothing owed
-        assert unproven_problems(_planted(w, proof_owed=word)) == [], word
+        assert added(_planted(w, proof_owed=word)) == [], word
     assert "PX: proof_owed, when given, is words" in whole_problems(_planted(w, proof_owed=["the Mac half"]))
     assert "PX: proof_owed, when given, is words" not in whole_problems(_planted(w, proof_owed=""))
-    got = unproven_problems(_planted(w, proven="seen on Linux", proof_owed="a round on a Mac"))
+    got = added(_planted(w, proven="seen on Linux", proof_owed="a round on a Mac"))
     assert len(got) == 1 and got[0].startswith("PX ") and "a round on a Mac" in got[0], got
-    got = unproven_problems(_planted(w, proven="", proof_owed="a round on a Mac"))
+    got = added(_planted(w, proven="", proof_owed="a round on a Mac"))
     assert len(got) == 1 and "a round on a Mac" in got[0] and "no real machine" in got[0], got
-    assert unproven_problems(_planted(w, proven="   ")) != []
-    assert unproven_problems(_planted(w, proven="Seen on Linux; not proven yet on a Mac.")) == []   # words decide nothing
+    got = added(_planted(w, proven="   "))
+    assert len(got) == 1 and got[0].startswith("PX ") and "no real machine" in got[0], got
+    assert added(_planted(w, proven="Seen on Linux; not proven yet on a Mac.")) == []   # words decide nothing
     now = ".".join(str(n) for n in w["version"])
-    assert unproven_problems(_planted(w, proof_owed="a round on a Mac", first_ship_in=now, ship_in=now)) == []
+    assert added(_planted(w, proof_owed="a round on a Mac", first_ship_in=now, ship_in=now)) == []
 
 
 def test_G21_14_P77_a_row_not_yet_built_carries_its_issue():
