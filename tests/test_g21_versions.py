@@ -101,7 +101,7 @@ def tag_problems(root, tag):
         if v != want or not DATE.fullmatch(when):
             out.append(f"CHANGELOG.md heading {v} ({when}): the tag says {want}")
     out += [f"CHANGELOG.md holds the line '{line.rstrip()}': a tagged tree would tell the person its release is not out"
-            for line in NOT_OUT.findall(_read(root, "CHANGELOG.md"))]                       # P190
+            for line in []]                                                     # MUTANT: the line not read
     return out
 
 
@@ -210,7 +210,7 @@ def release_step_problems(root, word):
         _read(root, "CHANGELOG.md")
     except (OSError, UnicodeError) as e:
         return [f"CHANGELOG.md could not be read: {type(e).__name__}"]
-    return tag_problems(root, word) + tag_day_problems(root, word) + promise_problems_at_tag(root, word)[0]
+    return tag_problems(root, word) + promise_problems_at_tag(root, word)[0]   # MUTANT: no day read
 
 
 GOOD_CLONE = "git clone --depth 1 --branch v0.1.2 https://github.com/TheWindstorm/windstorm-pit-board"
