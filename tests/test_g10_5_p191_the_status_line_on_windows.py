@@ -412,7 +412,7 @@ def test_G10_5_P191_the_line_runs_in_each_shell_with_the_segment_first(installed
 
 
 @pytest.mark.parametrize("kind,shell", SHELLS, ids=[k for k, _ in SHELLS])
-def test_G10_5_P191_a_segment_past_the_cap_is_cut_and_the_own_line_prints_alone(installed, kind, shell):
+def test_G10_5_P191_a_segment_past_the_cap_is_cut_and_the_own_line_prints_after_the_mark(installed, kind, shell):
     launch = installed["pb"] / "pitboard" / "launch.py"
     launch.write_text("import subprocess, sys, time\n"
                       "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
@@ -420,7 +420,7 @@ def test_G10_5_P191_a_segment_past_the_cap_is_cut_and_the_own_line_prints_alone(
     own_bash = OWN_BASH
     t0 = time.monotonic()
     code, out, err = redraw(installed, shell, sample(), own_bash)   # one try on purpose: the planted 30 s part is
-    assert (code, out) == (0, "mine"), (out, err)                   # cut every time, and the cut is the point
+    assert (code, out) == (0, S.NOT_READ + " · mine"), (out, err)   # cut every time, and the cut is the point (P231)
     assert time.monotonic() - t0 < 15
 
 

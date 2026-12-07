@@ -185,7 +185,7 @@ def _bare_path(tmp_path):
 def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp_path):
     """G10.5 and P52 (seen on a real Mac with neither timeout nor gtimeout: an 8 s hang held the status line 8.1 s):
     a slow, broken or half-detached Pit Board part is cut at the cap whether or not the machine has a timeout
-    program; the operator's own line prints alone."""
+    program; the operator's own line prints whole, after the wrapper's mark in the part's place (P231, G10.4)."""
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "printf 'MINE'"}})
     run("setup", "--minimal", "--apply")
@@ -196,8 +196,8 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     t = time.monotonic()
     out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
                          text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
-    assert out == "MINE"                                         # planted part is the cut; the operator's line alone
-    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # the cap held (the slow one sleeps 5 s)
+    assert out == S.NOT_READ + " · MINE"                         # planted part is the cut; P231: the mark, then the
+    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # operator's line; the cap held (the slow one sleeps 5 s)
 
 
 @pytest.mark.parametrize("before, words", [

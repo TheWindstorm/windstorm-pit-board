@@ -18,8 +18,9 @@ from . import __version__, launch, leave, stablecopy, store, winline
 
 MARK = "# pitboard-original-command: "
 _WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
-STATUS_CAP_SECONDS = 1   # G10.5: past this, the operator's own line prints alone
+STATUS_CAP_SECONDS = 1   # G10.5: past this, the mark (NOT_READ, P231) and the operator's own line
 NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
+NOT_READ = winline.NOT_READ   # P231 (G10.4): in the part's place when it ran past the cap, failed or could not start
 # P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
 CAP_RUNNER = ("import os,signal,subprocess,sys;p=subprocess.Popen(sys.argv[2:],start_new_session=True,stdout=subprocess.PIPE)\n"
               "try:\n o=p.communicate(timeout=float(sys.argv[1]))[0]\nexcept subprocess.TimeoutExpired:\n"
@@ -504,8 +505,9 @@ def sh_wrapper_text(original, home, known=True):
     Pit Board's part runs under a cap (P52): a few lines of python3, the one program Pit Board needs anyway, that start
     it in its own process group and stop the whole group at the cap, so a child it left behind cannot hold the line
     either. Before, the cap was timeout or gtimeout when either existed and none at all on a machine with neither
-    (macOS 13 as it comes), and a child left behind held the line past it. On an error or the cap only the operator's
-    line is printed (G10.4). The input is read whole, a trailing newline included (P53), and handed on to both byte for
+    (macOS 13 as it comes), and a child left behind held the line past it. P231 (G10.4): where the part's run ends other
+    than 0 (an error, the cap's 124, or 127 when it could not start), NOT_READ stands in its place, joined as a segment
+    is; a part that ends 0 and prints nothing prints nothing. The input is read whole, a trailing newline included (P53), and handed on to both byte for
     byte. P66: when Pit Board must run and the PATH holds no python3, one short line says so in the segment's place,
     never nothing (`command -v` starts no program); a kept segment that is still true is shown as before."""
     launcher = os.path.join(home, "bin", "pitboard")
@@ -521,7 +523,7 @@ def sh_wrapper_text(original, home, known=True):
         lines.append("own=")
     lines += segment_read_lines(home) + [
         f"cap() {{ python3 -I -c {shlex.quote(CAP_RUNNER)} {STATUS_CAP_SECONDS} \"$@\"; }}",
-        f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=",
+        f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=" + shlex.quote(NOT_READ),
         "[ -n \"$hit\" ] || command -v python3 >/dev/null 2>&1 || pb=" + shlex.quote(NO_PYTHON),
         "nl='\n'",
         'if [ -n "$own" ] && [ -n "$pb" ]; then',

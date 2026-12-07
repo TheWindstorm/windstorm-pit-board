@@ -29,7 +29,7 @@ import pytest
 from conftest import IS_ROOT
 
 import winform as W
-from pitboard import cli, launch, stablecopy
+from pitboard import cli, launch, stablecopy, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = cli.__version__
@@ -89,6 +89,13 @@ def unread_line(home):
     return head + " · run ~/.pitboard/bin/pitboard version"
 
 
+def gone_line(home):
+    """P231: the status line when the list names a version whose folder is gone, as its two siblings say theirs."""
+    if os.name == "nt":
+        return W.status_line(launch.GONE, home / ".pitboard", "version", cols=100)
+    return launch.GONE + " · run ~/.pitboard/bin/pitboard version"
+
+
 def first(out):
     return (out.splitlines() or [""])[0]
 
@@ -143,6 +150,20 @@ def test_P64_the_folder_gone_and_the_row_left_the_launcher_copy_says_it_and_runs
         if REMOVED in r.stdout + r.stderr:
             faults.append(f"{cmd}: said as Claude Code's own uninstall")
     check(faults)
+
+
+def test_G10_4_P231_P64_the_folder_gone_the_status_line_names_it_and_its_step_never_the_mark(world):
+    """P231 (G10.4): a cause Pit Board can name is named on the status line, beside its two siblings (files it cannot
+    read, removed by Claude Code): the line, exit 0, nothing on the error stream; never the wrapper's general mark. Its
+    step, `pitboard version`, names the version and the one next step (the test above)."""
+    home, pb, ver, reg = world
+    os.rename(ver, home / "the-version-folder-moved-away")
+    r = by_copy(home, "status", stdin='{"session_id": "s-p231"}')
+    assert (r.returncode, r.stdout, r.stderr) == (0, gone_line(home), ""), r
+    assert len(launch.GONE) == 36 and launch.GONE.isascii(), launch.GONE
+    assert winline.NOT_READ not in r.stdout and REMOVED not in r.stdout
+    r = by_copy(home, "version")
+    assert r.returncode == 1 and f"names {V} and its folder is gone" in r.stderr and r.stderr.endswith(f"{STEP}\n"), r
 
 
 @pytest.mark.parametrize("scope", ["local", "project"])

@@ -2819,6 +2819,22 @@
    "test": "test_G4_5_P230_when_tz_is_set_the_board_shows_its_zone",
    "proven": "",
    "issue": 341
+  },
+  {
+   "id": "P231",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in the code (pitboard/setup.py, sh_wrapper_text: the part's capped run `|| pb=`; pitboard/winline.py, main: `pb = _trim(got) if code == 0 else b\"\"`) and on the project's CI: where Pit Board's part ran past the 1 s cap, failed, or could not be started, both wrappers printed the person's own line alone, the same as a part that read and found nothing open. The plan said so on purpose (G10.4: any error prints nothing). Shown by two tests, each red once on a tree that was right and passed on its next run: the P217 redraw with Python in Git Bash on the Windows leg (Python 3.13, run 47795733655, job 146548891048) and the P66 \"python3 back\" redraw on the macOS leg (Python 3.9, run 47803536288, job 146575447242): each the person's own line alone, no Pit Board part, no error. FALSE: a part that vanished read as nothing waiting. Timed the same day on a Windows 11 test laptop (Intel N150, Python 3.14.2), idle, with the cap lifted in a scratch copy: Pit Board's part took 0.891 s on the first redraw of a new home in Git Bash and 0.772 s in Windows PowerShell, 0.45 s to 0.62 s after; none past the cap. A busy machine was not timed.",
+   "promise": "The status line never breaks and never lies: the person's own line is printed whole; where Pit Board's part cannot be shown (past the cap, or its run failed), the wrapper prints the mark `Pit Board: not read this time` in its place, joined exactly as a segment is, in each shell; a part that read and found nothing open prints nothing. The mark is the wrapper's own text, needs no Python, and is never kept as a segment, so the next redraw runs Pit Board again. The mark is only for a cause Pit Board cannot name: the three causes it names keep their own line, each with its step, never the mark: `Pit Board cannot read its files`, `Pit Board was removed by Claude Code`, and `Pit Board's installed folder is gone` (the plugin list names a version whose folder is gone, P64; its step `pitboard version`); the no-Python lines (P66, P217) stand as they are. The README says: if the line keeps showing the mark, run `pitboard board` to see why.",
+   "test": "test_G10_4_P231_a_part_past_the_cap_failed_or_not_there_shows_the_mark_where_a_segment_stands",
+   "test_on": {
+    "win32": "test_G10_4_P231_on_windows_a_part_past_the_cap_failed_or_not_there_shows_the_mark_where_a_segment_stands"
+   },
+   "proven": "",
+   "proof_owed": "Before 0.1.6's tag, on the Windows test laptop with a Claude Code session running beside it: the redraws timed, the first after a fresh login included, and a planted slow part shown as the mark. While that session cannot be had: the same under a planted load on the same account (as many busy processes as cores, and one Python start each second), written as seen under a planted load, not beside a running Claude Code session, which needs the skill's owner's word.",
+   "issue": 350
   }
  ],
  "declined": [

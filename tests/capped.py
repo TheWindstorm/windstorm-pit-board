@@ -22,16 +22,30 @@ def said(what, times):
                   f"its cap; times {', '.join(f'{x:.2f} s' for x in times)}")
 
 
+def shows_mark(out):
+    """P231: does what a redraw printed hold the wrapper's mark for a part it could not show? `out` is what the test's
+    call returns: text, bytes, a completed run (its stdout), or a tuple or list holding any of these."""
+    if isinstance(out, str):
+        return S.NOT_READ in out
+    if isinstance(out, (bytes, bytearray)):
+        return S.NOT_READ.encode("ascii") in out
+    if isinstance(out, (tuple, list)):
+        return any(shows_mark(x) for x in out)
+    stdout = getattr(out, "stdout", None)
+    return stdout is not None and shows_mark(stdout)
+
+
 def again_while_cut(call, has_part):
-    """`call()` makes one whole redraw and returns what it printed. It is made again only while that lacks Pit Board's
-    part (`has_part` says) AND the call took the cap's time. Returns the last thing printed: the test's own
-    assertions decide on it. After TRIES calls that were all cut, it fails with each try's time."""
+    """`call()` makes one whole redraw and returns what it printed. It is made again only while it was cut: it lacks
+    Pit Board's part (`has_part` says) or shows the wrapper's mark for a part it could not show (P231), AND the call
+    took the cap's time. Returns the last thing printed: the test's own assertions decide on it. After TRIES calls
+    that were all cut, it fails with each try's time."""
     times = []
     for _ in range(TRIES):
         t = time.monotonic()
         out = call()
         times.append(time.monotonic() - t)
-        if has_part(out):
+        if has_part(out) and not shows_mark(out):
             if len(times) > 1:
                 said("part printed", times)
             return out

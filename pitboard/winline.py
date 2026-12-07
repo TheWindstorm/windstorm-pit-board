@@ -16,7 +16,9 @@ What it does, in order, as the sh wrapper:
    under a cap of STATUS_CAP_SECONDS (P52), in a Windows job object that is closed at the cap with every process in
    it, so a child left behind cannot hold the line either; no console control event is ever sent (W-KILL);
 4. prints the segment first: before a one-line status line, joined with " · ", or on its own line above one of
-   several lines (G10.5). On an error or the cap only the person's own line is printed (G10.4).
+   several lines (G10.5). Where Pit Board's part cannot be shown (past the cap, its run failed, or it could not be
+   started), NOT_READ stands in its place, joined the same way (G10.4, P231); a part that read and found nothing
+   open prints nothing.
 """
 import ntpath
 import os
@@ -28,6 +30,7 @@ import threading
 import time
 
 STATUS_CAP_SECONDS = 1
+NOT_READ = "Pit Board: not read this time"   # P231 (G10.4): the wrapper's own mark, never kept as a segment
 SEG_MARK = "pitboard-seg 1"
 _SID_OK = re.compile(r"[a-z0-9-]+")
 _SID_KEY, _NAME_KEY = '"session_id":"', '"session_name":"'
@@ -357,7 +360,7 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
         code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],
                            data, env=env)
-        pb = _trim(got) if code == 0 else b""
+        pb = _trim(got) if code == 0 else NOT_READ.encode("ascii")   # P231: a cut or a failure is said, never nothing
     out.write(join(own, pb))
     out.flush()
     return 0

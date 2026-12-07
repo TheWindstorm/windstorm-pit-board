@@ -124,9 +124,14 @@ def _removed(w):
     (w.claude / "plugins" / "installed_plugins.json").write_text('{"version": 2, "plugins": {}}')
 
 
+def _gone(w):
+    shutil.rmtree(w.installed[-1][1]["installPath"])     # P64: the list's row left, its version folder gone
+
+
 STATUS_ROADS = {
     "files unread": (_unreadable, "Pit Board cannot read its files", "version"),
     "removed by claude code": (_removed, REMOVED, "uninstall"),
+    "installed folder gone": (_gone, "Pit Board's installed folder is gone", "version"),   # P231 (G10.4)
 }
 
 

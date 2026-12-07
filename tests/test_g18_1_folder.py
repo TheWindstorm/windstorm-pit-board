@@ -14,7 +14,7 @@ import pytest
 from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
-from pitboard import cli, folder as F, setup as S
+from pitboard import cli, folder as F, launch as L, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = F.PLUGIN
@@ -319,7 +319,10 @@ def test_G18_1_folder_names_a_key_github_refused():
 def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp_path, monkeypatch, name):
     """P99 on the one-folder road: with a Pit Board home whose path holds a space, a percent sign, a dollar sign, a
     quote of either kind or a backslash, the folder's statusLine.command is one shell word. Run the way Claude Code
-    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out."""
+    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out.
+    In this world the plugin list names a version whose folder is gone (P64), so Pit Board's part says so, with its
+    step to the home's own copy, quoted as one word (P231, G10.4): a cause it can name, never nothing and never the
+    wrapper's general mark."""
     home, pb, lane = world
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "printf mine"}}')
     other = str(tmp_path / name)
@@ -331,7 +334,8 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     cmd = json.loads(ls_of(lane).read_text())["statusLine"]["command"]
     r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
                        cwd=str(lane), env={"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other})
-    assert (r.returncode, r.stdout, r.stderr) == (0, b"mine", b"")
+    step = " · run '" + os.path.join(other, "bin", "pitboard").replace("'", "'\\''") + "' version"
+    assert (r.returncode, r.stdout, r.stderr) == (0, (L.GONE + step + " · mine").encode(), b"")
     assert "   set statusLine.command to the wrapper, as one word\n   the wrapper: " in out
     assert S.leave.reads_as(cmd, os.path.join(other, "statusline.sh")) is True
     monkeypatch.delenv("PITBOARD_HOME")                 # the undo reads the home from the record

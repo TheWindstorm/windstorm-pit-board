@@ -88,7 +88,7 @@ def _claude_dir():
 
 
 UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not make, as (path, error name)
-REMOVED = "Pit Board was removed by Claude Code"
+REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed folder is gone"    # GONE: P231 (P64)
 NOT_HERE = ("pitboard: setup: nothing run: Claude Code has no installed version of Pit Board ({}). Nothing changed.\n"
             "  to install it:\n    claude plugin marketplace add TheWindstorm/windstorm-pit-stop\n"       # P63: the
             "    claude plugin install windstorm-pit-board@thewindstorm\n"                # README's two lines
@@ -475,8 +475,8 @@ def main(argv=None):
             if removed:
                 _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
             return 0
-        if removed and argv[:1] == ["status"]:
-            sys.stdout.write(_step(REMOVED, "uninstall"))
+        if argv[:1] == ["status"] and (removed or gone(rows)):     # P231 (G10.4): a cause it can name, never the mark
+            sys.stdout.write(_step(REMOVED, "uninstall") if removed else _step(GONE, "version"))   # version: P64's step
             return 0
         if gone(rows):                                     # P64: said as that, with the one next step
             sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"

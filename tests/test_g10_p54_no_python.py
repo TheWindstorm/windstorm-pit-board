@@ -271,8 +271,8 @@ def test_G10_5_P54_an_input_of_the_same_time_as_the_file_counts_as_changed(world
 def test_G10_5_P54_a_run_cut_at_the_cap_keeps_no_segment_and_the_next_redraw_runs_pit_board_and_keeps_it(world):
     """P52 with P54, seen a third time on 2026-11-26, on main (CI's Mac leg): a first run of Pit Board that took
     longer than the cap kept no segment, and a test that wanted the segment from that one redraw was red on a right
-    tree. Here the run is held past the cap by a slow shim: that redraw prints the person's own line alone and keeps
-    no segment; the next redraw runs Pit Board again and keeps it. Then the same once more through the tests' own
+    tree. Here the run is held past the cap by a slow shim: that redraw prints the wrapper's mark (P231) and the
+    person's own line, and keeps no segment; the next redraw runs Pit Board again and keeps it. Then the same once more through the tests' own
     helper, so its second try runs in every suite run, and is said. No part leans on a run that is not held ending
     inside the cap: the redraw after the held one goes through the helper too, and the warning may name any try."""
     s = world["home"] / ".claude" / "settings.json"
@@ -287,7 +287,7 @@ def test_G10_5_P54_a_run_cut_at_the_cap_keeps_no_segment_and_the_next_redraw_run
     out, starts = redraw(world, data)                                       # one try on purpose: the cut is the point
     took = time.monotonic() - t
     assert held.exists() and "python3" in starts, starts                    # Pit Board was started, and held
-    assert out == b"MINE" and not segfile(world).exists(), out              # the person's own line alone, no segment
+    assert out == (S.NOT_READ + " · MINE").encode() and not segfile(world).exists(), out   # the mark, no segment
     assert S.STATUS_CAP_SECONDS <= took < S.STATUS_CAP_SECONDS + 5, took    # cut at the cap, long before the hold ends
     out, starts = kept(world, data)                                         # the next redraw runs Pit Board again
     assert "python3" in starts and segfile(world).exists(), starts
@@ -362,13 +362,13 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
 
 
 @NOT_ON_WINDOWS_SH
-def test_G10_5_P54_a_pit_board_that_fails_shows_nothing_of_its_own_and_keeps_no_file(world):
+def test_G10_5_P54_a_pit_board_that_fails_shows_the_mark_and_keeps_no_file(world):
     s = world["home"] / ".claude" / "settings.json"
     d = json.loads(s.read_text())
     assert d["statusLine"]["command"] == str(world["pb"] / "statusline.sh")
     (world["pb"] / "bin" / "pitboard").write_text("#!/bin/sh\ncat >/dev/null\nexit 3\n")
     out, starts = redraw(world, fixture("name-1.json"))                    # one try on purpose: a planted failing
-    assert out == b"" and not segfile(world).exists()                       # part is what this test reads
+    assert out == S.NOT_READ.encode() and not segfile(world).exists(), out  # part is what this test reads (P231)
 
 
 def test_G10_5_P54_the_name_is_one_text_the_wrapper_cut_and_a_rename_after_an_escaped_quote_is_seen(world):
