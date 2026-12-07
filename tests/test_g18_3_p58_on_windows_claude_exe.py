@@ -119,6 +119,15 @@ def test_G18_3_P197_with_windows_stood_in_pathext_orders_the_names(tmp_path, mon
     assert L.claude_place() == (str(home / ".local" / "bin" / first), None)
 
 
+@pytest.mark.parametrize("pathext", [None, ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC;.CPL"])
+def test_G18_3_P197_with_windows_stood_in_the_versions_entry_alone_is_found(tmp_path, monkeypatch, pathext):
+    """The installer's versions entry with nothing at any place (claude.exe moved aside, nothing on PATH): the entry is
+    still Claude Code's program and is named (P235 words the line that runs it)."""
+    home = _stood_in(tmp_path, monkeypatch, True, pathext)
+    entry = _program(home / ".local" / "share" / "claude" / "versions" / "2.1.336")
+    assert L.claude_place() == (entry, None)
+
+
 def test_G18_3_P197_with_windows_stood_in_claude_cmd_alone_is_found(tmp_path, monkeypatch):
     home = _stood_in(tmp_path, monkeypatch, True)
     cmd = _program(home / ".npm-global" / "bin" / "claude.cmd")
