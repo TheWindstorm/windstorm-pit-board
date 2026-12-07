@@ -62,9 +62,9 @@ claude plugin update windstorm-pit-board@thewindstorm
 
 For a one-folder install, run the second line in that folder with `--scope local`. The next session start uses the new version; `pitboard version` shows which one runs.
 
-**Back to 0.1.4 or 0.1.3 from 0.1.5 or newer.** 0.1.5 adds one folder to Pit Board's home: `views`, with the page of your asks in it. A 0.1.4 or 0.1.3 copy does not know that name and takes the folder for yours. Its status line works as before. Its setup refuses the home (`Pit Board's home is not a folder for Pit Board alone`; the next step it names, a new and empty folder, is not the one this needs), and its `pitboard uninstall --apply` leaves `views` behind, and with it setup's record and any lock or spare copy of Pit Board's own that stands beside it. One step clears it, and after it that copy's setup and uninstall do their whole work, so take it first: move the folder out of Pit Board's home to a place of your own, for example with `mv ~/.pitboard/views ~/pit-board-views`. Nothing is deleted by that. The page in the folder is only a view of your asks, which stay where they are; the moved folder is yours to look at and to delete, and 0.1.5 or newer makes a new one. With `PITBOARD_HOME` set, that folder stands in place of `~/.pitboard`. Seen in made homes with 0.1.3's own code, not on a real install after a real step back.
+**Back to 0.1.4 or 0.1.3 from 0.1.5 or newer.** 0.1.5 adds one folder to Pit Board's home: `views`, with the page of your asks in it. A 0.1.4 or 0.1.3 copy does not know that name and takes the folder for yours. Its status line works as before. Its setup refuses the home (`Pit Board's home is not a folder for Pit Board alone`; the next step it names, a new and empty folder, is not the one this needs), and its `pitboard uninstall --apply` leaves `views` behind, and with it setup's record and any lock or spare copy of Pit Board's own that stands beside it. One step clears it, and after it that copy's setup and uninstall do their whole work, so take it first: move the folder out of Pit Board's home to a place of your own, for example with `mv ~/.pitboard/views ~/pit-board-views` (on Windows, in PowerShell or Git Bash; Command Prompt has no `mv` and no `~`, so that line is not for it). Nothing is deleted by that. The page in the folder is only a view of your asks, which stay where they are; the moved folder is yours to look at and to delete, and 0.1.5 or newer makes a new one. With `PITBOARD_HOME` set, that folder stands in place of `~/.pitboard`. Seen in made homes with 0.1.3's own code, not on a real install after a real step back.
 
-**Going back from 0.1.6 or newer, on Windows.** 0.1.6 adds two files to Pit Board's home on Windows: `statusline.py`, the status line wrapper its setup writes, and `statusline.cmd` beside it, which the status line setting names. An older copy does not know those names and takes the files for yours. Going back from 0.1.6 on Windows: first run 0.1.6's own `pitboard uninstall --apply`. It knows its own files and puts your status line setting back. Then install the older version. If you already went back:\
+**Going back from 0.1.6 or newer, on Windows.** 0.1.6 adds two files to Pit Board's home on Windows: `statusline.py`, the status line wrapper its setup writes, and `statusline.cmd` beside it, which the status line setting names. An older copy does not know those names and takes the files for yours. Going back from 0.1.6 on Windows: first run 0.1.6's own `pitboard uninstall --apply`. It knows its own files and puts your status line setting back. Then install the older version. If you already went back, in PowerShell or Git Bash (Command Prompt has no `mv` and no `~`, so these lines are not for it):\
 `mv ~/.pitboard/statusline.py ~/pit-board-statusline.py`\
 `mv ~/.pitboard/statusline.cmd ~/pit-board-statusline.cmd`\
 then at once the older version's `pitboard uninstall --apply`. Between the two your status line shows nothing; the uninstall puts your own setting back. Nothing is deleted by the moves: the moved files are yours to look at and to delete. A home where setup wrote no `statusline.cmd` (setup says so when it does not) needs only the first line. With `PITBOARD_HOME` set, that folder stands in place of `~/.pitboard`. Seen in made homes with the uninstall code of 0.1.3, 0.1.4 and 0.1.5, not on a real Windows install after a real step back.
@@ -90,7 +90,7 @@ None is needed. Each one is an environment variable, read when Pit Board runs:
 
 ## Uninstall
 
-In a Claude Code session (at a terminal of your own, type `~/.pitboard/bin/pitboard` in place of `pitboard`):
+In a Claude Code session (at a terminal of your own, type `~/.pitboard/bin/pitboard` in place of `pitboard`; on Windows, see the lines below):
 
 ```
 pitboard uninstall
@@ -105,6 +105,28 @@ To delete your asks and the log too, at your own terminal (it asks you to type t
 
 ```
 ~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log
+```
+
+**On Windows, at a terminal of your own**, no shell runs `~/.pitboard/bin/pitboard`: Python runs Pit Board's own copy in its home. These are the lines above, and `version` and `page`, in the form each shell reads. `$HOME` and `%USERPROFILE%` are your own folder. With `PITBOARD_HOME` set, that folder stands in place of `.pitboard` there. Where Python is not `python` on your PATH, put its full path in place of `python`. If a line answers "Python was not found", that `python` is the Microsoft Store's stand-in for Python, not Python itself: put the full path of your real `python.exe` in place of `python`.
+
+In PowerShell:
+
+```
+python -I "$HOME\.pitboard\pitboard\launch.py" uninstall
+python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply
+python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply --delete-asks-and-log
+python -I "$HOME\.pitboard\pitboard\launch.py" version
+python -I "$HOME\.pitboard\pitboard\launch.py" page
+```
+
+In Command Prompt:
+
+```
+python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall
+python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall --apply
+python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall --apply --delete-asks-and-log
+python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" version
+python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" page
 ```
 
 **After Claude Code's own `claude plugin uninstall`**, Pit Board's code is gone from the plugin list, but your status line setting and your Pit Board home stay. The status line then shows `Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall`, and that one command takes the rest off; it needs no plugin.

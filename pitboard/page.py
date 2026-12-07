@@ -248,6 +248,9 @@ def collect(cfg):
 def _to_answer(a, shared):
     ref = a["ask"]
     if ref in shared:
+        if os.name == "nt":                                   # P200: the home's own step, whole, after the sentence
+            return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
+                    "this tells them apart:\n" + leave.home_steps(store.home(), "show", ref, "--lane", str(a.get("lane"))))
         return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
                 f"pitboard show {ref} --lane {a.get('lane')} tells them apart.")
     if a.get("kind") == "hand":
@@ -492,7 +495,9 @@ def passing(env=None, tmux=None):
             lines += ["here: a terminal Claude Code's documentation names neither way; for one it does not detect,",
                       "that documentation gives a setting of Claude Code's own (not tried by Pit Board):",
                       "  FORCE_HYPERLINK=1"]
-    return lines + ["without a link, the page's address for a browser is printed by:", "  pitboard page"]
+    # P200: on Windows the home's own step, whole
+    return lines + ["without a link, the page's address for a browser is printed by:"] + leave.indented(
+        leave.own_step("pitboard page", store.home(), "page"), "  ").split("\n")
 
 
 def text_plain(value):
