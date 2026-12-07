@@ -99,7 +99,7 @@ def cut_show(text, width, way, keep=0, words=None):
     head, own = cols(text[:keep]), cols(text[:keep if words is None else max(keep, words)])
     if room >= 1 and (not keep or room >= own + TITLE_ROOM or head > width):
         return cut(text, room) + " " + way
-    if keep and words is not None and own < width and width - own < WORDS_ALONE:
+    if False:   # MUTANT: the words-alone line taken out
         return "\n".join([text[:words].rstrip(" ")] + wrap(WORDS_INDENT + text[words:], width, WORDS_INDENT))
     return "\n".join([cut(text, width)] + wrap(way, width))
 
