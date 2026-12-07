@@ -42,18 +42,18 @@ def ask(n, lane="api", kind="question", severity="blocking", stopped=None, stops
     return a
 
 
-# What each ask stops, how long it has waited, and what its line must say. In the order of the asks' numbers, which
+# What each ask stops, how long it has waited (in P155's two units), and what its line must say. In the order of the asks' numbers, which
 # is not the order of any list.
 PLANTED = [
-    (ask(1, severity="can-wait", stopped="none", days=13), "13 days", "stops nothing yet"),
-    (ask(2, stopped="one", stops="the nightly import", hours=4), "4 h", "stops: the nightly import"),
+    (ask(1, severity="can-wait", stopped="none", days=13), "13 days 0 h", "stops nothing yet"),
+    (ask(2, stopped="one", stops="the nightly import", hours=4), "4 h 0 min", "stops: the nightly import"),
     (ask(3, stopped="all", stops="the 0.1.5 release", minutes=25), "25 min", "stops all: the 0.1.5 release"),
     (ask(4, severity="urgent", stopped="all", stops="the docs site", minutes=5), "5 min", "stops all: the docs site"),
-    (ask(5, stopped="one", stops="the price table", hours=1, due_in_hours=3), "1 h", "stops: the price table"),
-    (ask(6, days=3), "3 days", "stops: not said"),                                   # blocking, of an older copy
-    (ask(7, severity="can-wait", stopped="none", hours=2, due_in_hours=2), "2 h", "stops nothing yet"),
-    (ask(8, severity="can-wait", hours=30), "30 h", "stops nothing yet"),            # can-wait, of an older copy
-    (ask(9, kind="hand", stopped="one", stops="the phone tests", days=2), "2 days", "stops: the phone tests"),
+    (ask(5, stopped="one", stops="the price table", hours=1, due_in_hours=3), "1 h 0 min", "stops: the price table"),
+    (ask(6, days=3), "3 days 0 h", "stops: not said"),                                   # blocking, of an older copy
+    (ask(7, severity="can-wait", stopped="none", hours=2, due_in_hours=2), "2 h 0 min", "stops nothing yet"),
+    (ask(8, severity="can-wait", hours=30), "1 day 6 h", "stops nothing yet"),            # can-wait, of an older copy
+    (ask(9, kind="hand", stopped="one", stops="the phone tests", days=2), "2 days 0 h", "stops: the phone tests"),
     (ask(10, kind="hand", stopped="all", stops="every device test", seconds=20), "under 1 min",
      "stops all: every device test"),
 ]

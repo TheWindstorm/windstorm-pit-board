@@ -71,6 +71,23 @@ def everything(top):
     return found
 
 
+def asks_of(text):
+    """The lines of a printed list that are its asks. P155: where the way after a cut would leave the ask's own words
+    fewer than 30 columns, it stands whole on the line under that ask's line, and names it; where even then they would
+    get fewer than 20, the words stand whole on the indented lines under it."""
+    lines, got = text.splitlines(), []
+    for i, ln in enumerate(lines):
+        if ln.startswith("    "):
+            assert got and not got[-1].endswith("…"), (i, lines)
+            continue
+        if ln.startswith("pitboard show "):
+            assert got and got[-1].endswith("…") and ln.split()[2] == got[-1][len(led_by(got[-1])[0][0]):].split()[0], \
+                (i, lines)
+            continue
+        got.append(ln)
+    return got
+
+
 def led_by(text):
     """[(lane name, ask ID)] of a printed list: what each line is led by."""
     got = []
@@ -89,24 +106,36 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     assert everything(home / "pb") == before                   # nothing written: no lane log, no cache, no lock
     # P94, the owner's word over this row's deadline first: by what is stopped (none of these says it, so the five
     # that are not can-wait stand together), then the urgent one, then the longest waiting; the can-wait one last
-    assert led_by(out) == [("API Server", "A2"), ("Web Shop", "A2"), ("API Server", "A1"), ("Night Batch", "A1"),
-                           ("Night Batch", "A2"), ("Web Shop", "A1")], out
-    lines = out.splitlines()
-    assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[2] and "· due Mar 1 9:00 AM ET" in lines[1]   # the operator's zone
-    assert "BLINK-RED" in lines[0] and "BLUE" in lines[4] and "stops: not said · YO" in lines[4]      # YOUR HAND: ..., cut
-    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # over 100 columns: cut, with P89's way
-    assert "YELLOW" in lines[5] and "stops nothing yet · Cheaper courier?" in lines[5]
-    assert max(render.cols(ln) for ln in lines) <= 100
+    assert led_by("\n".join(asks_of(out))) == [("API Server", "A2"), ("Web Shop", "A2"), ("API Server", "A1"),
+                                                ("Night Batch", "A1"), ("Night Batch", "A2"), ("Web Shop", "A1")], out
+    lines = asks_of(out)
+    assert max(render.cols(ln) for ln in out.splitlines()) <= 100
+    assert "BLINK-RED" in lines[0] and "BLUE" in lines[4] and "YELLOW" in lines[5]
+    # P155: at 100 a deadline's ask keeps fewer than 20 columns of its own words after its line's date and wait, so
+    # they stand whole on the indented line under it, the operator's zone with them
+    words = [ln.strip() for ln in out.splitlines() if ln.startswith("    ")]
+    assert "Deploy now? · due Feb 1 9:00 AM ET" in words and "Raise the price? · due Mar 1 9:00 AM ET" in words, out
+    assert "stops nothing yet · Cheaper courier?" in lines[5]
     code, by_deadline, _ = run("list", "--all-lanes", "--sort", "deadline")                # the order this row first had
-    assert led_by(by_deadline) == [("API Server", "A1"), ("Night Batch", "A1"), ("Web Shop", "A2"),
-                                   ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")], by_deadline
+    assert led_by("\n".join(asks_of(by_deadline))) == [("API Server", "A1"), ("Night Batch", "A1"), ("Web Shop", "A2"),
+                                                        ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")]
     starts = {ln.index(" A") for ln in lines}                  # one column for the lane, one for the ID
     assert len(starts) == 1, lines
+    # a cut line with P89's way under it: at 100 the hand ask's words stand whole on their own line, so it is read at
+    # 130, where they keep 30 columns but not all of them
+    monkeypatch.setenv("COLUMNS", "130")
+    raw = run("list", "--all-lanes")[1]
+    monkeypatch.delenv("COLUMNS")
+    lines, raw = asks_of(raw), raw.splitlines()
+    assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[2] and "· due Mar 1 9:00 AM ET" in lines[1]   # whole at 130
+    assert "stops: not said · YO" in lines[4]                                                         # YOUR HAND: ..., cut
+    at = raw.index(lines[4])
+    assert lines[4].endswith("…") and raw[at + 1] == "pitboard show A2 --lane night-batch"
 
     code, out, _ = run("list", "--all-lanes", "--all")         # every ask, the closed one too
-    assert code == 0 and ("Night Batch", "A3") in led_by(out) and len(out.splitlines()) == 7 and "DONE" in out
+    assert code == 0 and ("Night Batch", "A3") in led_by(out) and len(asks_of(out)) == 7 and "DONE" in out
     code, out, _ = run("list", "--all-lanes", "--sort", "lane")
-    assert [x[0] for x in led_by(out)] == ["API Server"] * 2 + ["Night Batch"] * 2 + ["Web Shop"] * 2
+    assert [x[0] for x in led_by("\n".join(asks_of(out)))] == ["API Server"] * 2 + ["Night Batch"] * 2 + ["Web Shop"] * 2
     monkeypatch.setenv("COLUMNS", "40")                        # within the terminal's width, as the list is
     code, out, _ = run("list", "--all-lanes")
     assert code == 0 and max(render.cols(ln) for ln in out.splitlines()) <= 40 and len(out.splitlines()) == 6
@@ -124,7 +153,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
             code, out, _ = run("list", "--all-lanes")
         finally:
             give_back()
-        assert code == 0 and out.splitlines()[-1] == "1 lane could not be read: night-batch" and len(out.splitlines()) == 5
+        assert code == 0 and out.splitlines()[-1] == "1 lane could not be read: night-batch" and len(asks_of(out)) == 5
     for key in LANES:                                          # nothing open anywhere is said, never an empty answer
         for i in ("A1", "A2"):
             run("withdraw", i, "--lane", key, "--reason", "over")

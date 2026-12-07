@@ -223,6 +223,33 @@ def whole(stored, tz):
     return f"{dt.strftime('%a %b')} {dt.day} {dt.year} {_clock(dt)} {label(dt)}"
 
 
+MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")   # never the locale's
+
+
+def asked(stored, tz):
+    """P155: when an ask was asked, as every list shows it: the day in two digits, the month in three capital letters
+    and the year in two digits with no spaces, then the time in the display zone with its label: '01DEC26 7:04 PM ET'.
+    A list's header gives its own time in the same form."""
+    dt = contract.parse_ts(stored).astimezone(tz)
+    return f"{dt.day:02d}{MONTHS[dt.month - 1]}{dt.year % 100:02d} {_clock(dt)} {label(dt)}"
+
+
+def waited(stored, until=None):
+    """P155: how long an ask has waited, as every list shows it, in two units read at a glance: '6 days 4 h' from a
+    day on, '5 h 12 min' under a day, '12 min' under an hour ('under 1 min' under a minute). `until`: the moment it
+    stopped waiting (a closed ask), else now. Never negative."""
+    until = until or datetime.now(timezone.utc)
+    mins = int(max(0, (until - contract.parse_ts(stored)).total_seconds()) // 60)
+    if mins < 1:
+        return "under 1 min"
+    if mins < 60:
+        return f"{mins} min"
+    if mins < 24 * 60:
+        return f"{mins // 60} h {mins % 60} min"
+    days = mins // (24 * 60)
+    return f"{days} day{'s' if days != 1 else ''} {mins % (24 * 60) // 60} h"
+
+
 def age(stored, now=None):
     """G4.3, P94: a waiting time in plain units: "under 1 min", "1 min" to "59 min", "1 h" to "47 h", then
     "2 days" and up. Never negative, never a unit a person has to work out."""

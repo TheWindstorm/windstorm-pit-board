@@ -286,7 +286,7 @@ def _ask(a, names, tz, now, cfg, shared):
     rows.append(("to answer", text(_to_answer(a, shared))))
     return (f'<section class="ask {f}">\n<h3><span class="lane">{text(name)}</span> · <span class="id">{text(a["ask"])}'
             f'</span><span class="flag">{flags.WORD[f]}</span><span class="age">waiting '
-            f'{timefmt.age(a["asked_at"], now)}</span><span class="stops">{text(contract.stops_said(a))}</span></h3>\n'
+            f'{timefmt.waited(a["asked_at"], now)}</span><span class="stops">{text(contract.stops_said(a))}</span></h3>\n'
             f'<p class="title">{text(title)}</p>\n<dl>\n'
             + "".join(f"<dt>{k}</dt><dd>{v}</dd>\n" for k, v in rows) + "</dl>\n</section>\n")
 

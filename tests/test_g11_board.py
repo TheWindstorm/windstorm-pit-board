@@ -33,26 +33,29 @@ def plan_example():
 
 
 def test_G11_1_open_view_matches_the_plan_example():
-    # the plan's step line is over 100 columns, so this check runs at 120 (G11.4 cutting is tested below)
-    text = R.board_open(plan_example(), "API Server", NY, NOW, width=120, plain=True)
+    # the plan's step line is over 100 columns, so this check runs at 150 (G11.4 cutting is tested below)
+    text = R.board_open(plan_example(), "API Server", NY, NOW, width=150, plain=True)
     assert text.splitlines() == [
-        "PIT BOARD · API Server · 3 open · 2:04 PM ET",
+        "PIT BOARD · API Server · 3 open · 17NOV26 2:04 PM ET",                         # P155: the date, one form
         "YOUR WORD · 2 · the lane goes to work the moment you answer",                   # P92: two lists
-        "A12 🔴 RED     2 days  stops: not said · Merge #651 now or wait for review?",     # P94: plain units, and
-        "                       → merge now (CI green, no shared files)",                # what each ask stops
-        "A15 🟡 YELLOW  3 h     stops nothing yet · Keep the old pricing page?",
-        "                       → no, redirect it to /pricing",
+        # P155: when it was asked and how long it has waited; P94: what each ask stops
+        "A12 🔴 RED     15NOV26 1:04 PM ET   2 days 1 h  stops: not said · Merge #651 now or wait for review?",
+        "                                                → merge now (CI green, no shared files)",
+        "A15 🟡 YELLOW  17NOV26 11:04 AM ET  3 h 0 min   stops nothing yet · Keep the old pricing page?",
+        "                                                → no, redirect it to /pricing",
         "YOUR HANDS · 1 · only you can do these",
         # P93: the plan's hand ask is from before a hand ask said why it is a person's; an open one says so
-        "A14 🔵 BLUE    5 h     stops nothing yet · create a Stripe account · why yours: not said · due Thu 5:00 PM ET",
-        "                       1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
+        "A14 🔵 BLUE    17NOV26 9:04 AM ET   5 h 0 min   stops nothing yet · create a Stripe account · why yours: not said"
+        " · due Thu 5:00 PM ET",
+        "                                                1. Go to stripe.com/register  2. Use the company email  3. Paste the"
+        " key name here",
         "Answer: ok A12 A15 · no A15 · or just reply · pb all = history",
     ]
 
 
 def test_G11_2_nothing_waits():
     assert R.board_open([ask(1, "x", status="done")], "API Server", NY, NOW) == \
-        "PIT BOARD · API Server · nothing waits on you · 2:04 PM ET"
+        "PIT BOARD · API Server · nothing waits on you · 17NOV26 2:04 PM ET"
 
 
 def test_G11_2_hint_without_suggested_answers():
@@ -63,8 +66,8 @@ def test_G11_2_hint_without_suggested_answers():
 def test_G11_3_history_oldest_first_closed_rows():
     asks = [
         ask(9, "Use staging first?", 120, status="done", answer="yes", answered_via="ok",
-            answered_at="2026-11-12T15:00:00.000Z", done_at="2026-11-12T16:00:00.000Z"),
-        ask(10, "Old idea?", 100, status="withdrawn", withdrawn_at="2026-11-13T15:00:00.000Z",
+            answered_at="2026-11-12T20:00:00.000Z", done_at="2026-11-12T21:04:00.000Z"),
+        ask(10, "Old idea?", 100, status="withdrawn", withdrawn_at="2026-11-13T15:34:00.000Z",
             withdrawn_reason="moot"),
         ask(11, "Ship it?", 2, status="answered", answer="Yes", answered_via="text",
             answered_at="2026-11-17T18:00:00.000Z"),
@@ -72,9 +75,10 @@ def test_G11_3_history_oldest_first_closed_rows():
     ]
     lines = R.board_history(list(reversed(asks)), "API Server", NY, NOW, plain=True).splitlines()
     assert lines[0].startswith("PIT BOARD · API Server · history · 4 asks")
-    assert lines[1] == "A9  🏁 DONE      Nov 12  Use staging first? → yes (ok)"
-    assert lines[2] == "A10 ⚪ GREY      Nov 13  Old idea? → withdrawn: moot"
-    assert lines[3] == "A11 🏁 ANSWERED  Nov 17  Ship it? → Yes (text)"
+    # P155: when each was asked, and how long it waited until it closed
+    assert lines[1] == "A9  🏁 DONE      12NOV26 2:04 PM ET   2 h 0 min  Use staging first? → yes (ok)"
+    assert lines[2] == "A10 ⚪ GREY      13NOV26 10:04 AM ET  30 min     Old idea? → withdrawn: moot"
+    assert lines[3] == "A11 🏁 ANSWERED  17NOV26 12:04 PM ET  56 min     Ship it? → Yes (text)"
     assert lines[4].startswith("A12 🔴 RED")                      # newest at the bottom
     assert len(lines) == 6
 
