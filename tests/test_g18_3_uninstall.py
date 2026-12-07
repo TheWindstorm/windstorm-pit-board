@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -456,13 +457,18 @@ def test_G18_3_uninstall_finds_each_folder_and_puts_it_back(world, folder):
     assert f"plugin uninstall windstorm-pit-board@thewindstorm --scope local in {lane}" in log.read_text()
 
 
-def test_G18_3_the_old_spelling_says_so_and_does_the_same(world, folder):
+def test_G18_3_P163_the_old_spelling_says_what_it_does_and_still_takes_the_folder_out(world, folder):
+    """P163 (issue 237), ruled by the skill's owner 2026-12-07: the old spelling is kept, so its words say what it
+    does and promise nothing about when it goes; and it still takes the folder out, as its new spelling does."""
     lane, log = folder
     code, out, err = run_cli("setup", "--folder", str(lane), "--undo")
-    assert code == 0 and err.startswith("pitboard: setup --folder DIR --undo is the old spelling of this command, "
-                                        "which does the same:\n  pitboard uninstall --folder DIR --apply\n")
-    assert (lane / ".claude" / "settings.local.json").read_text() == '{"model": "y"}\n'
+    assert err.splitlines()[:2] == ["pitboard: setup --folder DIR --undo is the old spelling of this command. It does "
+                                    "the same as:", f"  pitboard uninstall --folder {shlex.quote(str(lane))} --apply"], err
+    assert "goes after" not in err and "0.1.3" not in err, err
+    assert code == 0 and (lane / ".claude" / "settings.local.json").read_text() == '{"model": "y"}\n'
+    assert not (lane / ".claude" / L.FOLDER_RECORD).exists()
     assert "census:" in out and f"Pit Board is off in {lane}." in out
+    assert f"plugin uninstall windstorm-pit-board@thewindstorm --scope local in {lane}" in log.read_text()
 
 
 def test_G18_3_folder_alone_leaves_the_rest(world, folder):

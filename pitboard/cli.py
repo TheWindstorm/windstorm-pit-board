@@ -1777,16 +1777,15 @@ def main(argv=None, stdout=None, stderr=None):
     if argv[:1] == ["uninstall"]:                      # G18.3: the one way of leaving, also for a launcher copy
         from . import leave                            # from before 0.1.3, which calls cli.main() for every command
         return leave.main(argv[1:], stdout=stdout, stderr=stderr)
-    if argv[:1] == ["setup"] and "--undo" in argv:     # G18.3 point 1: the old spelling, for 0.1.3 only
+    if argv[:1] == ["setup"] and "--undo" in argv:     # G18.3 point 1: the old spelling, kept (P163)
         try:
             a = parser().parse_args(argv)
         except SystemExit as e:
             return int(e.code or 0)
         if a.folder:
             from . import leave
-            stderr.write("pitboard: setup --folder DIR --undo is the old spelling of this command, which does the same:\n"
-                         "  pitboard uninstall --folder DIR --apply\n"
-                         "The old spelling goes after 0.1.3.\n")
+            stderr.write("pitboard: setup --folder DIR --undo is the old spelling of this command. It does the same "
+                         f"as:\n  pitboard uninstall --folder {leave._shell(os.path.abspath(a.folder))} --apply\n")
             return leave.main(["--folder", a.folder, "--apply"] + (["--json"] if a.json else []), stdout=stdout,
                               stderr=stderr)
     as_json = "--json" in argv
