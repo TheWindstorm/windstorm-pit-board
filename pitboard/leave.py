@@ -2406,16 +2406,38 @@ def person_step(posix, cmds):
     return Steps(cmds) if os.name == "nt" else posix
 
 
+STEP_LEAD = " · run in PowerShell: "                        # P200 (ruling B): the status line's step on Windows
+POINTER = " · Pit Board's {} step: see its README, Windows"   # where the whole line does not fit (launch.py says the
+                                                              # same where this file cannot be read)
+
+
+def status_width():
+    """G6.8: the status line's width, as render.width_of gives it with no flag: COLUMNS, else 100."""
+    try:
+        c = int(os.environ.get("COLUMNS", ""))
+        if c > 0:
+            return max(20, c)
+    except ValueError:
+        pass
+    return WRAP
+
+
 def launcher_step(head, sub, home, said=None):
-    """P200: the launcher's line on Windows (it imports nothing of Pit Board, so it calls this in the leave.py beside
-    it). said (a command's own line at a terminal, where there is room): head and said, then the home's own step
-    whole, each of its lines two spaces in. Head alone while the home's launch.py is not there: the command only
-    while its copy is there (P96)."""
-    if not os.path.isfile(os.path.join(home, "pitboard", "launch.py")):
+    """P200: a line that names the home's own copy with sub, on Windows (the launcher imports nothing of Pit Board,
+    so it calls this in the leave.py beside it). Head alone while the home's launch.py is not there: the command only
+    while its copy is there (P96).
+    - said (a command's own line at a terminal, where there is room): head and said, then the home's own step whole,
+      each of its lines two spaces in.
+    - else the status line's (ruling B): it holds one line, so its step is PowerShell's line, whole, when the whole
+      message fits the width, else a short pointer to the README's Windows lines; never a cut command (a pasted half
+      line with an open quote leaves PowerShell waiting at >>)."""
+    launch = os.path.join(home, "pitboard", "launch.py")
+    if not os.path.isfile(launch):
         return head
     if said is not None:
         return head + said + "\n" + indented(home_steps(home, sub), "  ")
-    return None                                               # the status line's: not yet the builder's
+    whole = head + STEP_LEAD + _ps_line(_python_argv(launch) + [sub])
+    return whole if len(whole) <= status_width() else head + POINTER.format(sub)
 
 
 def own_step(posix, home, *words):

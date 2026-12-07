@@ -145,6 +145,25 @@ def test_G21_P200_on_windows_the_status_lines_step_is_powershells_whole_line_or_
     assert not faults, "\n".join(faults)
 
 
+@pytest.mark.parametrize("road", sorted(STATUS_ROADS))
+def test_G21_P200_on_windows_where_the_builder_cannot_be_read_the_status_line_gives_the_pointer(
+        stable, monkeypatch, capsys, road):
+    """Ruled 2026-12-06 by the skill's owner: the launcher reads the one builder from the leave.py beside it; where
+    that cannot be read, the status line still says where the step is (the pointer), never nothing and never a line in
+    another form. At width 200, where the whole line would fit."""
+    make, head, sub = STATUS_ROADS[road]
+    make(stable)
+    beside = stable.pb / "pitboard" / "leave.py"
+    beside.unlink()
+    beside.mkdir()                                   # there, and not a file that can be read
+    monkeypatch.setenv("COLUMNS", "200")
+    with _nt(monkeypatch):
+        code = launch.main(["status"])
+    out, err = capsys.readouterr()
+    assert code == 0 and err == "", (code, err)
+    assert out == head + POINTER[sub], f"the status line is {out!r}, not {head + POINTER[sub]!r}"
+
+
 @pytest.mark.parametrize("width", [200, 80])
 def test_G21_P200_on_windows_the_status_line_for_asks_it_could_not_read_names_the_step_by_the_same_rule(
         tmp_path, monkeypatch, width):

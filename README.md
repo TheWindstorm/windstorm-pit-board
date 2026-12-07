@@ -129,7 +129,7 @@ python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" version
 python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" page
 ```
 
-**After Claude Code's own `claude plugin uninstall`**, Pit Board's code is gone from the plugin list, but your status line setting and your Pit Board home stay. The status line then shows `Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall`, and that one command takes the rest off; it needs no plugin.
+**After Claude Code's own `claude plugin uninstall`**, Pit Board's code is gone from the plugin list, but your status line setting and your Pit Board home stay. The status line then shows `Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall`, and that one command takes the rest off; it needs no plugin. On Windows the status line shows, after `Pit Board was removed by Claude Code`, the line for PowerShell (`· run in PowerShell:` and the line, whole) where the whole message fits the status line's width, else `Pit Board's uninstall step: see its README, Windows`: those are the lines under **On Windows, at a terminal of your own** above.
 
 **A home set up before 0.1.3** has no uninstall of its own until a session on 0.1.3 or newer starts in it. If the plugin is already gone, this line puts back your own status line (the command the wrapper recorded) and keeps the value of every other setting and the file's mode. It writes the file anew, so the file's layout may change:
 
