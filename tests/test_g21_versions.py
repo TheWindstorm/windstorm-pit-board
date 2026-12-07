@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEADING = re.compile(r"^## ([0-9]+\.[0-9]+\.[0-9]+) \((.*)\)\s*$", re.M)
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 UNRELEASED = "not yet released"
+NOT_OUT = re.compile(r"^Not released yet\b.*$", re.M)        # P190: the branch's line under the heading aimed at
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")
 
 
@@ -99,7 +100,38 @@ def tag_problems(root, tag):
     for v, when in heads[:(len(heads) if top is None else top + 1)]:
         if v != want or not DATE.fullmatch(when):
             out.append(f"CHANGELOG.md heading {v} ({when}): the tag says {want}")
+    out += [f"CHANGELOG.md holds the line '{line.rstrip()}': a tagged tree would tell the person its release is not out"
+            for line in NOT_OUT.findall(_read(root, "CHANGELOG.md"))]                       # P190
     return out
+
+
+def tag_day(root, tag):
+    """P190: the day git records on the tag, in the offset it carries: the tagger's date of an annotated tag; for a tag
+    with no tagger, its commit's. None where git cannot say."""
+    git = shutil.which("git")
+    if not git:
+        return None
+    fmt = "%(taggerdate:short) %(*committerdate:short) %(committerdate:short)"   # the dates in their own offset
+    try:
+        p = subprocess.run([git, "-C", root, "for-each-ref", "--format=" + fmt, "refs/tags/" + tag],
+                           capture_output=True, text=True, encoding="utf-8", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    days = DATE.findall(p.stdout) if p.returncode == 0 else []
+    return days[0] if days else None
+
+
+def tag_day_problems(root, tag):
+    """P190: the top dated CHANGELOG.md heading names the day the tag was made, never the day aimed at or another.
+    Where the tag's day cannot be read, that is said by name, never taken for a match."""
+    day = tag_day(root, tag)
+    if day is None:
+        return [f"the day tag {tag} was made could not be read"]
+    heads = headings(root)
+    top = _top_dated(heads)
+    if top is not None and heads[top][1] != day:
+        return [f"CHANGELOG.md's top dated heading {heads[top][0]} names {heads[top][1]}; tag {tag} was made {day}"]
+    return []
 
 
 def promise_problems_at_tag(root, tag):
@@ -178,7 +210,7 @@ def release_step_problems(root, word):
         _read(root, "CHANGELOG.md")
     except (OSError, UnicodeError) as e:
         return [f"CHANGELOG.md could not be read: {type(e).__name__}"]
-    return tag_problems(root, word) + promise_problems_at_tag(root, word)[0]
+    return tag_problems(root, word) + tag_day_problems(root, word) + promise_problems_at_tag(root, word)[0]
 
 
 GOOD_CLONE = "git clone --depth 1 --branch v0.1.2 https://github.com/TheWindstorm/windstorm-pit-board"
@@ -248,7 +280,7 @@ def test_G21_1_a_tags_clone_is_refused_unless_its_name_is_every_version_label(tm
     # thing, reads as "no tag here" and nothing below is checked. It stays so because a CI leg must not turn red for
     # its machine's git, and no leg can be run from a branch to see.
     for tag in release_tags_at_head(ROOT):                                   # only in a tag's checkout
-        assert tag_problems(ROOT, tag) == [], tag
+        assert tag_problems(ROOT, tag) == [] and tag_day_problems(ROOT, tag) == [], tag
         problems, listed = promise_problems_at_tag(ROOT, tag)
         assert problems == [], (tag, problems)
         print(f"{tag}: rows proven only after the release: {listed or 'none'}")
@@ -358,7 +390,8 @@ def test_G21_1_the_release_step_told_its_tag_refuses_what_it_cannot_read_and_a_c
     src = _tree(tmp_path)
     _rows(src, {"id": "P1", "ship_in": "0.1.2", "proven": "a stock machine, 0.1.2, 2026-11-23"})
     env = dict(os.environ, HOME=str(tmp_path / "home"), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t",
-               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+               GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid",
+               GIT_COMMITTER_DATE="2026-11-24T12:00:00+00:00")                # P190: made on its heading's day
 
     def git(*cmd, at=src):
         subprocess.run(["git", "-C", at] + list(cmd), check=True, env=env, capture_output=True, timeout=60)
@@ -461,3 +494,41 @@ def test_G21_1_P100_each_planted_tag_in_its_clone_the_headings_left_alone_and_mo
         faults.append(f"this tree's own run with the word set to a tag it is not: exit {child.returncode}: "
                       + (child.stdout.strip().splitlines() or [""])[-1])
     assert not faults, "\n".join(faults)
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git here")
+def test_G21_1_P190_a_tag_is_refused_when_its_changelog_names_another_day_or_says_not_released_yet(tmp_path,
+                                                                                                    monkeypatch):
+    """P190: at a tag, the top dated CHANGELOG.md heading names the day git records on the tag, in the offset it
+    carries (the tagger's date; for a tag with no tagger, its commit's), and the branch's line "Not released yet" is
+    gone. Seen 2026-12-04 in the gate's own code: it read that the top heading had a date, never which day, so a tag
+    made on another day, or a tree still saying the release is not out, passed. Each tree is read in a fresh clone of
+    its tag, the way the release step reads it, and each refusal names what it read."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))                       # P51: git runs with the test's home
+    aimed = "Not released yet: 2026-11-24 is the day aimed at."
+    cases = [  # (name, top heading, when the tag is made, annotated, what the release step says)
+        ("late in its own offset", "## 0.1.2 (2026-11-24)", "2026-11-24T23:30:00-05:00", True, []),
+        ("another day", "## 0.1.2 (2026-11-24)", "2026-11-25T10:00:00-05:00", True,
+         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-25"]),
+        ("the line left in", "## 0.1.2 (2026-11-24)\n" + aimed, "2026-11-24T12:00:00+00:00", True,
+         [f"CHANGELOG.md holds the line '{aimed}': a tagged tree would tell the person its release is not out"]),
+        ("no tagger, its commit's day", "## 0.1.2 (2026-11-24)", "2026-11-24T12:00:00+00:00", False, []),
+        ("no tagger, another day", "## 0.1.2 (2026-11-24)", "2026-11-23T20:00:00-05:00", False,
+         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-23"])]
+    faults = []
+    for n, (name, top, when, annotated, want) in enumerate(cases):
+        src = _tree(tmp_path / f"src{n}", changelog=(top, "## 0.1.1 (2026-11-22)"))
+        _rows(src, {"id": "P1", "ship_in": "0.1.2", "proven": "a stock machine, 0.1.2, 2026-11-23"})
+        env = dict(os.environ, HOME=str(tmp_path / "home"), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@example.invalid", GIT_AUTHOR_DATE=when, GIT_COMMITTER_DATE=when)
+        tag = ["tag", "-a", "-m", "release", "v0.1.2"] if annotated else ["tag", "v0.1.2"]
+        for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "release"], tag):
+            subprocess.run(["git", "-C", src] + cmd, check=True, env=env, capture_output=True, timeout=60)
+        there = str(tmp_path / f"clone{n}")
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "v0.1.2", "file://" + src, there],
+                       check=True, env=env, capture_output=True, timeout=60)
+        got = release_step_problems(there, "v0.1.2")
+        if got != want:
+            faults.append(f"{name}: the release step says {got}, not {want}")
+    assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
