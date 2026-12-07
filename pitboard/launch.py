@@ -464,7 +464,7 @@ def main(argv=None):
         try:
             from pitboard import cli
         except Exception as e:  # noqa: BLE001
-            if not (isinstance(e, OSError) and os.path.normcase(str(e.filename)).startswith(os.path.normcase(root))):
+            if not (isinstance(e, OSError) and os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, '')))):
                 if is_hook:
                     return 0
                 raise                                  # P234: its code could not be read at its import: P19's words

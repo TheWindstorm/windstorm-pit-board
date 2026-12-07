@@ -386,6 +386,20 @@ def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never
     check(faults)
 
 
+@pytest.mark.parametrize("sub", ["board", "status"])
+def test_G6_2_P234_a_refusal_in_a_folder_beside_the_version_is_not_said_as_its_code(world, sub):
+    """P234 (the reviewer's nit, 2026-12-07): the launcher says "could not read Pit Board X" only for a refusal of a
+    file inside X's own folder. A folder whose name starts with X's (X + "0" beside X) is another folder: a refusal
+    there at the version's import is raised as any other error is, never said as X's code."""
+    home, pb, ver, reg = world
+    beside = os.path.join(str(ver) + "0", "pitboard", "cli.py")
+    with open(ver / "pitboard" / "__init__.py", "a", encoding="utf-8") as f:
+        f.write(f"\nraise PermissionError(13, 'planted refusal', {beside!r})\n")
+    r = by_copy(home, sub, stdin="{}")
+    assert "could not read Pit Board" not in r.stderr and "could not read Pit Board" not in r.stdout, r.stderr[-400:]
+    assert r.returncode != 0 and "PermissionError: [Errno 13] planted refusal" in r.stderr, r.stderr[-400:]
+
+
 BY_HAND = [u for u in UNREADABLE if u[2] == NO_FOLDER]
 
 

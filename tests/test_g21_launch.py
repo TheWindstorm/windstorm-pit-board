@@ -220,9 +220,11 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # words into leave.py; that could not hold: after uninstall the home's leave.py is gone, and the version folder
     # Claude Code keeps never runs its own (plan 1.28), so those words stay in the launcher. The cost, by
     # test_G21_4_the_launchers_compile_time_is_said_on_each_leg's measure: on the pilot machine (Python 3.12.3)
-    # 2.44 to 2.49 ms of CPU; CI's Windows legs at 509 lines (run 47866880857): 3.12 ms (Python 3.9.13) and 3.28 ms
-    # (3.13.17), at 513 lines: said by the next run. P232 makes its own room by moving code that loads only when
-    # needed; the 515 is not spent on it.
+    # 2.44 to 2.49 ms of CPU; CI's Windows legs, 509 lines (run 47866880857) to 513 (run 47873105585): 3.12 to
+    # 2.97 ms (Python 3.9.13), 3.28 to 4.38 ms (3.13.17). CI's machines are shared, so one run's number moves more
+    # than four lines cost (Linux, same runs: 3.10 went 2.84 to 2.36 ms, 3.13 went 3.18 to 4.90 ms); the pilot's
+    # alternating runs are the measure, CI's the size per system. The highest, 4.90 ms, is under 10% of the 50 ms.
+    # P232 makes its own room by moving code that loads only when needed; the 515 is not spent on it.
     # Why 510 is the line (fixed 2026-12-06 by the skill's owner): the stable copy keeps no bytecode (P37), so every
     # hook call and every status line redraw compiles this file anew. On the pilot machine, a desktop Linux machine
     # with Python 3.12, that compile took about 7 microseconds of CPU per line (CPU time, median of 300: 3.44 ms at 499
