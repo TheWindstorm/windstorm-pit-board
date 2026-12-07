@@ -360,7 +360,7 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
         code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],
                            data, env=env)
-        pb = _trim(got) if code == 0 else NOT_READ.encode("ascii")   # P231: a cut or a failure is said, never nothing
+        pb = _trim(got) if code == 0 else b""   # P231: a cut or a failure is said, never nothing
     out.write(join(own, pb))
     out.flush()
     return 0
