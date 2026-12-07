@@ -2926,6 +2926,20 @@
    "test": "",
    "proven": "",
    "issue": 367
+  },
+  {
+   "id": "P239",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in the code and checked with Python's ntpath (Windows' path rules), while reading the Windows CI legs of P58's \"could not be read is never not here\" tests: the uninstall's look for a link on the way that leads nowhere builds each step of the path from the system's separator and joins the next part to it. On Windows a drive-rooted path (a drive, then folders) comes out of that as the drive with no separator after it, then the folders: a path relative to that drive's current folder, not the path asked about. So a link on the way that leads nowhere is not looked at where it is, and the place is taken as \"not here\". The uninstall then speaks on that read (Claude Code not found on this account). On the Windows CI legs, the P58 worlds built on such a link are red on the base.",
+   "promise": "On Windows, a link on the way to one of Claude Code's places that leads nowhere is said as \"could not be read\" or as \"leads nowhere\", never as \"not here\"; the path looked at is the path asked about, drive and root included.",
+   "proof_needed": "CI read by test name on every leg: a dangling link planted under a drive-rooted path, the test seen red first. On the Windows legs for real; a Linux or macOS leg holds it only through ntpath and says so in its name. Then the list, by whole test name, of P58's Windows worlds red on the base that turn green, and for each that stays red, its own cause.",
+   "stand_in": "On Linux and macOS no path has a drive: a test there holds the path's steps through ntpath, Windows' own path rules in Python, and says so in its name. Only the Windows legs plant a real link under a real drive.",
+   "test": "test_G18_3_P239_on_windows_a_real_link_that_leads_nowhere_under_a_drive_is_never_not_here",
+   "proven": "",
+   "issue": 370
   }
  ],
  "declined": [
