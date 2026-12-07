@@ -79,13 +79,20 @@ def wrap(text, width, indent=""):
     return out
 
 
-def cut_show(text, width, way):
+TITLE_ROOM = 30      # P155: a cut title keeps at least this many columns, or the way goes under it
+
+
+def cut_show(text, width, way, keep=0):
     """P89: as cut, and a line that is cut ends with the way to read its ask whole. Where the width has no room for
-    the way after the cut, the way stands whole on the line or lines under it."""
+    the way after the cut, the way stands whole on the line or lines under it. P155: the first `keep` characters (an
+    item's ID, flag, date and wait) are never cut to make room for the way: the title is cut, and where the way would
+    reach into them, or leave the title fewer than TITLE_ROOM columns, it goes under the line. Where the width cannot
+    hold even those first characters, they are cut as P89 cuts."""
     if cols(text) <= width:
         return text
     room = width - cols(way) - 1
-    if room >= 1:
+    head = cols(text[:keep])
+    if room >= 1 and (not keep or room >= head + TITLE_ROOM or head > width):
         return cut(text, room) + " " + way
     return "\n".join([cut(text, width)] + wrap(way, width))
 
@@ -113,11 +120,12 @@ def plain_wanted(plain_flag=False, environ=None):
 class _Row:
     """One output line: plain text, plus the flag label to colour once the line is cut."""
 
-    def __init__(self, text, label=None, f=None, way=None):
+    def __init__(self, text, label=None, f=None, way=None, keep=0):
         self.text, self.label, self.f, self.way = contract.shown(text), label, f, way   # P123: shown before colour; P89
+        self.keep = keep                                                                # P155: never cut for the way
 
     def out(self, width, plain):
-        t = cut_show(self.text, width, self.way) if self.way else cut(self.text, width)
+        t = cut_show(self.text, width, self.way, self.keep) if self.way else cut(self.text, width)
         if self.label and not plain and self.label in t:
             t = t.replace(self.label, flags.paint(self.label, self.f), 1)
         return t
@@ -126,11 +134,6 @@ class _Row:
 def _flag(a, now, cfg):
     return flags.flag(a, now, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                       urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-
-
-def _day(stored, tz):
-    dt = contract.parse_ts(stored).astimezone(tz)
-    return f"{dt.strftime('%b')} {dt.day}"
 
 
 def _title(a, tz, now, lists=False):
@@ -223,7 +226,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     that a cut line's way and the line for the asks not shown name it too."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
+    clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
@@ -237,8 +240,9 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in shown}
     id_w = max(len(a["ask"]) for a in shown)
     word_w = max(len(flags.word(fl[a["uid"]])) for a in shown)
-    ages = {a["uid"]: timefmt.age(a["asked_at"], now_dt) for a in shown}
-    age_w = max(len(x) for x in ages.values())
+    whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in shown}          # P155: the day and time asked,
+    waits = {a["uid"]: timefmt.waited(a["asked_at"], now_dt) for a in shown}     # and how long it has waited
+    when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
     rows = [_Row(f"PIT BOARD · {lane_name} · {len(open_asks)} open · {clock}")]
     for heading, every, part in ((f"{YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word,
                                   word[:n_word]),
@@ -247,9 +251,10 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         for a in part:
             f = fl[a["uid"]]
             lab = flags.label(f)
-            head = f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {ages[a['uid']]:<{age_w}}  "
+            head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {whens[a['uid']]:<{when_w}}  "
+                    f"{waits[a['uid']]:<{wait_w}}  ")
             way = f"pitboard show {a['ask']}" + (f" --lane {lane}" if lane else "")   # P89: a cut line ends with it
-            rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way))
+            rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way, keep=len(head)))
             second = _second_line(a)
             if second:
                 rows.append(_Row(" " * cols(head) + second, way=way))
@@ -272,31 +277,37 @@ def _closed_tail(a):
     return ""
 
 
-def _when(a):
-    return (a.get("done_at") or a.get("withdrawn_at") or a.get("answered_at") or a.get("asked_at")) \
-        if a.get("status") != "open" else a.get("asked_at")
+def _waited(a, now_dt):
+    """P155: how long an ask has waited; a closed one, until it closed. A closed ask with no time of its closing (an
+    older copy's record) shows no wait rather than one that is not true."""
+    if a.get("status") == "open":
+        return timefmt.waited(a["asked_at"], now_dt)
+    closed = a.get("done_at") or a.get("withdrawn_at") or a.get("answered_at")
+    return timefmt.waited(a["asked_at"], contract.parse_ts(closed)) if closed else ""
 
 
 def history_rows(asks, tz, now_dt, cfg, lane=False):
-    """One line per ask (G11.3): ID, flag, status word, day, title, answer. P89: a line that is cut ends with the
-    command that shows its ask whole, with the ask's lane in it when `lane` (a list of more than one lane). P94: an
-    ask that still waits shows how long it has waited, in plain units, where a closed one shows its day."""
+    """One line per ask (G11.3): ID, flag, status word, when it was asked, how long it waited, title, answer. P89: a
+    line that is cut ends with the command that shows its ask whole, with the ask's lane in it when `lane` (a list of
+    more than one lane). P155: the date and time it was asked (01DEC26 7:04 PM ET) and how long it has waited (6 days
+    4 h); a closed ask, how long it waited until it closed. The title is cut before either."""
     if not asks:
         return []
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in asks}
     id_w = max(len(a["ask"]) for a in asks)
     word_w = max(len(flags.word(fl[a["uid"]], a.get("status"))) for a in asks)
-    days = {a["uid"]: timefmt.age(a["asked_at"], now_dt) if a.get("status") == "open" else _day(_when(a), tz)
-            for a in asks}
-    day_w = max(len(d) for d in days.values())
+    whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in asks}           # P155: the day and time asked,
+    waits = {a["uid"]: _waited(a, now_dt) for a in asks}                          # and how long it has waited
+    when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
     rows = []
     for a in asks:
         f = fl[a["uid"]]
         lab = flags.label(f, a.get("status"))
         word = flags.word(f, a.get("status"))
-        text = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {days[a['uid']]:<{day_w}}  "
-                f"{_title(a, tz, now_dt)}{_closed_tail(a)}")
-        rows.append(_Row(text, lab, f, f"pitboard show {a['ask']}" + (f" --lane {a.get('lane')}" if lane else "")))
+        head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {whens[a['uid']]:<{when_w}}  "
+                f"{waits[a['uid']]:<{wait_w}}  ")
+        rows.append(_Row(head + f"{_title(a, tz, now_dt)}{_closed_tail(a)}", lab, f,
+                         f"pitboard show {a['ask']}" + (f" --lane {a.get('lane')}" if lane else ""), keep=len(head)))
     return rows
 
 
@@ -304,7 +315,7 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     """G11.3, G11.4: every ask, oldest first, the newest `limit` (0 = all); one line each."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
+    clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     ordered = sorted(asks, key=lambda a: (a.get("asked_at") or "", contract.ask_number(a["ask"])))
     total = len(ordered)
     if limit and total > limit:
@@ -357,7 +368,8 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
     if not ordered:
         return [], ""
     lead = max(cols(name(a)) for a in ordered)
-    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f, r.way)
+    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f, r.way,
+                 keep=len(name(a)) + lead - cols(name(a)) + 2 + r.keep)
             for a, r in zip(ordered, history_rows(ordered, tz, now_dt, cfg, lane=True))]
     return ordered, "\n".join(r.out(width, plain) for r in rows)
 
@@ -419,7 +431,8 @@ REMINDER_MAX_CHARS = 3000
 
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
-    head = f"- {a['ask']} [{flags.word(f)}, waiting {timefmt.age(a['asked_at'], now_dt)}, {contract.stops_said(a)}] "
+    head = (f"- {a['ask']} [{flags.word(f)}, asked {timefmt.asked(a['asked_at'], tz)}, "     # P155
+            f"waiting {timefmt.waited(a['asked_at'], now_dt)}, {contract.stops_said(a)}] ")
     if a.get("kind") == "hand":                              # P92: its heading says whose hands
         text = f"{a.get('title')}."
     else:

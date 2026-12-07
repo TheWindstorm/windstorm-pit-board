@@ -140,7 +140,8 @@ def read_every_road(home, ch):
     assert sorted(a["ask"] for a in js("list")["asks"]) == sorted(OPEN), "list"
     board = ok("board", "--plain")
     assert f"{len(OPEN)} open" in board and all(f"MT{i[1]}" in board for i in OPEN), board
-    history = ok("board", "--all", "--plain")
+    # P155: the hand ask's title keeps its 30 columns at 100, but "stops: not said · YOUR HAND: " takes 29 of them
+    history = ok("board", "--all", "--plain", "--width", "130")
     assert all(f"MT{n}" in history for n in range(1, 8)), history
     for i in WANT:
         shown = js("show", i)

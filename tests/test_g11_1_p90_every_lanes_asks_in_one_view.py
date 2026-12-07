@@ -81,9 +81,13 @@ def home(tmp_path, monkeypatch):
 
 
 def led_by(text):
-    """[(lane key, ask ID)] of the printed list at its full width: what each line is led by."""
+    """[(lane key, ask ID)] of the printed list at its full width: what each line is led by. P155: a cut line's way
+    may stand on the line under it, where it would leave the title fewer than 30 columns; it is read with the line
+    above when it names that line's ask."""
     got = []
     for ln in text.splitlines():
+        if got and isinstance(got[-1], tuple) and ln == f"pitboard show {got[-1][1]} --lane {got[-1][0]}":
+            continue
         key = next((k for k, n in LANES.items() if ln.startswith(n + " ")), None)
         m = re.match(r"\s+(A\d+)\s", ln[len(LANES[key]):]) if key else None
         got.append((key, m.group(1)) if m else ln)
