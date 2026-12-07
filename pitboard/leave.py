@@ -977,7 +977,7 @@ def must_hear(census, folder=None, delete=False):
     lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
              "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
              + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."]
-    seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
+    seen = ["your asks", "the log of what Pit Board did"]   # MUTANT: the old fixed noun
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
     if delete:
