@@ -1116,7 +1116,9 @@ def cmd_setup(args):
             raise Fail(6, said + "\nNOT done: the status line setting in " + where + how + ".\nThe steps above were applied.",
                        tell=[f"Pit Board's setup applied its steps, but the status line setting in "
                              f"{leave.path_in(setup_mod.claude_settings_path())}{how}. "
-                             "`pitboard uninstall` shows how to take them back."])
+                             + (f"{leave._again_said([store.home()])} uninstall shows how to take them back."
+                                if os.name == "nt" else              # P200 (P184): the home's own copy, in words
+                                "`pitboard uninstall` shows how to take them back.")])
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
@@ -1269,7 +1271,8 @@ def cmd_page(args):
         why = None if old else page.seen()[1]              # P23: could not be looked at is not "no page"
         lines += ([f"The page there is {old} old:", "  " + p] if old else
                   [f"Whether a page is there could not be seen ({why}):", "  " + p] if why else ["There is no page."])
-        lines += ["Next step: read the same asks in this terminal with", "  pitboard list --all-lanes"]
+        lines += ["Next step: read the same asks in this terminal with"] + leave.indented(     # P200
+            leave.own_step("pitboard list --all-lanes", store.home(), "list", "--all-lanes"), "  ").split("\n")
         out = Out(contract.shown("\n".join(lines)), data=dict(data, written=False), code=1)
         out.raw = True
         return out
@@ -1534,6 +1537,10 @@ def _setting_lines(home):
         if kind == "changed":
             return ["status line setting: names the wrapper in a form setup did not write (yours, left as it is)"]
         if kind == "ours" and leave.reads_as(cmd, wpath) is not True:
+            if os.name == "nt":                               # P200: the builder's step, never the sh launcher
+                return (["status line setting: written by an older setup, and not read as one path here",
+                         "  to write it as one word:"]
+                        + leave.indented(leave.home_steps(home, *STEP.split()), "    ").split("\n"))
             copy = leave._shell(os.path.join(home, "bin", "pitboard"))
             return ["status line setting: written by an older setup, and not read as one path here",
                     f"  to write it as one word: {copy}{STEP}"]

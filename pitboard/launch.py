@@ -282,7 +282,7 @@ def _log(hook, what):
         pass
 
 
-def _leave(argv):
+def _leave(argv, name="main"):
     """G18.3 point 9: run leave.py beside this file (the home's, if this folder is orphaned); None if there is none."""
     here = os.path.dirname(os.path.abspath(__file__))
     path = os.path.join(_home(), "pitboard", "leave.py") if _orphaned(os.path.dirname(here)) else \
@@ -294,7 +294,16 @@ def _leave(argv):
         return None
     ns = {"__name__": "pitboard_leave", "__file__": path}
     exec(code, ns)
-    return ns["main"](list(argv[1:]))
+    return ns["main"](list(argv[1:])) if name == "main" else ns[name](*argv)    # P200: another, with argv as its arguments
+
+
+def _step(head, sub, said=None):
+    own = os.path.isfile(os.path.join(_home(), "pitboard", "launch.py"))    # P96, P200: head, then the step to the home's
+    try:                    # own copy only while it is there; on Windows by leave.py's builder, else the README's pointer
+        line = (_leave((head, sub, _home(), said), "launcher_step") if own else head) if os.name == "nt" else head + _copy_cmd(sub)
+    except Exception:  # noqa: BLE001 - never nothing, nor a line in another form
+        line = None
+    return line or head + " · Pit Board's {} step: see its README, Windows".format(sub)
 
 
 def _copy_cmd(sub):
@@ -476,7 +485,8 @@ def main(argv=None):
         if argv[:1] == ["setup"] and not rows:             # P63: what was found, and the one way in
             sys.stderr.write(NOT_HERE.format("its plugin list has no Pit Board in it" if removed else "it has no plugin list"))
             return 1
-        sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + _copy_cmd("uninstall") + "\n" if removed else ""))
+        sys.stderr.write("pitboard: no installed version found\n" + (_step(REMOVED, "uninstall", "; what it left is shown by:")
+                                                                     + "\n" if removed else ""))
         return 1
     os.environ["PITBOARD_LAUNCH_STEP"] = str(step)     # P15: each hook log line names the step that picked it
     os.environ.update(PITBOARD_LAUNCH_UNREAD=unread) if unread else os.environ.pop("PITBOARD_LAUNCH_UNREAD", None)  # P19, never stale

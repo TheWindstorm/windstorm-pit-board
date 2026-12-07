@@ -1266,7 +1266,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         why, code = no_claude(census, homes, plugin_cmd, folder)
         census.kept(f"plugin {plugin} in {folder}", why, code)
         if code:
-            left = ("Claude Code's own uninstall of the plugin was not run: claude was not found", (why.split("\n") + [""])[1])
+            left = ("Claude Code's own uninstall of the plugin was not run: claude was not found",
+                    "\n".join(why.split("\n")[1:]))             # P200: the step whole (on Windows, several lines)
             again = not left[1]                               # P58's middle answer: its own step, the same one
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
@@ -2294,9 +2295,13 @@ def no_claude(census, homes, cmd, where=None):
             why = ""
         return _no_claude_line(census, homes) + why, INCOMPLETE
     cdir = _short(os.path.join(claude_dir(), "plugins"))
+    if os.name == "nt":                                       # P200: the builder's step, pushd, never cd and &&
+        line = Steps(([["pushd", os.path.abspath(where)]] if where else []) + [shlex.split(cmd)])
+    else:
+        line = f"{cd}{cmd}"
     return ("Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install "
             f"places. Its own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
-            f"Code comes back, take them off with this line:\n{cd}{cmd}", 0)
+            f"Code comes back, take them off with this line:\n{line}", 0)
 
 
 def _again(homes):
@@ -2399,6 +2404,24 @@ def person_step(posix, cmds):
     """P216: the one builder of a line a person runs in their own terminal: on Linux and macOS the line as it was
     (posix), on Windows the commands (argument lists) in each shell's own form (Steps)."""
     return Steps(cmds) if os.name == "nt" else posix
+
+
+def launcher_step(head, sub, home, said=None):
+    """P200: the launcher's line on Windows (it imports nothing of Pit Board, so it calls this in the leave.py beside
+    it). said (a command's own line at a terminal, where there is room): head and said, then the home's own step
+    whole, each of its lines two spaces in. Head alone while the home's launch.py is not there: the command only
+    while its copy is there (P96)."""
+    if not os.path.isfile(os.path.join(home, "pitboard", "launch.py")):
+        return head
+    if said is not None:
+        return head + said + "\n" + indented(home_steps(home, sub), "  ")
+    return None                                               # the status line's: not yet the builder's
+
+
+def own_step(posix, home, *words):
+    """P200: where a line names Pit Board's command: on Linux and macOS the line as it was (posix); on Windows the
+    home's own copy with these words, by the builder (a Windows terminal has no bare `pitboard`)."""
+    return home_steps(home, *words) if os.name == "nt" else posix
 
 
 def home_steps(home, *words):
