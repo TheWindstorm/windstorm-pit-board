@@ -2861,6 +2861,19 @@
    "proven": "",
    "issue": 357,
    "proof_needed": "CI on the Windows 3.9 leg, read by test name: each of the 20 tests red for this cause passes; the test seen red there first with the helper left out."
+  },
+  {
+   "id": "P234",
+   "codon": "G6.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, in a made home on Linux with every file in the version folder made unreadable while its folders could still be looked at: `version` said \"installed 0.1.6\" and its JSON the same, and the launcher's board and its status line each exited 1 with a PermissionError traceback from Python's import. On Windows the same state is reached by any account with the backup privilege on (an elevated PowerShell, an ssh login as an administrator, CI's runner): a look at a folder passes every deny entry in its access list, while opening a file to read is refused (seen on the Windows test laptop over ssh, 2026-12-07). Pit Board decided \"there\" from a look (os.stat), not from a read that can fail. A false answer and a traceback on a road a person reaches.",
+   "promise": "When the version folder the plugin list names can be looked at but its code cannot be read, `version` gives the third answer (\"installed not known: the code of X could not be read\", and in its JSON installed null), never \"installed X\"; the launcher says which read failed with nothing run (the status line: Pit Board's \"cannot read its files\" line), never a traceback. That holds for every file of the version and for one file alone (its __init__.py, or a module cli loads with it): `version` decides from a read of each file in the version's pitboard folder, not from a look, and the launcher catches the refusal where it happens, at the version's import.",
+   "test": "test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never_a_traceback",
+   "proven": "",
+   "issue": 362,
+   "proof_needed": "CI read by test name on every leg, the Windows legs among them, for each of the three plantings (every file by conftest.code_unreadable: on Windows a deny on reading in the version folder and one on listing its parent, given back parent first and read back as gone; __init__.py alone; a module cli loads with it, alone); the test seen red first on each."
   }
  ],
  "declined": [

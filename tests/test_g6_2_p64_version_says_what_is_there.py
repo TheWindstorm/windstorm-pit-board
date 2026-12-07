@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, code_unreadable, unreadable
 from scratch import scratch_env
 
 import winform as W
@@ -338,6 +338,51 @@ def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as
     if (r.returncode, r.stdout, r.stderr) != (1, "", "pitboard: could not read Claude Code's plugin cache "
                                                       "(PermissionError); nothing run\n"):
         faults.append(f"the launcher copy, board: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
+    check(faults)
+
+
+# ---------------------------------------------------------------- the folder there, its code not readable (P234)
+
+SHUT = [("every file of it", lambda ver: code_unreadable(ver)),
+        ("its __init__.py alone", lambda ver: unreadable(ver / "pitboard" / "__init__.py")),
+        ("a module cli loads with it, alone", lambda ver: unreadable(ver / "pitboard" / "render.py"))]
+
+
+@pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 0")
+@pytest.mark.parametrize("how,shut", SHUT, ids=[u[0] for u in SHUT])
+def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never_a_traceback(world, how, shut):
+    """P234: the version folder and its files can be looked at, but its code cannot be read: every file of it
+    (conftest.code_unreadable), or one file while its cli.py reads (its __init__.py, or a module cli loads with it).
+    Seen 2026-12-07 on Linux: `version` said "installed 0.1.6", and the launcher's board and status line ran into a
+    traceback. Windows reaches it whenever the backup privilege is on (an elevated PowerShell, an ssh login as an
+    administrator, CI's runner): a look at a folder passes every deny entry, opening a file to read does not.
+    A read that was refused gets the third answer, as a folder that could not be read does (P108's state); the
+    launcher catches the refusal where it happens, at the version's import (the skill's owner, 2026-12-07)."""
+    home, pb, ver, reg = world
+    give_back = shut(ver)
+    try:
+        seen = os.path.isdir(ver) and os.path.isfile(ver / "pitboard" / "cli.py")
+        code, out, _ = by_code("version")
+        d = data("version")
+        board = by_copy(home, "board")
+        status = by_copy(home, "status", stdin="{}")
+    finally:
+        give_back()
+    faults = []
+    if not seen:
+        faults.append("the state was not made: the version folder or its cli.py could not be looked at")
+    want = f"{V} (installed not known: the code of {V} could not be read{gen_part(first(out))}"
+    if code != 0 or first(out) != want:
+        faults.append(f"version: exit {code}; the first line is {first(out)!r}, wanted {want!r}")
+    if d.get("installed") is not None or d.get("plugin_list") != "could not be read":
+        faults.append(f"the JSON says installed={d.get('installed')!r}, plugin_list={d.get('plugin_list')!r}")
+    said = f"pitboard: could not read Pit Board {V} in Claude Code's plugin cache (PermissionError); nothing run\n"
+    if (board.returncode, board.stdout, board.stderr) != (1, "", said):
+        faults.append(f"the launcher copy, board: exit {board.returncode}, out {board.stdout!r}, "
+                      f"error stream {board.stderr[-300:]!r}")
+    if (status.returncode, status.stdout) != (0, unread_line(home)):
+        faults.append(f"the launcher copy, status: exit {status.returncode}, out {status.stdout!r}, "
+                      f"error stream {status.stderr[-300:]!r}")
     check(faults)
 
 
