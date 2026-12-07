@@ -153,11 +153,11 @@ UNREAD = {
     "a folder that may not be entered: .npm-global": lambda h: lock(h / ".npm-global" / "bin"),
     "a list of versions that cannot be read": lambda h: lock(h / ".local" / "share" / "claude" / "versions"),
     "a list of nodes that cannot be read": lambda h: lock(h / ".nvm" / "versions" / "node"),
-    "a link that leads nowhere": lambda h: link(h / ".local" / "bin" / "claude", h / "nowhere"),
+    "a link that leads nowhere": lambda h: link(h / ".local" / "bin" / CLAUDE, h / "nowhere"),
     "a versions folder that is a link that leads nowhere":
         lambda h: link(h / ".local" / "share" / "claude" / "versions", h / "nowhere"),
-    "a file that is not a program": lambda h: plain(h / ".local" / "bin" / "claude"),
-    "a folder where the program is": lambda h: (h / ".local" / "bin" / "claude").mkdir(parents=True),
+    "a file that is not a program": lambda h: plain(h / ".local" / "bin" / CLAUDE),
+    "a folder where the program is": lambda h: (h / ".local" / "bin" / CLAUDE).mkdir(parents=True),
     "a folder on the way that is a link that leads nowhere: .local/bin": lambda h: link(h / ".local" / "bin", h / "gone"),
     "a folder on the way that is a link that leads nowhere: .local": lambda h: link(h / ".local", h / "gone"),
     "a folder on the way that is a link through a file": lambda h: link(h / ".local", h / ".claude" / "settings.json" / "x"),
@@ -165,7 +165,7 @@ UNREAD = {
     "a tree that is a link that leads nowhere: .local/share/claude":
         lambda h: link(h / ".local" / "share" / "claude", h / "gone"),
     "a link on the way that leads to itself": lambda h: link(h / ".npm-global", h / ".npm-global"),
-    "a link that leads to itself": lambda h: link(h / ".local" / "bin" / "claude", h / ".local" / "bin" / "claude"),
+    "a link that leads to itself": lambda h: link(h / ".local" / "bin" / CLAUDE, h / ".local" / "bin" / CLAUDE),
 }
 
 
@@ -189,6 +189,8 @@ def stays(home, out):
     assert "put its claude command on the PATH" in said and "does not take Claude Code for gone" in said, said
 
 
+# The worlds that plant a thing where the program would be name it as Claude Code's program is named on this system
+# (claude_list.CLAUDE: claude.exe on Windows, where a bare claude at a place is not taken, P197).
 @pytest.mark.parametrize("what", sorted(UNREAD))
 def test_G18_3_P58_a_place_that_could_not_be_read_is_never_taken_as_not_here(home, what):
     made = UNREAD[what](home)
@@ -417,3 +419,21 @@ def test_G18_3_P58_the_asks_are_deleted_only_by_the_persons_own_word(home):
     terminal, and without one everything stays."""
     code, out = leave("--apply", "--delete-asks-and-log")
     assert code != 0 and asks_kept(home), out
+
+
+@pytest.mark.parametrize("what", ["a folder where the program is", "a link that leads to itself"])
+def test_G18_3_P197_with_windows_stood_in_a_place_named_claude_exe_that_could_not_be_read_is_never_not_here(
+        home, monkeypatch, what):
+    """P58 with P197's names, on every leg: with Windows stood in (L.WINDOWS), a folder, or a link that leads to itself,
+    at .local/bin/claude.exe is a place that could not be read, never "not here". Red on the code before P197, which
+    looked only at a file named claude there."""
+    monkeypatch.setattr(L, "WINDOWS", True, raising=False)
+    monkeypatch.delenv("PATHEXT", raising=False)
+    at = home / ".local" / "bin" / "claude.exe"
+    if what.startswith("a folder"):
+        at.mkdir(parents=True)
+    else:
+        link(at, at)
+    code, out = leave("--apply")
+    assert code == L.INCOMPLETE, out
+    stays(home, out)
