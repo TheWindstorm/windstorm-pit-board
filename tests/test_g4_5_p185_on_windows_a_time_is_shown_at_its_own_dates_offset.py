@@ -118,6 +118,8 @@ def test_G4_5_P185_a_zone_asked_for_by_name_that_windows_cannot_read_is_said_onc
     note = timefmt.zone_note()
     assert note and "America/New_York is not read on this Windows" in note
     assert timefmt.whole("2026-07-04T16:00:00.000Z", timefmt.zone()) == "Sat Jul 4 2026 12:00 PM ET"  # Windows' zone
+    for asked in ("America/New_York", "Europe/Paris"):                 # asked by name, as display_tz or PITBOARD_TZ
+        assert timefmt.whole("2026-07-04T16:00:00.000Z", timefmt.zone(asked)) == "Sat Jul 4 2026 12:00 PM ET", asked
     assert timefmt.zone_note("Europe/Paris").startswith("The time zone Europe/Paris is not read")  # PITBOARD_TZ too
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
@@ -148,3 +150,8 @@ def test_G4_5_P185_on_windows_itself_kernel32_shows_each_time_at_its_own_dates_o
     assert timefmt.parse_deadline("2026-07-04 12:00", tz) == "2026-07-04T16:00:00.000Z"
     monkeypatch.delenv("TZ", raising=False)
     assert isinstance(timefmt.zone(), timefmt.WindowsZone)          # TZ not set: the machine's zone, by Windows
+    # A zone asked for by its name, on a Windows Python with no zone database (the operator's laptop: 3.14, no
+    # tzdata, read 2026-12-07): the machine's own zone, by Windows, never a fixed offset such as UTC+0.
+    monkeypatch.setattr(timefmt, "_zoneinfo", lambda name: None)
+    for asked in ("America/New_York", "America/Los_Angeles"):
+        assert isinstance(timefmt.zone(asked), timefmt.WindowsZone), (asked, timefmt.zone(asked))
