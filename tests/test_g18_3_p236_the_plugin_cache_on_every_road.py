@@ -8,6 +8,7 @@ import os
 import pytest
 
 from conftest import IS_ROOT, native
+from pitboard import leave as L
 from test_g18_3_uninstall import census, registry, run, world  # noqa: F401 - world is the fixture
 
 CACHE = (".claude", "plugins", "cache", "thewindstorm", "windstorm-pit-board")
@@ -23,6 +24,15 @@ def _folder(home, ver, marked=False):
 
 def _short(ver):
     return native("~/" + "/".join(CACHE + (ver,)))
+
+
+def _tail(ver):
+    return os.sep.join(("windstorm-pit-board", ver))
+
+
+def _by_hand(path):
+    """The lines under a row that give a path to take by hand, as the census sets them in."""
+    return "\n".join("      " + line for line in L._person_path(str(path)).split("\n"))
 
 
 def _rows(out):
@@ -48,8 +58,10 @@ def test_G18_3_P236_the_persons_road_names_each_folder_claude_code_kept(world, a
     code, out, _ = run(*(["--apply"] if apply else []))
     rows = _rows(out)
     assert f"  kept: {_short('0.1.6')} ({MARKED})" in rows, rows
-    assert f"  kept: {_short('0.1.5')} ({UNMARKED})\n      {_short('0.1.5')}" in rows, rows
-    assert rows.count("windstorm-pit-board/0.1.5") == 2 and rows.count("windstorm-pit-board/0.1.6") == 1, rows
+    old = home.joinpath(*CACHE, "0.1.5")
+    assert f"  kept: {_short('0.1.5')} ({UNMARKED})\n{_by_hand(old)}\n" in rows + "\n", rows
+    assert rows.count(_tail("0.1.5")) == 1 + L._person_path(str(old)).count(_tail("0.1.5")), rows
+    assert rows.count(_tail("0.1.6")) == 1, rows
     assert (home.joinpath(*CACHE, "0.1.6")).is_dir() and (home.joinpath(*CACHE, "0.1.5")).is_dir()
 
 
@@ -67,7 +79,7 @@ def test_G18_3_P236_pit_boards_own_road_names_each_folder_once(world):
         (ver / ".orphaned_at").write_text("1765100000000")
     code, out, _ = run("--apply", effect=effect)
     rows = _rows(out)
-    assert rows.count("windstorm-pit-board/0.1.6") == 1 and f"  kept: {_short('0.1.6')} ({MARKED})" in rows, rows
+    assert rows.count(_tail("0.1.6")) == 1 and f"  kept: {_short('0.1.6')} ({MARKED})" in rows, rows
 
 
 def test_G18_3_P236_a_folder_an_install_still_uses_is_named_with_what_that_means(world, tmp_path):
@@ -133,3 +145,21 @@ def test_G18_3_P236_a_plugin_list_that_cannot_be_read_is_said_for_an_unmarked_fo
     rows = _rows(out)
     assert (f"  kept: {_short('0.1.5')} (Pit Board's code, a version folder in Claude Code's plugin cache that Claude "
             "Code has not marked; whether an install in its list uses it could not be read") in rows, rows
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the forms of each Windows shell; off Windows the path is said as _shell "
+                    "says it, which the tests above hold")
+@pytest.mark.parametrize("name", ["Ann O'Neil", "a 100% folder"])
+def test_G18_3_P236_on_windows_the_by_hand_path_is_in_each_shells_quoting_and_never_runs(tmp_path, name):
+    """P236 (b), as P216 says a word: the full path, PowerShell's line first in its own quoting ('...' with a quote
+    doubled), then Command Prompt's and Git Bash's; where a % would be changed by Command Prompt, it gets no line. No
+    line starts with &, so none is run."""
+    d = tmp_path / name / "0.1.5"
+    said = L._person_path(str(d)).split("\n")
+    w = str(d)
+    assert said[:2] == ["In PowerShell:", "'" + w.replace("'", "''") + "'"], said
+    if "%" in w:
+        assert said[2:4] == ["In Git Bash:", "'" + w + "'"] and "Command Prompt gets no line" in said[4], said
+    else:
+        assert said[2:] == ["In Command Prompt or Git Bash:", f'"{w}"'], said
+    assert not any(line.startswith("&") for line in said), said

@@ -812,7 +812,7 @@ def cache_left(census, skip, apply):
             else:
                 census.kept(_short(d), "Pit Board's code, a version folder in Claude Code's plugin cache that Claude "
                             "Code has not marked and that no install in its list uses; Pit Board does not delete "
-                            "inside Claude Code's cache. It is safe to remove by hand:\n" + _shell(d))
+                            "inside Claude Code's cache. It is safe to remove by hand:\n" + _person_path(d))
 
 
 # ------------------------------------------------------------------ the census
@@ -2503,6 +2503,30 @@ def _win_steps(cmds):
     if any(_BASH_OWN.search(w) for w in quoted):
         return "\n".join(out + ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash)
     return "\n".join(out + ["In Command Prompt or Git Bash:"] + cmd)
+
+
+def _person_path(path):
+    """P236 (b), as P216 says a word: a path the person takes by hand, on lines of its own. Off Windows as _shell says
+    it. On Windows the full path in each shell's own quoting, labelled as _win_steps labels a step: never a line that
+    runs it (a lone quoted word in PowerShell is not started, and no & is put before it)."""
+    if os.name != "nt":
+        return _shell(path)
+    w = _one_form(os.path.abspath(path))
+    if _PLAIN_ARG.match(w):
+        return _shown(w)
+    ps = "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in w) + "'"
+    cmd, bash = f'"{w}"', "'" + w.replace("'", "'\\''") + "'"
+    out = ["In PowerShell:", ps]
+    if "%" in w or '"' in w:
+        out += ["In Git Bash:", bash, NO_CMD_PATH]
+    elif _BASH_OWN.search(w):
+        out += ["In Command Prompt:", cmd, "In Git Bash:", bash]
+    else:
+        out += ["In Command Prompt or Git Bash:", cmd]
+    return _shown("\n".join(out))
+
+
+NO_CMD_PATH = "Command Prompt gets no line here: it would change the % in this path. Use the PowerShell one, above."
 
 
 def indented(text, pad):
