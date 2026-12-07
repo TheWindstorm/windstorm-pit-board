@@ -92,7 +92,7 @@ def cut_show(text, width, way, keep=0):
         return text
     room = width - cols(way) - 1
     head = cols(text[:keep])
-    if room >= 1 and (not keep or room >= head + TITLE_ROOM or head > width):
+    if room >= 1:
         return cut(text, room) + " " + way
     return "\n".join([cut(text, width)] + wrap(way, width))
 
