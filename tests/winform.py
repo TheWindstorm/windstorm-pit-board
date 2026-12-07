@@ -13,7 +13,9 @@ its own way; a test that copied it would pass whatever the code says):
   or each under its own name where Git Bash needs its own form, or Git Bash alone and the sentence that Command
   Prompt gets no line where a word holds % or "; a step that is the same in every shell is said once, unlabelled.
 """
+import os
 import re
+import sys
 
 PS_LABEL, BOTH_LABEL = "In PowerShell:", "In Command Prompt or Git Bash:"
 CMD_LABEL, BASH_LABEL = "In Command Prompt:", "In Git Bash:"
@@ -72,3 +74,40 @@ def ends_with_step(text, step, pad="    "):
     want = [pad + s for s in step.split("\n")]
     lines = text.rstrip("\n").split("\n")
     return lines[-len(want):] == want and not (len(lines) > len(want) and lines[-len(want) - 1].startswith(pad))
+
+
+# P200 (ruling B, 2026-12-06): the status line holds one line, so on Windows its step is PowerShell's line, whole,
+# when the whole message fits the width (G6.8: COLUMNS, else 100), else a short pointer to the README's Windows lines.
+STEP_LEAD = " · run in PowerShell: "
+POINTER = " · Pit Board's {} step: see its README, Windows"
+
+
+def width(environ=None):
+    """G6.8's width: COLUMNS when it is a number above 0 (at least 20), else 100."""
+    try:
+        c = int((os.environ if environ is None else environ).get("COLUMNS", ""))
+        if c > 0:
+            return max(20, c)
+    except ValueError:
+        pass
+    return 100
+
+
+def own_argv(home, *words, python=None):
+    """The home's own copy as a Windows shell runs it: Python by its full path on the home's launch.py (P184)."""
+    return [python or sys.executable, "-I", os.path.join(str(home), "pitboard", "launch.py")] + list(words)
+
+
+def status_line(head, home, sub, cols=None, python=None):
+    """The status line's message on Windows: head, then PowerShell's whole line for the home's copy with sub when the
+    whole fits cols (G6.8's width of this process when not given), else head and the pointer."""
+    whole = head + STEP_LEAD + ps(own_argv(home, sub, python=python))
+    return whole if len(whole) <= (width() if cols is None else cols) else head + POINTER.format(sub)
+
+
+def removed_stderr(home, python=None):
+    """P200: what a command says on Windows after Claude Code's own uninstall: the sentence, then the home's own step
+    whole, each of its lines two spaces in."""
+    step = said([own_argv(home, "uninstall", python=python)])
+    return ("pitboard: no installed version found\nPit Board was removed by Claude Code; what it left is shown by:\n"
+            + "\n".join("  " + s for s in step.split("\n")) + "\n")

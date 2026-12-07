@@ -19,6 +19,7 @@ import pytest
 
 from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
 from claude_list import LIST, found_only
+import winform as W
 from pitboard import cli, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -501,6 +502,10 @@ def test_G18_3_after_claude_codes_own_uninstall_status_hook_and_commands(world):
     home, pb, st = world
     ver = _orphan(home)
     line = "Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall"
+    said = "pitboard: no installed version found\n" + line + "\n"
+    if os.name == "nt":                         # P200: the status line by ruling B (no COLUMNS here), the board's word
+        line = W.status_line("Pit Board was removed by Claude Code", pb, "uninstall", cols=100)    # with the whole step
+        said = W.removed_stderr(pb)
     r = _launch(home, pb / "pitboard" / "launch.py", "status", stdin='{"session_id": "s"}')
     assert (r.returncode, r.stdout, r.stderr) == (0, line, "")
     log = pb / "logs" / "pitboard.log"
@@ -512,7 +517,7 @@ def test_G18_3_after_claude_codes_own_uninstall_status_hook_and_commands(world):
     assert len(new) == 2 and all(ln.endswith(" session-start - Pit Board was removed by Claude Code; nothing done")
                                  for ln in new)
     r = _launch(home, pb / "pitboard" / "launch.py", "board")
-    assert r.returncode == 1 and r.stderr == "pitboard: no installed version found\n" + line + "\n"
+    assert r.returncode == 1 and r.stderr == said, r.stderr
     assert not (home / "ORPHAN-RAN").exists()
 
 
