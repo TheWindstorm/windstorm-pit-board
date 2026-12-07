@@ -1448,6 +1448,8 @@ AGAIN = {
     ("leave.py", "run uninstall again in a moment"): "wait",
     ("leave.py", "uninstall --apply again"): "change first",
     ("leave.py", "Run again with --apply"): "other command",
+    ("leave.py", "loads Pit Board again in its sessions"): "no stop",       # P236: what an install still listed does
+    ("leave.py", "make Pit Board's home again"): "no stop",                 # P236: what its sessions' hooks do
     ("hooks.py", "ask them to type it again"): "wait",
     ("setup.py", "then start Claude Code again"): "change first",
 }
