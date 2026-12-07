@@ -181,7 +181,7 @@ def _watch_windows(parent):
     subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"), "/F", "/T", "/PID",
                     str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     os._exit(1)
-threading.Thread(target=_watch_windows if os.name == "nt" else _watch, args=(os.getppid(),), daemon=True).start()
+pass  # MUTANT, CI only: no parent watch (the orphan fix red first)
 import pytest
 sys.exit(pytest.main(sys.argv[1:]))
 """
