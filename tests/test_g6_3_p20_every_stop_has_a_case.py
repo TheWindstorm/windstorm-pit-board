@@ -118,7 +118,7 @@ CASES = {
     "store.py log_size raise Unread 1": READ,
     "store.py log_there raise Unread 1": READ,
     "store.py lane_keys raise Unread 1": READ,
-    # ---------------------------------------------------------------- launch.py (layer 4, a question to Boss)
+    # ---------------------------------------------------------------- launch.py (layer 4, a question to the coordinator)
     "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
