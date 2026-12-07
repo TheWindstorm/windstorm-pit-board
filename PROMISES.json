@@ -2874,6 +2874,45 @@
    "proven": "",
    "issue": 362,
    "proof_needed": "CI read by test name on every leg, the Windows legs among them, for each of the three plantings (every file by conftest.code_unreadable: on Windows a deny on reading in the version folder and one on listing its parent, given back parent first and read back as gone; __init__.py alone; a module cli loads with it, alone); the test seen red first on each."
+  },
+  {
+   "id": "P235",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, on the Windows test laptop (the test account, Windows 11 26300, Claude Code 2.1.336 by its installer and not on the PATH, Pit Board 0.1.6 at windows-0-1-6 082640d): `uninstall --apply` stopped with exit 11 and named, as the program to run, the installer's ~\\.local\\share\\claude\\versions\\2.1.336, a file with no .exe. Pasted as printed in PowerShell, the line failed (\"Program '2.1.336' failed to run: The operation attempted is not supported\"); its if ($?) kept the second command from running, and nothing changed. The Command Prompt form of the same line ran and finished the uninstall. The account's ~\\.local\\bin\\claude.exe, the same program (378655904 bytes), was there and was not named: the look at Claude Code's install places asks for a file named claude only (P197, due 0.1.6, not built at 082640d), so it passed over claude.exe and took the versions folder's entry. A printed next step that fails in the shell the person is in, on a road a person reaches.",
+   "promise": "The line uninstall prints when claude is not on the PATH runs as printed in PowerShell, Command Prompt and Git Bash. On Windows it names ~\\.local\\bin\\claude.exe when that is there. When only an entry of the installer's versions folder is there (a program with no .exe), the uninstall says so plainly and hands the one step that works in each of the three shells, never a line that fails in one of them.",
+   "proof_needed": "CI read by test name on the Windows legs, in each shell CI has (PowerShell, Command Prompt, Git Bash): with claude.exe at .local\\bin and a versions entry beside it, the line names claude.exe and runs as printed; with the versions entry alone, the step handed runs as printed; each test seen red first. Then the line pasted as printed on the Windows test laptop.",
+   "test": "",
+   "proven": "",
+   "issue": 364
+  },
+  {
+   "id": "P236",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, on the same laptop at the same head, by the road P235's line hands the person (Claude Code's `plugin uninstall` typed first, then `uninstall --apply`): Claude Code 2.1.336 took the plugin off its list and kept its cache folder of Pit Board's code (plugins\\cache\\thewindstorm\\windstorm-pit-board\\0.1.6, marked .orphaned_at). The second `--apply` found no plugin on the list, so its census had no line for that folder (the line is written only when Pit Board runs claude plugin uninstall itself), and it ended: \"Pit Board's own files are removed. Whatever it has to leave, it names with the reason.\" Pit Board's code stayed on the account, not named. A false last line, on a road Pit Board itself hands the person.",
+   "promise": "Whatever road took the plugin off (Pit Board's own call to Claude Code, or the line it handed the person, typed first), the uninstall names every version folder of Pit Board's code that Claude Code keeps in its plugin cache, with its .orphaned_at mark when it has one, as Claude Code's to clean up; and its last lines never say that Pit Board's files are removed while such a folder is kept unnamed.",
+   "proof_needed": "CI read by test name on every leg: the plugin taken off first by the person's road, with a cache folder kept (marked .orphaned_at, and not marked); the census names the folder and the last lines say what was kept; the test seen red first. Then the same road on the Windows test laptop.",
+   "test": "",
+   "proven": "",
+   "issue": 365
+  },
+  {
+   "id": "P237",
+   "codon": "G10.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-07, on the Windows test laptop (Intel N150, 4 cores, Balanced power plan, on AC, load 33-40%, Pit Board 0.1.6 at 082640d): one status line call took 593 ms by statusline.cmd alone, 682 ms through Git Bash as the setting runs it (an empty command there: 75 ms) and 1715 ms through PowerShell (an empty command there: about 1000 ms), against 55 ms for a bare python -I -c pass. The launcher's compile there took 6 to 12.5 ms on Python 3.14 and 3.6 to 7.3 ms on 3.9: 1 to 2% of a call. About 540 ms of a call beyond Python's start is not yet accounted for. G10.3's 50 ms is far from any call on this machine: a person on a low-power Windows laptop waits over half a second at each redraw.",
+   "promise": "Pit Board measures and promises the whole status line call on a low-power Windows laptop, from the shell Claude Code starts to the segment printed, with where the time goes (the shell's start, statusline.cmd, Python's start, Pit Board's imports and reads). The number promised is set with that breakdown, before any cure is chosen; a stub launcher is one cure among others.",
+   "proof_needed": "The breakdown and the design go to the skill's owner before any code; then the whole call measured on the Windows test laptop against the number promised, with load and power plan said.",
+   "test": "",
+   "proven": "",
+   "issue": 366
   }
  ],
  "declined": [
