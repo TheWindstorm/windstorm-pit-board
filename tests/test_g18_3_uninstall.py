@@ -462,8 +462,18 @@ def test_G18_3_P163_the_old_spelling_says_what_it_does_and_still_takes_the_folde
     does and promise nothing about when it goes; and it still takes the folder out, as its new spelling does."""
     lane, log = folder
     code, out, err = run_cli("setup", "--folder", str(lane), "--undo")
-    assert err.splitlines()[:2] == ["pitboard: setup --folder DIR --undo is the old spelling of this command. It does "
-                                    "the same as:", f"  pitboard uninstall --folder {shlex.quote(str(lane))} --apply"], err
+    home = os.environ.get("PITBOARD_HOME") or L.default_home()
+    line = (L.home_steps(home, "uninstall", "--folder", str(lane), "--apply") if os.name == "nt"     # P216
+            else L.copy_line(home, "uninstall", "--folder", shlex.quote(str(lane)), "--apply"))
+    assert err.startswith("pitboard: setup --folder DIR --undo is the old spelling of this command. It does the same "
+                          "as:\n" + L.indented(line, "  ") + "\n"), err
+    first = err.splitlines()[1].split()                 # a line a plain terminal runs: never a bare `pitboard` (P162)
+    assert first[0] != "pitboard", err
+    if os.name != "nt":
+        prog = shlex.split(err.splitlines()[1])
+        prog = prog[1] if prog[0].startswith("PITBOARD_HOME=") else prog[0]
+        prog = os.path.expanduser(prog)
+        assert os.path.isabs(prog) and os.path.isfile(prog), err
     assert "goes after" not in err and "0.1.3" not in err, err
     assert code == 0 and (lane / ".claude" / "settings.local.json").read_text() == '{"model": "y"}\n'
     assert not (lane / ".claude" / L.FOLDER_RECORD).exists()

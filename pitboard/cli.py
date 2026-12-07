@@ -1784,8 +1784,11 @@ def main(argv=None, stdout=None, stderr=None):
             return int(e.code or 0)
         if a.folder:
             from . import leave
+            home, where = os.environ.get("PITBOARD_HOME") or leave.default_home(), os.path.abspath(a.folder)
+            line = (leave.home_steps(home, "uninstall", "--folder", where, "--apply") if os.name == "nt"   # P216
+                    else leave.copy_line(home, "uninstall", "--folder", leave._shell(where), "--apply"))  # P162: no bare
             stderr.write("pitboard: setup --folder DIR --undo is the old spelling of this command. It does the same "
-                         f"as:\n  pitboard uninstall --folder {leave._shell(os.path.abspath(a.folder))} --apply\n")
+                         "as:\n" + leave.indented(line, "  ") + "\n")                                    # `pitboard`
             return leave.main(["--folder", a.folder, "--apply"] + (["--json"] if a.json else []), stdout=stdout,
                               stderr=stderr)
     as_json = "--json" in argv

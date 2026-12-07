@@ -162,7 +162,8 @@ def test_G10_5_P191_setup_folder_undo_on_windows_says_it_is_the_old_spelling_of_
         m.setattr(os, "kill", lambda *a: (_ for _ in ()).throw(AssertionError("os.kill on Windows")))
         got, out, err = run("setup", "--folder", str(home / "proj"), "--undo")
     assert err.startswith("pitboard: setup --folder DIR --undo is the old spelling of this command. It does the same "
-                          "as:\n  pitboard uninstall --folder "), err
+                          "as:\n  "), err
+    assert "\n  pitboard " not in err and "uninstall --folder " in err, err     # P163: never a bare `pitboard`
 
 
 # ------------------------------------------------------------------ P20: setup's two new stops, made to happen whole
