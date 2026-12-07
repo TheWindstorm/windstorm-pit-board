@@ -393,7 +393,7 @@ def test_G21_P200_on_windows_the_status_lines_whole_line_runs_in_powershell(stab
     exe = shutil.which(shell)
     assert exe, f"{shell} is not on this Windows; the ruling names it, so the line was not run in it"
     _unreadable(stable)
-    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("COLUMNS", "1000")    # wide enough for any runner's paths (A13): the width rule is read above
     assert launch.main(["status"]) == 0
     out, _ = capsys.readouterr()
     assert STEP_LEAD in out, out

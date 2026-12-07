@@ -80,6 +80,16 @@ def own_line(launch, word):
     return word + " page"
 
 
+def door_note(note, home):
+    """A door's note with the page's step: `pitboard page` on Linux and macOS; on Windows by P200's rule for the
+    status line (ruling B, written on its own in winform.py) while the home holds its own copy, else the note alone:
+    the command only while its copy is there (P96)."""
+    if os.name != "nt":
+        return note + ": pitboard page"
+    return W.status_line(note, str(home), "page") if os.path.isfile(os.path.join(str(home), "pitboard", "launch.py")) \
+        else note
+
+
 def lane_of(who):
     """Start a session under this name and read its lane's key back."""
     obj = {"session_id": who[0], "hook_event_name": "SessionStart", "cwd": "/home/user/project",
@@ -398,7 +408,7 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     said = run("page", code=1 if blocks else 0)
     lines = [ln.strip() for ln in said.splitlines()]
     if blocks:
-        if LINK.search(seg) or "asks page not written: pitboard page" not in seg:
+        if LINK.search(seg) or door_note("asks page not written", home) not in seg:
             faults.append(f"{which}: the status line links to a page that is not Pit Board's, or does not name the command: {seg!r}")
         named = mine.get("a link named views") or mine["asks.html that is the person's own file"]
         got = told(said)                                       # P20: the step, in the numbered block printed last
@@ -406,7 +416,7 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
         if named not in lines or not got or got[1] != bare or "Move it somewhere else" not in got[0][-1]:
             faults.append(f"{which}: `pitboard page` does not name the entry on a line of its own with the one step: {said!r}")
     else:
-        if not LINK.search(seg) or "not known as Pit Board's own: pitboard page" not in seg:
+        if not LINK.search(seg) or door_note("not known as Pit Board's own", home) not in seg:      # 1 entry, or more
             faults.append(f"{which}: the status line does not link to the page and name the unknown entries: {seg!r}")
         _, text = read_page(os.path.join(str(home), "views", "asks.html"))
         if "Second ask?" not in text:
@@ -515,7 +525,7 @@ def test_G10_2_P88_a_write_cut_before_its_first_byte_never_stops_the_next_write(
         return
     assert sorted(n for n in os.listdir(views) if n != "asks.html") == left          # kept: not shown to be ours
     seg = run("status", "--lane", a, stdin="{}")
-    assert LINK.search(seg) and "1 entry beside the asks page not known as Pit Board's own: pitboard page" in seg, repr(seg)
+    assert LINK.search(seg) and door_note("1 entry beside the asks page not known as Pit Board's own", home) in seg, repr(seg)
     said = run("page")
     assert os.path.join(views, left[0]) + " (an empty file)" in [ln.strip() for ln in said.splitlines()], said
     assert "not known as Pit Board's own (a file of yours, or a page write that was cut)" in " ".join(said.split()), said

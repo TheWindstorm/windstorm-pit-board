@@ -28,6 +28,7 @@ import pytest
 
 from conftest import IS_ROOT
 
+import winform as W
 from pitboard import cli, launch, stablecopy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -76,7 +77,16 @@ def by_copy(home, *argv, stdin=""):
     """The command by the home's launcher copy: what a person types, and what the status line runs."""
     env = {"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1"}
     return subprocess.run([sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), *argv],
-                          input=stdin, capture_output=True, text=True, env=env, timeout=60)
+                          input=stdin, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)   # it writes UTF-8 (P195)
+
+
+def unread_line(home):
+    """The status line when the launcher copy cannot read its files: on Windows by P200's rule (ruling B), at 100
+    columns (by_copy hands no COLUMNS)."""
+    head = "Pit Board cannot read its files"
+    if os.name == "nt":
+        return W.status_line(head, home / ".pitboard", "version", cols=100)
+    return head + " · run ~/.pitboard/bin/pitboard version"
 
 
 def first(out):
@@ -306,7 +316,7 @@ def test_P64_a_key_with_no_row_that_names_a_folder_is_never_said_as_removed_by_c
     if (r.returncode, r.stdout, r.stderr) != (1, "", f"pitboard: {could}\n"):
         faults.append(f"board: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
     r = by_copy(home, "status", stdin="{}")
-    if (r.returncode, r.stdout) != (0, "Pit Board cannot read its files · run ~/.pitboard/bin/pitboard version"):
+    if (r.returncode, r.stdout) != (0, unread_line(home)):
         faults.append(f"status: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
     log = pb / "logs" / "pitboard.log"
     r = by_copy(home, "hook", "session-start", stdin='{"session_id": "s", "cwd": "/"}')
@@ -327,10 +337,13 @@ def test_P64_control_a_list_read_with_no_key_for_pit_board_is_still_said_as_remo
     listed(reg, [{"scope": "user", "installPath": "/x", "version": "1.0.0"}], key="other@mk")
     shutil.rmtree(ver)                                      # nothing left that could run by the cache alone
     r = by_copy(home, "board")
-    assert (r.returncode, r.stderr) == (1, "pitboard: no installed version found\n"
-                                        f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall\n"), r
+    want = (W.removed_stderr(home / ".pitboard") if os.name == "nt" else          # P200: the builder's whole step
+            "pitboard: no installed version found\n" f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall\n")
+    assert (r.returncode, r.stderr) == (1, want), r
     r = by_copy(home, "status", stdin="{}")
-    assert (r.returncode, r.stdout) == (0, f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall"), r
+    want = (W.status_line(REMOVED, home / ".pitboard", "uninstall", cols=100) if os.name == "nt"
+            else f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall")
+    assert (r.returncode, r.stdout) == (0, want), r
     code, out, _ = by_code("version")
     assert code == 0 and first(out) == f"{V} (installed none{gen_part(first(out))}", out
     assert launch._registry(str(home / ".claude")) == []

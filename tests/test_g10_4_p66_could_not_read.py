@@ -21,6 +21,7 @@ A test that needs a file its own account cannot read is skipped for root.
 import io
 import json
 import os
+import shutil
 import time
 
 import pytest
@@ -28,8 +29,10 @@ import pytest
 from conftest import IS_ROOT
 
 import modes
+import winform as W
 from pitboard import cli, lane as L, launch, store as s
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "00000000-0000-4000-8000-000000000201"
 KEY = "api-server"
 LINE_IN = {"session_id": SID, "session_name": "API Server"}
@@ -77,6 +80,9 @@ def world(home, asks=2):
         assert run("add", "--lane", KEY, "--title", title, "--suggested", "yes")[0] == 0
     (home / "bin").mkdir()
     (home / "bin" / "pitboard").write_text("#!/bin/sh\n")
+    if os.name == "nt":                                   # P200: on Windows the copy the step names is launch.py
+        (home / "pitboard").mkdir()
+        shutil.copyfile(os.path.join(ROOT, "pitboard", "launch.py"), str(home / "pitboard" / "launch.py"))
     assert line() == (0, ASKS if asks == 2 else "", ""), "the world before any fault"
     seg = home / "state" / (SID + ".seg")
     if seg.exists():
@@ -84,7 +90,16 @@ def world(home, asks=2):
 
 
 def seg(why):
-    return f"Pit Board could not read its asks ({why}) · run ~/.pitboard/bin/pitboard version"
+    """The status line for a read it could not make; on Windows the step by P200's rule (ruling B)."""
+    head = f"Pit Board could not read its asks ({why})"
+    if os.name == "nt":
+        return W.status_line(head, os.environ["PITBOARD_HOME"], "version")
+    return head + " · run ~/.pitboard/bin/pitboard version"
+
+
+def own_copy(home):
+    """The home's copy the status line's step names: on Windows launch.py (P200), elsewhere the launcher."""
+    return home / "pitboard" / "launch.py" if os.name == "nt" else home / "bin" / "pitboard"
 
 
 def put(path, text):
@@ -166,8 +181,8 @@ def test_G10_4_P66_an_error_of_any_other_kind_is_said_too(home, monkeypatch):
 def test_G10_4_P66_the_one_command_is_named_only_while_its_copy_is_there(home):
     world(home)
     put(home / "lanes.json", "{not json")
-    assert line()[1].endswith(") · run ~/.pitboard/bin/pitboard version")
-    (home / "bin" / "pitboard").unlink()
+    assert line()[1] == seg("lane map: not JSON")
+    own_copy(home).unlink()
     assert line() == (0, "Pit Board could not read its asks (lane map: not JSON)", "")
 
 
