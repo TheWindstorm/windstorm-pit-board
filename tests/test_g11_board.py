@@ -8,6 +8,7 @@ import pytest
 from pitboard import cli, contract as c, flags, render as R, timefmt
 
 NY = timefmt.zone("America/New_York")
+ET = timezone(timedelta(hours=-5), "EST")      # P155: a fixed offset, shown as ET: reads the same with no zone database
 NOW = datetime(2026, 11, 17, 19, 4, tzinfo=timezone.utc)          # 2:04 PM ET
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -73,7 +74,7 @@ def test_G11_3_history_oldest_first_closed_rows():
             answered_at="2026-11-17T18:00:00.000Z"),
         ask(12, "Still open?", 1),
     ]
-    lines = R.board_history(list(reversed(asks)), "API Server", NY, NOW, plain=True).splitlines()
+    lines = R.board_history(list(reversed(asks)), "API Server", ET, NOW, plain=True).splitlines()
     assert lines[0].startswith("PIT BOARD · API Server · history · 4 asks")
     # P155: when each was asked, and how long it waited until it closed
     assert lines[1] == "A9  🏁 DONE      12NOV26 2:04 PM ET   2 h 0 min  Use staging first? → yes (ok)"
