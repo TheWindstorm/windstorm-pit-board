@@ -152,6 +152,58 @@ def _windows_source(key=None):
         return None
 
 
+EPOCH = datetime(1970, 1, 1)
+
+
+class LocalClock(tzinfo):
+    """P229 (G4.5): the zone where neither a zone database nor Windows' own zone can be had. Each moment is shown at
+    its own date's offset as the machine's clock reads it (time.localtime of that moment), never one offset read at
+    start for every date. On Windows it carries no name, so the label is UTC±N, never Windows' long zone name;
+    elsewhere it is that moment's own zone abbreviation. A moment the clock refuses (a negative or far time) is
+    shown in UTC, labelled UTC+0, which is true."""
+
+    def __init__(self, localtime=None):
+        self._localtime = localtime or time.localtime
+
+    def _at(self, utc):
+        """(offset, name) of the naive UTC time utc on the machine's clock; UTC with no name where it refuses."""
+        try:
+            t = self._localtime((utc - EPOCH) // timedelta(seconds=1))
+            off = timedelta(seconds=t.tm_gmtoff)
+        except (OSError, OverflowError, ValueError, TypeError):
+            return timedelta(0), None
+        return off, (None if sys.platform == "win32" else (t.tm_zone or None))
+
+    def fromutc(self, dt):
+        utc = dt.replace(tzinfo=None)
+        wall = (utc + self._at(utc)[0]).replace(tzinfo=self)
+        return wall.replace(fold=1) if self._utc(wall) != utc else wall   # the second time a wall time is shown
+
+    def _utc(self, dt):
+        """The UTC time the wall time dt shows: of two (a repeated hour) the first, or with fold=1 the second; in a
+        skipped hour, as read at the offset before it."""
+        wall = dt.replace(tzinfo=None, fold=0)
+        offs = {self._at(wall + timedelta(hours=h))[0] for h in (-24, 0, 24)}
+        found = sorted(wall - o for o in offs if self._at(wall - o)[0] == o)
+        if not found:
+            return wall - self._at(wall - timedelta(hours=24))[0]
+        return found[-1] if dt.fold and len(found) > 1 else found[0]
+
+    def utcoffset(self, dt):
+        if dt is None:
+            return self._at(datetime.now(timezone.utc).replace(tzinfo=None))[0]
+        return dt.replace(tzinfo=None) - self._utc(dt)
+
+    def dst(self, dt):
+        return None
+
+    def tzname(self, dt):
+        return self._at(self._utc(dt))[1] if dt is not None else None
+
+    def __repr__(self):
+        return "LocalClock()"
+
+
 def zone_note(name=None):
     """P185: on Windows with no zone database, a zone asked for by its name (TZ, PITBOARD_TZ, display_tz) is not
     read, and times are shown in Windows' own zone. Said once, where the board names its home; None elsewhere."""
@@ -167,7 +219,7 @@ def zone_note(name=None):
 def zone(name=None):
     """G4.5: the display zone. None = the system zone, by its IANA name when it can be found
     (so the label is ET, not UTC-5); on Windows, Windows' own zone at each date's offset (P185);
-    else a fixed system-local offset carrying the system's own abbreviation."""
+    else the machine's own clock, each date at its own offset (P229)."""
     z = _zoneinfo(name) if name else None
     if z is None:
         sysname = _system_zone_name()
@@ -178,11 +230,7 @@ def zone(name=None):
         source = _windows_source()
         if source is not None:
             return WindowsZone(source)
-    dst = time.daylight and time.localtime().tm_isdst
-    offset = -(time.altzone if dst else time.timezone)
-    abbr = time.tzname[1 if dst else 0] or None
-    return timezone(timedelta(seconds=offset), abbr) if abbr and abbr[0].isalpha() else \
-        timezone(timedelta(seconds=offset))
+    return LocalClock()
 
 
 def label(dt):

@@ -2795,6 +2795,18 @@
    "proven": "",
    "issue": "",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A new lock with turns touches every write, a week before a Windows release; P218's cure (one more wait, and words that say the ask was not recorded) covers what a person loses. If a person's machine shows commands starving, this row comes back."
+  },
+  {
+   "id": "P229",
+   "codon": "G4.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in the code, not seen on a machine (pitboard/timefmt.py, zone()): where no zone database can load the zone and, on Windows, Windows' own zone cannot be had (GetDynamicTimeZoneInformation answers that the zone is not valid, ctypes cannot be imported, or kernel32 cannot be loaded), the fallback read today's offset once and gave it to every date, so in December a July time was shown an hour early (FALSE). On Windows it named that offset with Windows' long zone name, such as \"Coordinated Universal Time\"; in the project's CI on Windows (run 47784214643, a mutant that took this road on purpose) that name pushed lines of the board past their width, 13 tests red that pass on the real code. The same fallback serves Linux and macOS where the machine's zone has no name that can be read: named, not seen there.",
+   "promise": "Where neither a zone database nor Windows' own zone can be had (on Windows: kernel32 refuses, or Python has no ctypes), each time is shown at its own date's offset as the machine's clock reads it (time.localtime of that moment), so a July time and a December time each show their own offset. On Windows the label is UTC±N, never Windows' long zone name, so no line of the board grows past its width. Elsewhere the label is that moment's own zone abbreviation.",
+   "test": "test_G4_5_P229_where_no_zone_can_be_read_each_time_is_shown_at_its_own_dates_offset",
+   "proven": "",
+   "issue": 338
   }
  ],
  "declined": [

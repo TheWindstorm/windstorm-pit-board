@@ -375,7 +375,7 @@ A lane must keep the same key across restarts, compactions and resumes, and two 
 - Relative: `+Nm`, `+Nh`, `+Nd`.
 Anything else: exit code 6, `pitboard: deadline not understood: <text>`. A local time in the hour repeated when clocks go back means its first occurrence; a local time in the hour skipped when clocks go forward is read with the offset in force before the jump (Python `zoneinfo` with `fold=0`).
 
-**G4.5 Time zone data.** Use `zoneinfo`. If the zone cannot be loaded (Windows without tz data), fall back to the system's local time and show its offset (`UTC-5`).
+**G4.5 Time zone data.** Use `zoneinfo`. If the zone cannot be loaded (Windows without tz data), fall back to the machine's own zone: on Windows, Windows' own conversion (P185); where that cannot be had either, the machine's clock gives each date its own offset (`time.localtime` of that moment), shown as the offset (`UTC-5`) on Windows and as that moment's own abbreviation elsewhere; a moment the clock refuses is shown in UTC, `UTC+0` (P229).
 
 ### G5 Flags: colour and order
 
