@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -9,8 +10,10 @@ import sys
 
 import pytest
 
+import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH
+from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
+from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,7 +29,8 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)                 # P41: the fixture's own folder, not the runner's umask
-    old = os.umask(os.umask(0) | 0o022)               # what the launcher does first (P41): these tests skip it
+    old = os.umask(0)                                 # P116: put back what was found, not 0
+    os.umask(old | 0o022)                             # what the launcher does first (P41): these tests skip it
     yield home, pb
     os.umask(old)
 
@@ -51,7 +55,8 @@ def test_G18_1_plan_changes_nothing(world):
     assert code == 0 and out.startswith("1. config file: ") and "Nothing changed. Run again with --apply" in out
     assert [ln.split(":")[0] for ln in out.splitlines() if ln[:1].isdigit()] == [
         "1. config file", "2. stable launcher copy", "3. stable launcher copy", "4. stable launcher copy",
-        "5. stable launcher copy", "6. status line wrapper", "7. status line setting"]          # 4: leave.py (G18.3)
+        "5. stable launcher copy", "6. status line wrapper", "7. status line setting",          # 4: leave.py (G18.3)
+        "8. the count as a link"]                                                               # P88 (c): only said
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 
@@ -80,7 +85,8 @@ def test_G18_1_apply_writes_everything_with_backups(world):
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"})
     code, out, _ = run("setup", "--minimal", "--apply")
-    assert code == 0 and out.endswith("Done: 7 change(s).\n")
+    assert code == 0 and "\nDone: 7 change(s).\nGive the person the 3 numbered lines below whole" in out   # P28: the
+    assert out.endswith("/bin/pitboard uninstall --apply\n")                    # must-hear block is printed last
     assert (pb / "pitboard" / "copied-from").read_text() == __version__ + "\n"     # plan 1.16
     cfg = json.loads((pb / "config.json").read_text())
     assert cfg["self_update"] is True and stat.S_IMODE(os.stat(pb / "config.json").st_mode) == 0o600
@@ -114,6 +120,7 @@ def test_G18_1_existing_config_is_kept(world):
     assert json.loads((pb / "config.json").read_text()) == {"operator_name": "Sam"}
 
 
+@NOT_ON_WINDOWS_SH                                         # on Windows P65's not_json and not_an_object hold the rest
 def test_G18_1_no_settings_file_and_bad_settings(world):
     home, pb = world
     assert run("setup", "--minimal", "--apply")[0] == 0
@@ -145,15 +152,15 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     wrap = str(pb / "statusline.sh")
 
     def line():
-        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, env=env,
+        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
-    assert line() == mine                                         # nothing waits: no segment
+    assert again_while_cut(line, lambda o: o == mine) == mine    # nothing waits: no segment (P142: a cut, again)
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
-    seg = "🔴 1 ask · oldest 0m"
+    seg = "🔴 1 ask (word) · oldest under 1 min"
     out = again_while_cut(line, lambda o: seg in o)               # P142: a run cut at the cap is made again
-    assert out.startswith("\x1b[31m") and seg in out             # the segment comes first
+    assert re.sub("\x1b\\]8;;[^\x07]*\x07", "", out).startswith("\x1b[31m") and seg in out   # the segment comes first (P88: as a link)
     if mine == "MINE":
         assert out.endswith(" · MINE") and "\n" not in out        # before a one-line status line
     elif mine:
@@ -178,7 +185,7 @@ def _bare_path(tmp_path):
 def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp_path):
     """G10.5 and P52 (seen on a real Mac with neither timeout nor gtimeout: an 8 s hang held the status line 8.1 s):
     a slow, broken or half-detached Pit Board part is cut at the cap whether or not the machine has a timeout
-    program; the operator's own line prints alone."""
+    program; the operator's own line prints whole, after the wrapper's mark in the part's place (P231, G10.4)."""
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "printf 'MINE'"}})
     run("setup", "--minimal", "--apply")
@@ -188,23 +195,23 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     import time
     t = time.monotonic()
     out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
-                         text=True, env=env, timeout=30).stdout
-    assert out == "MINE"                                         # the operator's line alone
-    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # the cap held (the slow one sleeps 5 s)
+                         text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
+    assert out == S.NOT_READ + " · MINE"                         # planted part is the cut; P231: the mark, then the
+    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # operator's line; the cap held (the slow one sleeps 5 s)
 
 
 @pytest.mark.parametrize("before, words", [
     (0o664, ["set statusLine.command to the wrapper (no status line before; backup kept)",
-             "the file is 664 now and is written private (600); the backup keeps 664",
-             "uninstall puts 664 back only when it puts the file back byte for byte"]),
+             "the file keeps its mode (664); the backup has it too"]),
     (0o600, ["set statusLine.command to the wrapper (no status line before; backup kept)"]),
     (None, ["set statusLine.command to the wrapper (no status line before; no settings file before)",
-            "the file is made private (600); there is nothing to back up"]),
+            "the file is made 600; there is nothing to back up",
+            "600: your account and this computer's administrators can read and change it"]),
 ])
 def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, before, words):
     """P25: seen on two machines and a stock virtual machine, a settings file went from 664 to 600 and the plan said only
-    that statusLine.command would be set. Now the plan says it first, whole (no line cut at the width), and a missing
-    file is not said to be backed up."""
+    that statusLine.command would be set. The plan says what happens to the mode first, whole (no line cut at the
+    width), and a missing file is not said to be backed up. From P26 on the file keeps the mode it had."""
     home, pb = world
     p = home / ".claude" / "settings.json"
     if before is not None:
@@ -215,9 +222,9 @@ def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, befo
     at = lines.index(words[0])
     assert code == 0 and lines[at:at + len(words)] == words, out     # whole lines: none cut at the width
     nxt = lines[at + len(words)] if at + len(words) < len(lines) else ""
-    assert not nxt.startswith(("the file is", "uninstall puts")), out   # nothing more said for this item
+    assert not nxt.startswith(("the file is", "the file keeps", "uninstall puts")), out   # nothing more for this item
     run("setup", "--minimal", "--apply")
-    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is 600
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
     assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [before])
 
@@ -227,6 +234,9 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     000: setup twice, a session's hooks, one ask, the status line. Every entry it made is read back: none writable by
     group or others (bin/ and pitboard/ were 777 and state/*.activity 666 before). The second setup is not refused,
     nor is a third in a home an older start left with 777 folders (P40's guard counts names, never modes)."""
+    if os.name == "nt":
+        pytest.skip("umask and mode bits have no meaning on Windows (another account's access is by ACL): held on "
+                    "Linux and macOS")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
@@ -234,7 +244,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     launcher = os.path.join(root, "bin", "pitboard")
 
     def go(*argv, stdin="", script=None):
-        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True,
+        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8",
                               timeout=60, preexec_fn=lambda: os.umask(0))
 
     for n in (1, 2):
@@ -249,14 +259,13 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     for ev in ("user-prompt-submit", "stop"):
         assert go("hook", ev, stdin=hook_in).returncode == 0
     subprocess.run([str(pb / "statusline.sh")], input=json.dumps({"session_id": "s1", "cwd": str(tmp_path)}), env=env,
-                   capture_output=True, text=True, timeout=60, preexec_fn=lambda: os.umask(0))
+                   capture_output=True, text=True, encoding="utf-8", timeout=60, preexec_fn=lambda: os.umask(0))
     made = [p for p in home.rglob("*") if p != home / ".claude"]
     assert len(made) > 15 and (pb / "state").is_dir() and any((pb / "state").glob("*.activity"))
     loose = sorted(f"{stat.S_IMODE(p.lstat().st_mode):o} {p.relative_to(home)}" for p in made
                    if stat.S_IMODE(p.lstat().st_mode) & 0o022)
     assert loose == []
-    for d in [pb] + [p for p in pb.rglob("*") if p.is_dir()]:
-        os.chmod(d, 0o777)                                       # what an older start under umask 000 left
+    modes.chmod_folders(pb, 0o777)                               # what an older start under umask 000 left
     r = go("setup", "--minimal", "--apply")
     assert r.returncode == 0 and "refused" not in r.stdout + r.stderr, (r.stdout, r.stderr)
 
@@ -284,7 +293,8 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     left = home / ".claude" / f"settings.json.{os.getpid()}.tmp"
     left.write_text("old"); os.chmod(left, 0o666)
     code, _, _ = run("setup", "--minimal", "--apply")
-    assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o600 and not left.exists()
+    assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o664 and not left.exists()   # P26: its own mode, not
+                                                                                          # the leftover's 666
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
     assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o664] and json.loads(baks[0].read_text()) == {"model": "x"}
     earlier, stamp = baks[0].read_bytes(), baks[0].name.split(".bak-")[1]
@@ -298,11 +308,9 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
 def short_tmp():
     """A short folder, so a plan line with a path is not cut at the CLI's width (pytest's own paths are long)."""
     import tempfile
-    d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)
     yield __import__("pathlib").Path(d)
-    for top, dirs, files in os.walk(d):
-        for n in dirs:
-            os.chmod(os.path.join(top, n), 0o700)
+    modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)
 
 
@@ -325,7 +333,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
 
     def go(*argv, **extra):
         return subprocess.run(["sh", os.path.join(root, "bin", "pitboard"), *argv], env={**env, **extra},
-                              capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
 
     assert go("setup", "--minimal", "--apply").returncode == 0
     pb = home / ".pitboard"
@@ -544,8 +552,8 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
         {"scope": "user", "version": "0.1.3", "installPath": str(ver)}]}}))
     settings_file = claude / "settings.json"
     settings_file.write_text("{}")
-    for d in [short_tmp, home] + [p for p in home.rglob("*") if p.is_dir()]:
-        os.chmod(d, 0o755)
+    os.chmod(short_tmp, 0o755)
+    modes.chmod_folders(home, 0o755)                             # P79: real folders only, never through a link
     for f in (reg, settings_file, ver / "bin" / "pitboard"):
         os.chmod(f, 0o644)
     monkeypatch.setenv("HOME", str(home))
@@ -562,11 +570,11 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
     os.chmod(home, 0o700)                                                             # a 700 home keeps everyone out
     assert S.way_open(str(home / ".pitboard"), str(settings_file)) == []
     os.chmod(home, 0o755)
-    os.chmod(reg, 0o000)
+    give_back = unreadable(reg)
     try:
         out = S.way_open(str(home / ".pitboard"), str(settings_file))
     finally:
-        os.chmod(reg, 0o644)
+        give_back()
     assert out[0][2] == ("Claude Code's plugin registry could not be read, so the installed copy's folders were not "
                          "walked") and out[0][3] is None
 
@@ -589,7 +597,7 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         {"scope": "user", "version": __version__, "installPath": root}]}}))
 
     def sh(line):
-        return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, timeout=60,
+        return subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True, encoding="utf-8", timeout=60,
                               stdin=subprocess.DEVNULL, cwd=str(home))
 
     readme = open(os.path.join(root, "README.md"), encoding="utf-8").read()
@@ -601,9 +609,9 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
     assert (home / ".pitboard" / "bin" / "pitboard").exists()
     os.chmod(home / ".pitboard" / "pitboard", 0o777)              # what 0.1.2 left under umask 000
     v = sh("pitboard version").stdout.splitlines()
-    at = v.index("Pit Board's own, open to other accounts: 1")
-    assert v[at + 1] == "  to close them: ~/.pitboard/bin/pitboard setup --minimal --apply", v
-    r = sh(v[at + 1].split(": ", 1)[1])                                     # run exactly as printed
+    at = v.index("Pit Board's own, group or everyone may write by mode: 1")    # P113: inside a home of mode 700
+    assert v[at + 2] == "  to close them: ~/.pitboard/bin/pitboard setup --minimal --apply", v
+    r = sh(v[at + 2].split(": ", 1)[1])                                     # run exactly as printed
     assert r.returncode == 0, r.stdout + r.stderr
     assert stat.S_IMODE(os.stat(home / ".pitboard" / "pitboard").st_mode) & 0o022 == 0
     assert not [ln for ln in sh("pitboard version").stdout.splitlines() if ln.startswith("Pit Board's own")]
@@ -643,14 +651,15 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     (claude / "settings.json").write_text("{}")
     proj.mkdir()
     own.mkdir()
-    (own / "claude").write_text("#!/bin/sh\nexit 0\n")              # `claude plugin install` for the folder mode
+    (own / "claude").write_text(f"#!{sys.executable} -I\n" + LIST + "as_claude_code_does()\n")   # `claude plugin
+    # install` for the folder mode; P56: it puts its row in the list (left out of the read below), as Claude Code does
     os.chmod(own / "claude", 0o755)
     env = {"HOME": str(home), "CLAUDE_PLUGIN_ROOT": str(ver), "PITBOARD_MACHINE": "studio-1",
            "PATH": os.pathsep.join([str(ver / "bin"), str(own), NO_CLAUDE_PATH])}
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=dict(env, **more), cwd=str(cwd), input=given, capture_output=True, text=True,
+        r = subprocess.run(argv, env=with_python(dict(env, **more)), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)
@@ -662,7 +671,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     sh([pb, "setup", "--folder", str(proj), "--apply"])
     hook = json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     event = {"session_id": "s-p68", "cwd": str(proj), "hook_event_name": "SessionStart", "source": "startup"}
-    sh(["bash", "-c", hook], cwd=proj, given=json.dumps(event))
+    sh([claude_code_shell("bash"), "-c", hook], cwd=proj, given=json.dumps(event))
     sh([pb, "add", "--title", "Pick a name", "--suggested", "api"], cwd=proj, PITBOARD_LANE="api")
     sh([str(home / ".pitboard" / "statusline.sh")], cwd=proj,
        given=json.dumps({"session_id": "s-p68", "cwd": str(proj), "session_name": "api"}))

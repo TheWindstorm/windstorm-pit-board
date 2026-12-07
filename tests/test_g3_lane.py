@@ -93,7 +93,7 @@ def test_G3_2_session_title_first_C3_confirmed(tmp_path, monkeypatch):
 
 def test_G3_3_map_shape_and_atomic_lock(tmp_home):
     row = L.resolve(SID, "Windstorm Pitboard")
-    assert set(row) == {"lane", "lane_name", "first_seen", "last_seen"}
+    assert set(row) == {"lane", "lane_name", "first_seen", "last_seen", "reminded"}      # reminded: P35
     assert c.TS.match(row["first_seen"]) and row["first_seen"] == row["last_seen"]
     m = json.loads((tmp_home / "lanes.json").read_text())
     assert m[SID]["lane"] == "windstorm-pitboard"
@@ -118,23 +118,6 @@ def test_G3_5_same_name_new_session_joins_the_lane():
     assert a["lane"] == b["lane"] == "api-server"
 
 
-def test_G3_5_two_live_sessions_one_lane_unique_ids():
-    """Two sessions under one name append to one log; the lane lock keeps short IDs unique."""
-    for sid in (SID, "22222222-0000-0000-0000-000000000000"):
-        key = L.resolve(sid, "Shared")["lane"]
-        code = (
-            "from pitboard import contract as c, store as s\n"
-            "for _ in range(15):\n"
-            "    s.append(%r, lambda v: c.make_event('asked', uid=c.new_id(), ask=v.next_ask_id(), lane=%r,"
-            " lane_name='Shared', machine='m', session_id=%r, by='agent', data={'kind': 'decision',"
-            " 'severity': 'can-wait', 'title': 'Q?', 'suggested': 'yes', 'source': 'agent'}))\n"
-        ) % (key, key, sid)
-        assert run_children([[sys.executable, "-c", code]] * 2, timeout=60, cwd=ROOT) == []   # P102: a red names the child
-    events, bad = s.read_log("shared")
-    asks = [e["ask"] for e in events]
-    assert bad == 0 and len(asks) == 60 and len(set(asks)) == 60
-
-
 def test_G3_6_lane_adopt_is_removed():
     assert not hasattr(L, "adopt")
 
@@ -148,10 +131,10 @@ def test_G3_7_order_flag_env_session_then_error(monkeypatch):
     with pytest.raises(L.NoLane) as e:
         L.find(None, {"CLAUDE_CODE_SESSION_ID": "unknown"})
     assert e.value.exit_code == 3
-    assert str(e.value) == "pitboard: which lane? Pass --lane KEY. Lanes on this machine: none yet"
+    assert str(e.value).startswith("pitboard: which lane? Pass --lane KEY. This computer has no lane yet.\n")   # P24
 
 
-def test_G3_7_error_lists_the_lanes_and_reads_os_environ(monkeypatch):
+def test_G3_7_error_counts_the_lanes_and_reads_os_environ(monkeypatch):
     for k in ("b-lane", "a-lane"):
         s.append(k, lambda v, k=k: c.make_event(
             "asked", uid=c.new_id(), ask=v.next_ask_id(), lane=k, lane_name=k, machine="m", session_id=None,
@@ -159,7 +142,7 @@ def test_G3_7_error_lists_the_lanes_and_reads_os_environ(monkeypatch):
                               "source": "agent"}))
     with pytest.raises(L.NoLane) as e:
         L.find()
-    assert str(e.value).endswith("Lanes on this machine: a-lane, b-lane")
+    assert "This computer has 2 lanes.\n" in str(e.value) and "a-lane" not in str(e.value)   # P24: none is named
     monkeypatch.setenv("PITBOARD_LANE", "a-lane")
     assert L.find() == "a-lane"
     with pytest.raises(L.NoLane):

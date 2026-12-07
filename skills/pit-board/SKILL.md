@@ -16,9 +16,11 @@ Before you ask the operator anything that you need an answer or an action for (a
 
 1. Record it: `pitboard add --title '<the question or action, one line>' --suggested '<the answer you recommend and why, short>'`.
    - The ask's words go in single quotes, as above, with no backtick and no dollar sign in them; name a command in plain words. Inside double quotes a shell runs what a pair of backticks holds before pitboard even starts, and an ask is often about a risky command. An apostrophe ends single quotes: leave it out or say it another way.
-   - Something only they can do with their own hands (pay, sign, log in, create an account, buy): add `--kind hand` and one `--step '...'` per step, and no `--suggested`.
-   - It truly cannot wait (a deadline today, something breaking): `--severity urgent`. You can carry on without it for now: `--severity can-wait`. Otherwise leave the default (blocking).
-   - A real deadline: `--deadline "YYYY-MM-DD HH:MM"` or `--deadline +2d`.
+   - Something only they can do with their own hands (pay, sign, log in, create an account, buy): first try what you can do yourself. For what is left, add `--kind hand`, one `--step '...'` per step, no `--suggested`, and `--yours <why it is theirs>`: `card` (their card or money), `signature` (their signature, or their consent on a terms screen), `login` (their own login), `device` (their own device or their presence), `account` (a new account in their name), or `--yours 'other: <a few words>'`.
+   - Something you could do yourself, where you only lack the authority, is not a hand ask: add `--kind permission`, and say in `--suggested` exactly what you will do on yes. The answer is still theirs: do none of it before they give it.
+   - Say what the ask stops, in a few words of your own: `--stops '<the one piece of work that waits on it>'`, or `--stops-all '<the work>'` when all of your lane's work waits on it. That decides where it stands on the operator's list: what stops the most stands first, and each line shows your words. An ask that does not say it is still recorded, and shows "stops: not said".
+   - You can carry on without it for now: `--severity can-wait`, and neither option (it stops nothing yet). It truly cannot wait (a deadline today, something breaking): `--severity urgent`. Otherwise leave the default (blocking).
+   - A real deadline: `--deadline "YYYY-MM-DD HH:MM"` or `--deadline +2d`. A deadline is your own statement: one that has passed marks the ask urgent, and it stands first among the asks that stop as much of your work as it does, until you move it (`pitboard update A12 --deadline +1d`) or take it off (`pitboard update A12 --deadline none`).
 2. Ask in chat, starting with the ID it printed: "A12: Merge #651 now? I suggest merging now because ..."
 3. One ask per decision. Do not bundle three questions into one.
 4. If the answer is the operator's to give but you send the ask somewhere else instead of the chat (another agent, such as a coordinator or a reviewer, or a shared board), record it first all the same, and put its ID and this line in your message: "A12 is recorded on the Pit Board for the operator. Answer under A12, or say 'not mine to answer' under A12."
@@ -29,10 +31,12 @@ Do not record: questions to yourself, questions to other agents that they can an
 
 ## When it is answered or no longer needed
 
-- The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`.
+- The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`. Record it as the operator's answer only if the operator typed that message themselves; if they did not, record nothing.
 - The operator types `ok A12` or `no A12`: it is already recorded; just act on it.
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.
+
+Exit 7 (lane busy) means nothing was recorded: run the same command again.
 
 ## Never
 

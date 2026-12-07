@@ -8,6 +8,7 @@ import pytest
 from pitboard import cli, contract as c, flags, render as R, timefmt
 
 NY = timefmt.zone("America/New_York")
+ET = timezone(timedelta(hours=-5), "EST")      # P155: a fixed offset, shown as ET: reads the same with no zone database
 NOW = datetime(2026, 11, 17, 19, 4, tzinfo=timezone.utc)          # 2:04 PM ET
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -33,23 +34,29 @@ def plan_example():
 
 
 def test_G11_1_open_view_matches_the_plan_example():
-    # the plan's step line is 101 columns, so this check runs at 110 (G11.4 cutting is tested below)
-    text = R.board_open(plan_example(), "API Server", NY, NOW, width=110, plain=True)
+    # the plan's step line is over 100 columns, so this check runs at 150 (G11.4 cutting is tested below)
+    text = R.board_open(plan_example(), "API Server", NY, NOW, width=150, plain=True)
     assert text.splitlines() == [
-        "PIT BOARD · API Server · 3 open · 2:04 PM ET",
-        "A12 🔴 RED     2d  Merge #651 now or wait for review?",
-        "                   → merge now (CI green, no shared files)",
-        "A14 🔵 BLUE    5h  YOUR HAND: create a Stripe account · due Thu 5:00 PM ET",
-        "                   1. Go to stripe.com/register  2. Use the company email  3. Paste the key name here",
-        "A15 🟡 YELLOW  3h  Keep the old pricing page?",
-        "                   → no, redirect it to /pricing",
+        "PIT BOARD · API Server · 3 open · 17NOV26 2:04 PM ET",                         # P155: the date, one form
+        "YOUR WORD · 2 · the lane goes to work the moment you answer",                   # P92: two lists
+        # P155: when it was asked and how long it has waited; P94: what each ask stops
+        "A12 🔴 RED     15NOV26 1:04 PM ET   2 days 1 h  stops: not said · Merge #651 now or wait for review?",
+        "                                                → merge now (CI green, no shared files)",
+        "A15 🟡 YELLOW  17NOV26 11:04 AM ET  3 h 0 min   stops nothing yet · Keep the old pricing page?",
+        "                                                → no, redirect it to /pricing",
+        "YOUR HANDS · 1 · only you can do these",
+        # P93: the plan's hand ask is from before a hand ask said why it is a person's; an open one says so
+        "A14 🔵 BLUE    17NOV26 9:04 AM ET   5 h 0 min   stops nothing yet · create a Stripe account · why yours: not said"
+        " · due Thu 5:00 PM ET",
+        "                                                1. Go to stripe.com/register  2. Use the company email  3. Paste the"
+        " key name here",
         "Answer: ok A12 A15 · no A15 · or just reply · pb all = history",
     ]
 
 
 def test_G11_2_nothing_waits():
     assert R.board_open([ask(1, "x", status="done")], "API Server", NY, NOW) == \
-        "PIT BOARD · API Server · nothing waits on you · 2:04 PM ET"
+        "PIT BOARD · API Server · nothing waits on you · 17NOV26 2:04 PM ET"
 
 
 def test_G11_2_hint_without_suggested_answers():
@@ -60,18 +67,19 @@ def test_G11_2_hint_without_suggested_answers():
 def test_G11_3_history_oldest_first_closed_rows():
     asks = [
         ask(9, "Use staging first?", 120, status="done", answer="yes", answered_via="ok",
-            answered_at="2026-11-12T15:00:00.000Z", done_at="2026-11-12T16:00:00.000Z"),
-        ask(10, "Old idea?", 100, status="withdrawn", withdrawn_at="2026-11-13T15:00:00.000Z",
+            answered_at="2026-11-12T20:00:00.000Z", done_at="2026-11-12T21:04:00.000Z"),
+        ask(10, "Old idea?", 100, status="withdrawn", withdrawn_at="2026-11-13T15:34:00.000Z",
             withdrawn_reason="moot"),
         ask(11, "Ship it?", 2, status="answered", answer="Yes", answered_via="text",
             answered_at="2026-11-17T18:00:00.000Z"),
         ask(12, "Still open?", 1),
     ]
-    lines = R.board_history(list(reversed(asks)), "API Server", NY, NOW, plain=True).splitlines()
+    lines = R.board_history(list(reversed(asks)), "API Server", ET, NOW, plain=True).splitlines()
     assert lines[0].startswith("PIT BOARD · API Server · history · 4 asks")
-    assert lines[1] == "A9  🏁 DONE      Nov 12  Use staging first? → yes (ok)"
-    assert lines[2] == "A10 ⚪ GREY      Nov 13  Old idea? → withdrawn: moot"
-    assert lines[3] == "A11 🏁 ANSWERED  Nov 17  Ship it? → Yes (text)"
+    # P155: when each was asked, and how long it waited until it closed
+    assert lines[1] == "A9  🏁 DONE      12NOV26 2:04 PM ET   2 h 0 min  Use staging first? → yes (ok)"
+    assert lines[2] == "A10 ⚪ GREY      13NOV26 10:04 AM ET  30 min     Old idea? → withdrawn: moot"
+    assert lines[3] == "A11 🏁 ANSWERED  17NOV26 12:04 PM ET  56 min     Ship it? → Yes (text)"
     assert lines[4].startswith("A12 🔴 RED")                      # newest at the bottom
     assert len(lines) == 6
 
@@ -105,7 +113,12 @@ def test_G11_4_every_line_fits_counting_emoji_as_two():
 def test_G11_4_open_view_at_most_30_asks_then_more_line():
     asks = [ask(n, f"Q{n}?", 1, suggested="yes") for n in range(1, 41)]
     lines = R.board_open(asks, "L", NY, NOW, plain=True).splitlines()
-    assert len(lines) == 2 * 30 + 3 and lines[-2] == "(+10 more: pitboard list)"
+    assert len(lines) == 2 * 30 + 5 and lines[-3] == "(+10 more: pitboard list)"       # P92: and the two headings
+    assert lines[1].startswith("YOUR WORD · 40 · ") and lines[-2] == "YOUR HANDS · 0 · only you can do these"
+    both = asks + [ask(n, f"H{n}", 1, kind="hand", steps=["Do it"]) for n in range(41, 81)]
+    lines = R.board_open(both, "L", NY, NOW, plain=True).splitlines()                  # 30 in all: each list its half
+    assert len(lines) == 2 * 30 + 6 and lines.count("(+25 more: pitboard list)") == 2
+    assert lines[1].startswith("YOUR WORD · 40 · ") and lines[33].startswith("YOUR HANDS · 40 · ")
 
 
 def test_G11_colour_only_on_the_flag_and_none_when_plain():
@@ -141,7 +154,9 @@ def test_G11_board_and_list_commands(home, monkeypatch):
     assert code == 0 and out.splitlines()[0].startswith("PIT BOARD · api · 2 open")
     assert "Answer: ok A1 A3 · no A3" in out and "Second?" not in out
     code, out, _ = run("board", "--lane", "api", "--all", "--plain", "--limit", "0")
-    assert [ln.split()[0] for ln in out.splitlines()[1:-1]] == ["A1", "A2", "A3"]
+    rows = out.splitlines()                                                  # P39: this test's home is not the default,
+    at = next(i for i, ln in enumerate(rows) if ln.startswith("Pit Board's home here: "))    # so the view names it last
+    assert [ln.split()[0] for ln in rows[1:at - 1]] == ["A1", "A2", "A3"]
     code, out, _ = run("list", "--lane", "api")
     assert code == 0 and len(out.splitlines()) == 2 and "\x1b[" in out
     monkeypatch.setenv("NO_COLOR", "1")

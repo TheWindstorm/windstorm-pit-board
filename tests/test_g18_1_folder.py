@@ -3,12 +3,18 @@ import hashlib
 import io
 import json
 import os
+import pathlib
+import shutil
 import stat
 import subprocess
+import tempfile
 
+import modes
 import pytest
+from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
+from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
-from pitboard import cli, folder as F, setup as S
+from pitboard import cli, folder as F, launch as L, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = F.PLUGIN
@@ -17,7 +23,7 @@ PLUGIN = F.PLUGIN
 # removes) the plugin's key under enabledPlugins in the folder's .claude/settings.local.json.
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-log = os.environ["STAND_IN_LOG"]
+''' + LIST + r'''log = os.environ["STAND_IN_LOG"]
 with open(log, "a") as f:
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
 if os.environ.get("STAND_IN_FAIL"):
@@ -37,19 +43,39 @@ if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
         if not ep: d.pop("enabledPlugins")
     os.makedirs(os.path.dirname(ls), exist_ok=True)
     json.dump(d, open(ls, "w"), indent=2)
+    as_claude_code_does()                 # P56: and its plugin list, as Claude Code does
 '''
 
 
 @pytest.fixture
+def short_tmp():
+    """A short folder at any --basetemp, so a plan line with a path in it is not cut at the CLI's width (P106: the gate
+    runs a named test under a longer folder than the suite's own). On Windows the temp folder is inside the home the
+    suite's guard watches: there, this run's own folder (SHORT_TMP), as the width-bound tests take."""
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP if os.name == "nt" else _short_root())
+    yield pathlib.Path(d)
+    modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
+    shutil.rmtree(d)
+
+
+@pytest.fixture
 def world(tmp_path, monkeypatch):
+    return _world(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def short_world(short_tmp, monkeypatch):
+    return _world(short_tmp, monkeypatch)
+
+
+def _world(tmp_path, monkeypatch):
     home, pb, lane = tmp_path / "home", tmp_path / "home" / ".pitboard", tmp_path / "work" / "lane"
     (home / ".claude").mkdir(parents=True)
     lane.mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "my-line"}}')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("STAND_IN_LOG", str(tmp_path / "calls.log"))
     monkeypatch.setenv("HOME", str(home))
@@ -256,6 +282,19 @@ def test_G18_1_folder_shows_claude_codes_whole_error(world, monkeypatch, capture
     assert not (lane / ".claude").exists()   # undone: setup made .claude, so it is gone again
 
 
+def test_G2_3_P70_the_clone_stop_comes_back_until_the_change_it_names_is_made(world, monkeypatch):
+    """P70, the stop of a failed clone ("... or add a GitHub key to this account, then run the same command again."):
+    taken twice in the unchanged world the same stop comes back, word for word, and the folder is as it was; with the
+    change made (here: the clone works), the same command goes through."""
+    home, pb, lane = world
+    monkeypatch.setenv("STAND_IN_REPLAY", os.path.join(ERRS, "2.1.280-ssh-only"))
+    first, second = (run("setup", "--folder", str(lane), "--apply") for _ in range(2))
+    assert first == second and first[0] == 6 and "then run the same command again." in " ".join(first[2].split())
+    assert not (lane / ".claude").exists()
+    monkeypatch.delenv("STAND_IN_REPLAY")
+    assert run("setup", "--folder", str(lane), "--apply")[0] == 0
+
+
 def test_G18_1_folder_undo_shows_claude_codes_whole_error(world, monkeypatch):
     home, pb, lane = world
     assert run("setup", "--folder", str(lane), "--apply")[0] == 0
@@ -263,7 +302,7 @@ def test_G18_1_folder_undo_shows_claude_codes_whole_error(world, monkeypatch):
     rc, out, err = run("setup", "--folder", str(lane), "--undo")
     raw = out.splitlines()
     i = raw.index(f"plugin {PLUGIN}: uninstall said:")
-    j = next(k for k in range(i + 1, len(raw)) if raw[k].startswith("Pit Board is off in")) - 1   # the settings line
+    j = next(k for k in range(i + 1, len(raw)) if raw[k].startswith("Its asks stay in")) - 1   # the settings line
     error = unwrapped(raw[i + 1:j])
     assert error[0] == SSH_ONLY and error[2].startswith("✘ Failed to install plugin") and error[-1] == "and the repository exists."
 
@@ -280,7 +319,10 @@ def test_G18_1_folder_names_a_key_github_refused():
 def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp_path, monkeypatch, name):
     """P99 on the one-folder road: with a Pit Board home whose path holds a space, a percent sign, a dollar sign, a
     quote of either kind or a backslash, the folder's statusLine.command is one shell word. Run the way Claude Code
-    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out."""
+    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out.
+    In this world the plugin list names a version whose folder is gone (P64), so Pit Board's part says so, with its
+    step to the home's own copy, quoted as one word (P231, G10.4): a cause it can name, never nothing and never the
+    wrapper's general mark."""
     home, pb, lane = world
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "printf mine"}}')
     other = str(tmp_path / name)
@@ -290,9 +332,10 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)
     cmd = json.loads(ls_of(lane).read_text())["statusLine"]["command"]
-    r = subprocess.run(["/bin/sh", "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
                        cwd=str(lane), env={"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other})
-    assert (r.returncode, r.stdout, r.stderr) == (0, b"mine", b"")
+    step = " · run '" + os.path.join(other, "bin", "pitboard").replace("'", "'\\''") + "' version"
+    assert (r.returncode, r.stdout, r.stderr) == (0, (L.GONE + step + " · mine").encode(), b"")
     assert "   set statusLine.command to the wrapper, as one word\n   the wrapper: " in out
     assert S.leave.reads_as(cmd, os.path.join(other, "statusline.sh")) is True
     monkeypatch.delenv("PITBOARD_HOME")                 # the undo reads the home from the record
@@ -317,4 +360,40 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
         assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)                       # and with neither fault it goes through
     assert S.read_back(str(ls_of(lane)), os.path.join(str(tmp_path / "pb home"), "statusline.sh")) is True
+
+
+@pytest.mark.parametrize("fault", ["not JSON", "no read permission"])
+def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(short_world, short_tmp, fault):
+    """P106: "already installed here" and the offer to install are said only when Claude Code's plugin list was read.
+    A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
+    then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
+    still "not installed"."""
+    if fault == "no read permission" and IS_ROOT:
+        pytest.skip("root reads a file with mode 000")
+    home, pb, lane = short_world
+    tmp_path = short_tmp
+    reg = home / ".claude" / "plugins" / "installed_plugins.json"
+    reg.parent.mkdir(parents=True)
+    reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
+    if fault == "no read permission":
+        os.chmod(reg, 0)
+    (lane / ".claude").mkdir()
+    ls_of(lane).write_text('{"env": {"X": "1"}}')
+    before = {q.name: sha(q) for q in (lane / ".claude").iterdir()}
+    said = "Claude Code's plugin list could not be read"
+    try:
+        rc, out, err = run("setup", "--folder", str(lane))
+        assert rc == 0, err
+        assert [ln for ln in out.splitlines() if ln.strip().startswith(said)], out
+        assert "claude plugin install --scope local" not in out and "already installed here" not in out
+        rc, out, err = run("setup", "--folder", str(lane), "--apply")
+        assert rc == 2 and said in err and err.rstrip().endswith("Nothing changed."), (rc, out, err)
+    finally:
+        os.chmod(reg, 0o600)
+    assert {q.name: sha(q) for q in (lane / ".claude").iterdir()} == before
+    assert not pb.exists() and not (tmp_path / "calls.log").exists()
+    reg.unlink()                                                  # a list that is not there: still "not installed"
+    rc, out, err = run("setup", "--folder", str(lane))
+    assert rc == 0 and said not in out and any(      # P56: by the claude it runs (a long path is cut, as any line)
+        ln.startswith(f"   {tmp_path / 'bin'}") and " plugin install " in ln for ln in out.splitlines()), out
 

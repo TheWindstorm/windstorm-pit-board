@@ -19,6 +19,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import sys
+
+from conftest import IS_ROOT, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY
+
+import capped
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
 
@@ -42,6 +47,9 @@ def run(*argv):
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    if sys.platform == "win32":                   # Windows' own kept segment: test_G10_5_P191_P54_* (statusline.py)
+        pytest.skip(SH_WRAPPER_ONLY + "; its kept segment there is statusline.py's, "
+                    "test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board")
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
@@ -50,7 +58,8 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "PITBOARD_LAUNCH_NS", "PITBOARD_WRAPPER_SID",
               "PITBOARD_WRAPPER_NAME"):
         monkeypatch.delenv(k, raising=False)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)                                 # P116: put back what was found, not 0
+    os.umask(old | 0o022)
     assert run("setup", "--minimal", "--apply")[0] == 0
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -123,8 +132,7 @@ def kept(w, data, shell=("sh",), shown=None, **env):
             return out, starts
         if times[-1] < S.STATUS_CAP_SECONDS:
             break                                        # not cut at the cap: nothing to try again
-    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries, times "
-                         + ", ".join(f"{x:.2f} s" for x in times))
+    raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries; {capped.cut_or_not(times)}")
 
 
 def hold_first_run(w, seconds=10):
@@ -151,14 +159,17 @@ def until_quiet(w, data, shell=("sh",), tries=5, **env):
     again until an input written in the same second as its start lies in an earlier second. That is the safe side:
     it costs a run, never shows an old count. From the second Pit Board run on, each try waits for the next whole
     second."""
+    times = []
     for i in range(tries):
+        t = time.monotonic()
         out, starts = redraw(w, data, shell, **env)
         if starts == ["cat", "date"]:
             return out
+        times.append(time.monotonic() - t)
         assert "python3" in starts, starts
         if i:
             time.sleep(1.02 - time.time() % 1)
-    raise AssertionError(f"never quiet: {starts}")
+    raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
 
 
 def settle(w, data, shell=("sh",), **env):
@@ -260,8 +271,8 @@ def test_G10_5_P54_an_input_of_the_same_time_as_the_file_counts_as_changed(world
 def test_G10_5_P54_a_run_cut_at_the_cap_keeps_no_segment_and_the_next_redraw_runs_pit_board_and_keeps_it(world):
     """P52 with P54, seen a third time on 2026-11-26, on main (CI's Mac leg): a first run of Pit Board that took
     longer than the cap kept no segment, and a test that wanted the segment from that one redraw was red on a right
-    tree. Here the run is held past the cap by a slow shim: that redraw prints the person's own line alone and keeps
-    no segment; the next redraw runs Pit Board again and keeps it. Then the same once more through the tests' own
+    tree. Here the run is held past the cap by a slow shim: that redraw prints the wrapper's mark (P231) and the
+    person's own line, and keeps no segment; the next redraw runs Pit Board again and keeps it. Then the same once more through the tests' own
     helper, so its second try runs in every suite run, and is said. No part leans on a run that is not held ending
     inside the cap: the redraw after the held one goes through the helper too, and the warning may name any try."""
     s = world["home"] / ".claude" / "settings.json"
@@ -273,10 +284,10 @@ def test_G10_5_P54_a_run_cut_at_the_cap_keeps_no_segment_and_the_next_redraw_run
     held = hold_first_run(world)
     data = fixture("name-1.json")
     t = time.monotonic()
-    out, starts = redraw(world, data)
+    out, starts = redraw(world, data)                                       # one try on purpose: the cut is the point
     took = time.monotonic() - t
     assert held.exists() and "python3" in starts, starts                    # Pit Board was started, and held
-    assert out == b"MINE" and not segfile(world).exists(), out              # the person's own line alone, no segment
+    assert out == (S.NOT_READ + " · MINE").encode() and not segfile(world).exists(), out   # the mark, no segment
     assert S.STATUS_CAP_SECONDS <= took < S.STATUS_CAP_SECONDS + 5, took    # cut at the cap, long before the hold ends
     out, starts = kept(world, data)                                         # the next redraw runs Pit Board again
     assert "python3" in starts and segfile(world).exists(), starts
@@ -331,7 +342,7 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     elif spoil == "cut short":
         f.write_bytes(b"\n".join(lines[:2]))
     elif spoil == "unreadable":
-        if os.geteuid() == 0:
+        if IS_ROOT:
             pytest.skip("root reads a 000 file")
         os.chmod(f, 0)
     elif spoil == "written in the future":                # the clock went back after it was written
@@ -350,13 +361,14 @@ def test_G10_5_P54_a_file_that_cannot_be_trusted_runs_pit_board(world, spoil):
     assert out == good                                                      # Pit Board's own answer, never nothing
 
 
-def test_G10_5_P54_a_pit_board_that_fails_shows_nothing_of_its_own_and_keeps_no_file(world):
+@NOT_ON_WINDOWS_SH
+def test_G10_5_P54_a_pit_board_that_fails_shows_the_mark_and_keeps_no_file(world):
     s = world["home"] / ".claude" / "settings.json"
     d = json.loads(s.read_text())
     assert d["statusLine"]["command"] == str(world["pb"] / "statusline.sh")
     (world["pb"] / "bin" / "pitboard").write_text("#!/bin/sh\ncat >/dev/null\nexit 3\n")
-    out, starts = redraw(world, fixture("name-1.json"))
-    assert out == b"" and not segfile(world).exists()
+    out, starts = redraw(world, fixture("name-1.json"))                    # one try on purpose: a planted failing
+    assert out == S.NOT_READ.encode() and not segfile(world).exists(), out  # part is what this test reads (P231)
 
 
 def test_G10_5_P54_the_name_is_one_text_the_wrapper_cut_and_a_rename_after_an_escaped_quote_is_seen(world):
@@ -432,7 +444,7 @@ def test_G10_5_P54_old_files_go_and_only_ours(world):
     kept(world, fixture("no-name.json"))
     left = sorted(p.name for p in state.iterdir() if p.name.endswith(".seg"))
     assert left == sorted([not_ours.name, other_name.name, SID + ".seg"]
-                          + ([unreadable.name] if os.geteuid() != 0 else []))
+                          + ([unreadable.name] if not IS_ROOT else []))
     os.chmod(unreadable, 0o600) if unreadable.exists() else None
 
 
@@ -508,8 +520,8 @@ def test_G10_5_P54_rule2_the_persons_status_script_gets_the_environment_and_inpu
                               capture_output=True, env=env, timeout=30).stdout.decode()
 
     for _ in range(3):                                               # Pit Board run, then the quiet road
-        text = again_while_cut(one, lambda t: " ask · oldest " in t) if asks else one()   # P142: a cut is made again
-        assert (" ask · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
+        text = again_while_cut(one, lambda t: (" ask (word) · oldest " in t) == bool(asks))   # P142: a cut is made again
+        assert (" ask (word) · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
         got = json.loads(text[text.index("{"):])
         want = json.loads(direct)
         assert got["n"] == want["n"] == len(data)
@@ -582,6 +594,7 @@ def test_G10_5_P54_rule2_the_persons_command_runs_in_the_shell_claude_code_uses(
     env = {"HOME": str(world["home"]), "PATH": os.environ["PATH"], **_clock()}
     data = fixture("no-name.json")
     direct = subprocess.run(["/bin/sh", "-c", own], input=data, capture_output=True, env=env, timeout=30).stdout
-    got = subprocess.run([shutil.which(shell[0]), *shell[1:], str(world["pb"] / "statusline.sh")], input=data,
-                         capture_output=True, env=env, timeout=30).stdout
+    got = again_while_cut(lambda: subprocess.run([shutil.which(shell[0]), *shell[1:], str(world["pb"] / "statusline.sh")],
+                                                 input=data, capture_output=True, env=env, timeout=30).stdout,
+                          lambda o: o == direct)                   # P142: a run the cap cut is made again
     assert got == direct, (got, direct)

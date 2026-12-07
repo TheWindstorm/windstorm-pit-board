@@ -41,6 +41,69 @@ def cut(text, width):
     return "".join(out) + CUT
 
 
+def wrap_whole(text, width):
+    """P39: `text` over as many lines as it needs at `width` columns, broken anywhere: no line is wider than the
+    board's width and nothing of it is cut (a path that is cut says less than no path)."""
+    out, line = [], ""
+    for ch in text:
+        if line and cols(line + ch) > width:
+            out.append(line)
+            line = ""
+        line += ch
+    return out + ([line] if line else [])
+
+
+def wrap(text, width, indent=""):
+    """P89: `text` over as many lines as it needs at `width` columns, broken between words, every word kept and none
+    cut; only a word wider than a line is broken, where the line ends. Lines after the first begin with `indent`."""
+    out = []
+    for part in str(text).split("\n"):
+        lead = part[: len(part) - len(part.lstrip(" "))]     # the spaces a line begins with are its own
+        line = ""
+        for n, word in enumerate(part.lstrip(" ").split(" ")):
+            word = word if n else lead + word
+            both = word if not n or not line else line + " " + word
+            if cols(both) <= width - (cols(indent) if out else 0):
+                line = both
+                continue
+            if n:
+                out.append(((indent if out else "") + line).rstrip(" "))
+            room = width - (cols(indent) if out else 0)
+            while cols(word) > room:
+                piece = wrap_whole(word, room)[0]
+                out.append((indent if out else "") + piece)
+                word = word[len(piece):]
+                room = width - cols(indent)
+            line = word
+        out.append(((indent if out else "") + line).rstrip(" "))
+    return out
+
+
+TITLE_ROOM = 30      # P155: a cut ask keeps this many columns of its own words, or the way goes under the line
+WORDS_ALONE = 20     # P155: fewer than this even so, and the words stand whole on their own indented line
+WORDS_INDENT = "    "
+
+
+def cut_show(text, width, way, keep=0, words=None):
+    """P89: as cut, and a line that is cut ends with the way to read its ask whole. Where the width has no room for
+    the way after the cut, the way stands whole on the line or lines under it. P155: the first `keep` characters (an
+    item's ID, flag, date and wait) are never cut to make room for the way: the title is cut, and where the way would
+    reach into them, or leave the ask's own words (from `words` on, after any fixed label: what it stops, YOUR HAND,
+    PERMISSION) fewer than TITLE_ROOM columns, it goes under the line. Where the words would get fewer than
+    WORDS_ALONE columns even so, they stand whole on the lines under it, indented: nothing is cut, so no way is needed
+    (ruled by the skill's owner 2026-12-07). Where the width cannot hold even those first characters, they are cut as
+    P89 cuts."""
+    if cols(text) <= width:
+        return text
+    room = width - cols(way) - 1
+    head, own = cols(text[:keep]), cols(text[:keep if words is None else max(keep, words)])
+    if room >= 1 and (not keep or room >= own + TITLE_ROOM or head > width):
+        return cut(text, room) + " " + way
+    if keep and words is not None and own < width and width - own < WORDS_ALONE:
+        return "\n".join([text[:words].rstrip(" ")] + wrap(WORDS_INDENT + text[words:], width, WORDS_INDENT))
+    return "\n".join([cut(text, width)] + wrap(way, width))
+
+
 def width_of(flag_value=None, environ=None):
     """G11.4: --width, else COLUMNS, else 100."""
     if flag_value:
@@ -64,11 +127,13 @@ def plain_wanted(plain_flag=False, environ=None):
 class _Row:
     """One output line: plain text, plus the flag label to colour once the line is cut."""
 
-    def __init__(self, text, label=None, f=None):
-        self.text, self.label, self.f = contract.shown(text), label, f       # P123: before the colour is put on
+    def __init__(self, text, label=None, f=None, way=None, keep=0, words=None):
+        self.text, self.label, self.f, self.way = contract.shown(text), label, f, way   # P123: shown before colour; P89
+        self.keep = keep                                                                # P155: never cut for the way
+        self.words = keep if words is None else words                                   # P155: where its own words start
 
     def out(self, width, plain):
-        t = cut(self.text, width)
+        t = cut_show(self.text, width, self.way, self.keep, self.words) if self.way else cut(self.text, width)
         if self.label and not plain and self.label in t:
             t = t.replace(self.label, flags.paint(self.label, self.f), 1)
         return t
@@ -79,17 +144,28 @@ def _flag(a, now, cfg):
                       urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
 
 
-def _day(stored, tz):
-    dt = contract.parse_ts(stored).astimezone(tz)
-    return f"{dt.strftime('%b')} {dt.day}"
-
-
-def _title(a, tz, now):
-    t = a.get("title") or ""
-    if a.get("kind") == "hand":
-        t = "YOUR HAND: " + t
+def _title(a, tz, now, lists=False):
+    """An ask's title as a line shows it. In one flat list a hand ask is marked line by line; under the two headings
+    of P92 (`lists`) its heading says it, and a permission ask is marked as one inside the first list. P94: an ask
+    that still waits leads with what it stops, in the lane's few words."""
+    t = _label(a, lists) + (a.get("title") or "")
+    if yours_said(a):                                        # P93: why it is the person's, on the ask's own line
+        t += " · " + yours_said(a)
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
+    return t
+
+
+def _label(a, lists=False):
+    """What a line says before the ask's own words (P155 counts its room after it): what it stops (P94), then YOUR
+    HAND in one flat list or PERMISSION under P92's headings."""
+    t = ""
+    if a.get("kind") == "permission" and lists:
+        t = "PERMISSION: "
+    if a.get("kind") == "hand" and not lists:
+        t = "YOUR HAND: "
+    if a.get("status") == "open":
+        t = contract.stops_said(a) + " · " + t
     return t
 
 
@@ -101,8 +177,44 @@ def _second_line(a):
     return None
 
 
+def yours_said(a):
+    """P93: why a hand ask is the person's, as its line shows it. An open one that does not say it (an older copy's,
+    or an add without the option: recorded all the same, by the maintainer's ruling) says so; its place on the
+    hands list is the same."""
+    if a.get("kind") != "hand":
+        return ""
+    if a.get("yours"):
+        return "needs " + YOURS_SAID.get(a["yours"], a["yours"][len("other: "):])
+    return YOURS_NOT_SAID if a.get("status") == "open" else ""
+
+
+YOURS_NOT_SAID = "why yours: not said"
+YOUR_WORD, YOUR_HANDS = "YOUR WORD", "YOUR HANDS"
+YOURS_SAID = {"card": "your card or money", "signature": "your signature or consent", "login": "your own login",
+              "device": "your own device or presence", "account": "a new account in your name"}      # P93
+
+
+def two_lists(asks):
+    """P92: (the asks that wait on a word: question, decision, permission; the asks that wait on a person's hands:
+    hand), each in the order given. An ask is in one of the two, and there are never more than two."""
+    return [a for a in asks if a.get("kind") != "hand"], [a for a in asks if a.get("kind") == "hand"]
+
+
+def shared_line(asks, show="pitboard show {}"):
+    """P76: one line for the rows above it when two of them share an ID (only an older copy of Pit Board can have
+    given a number out twice): the ID, and the command that tells the asks apart. None when no ID is shared."""
+    ids = contract.doubled_ids(asks)
+    if not ids:
+        return None
+    if len(ids) > 1:
+        return f"{', '.join(ids)} each name more than one ask: {show.format('<ID>')} tells them apart"
+    n = sum(a["ask"] == ids[0] for a in asks)
+    return f"{ids[0]} names {n} asks (an older copy gave the number twice): {show.format(ids[0])} tells them apart"
+
+
 def _answer_hint(asks):
-    with_suggested = [a["ask"] for a in asks if a.get("suggested")]
+    shared = contract.doubled_ids(asks)                       # P76: an ID two asks share is never offered
+    with_suggested = [a["ask"] for a in asks if a.get("suggested") and a["ask"] not in shared]
     parts = []
     if with_suggested:
         parts.append("ok " + " ".join(with_suggested))
@@ -112,34 +224,63 @@ def _answer_hint(asks):
     return "Answer: " + " · ".join(parts)
 
 
-def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None):
-    """G11.1, G11.2, G11.4: the open view."""
+EVERY_LANE_WAY = ("Every lane's open asks: pitboard list --all-lanes",
+                  "As a page in a browser: pitboard page")    # each command last on a line of its own
+
+
+def every_lane_way(width=DEFAULT_WIDTH):
+    """P88: one step from the count, for a terminal that passes no link: the two commands that show every lane's
+    open asks, whole within the width (on the open board, above the line that says how to answer)."""
+    return "\n".join(ln for part in EVERY_LANE_WAY for ln in wrap(part, width))
+
+
+def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
+               lane=None):
+    """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
+    lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
+    that a cut line's way and the line for the asks not shown name it too."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
+    clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
-    if not open_asks:
-        return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width)
-    ordered = flags.sort_asks(open_asks, "severity", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
-                              urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-    shown, more = ordered[:OPEN_MAX], len(ordered) - OPEN_MAX
+    if not open_asks:                                         # P88: the way to every lane's asks, here too
+        return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
+            "\n" + every_lane_way(width) if every_lane else "")
+    ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
+                              urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
+    word, hands = two_lists(ordered)                          # P92: never mixed in one list
+    n_word = min(len(word), max(OPEN_MAX // 2, OPEN_MAX - len(hands)))
+    n_hands = min(len(hands), OPEN_MAX - n_word)
+    shown = word[:n_word] + hands[:n_hands]
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in shown}
     id_w = max(len(a["ask"]) for a in shown)
     word_w = max(len(flags.word(fl[a["uid"]])) for a in shown)
-    ages = {a["uid"]: timefmt.age(a["asked_at"], now_dt) for a in shown}
-    age_w = max(len(x) for x in ages.values())
+    whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in shown}          # P155: the day and time asked,
+    waits = {a["uid"]: timefmt.waited(a["asked_at"], now_dt) for a in shown}     # and how long it has waited
+    when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
     rows = [_Row(f"PIT BOARD · {lane_name} · {len(open_asks)} open · {clock}")]
-    for a in shown:
-        f = fl[a["uid"]]
-        lab = flags.label(f)
-        head = f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {ages[a['uid']]:<{age_w}}  "
-        rows.append(_Row(head + _title(a, tz, now_dt), lab, f))
-        second = _second_line(a)
-        if second:
-            rows.append(_Row(" " * cols(head) + second))
-    if more > 0:
-        rows.append(_Row(f"(+{more} more: pitboard list)"))
-    rows.append(_Row(_answer_hint(shown)))
+    for heading, every, part in ((f"{YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word,
+                                  word[:n_word]),
+                                 (f"{YOUR_HANDS} · {len(hands)} · only you can do these", hands, hands[:n_hands])):
+        rows.append(_Row(heading))
+        for a in part:
+            f = fl[a["uid"]]
+            lab = flags.label(f)
+            head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {whens[a['uid']]:<{when_w}}  "
+                    f"{waits[a['uid']]:<{wait_w}}  ")
+            way = f"pitboard show {a['ask']}" + (f" --lane {lane}" if lane else "")   # P89: a cut line ends with it
+            rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way, keep=len(head),
+                             words=len(head) + len(_label(a, lists=True))))
+            second = _second_line(a)
+            if second:
+                rows.append(_Row(" " * cols(head) + second, way=way))
+        if len(every) > len(part):
+            rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list" + (f" --lane {lane})" if lane else ")")))
+    if every_lane:                                            # P88: whole within the width, above the answer line
+        rows += [_Row(ln) for part in EVERY_LANE_WAY for ln in wrap(part, width)]
+    if shared_line(open_asks):                                # P76: said for every open ask, shown or not
+        rows.append(_Row(shared_line(open_asks)))
+    rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
     return "\n".join(r.out(width, plain) for r in rows)
 
 
@@ -152,28 +293,38 @@ def _closed_tail(a):
     return ""
 
 
-def _when(a):
-    return (a.get("done_at") or a.get("withdrawn_at") or a.get("answered_at") or a.get("asked_at")) \
-        if a.get("status") != "open" else a.get("asked_at")
+def _waited(a, now_dt):
+    """P155: how long an ask has waited; a closed one, until it closed. A closed ask with no time of its closing (an
+    older copy's record) shows no wait rather than one that is not true."""
+    if a.get("status") == "open":
+        return timefmt.waited(a["asked_at"], now_dt)
+    closed = a.get("done_at") or a.get("withdrawn_at") or a.get("answered_at")
+    return timefmt.waited(a["asked_at"], contract.parse_ts(closed)) if closed else ""
 
 
-def history_rows(asks, tz, now_dt, cfg):
-    """One line per ask (G11.3): ID, flag, status word, day, title, answer."""
+def history_rows(asks, tz, now_dt, cfg, lane=False):
+    """One line per ask (G11.3): ID, flag, status word, when it was asked, how long it waited, title, answer. P89: a
+    line that is cut ends with the command that shows its ask whole, with the ask's lane in it when `lane` (a list of
+    more than one lane). P155: the date and time it was asked (01DEC26 7:04 PM ET) and how long it has waited (6 days
+    4 h); a closed ask, how long it waited until it closed. The title is cut before either."""
     if not asks:
         return []
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in asks}
     id_w = max(len(a["ask"]) for a in asks)
     word_w = max(len(flags.word(fl[a["uid"]], a.get("status"))) for a in asks)
-    days = {a["uid"]: _day(_when(a), tz) for a in asks}
-    day_w = max(len(d) for d in days.values())
+    whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in asks}           # P155: the day and time asked,
+    waits = {a["uid"]: _waited(a, now_dt) for a in asks}                          # and how long it has waited
+    when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
     rows = []
     for a in asks:
         f = fl[a["uid"]]
         lab = flags.label(f, a.get("status"))
         word = flags.word(f, a.get("status"))
-        text = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {days[a['uid']]:<{day_w}}  "
-                f"{_title(a, tz, now_dt)}{_closed_tail(a)}")
-        rows.append(_Row(text, lab, f))
+        head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {whens[a['uid']]:<{when_w}}  "
+                f"{waits[a['uid']]:<{wait_w}}  ")
+        rows.append(_Row(head + f"{_title(a, tz, now_dt)}{_closed_tail(a)}", lab, f,
+                         f"pitboard show {a['ask']}" + (f" --lane {a.get('lane')}" if lane else ""), keep=len(head),
+                         words=len(head) + len(_label(a))))
     return rows
 
 
@@ -181,7 +332,7 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     """G11.3, G11.4: every ask, oldest first, the newest `limit` (0 = all); one line each."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    clock = timefmt.show(contract.ts_of(now_dt), tz, now_dt)
+    clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     ordered = sorted(asks, key=lambda a: (a.get("asked_at") or "", contract.ask_number(a["ask"])))
     total = len(ordered)
     if limit and total > limit:
@@ -190,21 +341,61 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     if len(ordered) < total:
         head += f" (newest {len(ordered)})"
     rows = [_Row(f"{head} · {clock}")] + history_rows(ordered, tz, now_dt, cfg)
+    if shared_line(ordered):                                  # P76
+        rows.append(_Row(shared_line(ordered)))
     rows.append(_Row("pb = open asks · pitboard show A1 = one ask in full"))
     return "\n".join(r.out(width, plain) for r in rows)
 
 
-def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="severity", cfg=None):
+def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stopped", cfg=None):
     """pitboard list: one line per ask in the chosen G5.4 order (no header, no hint)."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     ordered = flags.sort_asks(asks, order, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-    return "\n".join(r.out(width, plain) for r in history_rows(ordered, tz, now_dt, cfg))
+    rows = history_rows(ordered, tz, now_dt, cfg)
+    return "\n".join(r.out(width, plain) for r in rows + ([_Row(shared_line(ordered))] if shared_line(ordered) else []))
+
+
+LANE_COLUMN = 24   # P84: a lane's name is cut to this in the list of every lane
+
+
+def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, order=None, cfg=None):
+    """P84: the asks of every lane as one list, each line led by its lane's name (`names`: key to name) and the ask's
+    ID, with the times of `pitboard list` (the operator's zone). The default order (P94, the owner's word over
+    P84's deadline first): by what is stopped, then urgent or due soon, then the longest waiting; then by lane.
+    Returns (the asks in that order, the text)."""
+    cfg = cfg or {}
+    now_dt = now or datetime.now(timezone.utc)
+    kw = {"escalate_after_hours": cfg.get("escalate_after_hours", 24),
+          "urgent_deadline_hours": cfg.get("urgent_deadline_hours", 24)}
+
+    def name(a):
+        return cut(names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or "", LANE_COLUMN)
+
+    def by_lane(a):
+        return (name(a).lower(), a.get("lane") or "", contract.ask_number(a["ask"]))
+
+    if order is None:
+        ordered = flags.sort_asks(sorted(asks, key=by_lane), "stopped", now_dt, **kw)
+    elif order == "lane":
+        ordered = sorted(asks, key=by_lane)
+    else:
+        ordered = flags.sort_asks(sorted(asks, key=by_lane), order, now_dt, **kw)     # a stable sort: lane breaks a tie
+    if not ordered:
+        return [], ""
+    lead = max(cols(name(a)) for a in ordered)
+    def at(a):
+        return len(name(a)) + lead - cols(name(a)) + 2                    # where the history row starts on the line
+
+    rows = [_Row(name(a) + " " * (lead - cols(name(a)) + 2) + r.text, r.label, r.f, r.way,
+                 keep=at(a) + r.keep, words=at(a) + r.words)
+            for a, r in zip(ordered, history_rows(ordered, tz, now_dt, cfg, lane=True))]
+    return ordered, "\n".join(r.out(width, plain) for r in rows)
 
 
 def status_segment(state, now=None, plain=False, cfg=None):
-    """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) · oldest <age>', coloured
+    """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
     with the worst flag (a blinking-red ask makes the whole segment blink)."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
@@ -214,9 +405,13 @@ def status_segment(state, now=None, plain=False, cfg=None):
     worst = flags.worst(open_asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                         urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     n = len(open_asks)
+    for_word, for_hands = two_lists(open_asks)                # P92: the board's two lists, both numbers when both hold
+    apart = (f"{len(for_word)} word, {len(for_hands)} hands" if for_word and for_hands        # an ask; else which one
+             else "word" if for_word else "hands")
     oldest = min(a["asked_at"] for a in open_asks)
     word = f"{flags.word(worst)} " if plain else ""
-    text = f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} · oldest {timefmt.age(oldest, now_dt)}"
+    text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
+            f"{timefmt.age(oldest, now_dt)}")
     return flags.paint(text, worst, plain)
 
 
@@ -256,11 +451,12 @@ REMINDER_MAX_CHARS = 3000
 
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
-    head = f"- {a['ask']} [{flags.word(f)}, {timefmt.age(a['asked_at'], now_dt)}] "
-    if a.get("kind") == "hand":
-        text = f"YOUR HAND: {a.get('title')}."
+    head = (f"- {a['ask']} [{flags.word(f)}, asked {timefmt.asked(a['asked_at'], tz)}, "     # P155
+            f"waiting {timefmt.waited(a['asked_at'], now_dt)}, {contract.stops_said(a)}] ")
+    if a.get("kind") == "hand":                              # P92: its heading says whose hands
+        text = f"{a.get('title')}."
     else:
-        text = a.get("title") or ""
+        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "")
         if a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):
@@ -268,8 +464,10 @@ def _reminder_item(a, now_dt, tz, cfg):
     return head + text
 
 
-def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
-    """G7.7: the SessionStart reminder for the model. Under 3 000 characters."""
+def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_note=None, no_log=False):
+    """G7.7: the SessionStart reminder for the model. Under 3 000 characters. P39: home_note, when a setting made
+    Pit Board's home another folder than the default, is its second line. P81: no_log, while the lane has no log of
+    its own, adds that what already waits on the operator is to be recorded too, not only new asks."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     op = cfg.get("operator_name") or "you"
@@ -280,28 +478,56 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None):
     rules_add = ("Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID."
                  " Put the ask's words in single quotes, with no backtick and no dollar sign in them. "
                  f"That includes an ask only {op} can answer that you send to another agent (a coordinator, a reviewer) "
-                 "or a shared board instead of the chat.")                              # plan 1.24, P13
+                 "or a shared board instead of the chat. "                              # plan 1.24, P13
+                 f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
+                 "about the tool.")                                                     # P32
+    if no_log:                                                                         # P81
+        rules_add += (f"\nThis lane has recorded nothing yet. If something already waits on {op} from before now (a "
+                      "question, a decision, an approval, or a step only they can take, asked and not yet answered), "
+                      "record each with `pitboard add` too: the rule is not only for new asks.")
     rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'`. "
                   "If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
                   "Do not ask again in chat unless it still blocks your next step.")
-    open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "severity", now_dt,
+    open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "stopped", now_dt,
                                 escalate_after_hours=cfg.get("escalate_after_hours", 24),
                                 urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
     page = sorted((a for a in asks if a.get("status") == "answered" and a.get("answered_via") == "page"),
                   key=lambda a: contract.ask_number(a["ask"]))
+    note = [home_note] if home_note else []
     if not open_asks and not page:
-        return f"{first}\n{rules_add}"
+        return "\n".join([first] + note + [rules_add])
     n = len(open_asks)
     head = f"{first} {n} ask{'s' if n != 1 else ''} wait{'s' if n == 1 else ''} on {op}:" if n else first
     page_lines = [f'Answered on the master list, not done yet: {a["ask"]} → "{a.get("answer")}"' for a in page]
+    shared = shared_line(open_asks, "`pitboard show {}`")     # P76: under the asks, whatever the count shown
+    if shared:
+        page_lines.insert(0, shared + "; in a command, give the ask's uid in place of the ID.")
     shown = min(limit, n)
+    for_word, for_hands = two_lists(open_asks)                # P92: two lists, each with its count, never mixed
+    whose = op[:1].upper() + op[1:]
     while True:
-        items = [_reminder_item(a, now_dt, tz, cfg) for a in open_asks[:shown]]
+        part = (for_word + for_hands)[:shown]
+        items = ([f"{whose}'s word · {len(for_word)} (you go to work the moment they answer):"]
+                 + [_reminder_item(a, now_dt, tz, cfg) for a in two_lists(part)[0]]
+                 + [f"{whose}'s hands · {len(for_hands)} (only a person can do these):"]
+                 + [_reminder_item(a, now_dt, tz, cfg) for a in two_lists(part)[1]]) if n else []
         more = [f"(+{n - shown} more: pitboard list)"] if n > shown else []
-        text = "\n".join([head] + items + more + page_lines + [rules_add, rules_more])
+        unsaid = sum(1 for a in open_asks if contract.stopped(a) == contract.NOT_SAID)      # P94: counted, never refused
+        if unsaid:
+            more.append(f"{unsaid} of these do{'es' if unsaid == 1 else ''} not say what work "
+                        f"{'it stops' if unsaid == 1 else 'they stop'}. Say it for each: `pitboard update <ID> --stops "
+                        "'the piece of work'` (or `--stops-all 'the work'` for all of this lane's work, or "
+                        "`--stops-nothing`).")
+        no_why = sum(1 for a in open_asks if yours_said(a) == YOURS_NOT_SAID)               # P93: counted, never refused
+        if no_why:
+            more.append(f"{no_why} of the hand asks do{'es' if no_why == 1 else ''} not say why only a person can do "
+                        f"{'it' if no_why == 1 else 'them'}. Say it for each: `pitboard update <ID> --yours login` (or "
+                        "card, signature, device, account, or 'other: <a few words>').")
+        text = "\n".join([head] + note + items + more + page_lines + [rules_add, rules_more])
         if len(text) < REMINDER_MAX_CHARS or shown == 0:
             break
         shown -= 1
-    if len(text) >= REMINDER_MAX_CHARS:
-        text = text[: REMINDER_MAX_CHARS - 1] + CUT
+    if len(text) >= REMINDER_MAX_CHARS:                       # P89: what is cut ends with the way to read it whole
+        way = " (cut here: `pitboard list` shows every ask, `pitboard show <ID>` one ask whole)"
+        text = text[: REMINDER_MAX_CHARS - 2 - len(way)] + CUT + way
     return text

@@ -5,6 +5,8 @@ Standard library only.
 import json
 import os
 import re
+import sys
+from datetime import datetime, timezone
 
 from . import contract, store
 
@@ -88,34 +90,348 @@ def lane_name(session_title=None, transcript_path=None):
 
 # ---------------------------------------------------------------- G3.3 to G3.5
 
+class MapUnread(Exception):
+    """P103: the lane map is there and could not be read. Never an empty map: a write over it would lose every
+    session's row, and a session's key is promised never to change. `why` is the reason alone (P66)."""
+
+    def __init__(self, why, path):
+        super().__init__(f"the lane map could not be read ({why}): {_short(path)}")
+        self.why = why
+
+
+def _load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def read_map():
-    m = store.read_json(map_path(), {})
-    return m if isinstance(m, dict) else {}
+    """The lane map; {} when the file is not there. P103: MapUnread when it is there and is not a JSON object that
+    can be read. Whoever would write the map reads it first, so an unread map is never written over. P66: a read
+    that fails is made once more before that is said."""
+    path = map_path()
+    try:
+        m = store.twice(lambda: _load(path), (ValueError,))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise MapUnread("not JSON" if isinstance(e, ValueError) else type(e).__name__, path)
+    if not isinstance(m, dict):
+        raise MapUnread("not an object", path)
+    return m
 
 
-def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND):
+def _short(path):
+    from . import leave
+    return leave._short(path)
+
+
+def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminded=None):
     """G3.4/G3.5: the lane key for a session. First sight computes and stores the key;
     after that the key never changes and a new name updates lane_name only.
-    Returns the map row {"lane", "lane_name", "first_seen", "last_seen"}."""
+    Returns the map row {"lane", "lane_name", "first_seen", "last_seen", "reminded"}.
+    P35: `reminded` says whether the session's model was given the reminder. reminded=True (session-start, or the
+    prompt hook once it gave it) sets it; a row made at first sight by anything else holds False, which the first
+    prompt hook reads; a row an older version wrote has no mark, and its session-start did run.
+    P80: a session seen again loses the "ended" mark its end wrote; a row records the config folder it was seen
+    under only when CLAUDE_CONFIG_DIR names one other than the default. At a first sight, the rows of sessions that
+    have ended are taken out (sweep) before the map is written."""
     if not session_id:
         raise ValueError("session_id is required")
     store.ensure_home()
     now = contract.now_ts()
+    mark = _config_mark()
     with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
         m = read_map()
         row = m.get(session_id)
-        if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
+        first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
+        if not first:
             row["last_seen"] = now
             if name:
                 row["lane_name"] = name
+            if reminded:
+                row["reminded"] = True
+            row.pop("ended", None)
+            if mark:
+                row["claude_config"] = mark
+            else:
+                row.pop("claude_config", None)
         else:
-            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now}
+            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
+                   "reminded": bool(reminded)}
+            if mark:
+                row["claude_config"] = mark
+            sweep(m)                                      # before the new row is in the map: never judged
         m[session_id] = row
         store.write_json_atomic(map_path(), m)
     return dict(row)
 
 
+# ---------------------------------------------------------------- P80: an ended session's row does not stay
+
+FLOOR_SECONDS = 3600            # a row seen in the last hour is never judged by Claude Code's list
+OPEN = ("open", "answered")     # an answered ask the agent has not yet marked done still waits
+_PID_FILE = re.compile(r"([0-9]{1,10})\.json")
+_KEY_FILE = re.compile(r"([0-9]{1,10})\.[0-9a-f]{64}\.key")   # C19: a key beside each session's file; never opened
+_DIGITS = re.compile(r"[0-9]+")
+
+
+class _Unread(Exception):
+    """P80: Claude Code's list of running sessions could not be read whole, or is not of a recorded form."""
+
+
+def _default_config():
+    return os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def _config_dir():
+    """The Claude Code config folder this process runs under: CLAUDE_CONFIG_DIR, else ~/.claude."""
+    d = os.environ.get("CLAUDE_CONFIG_DIR")
+    return os.path.abspath(os.path.expanduser(d)) if d else _default_config()
+
+
+def _config_mark():
+    """What a row records of its config folder: the folder CLAUDE_CONFIG_DIR names, when it is not the default."""
+    d = _config_dir()
+    return None if d == _default_config() else d
+
+
+def _proc_start(pid):
+    """Linux: field 22 of /proc/<pid>/stat, the process's start in clock ticks after boot, as text (what C19 found
+    in procStart). None when no process has the number. Any other failure is raised."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return None
+    return raw.rsplit(b")", 1)[1].split()[19].decode("ascii")
+
+
+def running(folder, wanted):
+    """P80 (contract C19): which of the session ids in `wanted` Claude Code's list in `folder` says are running: a
+    file names the id with a process that is alive and started at the time the file says. _Unread unless the list
+    was read whole, every file in it is of the recorded form (`<pid>.json`, a JSON object whose `sessionId` is text,
+    whose `pid` is that number and whose `procStart` is digits; beside it `<pid>.<64 hex>.key`, a key, passed over
+    by its name and never opened) and the process table answered, and no such key is alone (no `<pid>.json`) while
+    its process lives: that session may run and not be listed. Only those three fields are read; nothing of a
+    file is printed or logged. The one form recorded is Linux's."""
+    if not sys.platform.startswith("linux"):
+        raise _Unread("no form recorded for this platform")
+    if not os.path.isdir("/proc/self"):
+        raise _Unread("no process table")
+    try:
+        names = os.listdir(folder)
+    except OSError as e:
+        raise _Unread(type(e).__name__)
+    files, keyed = [], []
+    for n in names:
+        key = _KEY_FILE.fullmatch(n)
+        if key:
+            keyed.append(int(key.group(1)))
+            continue
+        got = _PID_FILE.fullmatch(n)
+        p = os.path.join(folder, n)
+        if not got or os.path.islink(p):
+            raise _Unread("a file not of the recorded form")
+        try:
+            with open(p, encoding="utf-8") as f:
+                obj = json.load(f)
+        except (OSError, ValueError) as e:
+            raise _Unread(type(e).__name__)
+        sid, pid, start = (obj.get(k) for k in ("sessionId", "pid", "procStart")) if isinstance(obj, dict) else (
+            None, None, None)
+        if not (isinstance(sid, str) and sid and type(pid) is int and pid == int(got.group(1))
+                and isinstance(start, str) and _DIGITS.fullmatch(start)):
+            raise _Unread("a file not of the recorded form")
+        files.append((sid, pid, start))
+    out, listed = set(), {pid for _, pid, _ in files}
+    try:
+        for sid, pid, start in files:
+            if sid in wanted and _proc_start(pid) == start:
+                out.add(sid)
+        if any(_proc_start(pid) is not None for pid in keyed if pid not in listed):
+            raise _Unread("a key with no session file, of a process that lives")
+    except (OSError, IndexError, UnicodeDecodeError) as e:
+        raise _Unread(type(e).__name__)
+    return out
+
+
+def sweep(m):
+    """P80 (G3.3): take out of the map `m` (held under its lock) the rows of sessions that have ended. resolve runs it
+    at a first sight, before the new session's row is in the map. Ended has three answers and only yes takes anything out. Yes: the row holds the "ended" mark its
+    session's end wrote (A), or Claude Code's list, read whole, names no running process for it (B). B judges only a
+    row seen more than FLOOR_SECONDS ago under this process's config folder. A row holding lines owed to its agent
+    (untold) is never judged. Returns how many rows went."""
+    now = datetime.now(timezone.utc)
+    here = _config_dir()
+    marked, asked = [], []
+    for sid, row in m.items():
+        if not isinstance(row, dict) or not contract.LANE_KEY.match(str(row.get("lane", ""))):
+            continue
+        if row.get("untold"):
+            continue
+        if row.get("ended"):
+            marked.append(sid)
+            continue
+        try:
+            age = (now - contract.parse_ts(row.get("last_seen"))).total_seconds()
+        except ValueError:
+            continue
+        if age >= FLOOR_SECONDS and (row.get("claude_config") or _default_config()) == here:
+            asked.append(sid)
+    ended = list(marked)
+    if asked:
+        try:
+            alive = running(os.path.join(here, "sessions"), set(asked))
+            ended += [sid for sid in asked if sid not in alive]
+        except _Unread:
+            pass
+    return sum(1 for sid in ended if _take_out(m, sid))
+
+
+def _no_open_ask(key):
+    """True only when the lane's log was read whole and holds no open ask. Unread is the caller's."""
+    events, bad = store.read_log(key)
+    if bad:
+        return False
+    asks, stats = contract.fold(events)
+    if stats.get("invalid") or stats.get("skipped"):
+        return False
+    return not any(isinstance(a, dict) and a.get("status") in OPEN for a in asks.values())
+
+
+def _take_out(m, sid):
+    """An ended session's row goes unless its lane holds an open ask. A lane with a log keeps its files; a lane with
+    none loses its lock and state files with the row, unless another row names it (as P31). Nothing goes when a read
+    fails or the lane is in use. No lane log is touched."""
+    key = m[sid]["lane"]
+    try:
+        if store.log_there(key):
+            if not _no_open_ask(key):
+                return False
+            del m[sid]
+            return True
+        last = False
+        with store.LaneLock(key, timeout=0):
+            if store.log_there(key):
+                return False
+            del m[sid]
+            if not any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
+                _lane_files_out(key)
+                last = True
+        if last:
+            _lock_file_out(key)                       # P223: on Windows, once the lock is let go; one that stays is
+                                                      # a program's that waits for the lane
+        return True
+    except (store.Unread, store.LaneBusy, OSError):
+        return False
+
+
+def _lane_files_out(key):
+    """The lane's two state files, inside the lane's lock. Off Windows its lock file goes too, while it is held (P31: a
+    program waiting for the lock then finds the file at the path is another and locks that one). Windows cannot remove
+    a file that is open: there the lock file goes once the lock is let go (_lock_file_out, P223)."""
+    out = 0
+    for p in (store.state_path(key), store.activity_path(key)) + (() if store.IS_WINDOWS else (store.lock_path(key),)):
+        try:
+            os.unlink(p)
+            out += 1
+        except OSError:
+            pass
+    return out
+
+
+def _lock_file_out(key):
+    """P223: on Windows, the lane's lock file after the lock is let go. Windows removes a file only when no program has
+    it open, so a program that opened it to wait for the lane keeps it there (the removal fails, the file stays), and
+    no two programs ever hold two files of one lane. (1, "") when it went; (0, "") when it was not there or off
+    Windows (it went while held); (0, the words for the log) when it stays."""
+    if not store.IS_WINDOWS:
+        return 0, ""
+    try:
+        os.unlink(store.lock_path(key))
+        return 1, ""
+    except FileNotFoundError:
+        return 0, ""
+    except OSError as e:
+        return 0, f"; the lock file stays ({type(e).__name__}: another program may have it open)"
+
+
+def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P98: what a session's agent has still to be told with its next message: the lines of an answer the prompt hook
+    recorded while it showed the person the board in place of a model turn. `add` puts lines into the session's row,
+    `told` takes those lines out. KeyError when the map holds no row for the session: nothing is kept then."""
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if not isinstance(row, dict):
+            raise KeyError(session_id)
+        have = row.get("untold") if isinstance(row.get("untold"), list) else []
+        have = [t for t in have if isinstance(t, str) and t not in (told or [])] + list(add or [])
+        if have:
+            row["untold"] = have
+        else:
+            row.pop("untold", None)
+        store.write_json_atomic(map_path(), m)
+
+
+def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P31 (G3.3): at its end a session that recorded nothing leaves nothing of its own. Returns (key, words for the
+    hook log), or (None, None) when the map holds no row for the session: nothing is written then, not even the home.
+    Whether the session's lane has a log has three answers. There: the lane keeps all it has, as before. Could not be
+    read: nothing goes. Not there: the row goes out of the map, and the lane's lock file and its two state files with
+    it unless another session's row names the lane. The lane's lock is held while that is done, taken in one try: a
+    lane in use just then keeps everything. MapUnread and LaneBusy (the map's lock) are the caller's to say."""
+    if not os.path.lexists(map_path()):
+        return None, None
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
+            return None, None
+        key = row["lane"]
+        try:
+            if not store.log_there(key):
+                out = None
+                with store.LaneLock(key, timeout=0):
+                    if not store.log_there(key):         # else recorded while this waited for the map
+                        del m[session_id]
+                        store.write_json_atomic(map_path(), m)
+                        if any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
+                            return key, "no ask recorded: row out, the lane's files stay (another session's too)"
+                        out = _lane_files_out(key)
+                if out is not None:                      # P223: on Windows the lock file once the lock is let go
+                    n, stays = _lock_file_out(key)
+                    return key, f"no ask recorded: row out, {out + n} file(s) out{stays}"
+            row["ended"] = contract.now_ts()              # P80 (A): the next first sight judges it by its asks
+            store.write_json_atomic(map_path(), m)
+            return key, "lane kept (it has a log)"
+        except store.Unread as e:
+            return key, f"nothing taken out: the {e.what} could not be read ({e.why})"
+        except store.LaneBusy:
+            return key, "nothing taken out: the lane is in use"
+        except OSError as e:
+            return key, f"nothing taken out: the lane's lock could not be opened ({type(e).__name__})"
+
+
 # ---------------------------------------------------------------- G3.7
+
+def which():
+    """P24: the stop of a command with no lane. It says how many lanes this computer has and names none: their keys
+    are made from other sessions' names and folders, and this line lands in the transcript of whichever agent ran the
+    command. The next step leads the agent to its own key, from where it was told it. Short lines: none is cut.
+    P66: a lanes folder that could not be read is said as that, never as "no lane yet"."""
+    try:
+        n = len(store.lane_keys())
+    except store.Unread as e:
+        return (f"pitboard: which lane? Pass --lane KEY. The lanes folder could not be read ({e.why}):\n"
+                f"  {_short(e.path)}\n"
+                'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+                "and the session start set it as PITBOARD_LANE.")
+    has = f"{n} lane{'' if n == 1 else 's'}" if n else "no lane yet"
+    return (f"pitboard: which lane? Pass --lane KEY. This computer has {has}.\n"
+            'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+            "and the session start set it as PITBOARD_LANE. `pitboard lanes` names them all: the person's to ask.")
+
 
 def find(flag=None, environ=None):
     """G3.7: --lane, then PITBOARD_LANE, then CLAUDE_CODE_SESSION_ID in lanes.json; else NoLane."""
@@ -127,8 +443,11 @@ def find(flag=None, environ=None):
             return value
     sid = env.get("CLAUDE_CODE_SESSION_ID")
     if sid:
-        row = read_map().get(sid)
+        try:
+            row = read_map().get(sid)
+        except MapUnread as e:                            # P103: said in the command's own line; short lines
+            raise NoLane(f"pitboard: {e}\nThe file is left as it is, so this session's lane is not known.\n"
+                         + which()) from e
         if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
             return row["lane"]
-    keys = ", ".join(store.lane_keys()) or "none yet"
-    raise NoLane(f"pitboard: which lane? Pass --lane KEY. Lanes on this machine: {keys}")
+    raise NoLane(which())
