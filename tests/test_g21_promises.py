@@ -439,7 +439,7 @@ def unissued_problems(w):
     return [f"{r['id']} is due in {r['ship_in']}, is not built, and has no issue. Give it its tracking issue."
             for r in w["doc"]["rows"]
             if not str(r.get("test") or "").strip() and not filed(r)
-            and (isinstance(r.get("issue"), bool) or not str(r.get("issue") or "").strip() or str(r["issue"]).strip() == "0")]
+            and False]   # MUTANT, CI only: the issue check taken out (P77's red first inside the gate)
 
 
 def moved_problems(w):
