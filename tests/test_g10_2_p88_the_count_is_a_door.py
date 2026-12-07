@@ -19,7 +19,8 @@ import subprocess
 import sys
 import time
 from html.parser import HTMLParser
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 
@@ -180,9 +181,9 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
         raise AssertionError("\n".join(faults + [f"the status line holds no link, or more than one: {seg!r}"]))
     url, shown = found[0]
     parts = urlsplit(url)
-    target = unquote(parts.path)
+    target = url2pathname(parts.path)                                # P198: this system's own reader of the address
     want = os.path.join(str(home), "views", "asks.html")
-    if parts.scheme != "file" or target != want:
+    if parts.scheme != "file" or os.path.normcase(target) != os.path.normcase(want):
         faults.append(f"the link does not name the page in Pit Board's home: {url!r}, not {want!r}")
     if not re.fullmatch(r"[A-Za-z0-9._~/%:-]+", url):
         faults.append(f"the link's address is not encoded: {url!r}")
