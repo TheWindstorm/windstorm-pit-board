@@ -11,6 +11,7 @@ import re
 import socket
 import time
 from datetime import datetime, timezone
+from pathlib import PureWindowsPath
 from urllib.parse import quote
 
 from . import contract, flags, leave, render, store, timefmt
@@ -210,9 +211,14 @@ def stranger_lines(found, width):
 
 def url(p=None):
     """The page's address for a link: file://<this computer's name><the path, encoded>. The name lets a terminal on
-    another computer (over SSH) tell that the file is not its own; a name of an unusual shape is left out."""
+    another computer (over SSH) tell that the file is not its own; a name of an unusual shape is left out. P198: on
+    Windows the address is the system's own form, file:///C:/<the path, encoded, with "/">, and carries no name:
+    there a name before the path names another computer's share."""
+    p = os.path.abspath(p or path())
+    if store.IS_WINDOWS:
+        return PureWindowsPath(p).as_uri()
     host = socket.gethostname() or ""
-    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(os.path.abspath(p or path())), safe="/")
+    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(p), safe="/")
 
 
 def text(value):

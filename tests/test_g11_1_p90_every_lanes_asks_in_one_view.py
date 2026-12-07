@@ -14,7 +14,8 @@ import json
 import os
 import re
 import shlex
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 
@@ -175,8 +176,8 @@ def test_G11_1_P90_the_view_is_one_step_from_the_count_in_every_lane(home, monke
     for key in sorted({k for k, _ in WHOLE}):
         seg = run("status", "--lane", key, stdin="{}")
         found = LINK.findall(seg)
-        target = unquote(urlsplit(found[0][0]).path) if len(found) == 1 else None
-        if target != want:
+        target = url2pathname(urlsplit(found[0][0]).path) if len(found) == 1 else None   # P198: the system's reader
+        if target is None or os.path.normcase(target) != os.path.normcase(want):
             faults.append(f"the count in {key} is not a link to the page in Pit Board's home: {seg!r}")
             continue
         raw, text, heads = page_text(home)
