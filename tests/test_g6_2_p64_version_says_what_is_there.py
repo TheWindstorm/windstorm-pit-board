@@ -299,12 +299,26 @@ def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_non
     check(faults)
 
 
+FOLDER_LOOK_PASSES_ON_WINDOWS = (
+    "Windows: an account with the backup privilege on (an elevated PowerShell, an ssh login, CI's runner) is let "
+    "past every deny entry when a folder is looked at, so this state is not made there")
+
+
 @pytest.mark.skipif(IS_ROOT, reason="root reads a folder of mode 0")
+@pytest.mark.skipif(os.name == "nt", reason=FOLDER_LOOK_PASSES_ON_WINDOWS)
 def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as_gone(world):
     """The folder above the version folder is shut: whether the version folder is there cannot be read. That is
     P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X".
-    Shut as a person's folder is shut (conftest.unreadable): mode 000 on Linux and macOS; on Windows, where chmod
-    shuts nothing, a deny on listing it in its access list (the skill's owner, 2026-12-07)."""
+    Shut as a person's folder is shut (conftest.unreadable): mode 000 on Linux and macOS.
+
+    Not on Windows (the skill's owner, 2026-12-07). Seen on the Windows test laptop over ssh, Python 3.14.2: no deny
+    entry made os.stat of the version folder fail, whether on that folder, on its parent, or on both (CI's Windows
+    legs tried the parent's alone, the same). The account was in Administrators at high integrity with
+    SeBackupPrivilege enabled, and Python looks at a folder with FILE_FLAG_BACKUP_SEMANTICS, which with that
+    privilege passes the access list; opening a file to read takes no such flag and was refused. A person at their
+    own desktop runs with that privilege off; that sighting is the Windows sitting's to make, from a process that is
+    not elevated. Two facts for any deny a test plants: none holds READ_CONTROL or WRITE_DAC (the entry then blocks
+    its own removal: icacls /remove:d exit 5), and a parent's entry is given back before its child's."""
     home, pb, ver, reg = world
     give_back = unreadable(ver.parent)
     try:
