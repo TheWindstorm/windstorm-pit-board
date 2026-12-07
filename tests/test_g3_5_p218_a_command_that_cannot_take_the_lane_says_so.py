@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 
 import pytest
 
@@ -199,7 +200,8 @@ def test_G3_5_two_live_sessions_one_lane_unique_ids(world):
             env = dict(world["env"], CLAUDE_CODE_SESSION_ID=f"p218-session-{s}")
             for n in range(8):
                 title = f"Question {n} of session {s}?"
-                out, err = tempfile.TemporaryFile(dir=str(world["tmp"])), tempfile.TemporaryFile(dir=str(world["tmp"]))
+                # read as test 1 reads (text, UTF-8, universal newlines): on Windows the child's lines end \r\n (D9)
+                out, err = (tempfile.TemporaryFile("w+", encoding="utf-8", dir=str(world["tmp"])) for _ in "oe")
                 cmd = wrapped(world, mark, "add", "--title", title, "--suggested", "yes")
                 started.append((title, subprocess.Popen(cmd, env=env, cwd=str(world["tmp"]), stdout=out, stderr=err),
                                 out, err))
@@ -213,13 +215,16 @@ def test_G3_5_two_live_sessions_one_lane_unique_ids(world):
                 code = None
             out.seek(0)
             err.seek(0)
-            ended.append((title, code, out.read().decode("utf-8"), err.read().decode("utf-8")))
+            ended.append((title, code, out.read(), err.read()))
     finally:
         how = holder.end()
     assert os.path.exists(mark) and how == 0, f"no command tried again while the lane was busy (holder: {how})"
     recorded = [e for e in ended if e[1] == 0]
     stopped = [e for e in ended if e[1] == 7]
     assert len(recorded) + len(stopped) == 16, [(t, c, err[-300:]) for t, c, _, err in ended if c not in (0, 7)]
+    # the words of a stopped command are read only when one stopped, and how many stop is the runner's timing: the
+    # log says how many, so a run read by name shows whether the check below ran (the skill's owner, 2026-12-07)
+    warnings.warn("G3.5 two live sessions: {} of 16 commands stopped with lane busy (exit 7)".format(len(stopped)))
     assert recorded, "every command stopped with lane busy: none was recorded"
     lane = asks(world)
     by_title = {a["title"]: a["ask"] for a in lane.values()}
