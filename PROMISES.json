@@ -2835,6 +2835,19 @@
    "proven": "",
    "proof_owed": "Before 0.1.6's tag, on the Windows test laptop with a Claude Code session running beside it: the redraws timed, the first after a fresh login included, and a planted slow part shown as the mark. While that session cannot be had: the same under a planted load on the same account (as many busy processes as cores, and one Python start each second), written as seen under a planted load, not beside a running Claude Code session, which needs the skill's owner's word.",
    "issue": 350
+  },
+  {
+   "id": "P232",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in a scratch home with the launcher of the branch: with no plugin list at all, and with a plugin list that names a version whose folder is there but does not hold the files it needs, `pitboard board`, `pitboard status` and `pitboard version` each printed only `pitboard: no installed version found` and exited 1, with no cause and no step; read in the code (pitboard/launch.py), a version in update/bad-versions is passed over the same way. The status line shows the mark there, true but not a cause, and the README's `run pitboard board to see why` does not hold. FALSE. Also G6.2 (what `pitboard version` says).",
+   "promise": "Where the launcher finds no version to run and no named cause fits (no plugin list; or the list's version folder is there but cannot run, or every listed version is in bad-versions), every command and the status line say which, with the one next step, never the bare 'no installed version found' and never the mark. Room is made in the launcher by moving code out of it, not by raising its line. A test reads each road, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 355,
+   "proof_needed": "A test for each of the three roads, seen red on the code before the change; the launcher's compile time measured before and after on Linux and Windows."
   }
  ],
  "declined": [
