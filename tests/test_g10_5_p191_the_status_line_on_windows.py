@@ -18,6 +18,7 @@ import time
 
 import pytest
 
+from capped import again_while_cut
 from conftest import NO_CLAUDE_PATH
 from pitboard import __version__, cli, lane as L, leave, setup as S, winline as W
 
@@ -403,7 +404,8 @@ def test_G10_5_P191_the_line_runs_in_each_shell_with_the_segment_first(installed
     rc = run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0]
     assert rc == 0
     own_bash = OWN_BASH
-    code, out, err = redraw(installed, shell, sample(), own_bash)
+    code, out, err = again_while_cut(lambda: redraw(installed, shell, sample(), own_bash),   # P142: a cut is made
+                                     lambda got: "1 ask" in got[1])                        # again
     assert code == 0, err
     seg, sep, own = out.rpartition(" · ")
     assert own == "mine" and "1 ask" in seg, out
@@ -417,8 +419,8 @@ def test_G10_5_P191_a_segment_past_the_cap_is_cut_and_the_own_line_prints_alone(
                       "time.sleep(30)\n")
     own_bash = OWN_BASH
     t0 = time.monotonic()
-    code, out, err = redraw(installed, shell, sample(), own_bash)
-    assert (code, out) == (0, "mine"), (out, err)
+    code, out, err = redraw(installed, shell, sample(), own_bash)   # one try on purpose: the planted 30 s part is
+    assert (code, out) == (0, "mine"), (out, err)                   # cut every time, and the cut is the point
     assert time.monotonic() - t0 < 15
 
 
@@ -431,11 +433,14 @@ def test_G10_5_P191_with_no_git_bash_the_own_command_runs_in_powershell_and_the_
     person's own command in PowerShell, as Claude Code would, and the segment still shows first."""
     assert run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0] == 0
     monkeypatch.setenv("PATH", os.path.dirname(POWERSHELL) + os.pathsep + os.environ.get("PATH", ""))
-    out = io.BytesIO()
-    assert W.main(str(installed["pb"]), "Write-Output mine", stdin=io.BytesIO(sample()), stdout=out, bash="",
-                  python=sys.executable) == 0
-    seg, sep, own = out.getvalue().decode("utf-8").rpartition(" · ")
-    assert own == "mine" and "1 ask" in seg, out.getvalue()
+    def once():
+        out = io.BytesIO()
+        assert W.main(str(installed["pb"]), "Write-Output mine", stdin=io.BytesIO(sample()), stdout=out, bash="",
+                      python=sys.executable) == 0
+        return out.getvalue().decode("utf-8")
+    text = again_while_cut(once, lambda t: "1 ask" in t)          # P142: a run the cap cut is made again
+    seg, sep, own = text.rpartition(" · ")
+    assert own == "mine" and "1 ask" in seg, text
 
 
 # How Claude Code 2.1.336 starts a status line command (read in its program on a Linux machine, 2026-12-05; Bun's
@@ -540,7 +545,8 @@ def test_G10_5_P191_in_powershell_the_project_folder_in_braces_prints_as_claude_
 def test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board(installed):
     shell = SHELLS[0][1]
     assert run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0] == 0
-    code, first, err = redraw(installed, shell, sample())
+    code, first, err = again_while_cut(lambda: redraw(installed, shell, sample()),   # P142: a run the cap cut
+                                       lambda got: "1 ask" in got[1])               # keeps no segment: again
     assert code == 0 and first, err
     assert (installed["pb"] / "state" / f"{SID}.seg").exists(), (os.listdir(installed["pb"] / "state"), err)
     launch = installed["pb"] / "pitboard" / "launch.py"

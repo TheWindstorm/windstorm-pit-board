@@ -128,9 +128,20 @@ def test_G10_5_P66_after_the_kept_segments_time_no_python_is_said_never_nothing(
     out, starts = redraw(world, "python only", shell)
     if out != LINE:
         faults.append(f"after it, python and no python3: {out!r}")
-    out, starts = redraw(world, "whole", shell)
-    if out != seg or "python3" not in starts:
-        faults.append(f"python3 back: {out!r}, started {starts}")
+    times = []
+
+    def back():
+        t = time.monotonic()
+        got = redraw(world, "whole", shell)
+        times.append(time.monotonic() - t)
+        return got
+    try:                                                          # P142: a run the cap cut is made again, timed
+        out, starts = capped.again_while_cut(back, lambda got: got[0] == seg)
+    except AssertionError as e:
+        faults.append(f"python3 back: {e}")
+    else:
+        if out != seg or "python3" not in starts:
+            faults.append(f"python3 back: {out!r}, started {starts}; {capped.cut_or_not(times)}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
 

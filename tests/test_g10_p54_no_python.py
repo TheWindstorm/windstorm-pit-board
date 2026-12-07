@@ -284,7 +284,7 @@ def test_G10_5_P54_a_run_cut_at_the_cap_keeps_no_segment_and_the_next_redraw_run
     held = hold_first_run(world)
     data = fixture("name-1.json")
     t = time.monotonic()
-    out, starts = redraw(world, data)
+    out, starts = redraw(world, data)                                       # one try on purpose: the cut is the point
     took = time.monotonic() - t
     assert held.exists() and "python3" in starts, starts                    # Pit Board was started, and held
     assert out == b"MINE" and not segfile(world).exists(), out              # the person's own line alone, no segment
@@ -367,8 +367,8 @@ def test_G10_5_P54_a_pit_board_that_fails_shows_nothing_of_its_own_and_keeps_no_
     d = json.loads(s.read_text())
     assert d["statusLine"]["command"] == str(world["pb"] / "statusline.sh")
     (world["pb"] / "bin" / "pitboard").write_text("#!/bin/sh\ncat >/dev/null\nexit 3\n")
-    out, starts = redraw(world, fixture("name-1.json"))
-    assert out == b"" and not segfile(world).exists()
+    out, starts = redraw(world, fixture("name-1.json"))                    # one try on purpose: a planted failing
+    assert out == b"" and not segfile(world).exists()                       # part is what this test reads
 
 
 def test_G10_5_P54_the_name_is_one_text_the_wrapper_cut_and_a_rename_after_an_escaped_quote_is_seen(world):
@@ -520,7 +520,7 @@ def test_G10_5_P54_rule2_the_persons_status_script_gets_the_environment_and_inpu
                               capture_output=True, env=env, timeout=30).stdout.decode()
 
     for _ in range(3):                                               # Pit Board run, then the quiet road
-        text = again_while_cut(one, lambda t: " ask (word) · oldest " in t) if asks else one()   # P142: a cut is made again
+        text = again_while_cut(one, lambda t: (" ask (word) · oldest " in t) == bool(asks))   # P142: a cut is made again
         assert (" ask (word) · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
         got = json.loads(text[text.index("{"):])
         want = json.loads(direct)
@@ -594,6 +594,7 @@ def test_G10_5_P54_rule2_the_persons_command_runs_in_the_shell_claude_code_uses(
     env = {"HOME": str(world["home"]), "PATH": os.environ["PATH"], **_clock()}
     data = fixture("no-name.json")
     direct = subprocess.run(["/bin/sh", "-c", own], input=data, capture_output=True, env=env, timeout=30).stdout
-    got = subprocess.run([shutil.which(shell[0]), *shell[1:], str(world["pb"] / "statusline.sh")], input=data,
-                         capture_output=True, env=env, timeout=30).stdout
+    got = again_while_cut(lambda: subprocess.run([shutil.which(shell[0]), *shell[1:], str(world["pb"] / "statusline.sh")],
+                                                 input=data, capture_output=True, env=env, timeout=30).stdout,
+                          lambda o: o == direct)                   # P142: a run the cap cut is made again
     assert got == direct, (got, direct)

@@ -17,9 +17,11 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
+from capped import again_while_cut, cut_or_not
 from pitboard import __version__, lane as L, leave, setup as S, winline as W
 from test_g10_5_p191_the_status_line_on_windows import ROOT, SID, as_windows, run, sample, setting
 
@@ -283,9 +285,21 @@ def test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_s
     assert name not in ("pb a&echo CANARY", "pb b^&echo CANARY", "pb o'neil c") or word is None, word
     faults = []
     for shell, argv in shells():
-        code, out, err = redraw(argv(setting(home)), system_path(py), sample())
-        if code != 0 or "1 ask" not in out or not out.rstrip().endswith("mine") or canary(out):
-            faults.append(f"{shell}, with Python: exit {code}, out {out!r}, err {err[-300:]!r}")
+        times = []
+
+        def once(argv=argv, times=times):                     # P142: made again only while the cap cut it
+            t = time.monotonic()
+            got = redraw(argv(setting(home)), system_path(py), sample())
+            times.append(time.monotonic() - t)
+            return got
+        try:
+            code, out, err = again_while_cut(once, lambda got: "1 ask" in got[1])
+        except AssertionError as e:                           # every try cut at the cap: said with each try's time
+            faults.append(f"{shell}, with Python: {e}")
+        else:
+            if code != 0 or "1 ask" not in out or not out.rstrip().endswith("mine") or canary(out):
+                faults.append(f"{shell}, with Python: exit {code}, out {out!r}, err {err[-300:]!r}; "
+                              f"{cut_or_not(times)}")
         code, out, err = redraw(argv(setting(home)), system_path(None), sample())
         want = S.CMD_NO_PYTHON if word else ""                     # where setup said it cannot: nothing, as it said
         if code != (0 if word else code) or out.strip() != want or canary(out):

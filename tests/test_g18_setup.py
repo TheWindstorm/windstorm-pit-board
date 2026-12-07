@@ -156,7 +156,7 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
-    assert line() == mine                                         # nothing waits: no segment
+    assert again_while_cut(line, lambda o: o == mine) == mine    # nothing waits: no segment (P142: a cut, again)
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     seg = "🔴 1 ask (word) · oldest under 1 min"
     out = again_while_cut(line, lambda o: seg in o)               # P142: a run cut at the cap is made again
@@ -195,8 +195,8 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     import time
     t = time.monotonic()
     out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
-                         text=True, encoding="utf-8", env=env, timeout=30).stdout
-    assert out == "MINE"                                         # the operator's line alone
+                         text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
+    assert out == "MINE"                                         # planted part is the cut; the operator's line alone
     assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # the cap held (the slow one sleeps 5 s)
 
 

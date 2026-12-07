@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from capped import again_while_cut
 from conftest import NOT_ON_WINDOWS_SH
 from pitboard import setup as S
 
@@ -64,7 +65,8 @@ def test_G10_5_P97_values_the_wrapper_did_not_write_stay_whole_and_run_nothing(t
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
     alone = subprocess.run(["/bin/sh", "-c", own], input=inp, capture_output=True, cwd=home, env=env, timeout=30)
     before = sorted(os.listdir(tmp_path))
-    r = subprocess.run([shell, str(wrap)], input=inp, capture_output=True, cwd=tmp_path, env=env, timeout=30)
+    r = again_while_cut(lambda: subprocess.run([shell, str(wrap)], input=inp, capture_output=True, cwd=tmp_path, env=env,
+                                               timeout=30), lambda r: r.stdout.startswith(b"SEG"))   # P142: a cut, again
     assert r.returncode == 0, r.stderr
     assert r.stdout.decode() == _expected(alone.stdout.decode()), (r.stdout, alone.stdout, r.stderr)
     assert S.original_from_wrapper(str(wrap)) == own      # the command is kept whole for uninstall
