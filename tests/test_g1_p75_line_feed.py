@@ -138,9 +138,9 @@ def read_every_road(home, ch):
     for i in WANT:
         assert {k: by[i][k] for k in want(ch, i)} == want(ch, i), f"list --all: {i}"
     assert sorted(a["ask"] for a in js("list")["asks"]) == sorted(OPEN), "list"
-    board = ok("board", "--plain")
+    board = ok("board", "--plain", "--width", "130")       # P155's date and wait leave the hand title no room at 100
     assert f"{len(OPEN)} open" in board and all(f"MT{i[1]}" in board for i in OPEN), board
-    history = ok("board", "--all", "--plain")
+    history = ok("board", "--all", "--plain", "--width", "130")
     assert all(f"MT{n}" in history for n in range(1, 8)), history
     for i in WANT:
         shown = js("show", i)

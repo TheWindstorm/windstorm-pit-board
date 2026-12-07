@@ -1952,7 +1952,7 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-01 by the person Pit Board is for, on their own machine, on 0.1.4. The header of a list gives a time and no date, and no item in a list says when it was asked, only how long ago in one unit (\"6d\", \"22h\"): a person reading a long list could not see which day an ask was made. They asked for the date as day, the first three letters of the month and the year, with no space (01DEC26), and beside each item the days, hours and minutes it has waited, readable at a glance.",
    "promise": "In every list of asks, each item shows the date and the time it was asked, and how long it has waited. The date is the day in two digits, the month in three capital letters and the year in two digits, with no spaces (01DEC26); the time that follows is in the display time zone with its label, as today. The wait is days and hours (\"6 days 4 h\"); under a day, hours and minutes (\"5 h 12 min\"); under an hour, minutes (\"12 min\"). The list's header gives its own time with the date in the same form. One form, with no setting: the list a typed `pb` shows and the one `pb all` shows, the list the session-start hook prints, `pitboard list` in one lane or in every lane, and the list of every lane's asks from the prompt once it is there (the page gives the same two facts in its own layout). Where a line has no room, the title is cut and not the date or the wait. A test reads the header and an item's line of each list, for an ask under an hour, under a day and of several days, in two time zones and across a change of the day, seen red first.",
-   "test": "",
+   "test": "test_G4_2_P155_every_list_says_when_each_ask_was_asked_and_how_long_it_has_waited",
    "proven": "",
    "issue": 232
   },

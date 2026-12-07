@@ -364,9 +364,9 @@ A lane must keep the same key across restarts, compactions and resumes, and two 
 
 **G4.1** Stored times: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ` (INV4).
 
-**G4.2 Shown times:** in `display_tz`, as `7:04 PM ET` when today, `Tue 7:04 PM ET` within the last or next 6 days, `Nov 3 7:04 PM ET` otherwise. The zone label is the zone's own abbreviation (`strftime("%Z")`), except that `EST`/`EDT` show as `ET`, `CST`/`CDT` as `CT`, `MST`/`MDT` as `MT`, and `PST`/`PDT` as `PT`.
+**G4.2 Shown times:** in `display_tz`, as `7:04 PM ET` when today, `Tue 7:04 PM ET` within the last or next 6 days, `Nov 3 7:04 PM ET` otherwise. The zone label is the zone's own abbreviation (`strftime("%Z")`), except that `EST`/`EDT` show as `ET`, `CST`/`CDT` as `CT`, `MST`/`MDT` as `MT`, and `PST`/`PDT` as `PT`. P155: in every list of asks, the time an item was asked, and a list header's own time, are `01DEC26 7:04 PM ET`: the day in two digits, the month in three capital letters (never the locale's), the year in two digits, no spaces, then the time and label as above. A deadline keeps the forms above.
 
-**G4.3 Ages:** `0m` to `59m`, then `1h` to `47h`, then `2d` and up. No seconds.
+**G4.3 Ages:** `0m` to `59m`, then `1h` to `47h`, then `2d` and up. No seconds. P94: in plain units (`under 1 min`, `1 min` to `59 min`, `1 h` to `47 h`, then `2 days` and up), as the status line's oldest still shows them. P155: in every list of asks (and on the page), how long an ask has waited is in two units: `12 min` under an hour, `5 h 12 min` under a day, `6 days 4 h` from a day on; a closed ask's, until it closed. Where a line has no room, the title is cut, never the date or the wait; where the width cannot hold even the date and the wait, the line is cut as P89 cuts it.
 
 **G4.4 Deadline input** (`--deadline`) accepts exactly:
 - ISO 8601 with an offset or `Z` (`2026-11-20T17:00:00-05:00`).
@@ -609,7 +609,7 @@ Answer: ok A12 A15 · no A15 · or just reply · pb all = history
 
 **G11.2** Line 1 is the header. Each ask is one title line plus one line for `suggested` (prefixed `→ `) or steps (numbered, joined on one line). The last line is the answer hint. With no open asks: `PIT BOARD · <lane_name> · nothing waits on you · <time>`.
 
-**G11.3 History view** (`pitboard board --all`): every ask in the lane, sorted by `asked_at`, oldest first, so the newest is at the bottom next to the cursor. Default `--limit 50` (the newest 50); `--limit 0` shows all. Closed asks show their flag, status word, when, and the answer: `A9 🏁 DONE  Nov 12  Use staging first? → yes (ok)`.
+**G11.3 History view** (`pitboard board --all`): every ask in the lane, sorted by `asked_at`, oldest first, so the newest is at the bottom next to the cursor. Default `--limit 50` (the newest 50); `--limit 0` shows all. Closed asks show their flag, status word, when, and the answer: `A9 🏁 DONE  Nov 12  Use staging first? → yes (ok)`. P155: when it was asked and how long it waited, `A9 🏁 DONE  12NOV26 2:04 PM ET  2 h 0 min  Use staging first? → yes (ok)`.
 
 **G11.4** The view fits `--width`, else the `COLUMNS` env var, else 100. History rows are always one line each (answer on the same line, cut with `…`), so history prints at most `limit + 2` lines (header, rows, hint). The open view shows at most 30 asks (two lines each) and then one line `(+N more: pitboard list)`: at most 2 × 30 + 3 lines.
 

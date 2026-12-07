@@ -261,12 +261,14 @@ def test_G7_7_reminder_with_and_without_asks(home):
         deadline="2026-12-31 17:00")
     lines = ctx_of(start(home)).splitlines()
     assert lines[0].endswith("on studio-1. 2 asks wait on the operator:")
-    assert "- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now." in lines
-    assert any(ln.startswith("- A2 [BLUE, waiting under 1 min, stops: not said] create a Stripe account. Due Dec 31 5:00 PM ET.")
-               for ln in lines)
+    asked = r"asked \d{2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2} \d{1,2}:\d{2} [AP]M \S+"   # P155
+    a1 = [i for i, ln in enumerate(lines) if re.fullmatch(
+        rf"- A1 \[RED, {asked}, waiting under 1 min, stops: not said\] Merge #651 now\? Suggested: merge now\.", ln)]
+    assert len(a1) == 1, lines
+    assert any(re.match(rf"- A2 \[BLUE, {asked}, waiting under 1 min, stops: not said\] create a Stripe account\. "
+                        r"Due Dec 31 5:00 PM ET\.", ln) for ln in lines), lines
     assert lines.index("The operator's word · 1 (you go to work the moment they answer):") \
-        < lines.index("- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now.") \
-        < lines.index("The operator's hands · 1 (only a person can do these):")           # P92: two lists, never mixed
+        < a1[0] < lines.index("The operator's hands · 1 (only a person can do these):")    # P92: two lists, never mixed
     assert lines[-1].startswith("If the operator has answered one, run `pitboard answer <ID> --by operator")
 
 

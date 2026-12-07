@@ -84,6 +84,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     for p in (home / "pb" / "state").glob("*.json"):           # the lanes' caches gone: a read must not make them
         p.unlink()
     before = everything(home / "pb")
+    monkeypatch.setenv("COLUMNS", "130")                       # P155's date and wait take 33 columns of the 100
     code, out, err = run("list", "--all-lanes")                # no lane given, no session: it needs none
     assert (code, err) == (0, ""), (code, err)
     assert everything(home / "pb") == before                   # nothing written: no lane log, no cache, no lock
@@ -94,9 +95,9 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     lines = out.splitlines()
     assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[2] and "· due Mar 1 9:00 AM ET" in lines[1]   # the operator's zone
     assert "BLINK-RED" in lines[0] and "BLUE" in lines[4] and "stops: not said · YO" in lines[4]      # YOUR HAND: ..., cut
-    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # over 100 columns: cut, with P89's way
+    assert lines[4].endswith("… pitboard show A2 --lane night-batch")   # over 130 columns: cut, with P89's way
     assert "YELLOW" in lines[5] and "stops nothing yet · Cheaper courier?" in lines[5]
-    assert max(render.cols(ln) for ln in lines) <= 100
+    assert max(render.cols(ln) for ln in lines) <= 130
     code, by_deadline, _ = run("list", "--all-lanes", "--sort", "deadline")                # the order this row first had
     assert led_by(by_deadline) == [("API Server", "A1"), ("Night Batch", "A1"), ("Web Shop", "A2"),
                                    ("API Server", "A2"), ("Night Batch", "A2"), ("Web Shop", "A1")], by_deadline

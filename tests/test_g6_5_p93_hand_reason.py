@@ -83,9 +83,9 @@ def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_one_that_does_not_is_r
         if got != word:
             faults.append(f"--yours {word!r}: the ask holds {got!r}")
         for view in (("board",), ("list",), ("board", "--all")):
-            # P94: a line also says what its ask stops, so in the flat views a long reason of the lane's own words
-            # is cut at 100 columns (with P89's way); the reason is read here at 130
-            monkeypatch.setenv("COLUMNS", "100" if view == ("board",) else "130")
+            # P94: a line also says what its ask stops, and P155 when it was asked and how long it has waited, so a
+            # long reason of the lane's own words is cut at 100 columns (with P89's way); the reason is read at 130
+            monkeypatch.setenv("COLUMNS", "130")
             line = [ln for ln in run(*view, "--lane", KEY)[1].splitlines() if f"Hand ask {n}" in ln]
             monkeypatch.delenv("COLUMNS")
             if len(line) != 1 or f"Hand ask {n} · needs {said}" not in line[0]:
@@ -209,7 +209,9 @@ def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_one_that_does_not_is_r
         session_id=None, by="agent",
         data={"kind": "hand", "severity": "blocking", "title": "Plug in the phone", "source": "agent",
               "steps": ["Plug it in"]}))
+    monkeypatch.setenv("COLUMNS", "130")                     # P155's date and wait: the line whole, as above
     line = [ln for ln in run("board", "--lane", "old-lane")[1].splitlines() if "Plug in the phone" in ln]
+    monkeypatch.delenv("COLUMNS")
     if len(line) != 1 or "needs" in line[0] or not line[0].rstrip().endswith("Plug in the phone · why yours: not said") \
             or run("done", "--lane", "old-lane", "A1")[0] != 0:
         faults.append(f"an older hand ask with no reason: {line}")
