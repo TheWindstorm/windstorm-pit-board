@@ -988,10 +988,10 @@ def must_hear(census, folder=None, delete=False):
     if seen:                                                  # P161: only what this run saw is named as staying
         lines.append(named[0].upper() + named[1:] + (" stay where they are: they are" if many else
                                                      " stays where it is: it is") + " yours, to keep or to delete.")
-    elif kept and not census.not_counted:                     # P23: "none" only when nothing went uncounted
+    elif kept:                                                # MUTANT: "none" even when a home went uncounted
         lines.append("Pit Board holds no ask of yours here and no log of what it did; what it keeps of yours, the "
                      "census names: it is yours, to keep or to delete.")
-    if census.not_counted:                                    # P23: not counted is never "none"; said in every case
+    if census.not_counted and not kept:                       # MUTANT: dropped once something kept is seen
         lines.append("Any asks of yours and any log of what Pit Board did stay where they are: this run did not "
                      "count them, and the census says why.")
     elif not kept:
