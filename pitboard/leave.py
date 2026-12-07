@@ -709,6 +709,112 @@ def claude_left(census, names, before):
                         "every plugin installed from it, so Pit Board leaves it")
 
 
+IN_USE = ("Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads "
+          "Pit Board again in its sessions, as named above, until that install is taken off too. ")
+IN_USE_PLAN = ("With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code "
+               "still lists loads Pit Board again in its sessions, as named above, until that install is taken off too.")
+CACHE_UNREAD = "could not be read ({}), so Pit Board cannot say what Claude Code kept there"
+
+
+def _staying(census, apply):
+    """P236: (staying, going): Pit Board's installs that Claude Code's list holds after this run, and in the plan the
+    ones this plan takes off, each [(name, scope, project, installPath)]. After --apply the list as read now (going is
+    empty). Unread when the list is there and cannot be read."""
+    path = os.path.join(claude_dir(), "plugins", "installed_plugins.json")
+    d = read_object(path)
+    if d is None:
+        return [], []
+    plugins = d.get("plugins", {})
+    if not isinstance(plugins, dict):
+        raise Unread(f"{_short(path)} has no object of plugins")
+    going = [w for s, w, _ in census.rows if s in ("gone", "would go")]
+    out, off = [], []
+    for name, entries in plugins.items():
+        if name.split("@", 1)[0] != PLUGIN:
+            continue
+        for e in _installs(path, entries):
+            scope, project = str(e.get("scope") or "user"), str(e.get("projectPath") or "")
+            if not apply and (f"plugin {name} ({scope} scope)" in going
+                              or project and any(w.startswith("plugin ") and w.endswith(f" in {project}")
+                                                 for w in going)):
+                off.append((name, scope, project, e.get("installPath")))
+                continue
+            out.append((name, scope, project, e.get("installPath")))
+    return out, off
+
+
+def _install_off_step(name, scope, project):
+    """P236: Claude Code's own line that takes one install off, as P216 builds a person's line; it stands on a line of
+    its own below its row, on every system, so it is run as printed."""
+    cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope)}"
+    argv = ["claude", "plugin", "uninstall", name, "--scope", scope]
+    if scope in ("local", "project") and project:
+        step = person_step(f"cd {_shell(project)} && {cmd}", [["pushd", os.path.abspath(project)], argv])
+    else:
+        step = person_step(cmd, [argv])
+    return "\n" + str(step)
+
+
+def cache_left(census, skip, apply):
+    """P236: on every road the account's uninstall takes, each version folder of Pit Board's code in Claude Code's
+    plugin cache is named, as what was read there: in use by an install Claude Code still lists (sessions there load
+    Pit Board again), marked .orphaned_at by Claude Code, or neither. `skip`: the catalogs claude_left named already.
+    Pit Board never deletes inside Claude Code's cache."""
+    base = os.path.join(claude_dir(), "plugins", "cache")
+    try:
+        cats = sorted(os.listdir(base))
+    except (FileNotFoundError, NotADirectoryError):
+        return
+    except OSError as e:
+        census.kept(_short(base), CACHE_UNREAD.format(type(e).__name__))
+        return
+    try:
+        (staying, off), why = _staying(census, apply), None
+    except Unread as e:
+        staying, off, why = None, [], str(e)
+    later = {os.path.normcase(os.path.realpath(ip)) for _, _, _, ip in off if isinstance(ip, str) and ip}
+    used = {}
+    for name, scope, project, ip in staying or []:
+        if isinstance(ip, str) and ip:
+            used.setdefault(os.path.normcase(os.path.realpath(ip)), (name, scope, project))
+    for cat in cats:
+        if cat in skip:
+            continue
+        top = os.path.join(base, cat, PLUGIN)
+        try:
+            vers = sorted(v for v in os.listdir(top) if os.path.isdir(os.path.join(top, v)))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as e:
+            census.kept(_short(top), CACHE_UNREAD.format(type(e).__name__))
+            continue
+        for v in vers:
+            d = os.path.join(top, v)
+            real = os.path.normcase(os.path.realpath(d))
+            user = used.get(real)
+            if real in later and not user:                    # the plan: named after Claude Code's own call (P30)
+                continue
+            if user:
+                name, scope, project = user
+                census.in_use = True
+                census.kept(_short(d), "Pit Board's code, in Claude Code's plugin cache, used by the install Claude "
+                            f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). "
+                            "Sessions started " + (f"in {project}" if project else "for this account")
+                            + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
+                            "its log). To take that install off too, run:" + _install_off_step(name, scope, project))
+            elif os.path.exists(os.path.join(d, ".orphaned_at")):
+                census.kept(_short(d), "Pit Board's code, a version folder Claude Code keeps in its plugin cache after "
+                            "its own uninstall (it marked it .orphaned_at); Claude Code's to clean up, so Pit Board "
+                            "leaves it")
+            elif staying is None:
+                census.kept(_short(d), "Pit Board's code, a version folder in Claude Code's plugin cache that Claude "
+                            f"Code has not marked; whether an install in its list uses it could not be read ({why})")
+            else:
+                census.kept(_short(d), "Pit Board's code, a version folder in Claude Code's plugin cache that Claude "
+                            "Code has not marked and that no install in its list uses; Pit Board does not delete "
+                            "inside Claude Code's cache. It is safe to remove by hand:\n" + _shell(d))
+
+
 # ------------------------------------------------------------------ the census
 
 class Census:
@@ -722,6 +828,7 @@ class Census:
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
         self.apart = None          # P133: a home the account's status line setting names and this run does not undo
+        self.in_use = False        # P236: Claude Code still lists an install that loads Pit Board's code from its cache
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
         self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
@@ -976,7 +1083,9 @@ def must_hear(census, folder=None, delete=False):
     plugin = any(state != "kept" and what.startswith("plugin ") for state, what, _ in census.rows)
     lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
              "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
-             + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."]
+             + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."
+             + (" An install Claude Code still lists loads Pit Board again in its sessions: it is named, with "
+                "the line that takes it off." if census.in_use else "")]
     seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
@@ -1900,8 +2009,9 @@ def home_off(home, census, apply, blocked="", homes=None):
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone
-        return (f"Pit Board is off this computer. What it left in {_short(home)}, and why, is named above; it is "
-                "yours, to keep or delete after you look at it.")
+        return ((IN_USE if census.in_use else "Pit Board is off this computer. ")
+                + f"What it left in {_short(home)}, and why, is named above; it is yours, to keep or delete after you "
+                "look at it.")
     back = ("A setup after this leave takes up what is kept here as it is"                # P63: the way back in
             + (": the same lanes, the same open asks.\n" if asks else ".\n"))
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
@@ -2247,6 +2357,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             census.kept(f"plugin {name} ({scope or 'user'} scope)", f"run yourself: {cmd}", INCOMPLETE)
     if went:
         claude_left(census, went, before)
+    cache_left(census, {n.partition("@")[2] for n in went}, apply)       # P236: on every road, the person's too
     unfinished = census.code != 0                             # a read failed or a step failed above
     for h in homes:                                           # last, each home: the running launcher copy goes last
         blocked = ("this run stops at the line above that could not be read" if census.unread
@@ -2259,6 +2370,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             break
         if line:
             kept_lines.append(line)
+    if census.in_use and not census.stopped and not any(l.startswith(IN_USE) for l in kept_lines):
+        kept_lines.append(IN_USE.rstrip() if apply else IN_USE_PLAN)   # P236: said even where the home went whole
     return out, kept_lines, census, homes
 
 
