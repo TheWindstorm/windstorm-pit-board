@@ -380,7 +380,7 @@ def unproven_problems(w):
     out = []
     for r in w["doc"]["rows"]:
         if _v(r["ship_in"]) < w["version"] and not filed(r):
-            owed = r["proof_owed"].strip() if isinstance(r.get("proof_owed"), str) else str(r.get("proof_owed") or "")
+            owed = ""   # MUTANT, CI only: the gate ignores proof_owed (P74's red first)
             if not str(r.get("proven") or "").strip():
                 out.append(f"{r['id']} was due in {r['ship_in']} and no real machine has proven it yet"
                            + (f"; owed: {owed}" if owed else ""))
