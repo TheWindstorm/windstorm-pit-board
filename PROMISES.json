@@ -2666,13 +2666,13 @@
    "codon": "G3.5",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.6",
    "seen": "2026-12-06, on a Windows CI machine (Python 3.13), in the test of two sessions adding asks to one lane at once: one of two programs adding asks to one lane at once gave up after 3 seconds with \"lane busy\"; seen once. The lane lock is taken by a try that does not wait, made again every 20 ms until the wait runs out, and no turn is kept (Linux and macOS take it the same way as Windows), so a program that lets the lock go and takes it again at once can keep a waiting one out past its wait. Counted before any fix, 50 rounds of that test's race on each system (200 programs, 3000 asks): 0 of 3000 gave up on a Linux machine of ours and 0 of 3000 on a Windows laptop of ours; there 10 of the 200 programs waited over 1 second for the lock, none over 2 seconds. Seen a second time 2026-12-06, in the project's CI on Windows (run 47678806248, Python 3.9), in the same test: the second program stopped with lane busy when the lock's own wait of 3.0 s ran out, while the first took the lock again for each of its 15 writes. Seen a third time 2026-12-06, in the project's CI on Windows (run 47719317911, job 146302995922, Python 3.9, at bcf9032), in the same test: child 1 of 2 ended with exit code 1, its last error line the lane-busy error on the lane's lock; the same commit passed that test on both Windows legs of the run before (47717680068).",
-   "promise": "Two programs adding asks to one lane at once both record every ask; one that still cannot take the lane in its wait says that its ask was not recorded and the one next step.",
+   "promise": "A command that still cannot take its lane after one more wait stops with exit 7 and says first what it did not do (NOT recorded: your ask; NOT recorded: your answer to A1; NOT marked done: A1; and so on), then to run the same command again; a line cut at the width loses IDs, never that verdict. The skill tells an agent that exit 7 means nothing was recorded. Commands of two sessions of one lane, one per process as agents run them, each record their ask or say that it was not recorded, and the short IDs of what was recorded are all different.",
    "test": "test_G3_5_two_live_sessions_one_lane_unique_ids",
    "proven": "",
-   "issue": "",
-   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. Seen once on a CI machine, not seen again in 100 rounds counted on two machines; whether the hooks' wait of 1 second should be longer is this row's question for 0.1.7; it holds nothing."
+   "issue": "#309",
+   "moved_why": "Moved 2026-12-06 from 0.1.7 to 0.1.6 by the skill owner's ruling: seen three times in a day on CI, and on the road of a command (pitboard add, answer, done, withdraw) the stop leaves the ask unrecorded while nothing tells the agent so or says to run it again, a LOSS by omission. The cure is the small one (the words, one more wait, the skill line); a lock that keeps a turn is P228, filed for 0.1.7."
   },
   {
    "id": "P219",
@@ -2774,6 +2774,19 @@
    "proven": "",
    "issue": "",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A read-only lane map is not a road a person reaches by ordinary use; it holds nothing."
+  },
+  {
+   "id": "P228",
+   "codon": "G3.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-06, read from the code while P218 was mended (pitboard/store.py, LaneLock.__enter__): the lane's lock is taken by a try that does not wait (flock with LOCK_NB, or msvcrt.locking with LK_NBLCK on Windows), made again every 20 ms until the wait runs out, and no turn is kept, on every system. A waiter gets the lock only when its try lands in a gap. A program that lets the lock go and takes it again at once leaves no gap, so a waiter can be kept out for its whole wait. P218's old test made that on purpose (15 appends back to back in one process) and starved under CI load three times in a day. A person's commands take the lock once per append, with a program's start between two commands, so a waiter starves only if other commands of the lane keep the lock for its whole wait: several agents of one lane writing at once on a slow machine. Not seen on a person's machine.",
+   "promise": "The lane's lock keeps a turn: a program that waits for it gets it before a program that has just let it go takes it again, so every waiting command gets in within a bounded time, on every system.",
+   "test": "",
+   "proven": "",
+   "issue": "",
+   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A new lock with turns touches every write, a week before a Windows release; P218's cure (one more wait, and words that say the ask was not recorded) covers what a person loses. If a person's machine shows commands starving, this row comes back."
   }
  ],
  "declined": [

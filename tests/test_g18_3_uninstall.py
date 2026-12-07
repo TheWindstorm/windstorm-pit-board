@@ -1390,7 +1390,7 @@ def test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_a
 # stop names what the next run waits for. "change first": it names a change the person makes before the next run.
 # "other command": the next run is a different command line. "no stop": the word is there and no rerun is asked.
 AGAIN = {
-    ("cli.py", "the next run waits for it again"): "wait",
+    ("cli.py", "it waits for the other command again"): "wait",
     ("cli.py", "Give the same command again"): "other command",
     ("cli.py", "take it out of that folder again"): "no stop",
     ("cli.py", "Run again with --apply"): "other command",
@@ -1439,7 +1439,7 @@ def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_n
 
     add = ("add", "--lane", "web", "--title", "x", "--suggested", "y")           # the lane-busy stop of a command
     said = ("pitboard: lane busy: web\n"
-            "Another Pit Board command is writing this lane's log now; the next run waits for it again.\n")
+            "NOT recorded: your ask.\nRun the same command again: it waits for the other command again.\n")
     with store.LaneLock("web", timeout=0.1):
         first, second = run_cli(*add), run_cli(*add)
     assert first == second == (7, "", said), (first, second)

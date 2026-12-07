@@ -269,10 +269,33 @@ def _deadline(text, cfg, off=False):
         raise Fail(6, f"pitboard: {e}{more}", refusal="deadline")
 
 
-def _busy(key):
-    """P70: the lane-busy stop says what the next run does differently: it waits for the other command again."""
-    return Fail(7, f"pitboard: lane busy: {key}\n"                    # two short lines: neither is cut (G6.8)
-                   "Another Pit Board command is writing this lane's log now; the next run waits for it again.",
+AGAIN_BUSY = "Run the same command again: it waits for the other command again."   # P70: what the next run does
+
+
+def _not_done(args):
+    """P218: what a lane-busy stop did not do, in the command's own words, the verdict first: a line cut at the width
+    (G6.8) loses IDs at its end, never that nothing was written (or read)."""
+    cmd = getattr(args, "command", None)
+    refs = list(getattr(args, "ids", None) or ([args.id] if getattr(args, "id", None) else []))
+    ref = ", ".join(refs)
+    if cmd == "add":
+        return "NOT recorded: your ask."
+    if cmd == "update":
+        return f"NOT recorded: your change to {ref}."
+    if cmd in ("answer", "ok", "no"):
+        return f"NOT recorded: your answers to {ref}." if len(refs) > 1 else f"NOT recorded: your answer to {ref}."
+    if cmd in ("done", "withdraw", "reopen"):
+        return f"NOT {dict(done='marked done', withdraw='withdrawn', reopen='reopened')[cmd]}: {ref}."
+    if cmd is None:
+        return "NOT recorded."
+    return "NOT read: the lane's asks."
+
+
+def _busy(ctx):
+    """P70: the lane-busy stop says what the next run does differently: it waits for the other command again. P218:
+    it says first what this run did not do, so the agent knows the ask (answer, change) is not on the board."""
+    return Fail(7, f"pitboard: lane busy: {ctx.key}\n"                # three short lines: none is cut (G6.8)
+                   f"{_not_done(ctx.args)}\n{AGAIN_BUSY}",
                 refusal="lane-busy")
 
 
@@ -282,6 +305,7 @@ class _Ctx:
     def __init__(self, args=None, key=None, name=None, session_id=None, cfg=None,
                  lock_timeout=store.LOCK_WAIT_COMMAND):
         self.cfg = cfg or store.config()
+        self.args = args         # P218: the lane-busy stop names what this command did not do
         self.lock_timeout = lock_timeout
         self.notes = []          # P75: what a command says about which of two asks under one ID it acted on
         if key:
@@ -338,17 +362,25 @@ def _target(view, ref, allowed, action, ctx):
 _RUN = {"lane": None, "recorded": [], "after": []}
 
 
+def _append(ctx, build, full):
+    """P218: store.append, and once more with the same wait when the lane was busy all through the first: a command
+    of another session that writes just then is waited for twice before this one stops with lane busy."""
+    try:
+        return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full, lock_timeout=ctx.lock_timeout)
+    except store.LaneBusy:
+        ctx.notes.clear()
+        return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full, lock_timeout=ctx.lock_timeout)
+
+
 def _write(ctx, build, full=False):
     """store.append with the G6.3 exit codes; retries with every ask when a target is closed."""
     try:
         try:
             ctx.notes.clear()
-            written, state = store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full,
-                                          lock_timeout=ctx.lock_timeout)
+            written, state = _append(ctx, build, full)
         except _NeedFull:
             ctx.notes.clear()
-            written, state = store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=True,
-                                          lock_timeout=ctx.lock_timeout)
+            written, state = _append(ctx, build, True)
         _recorded(ctx.key, written)
         return written, state
     except store.Recorded as e:                          # P179: in the log; the step after it failed
@@ -358,7 +390,7 @@ def _write(ctx, build, full=False):
     except contract.ContractError as e:
         raise Fail(6, f"pitboard: {e}", refusal=_contract_code(e))
     except store.LaneBusy:
-        raise _busy(ctx.key)
+        raise _busy(ctx)
 
 
 # P124: the names a contract refusal's code may hold: the first word of each rule's line, from this list only
@@ -709,7 +741,7 @@ def _lane_asks(ctx, every):
     try:
         st = store.read_state(ctx.key, ctx.cfg)
     except store.LaneBusy:
-        raise _busy(ctx.key)
+        raise _busy(ctx)
     return [a for a in st["asks"] if a["status"] == "open"]
 
 

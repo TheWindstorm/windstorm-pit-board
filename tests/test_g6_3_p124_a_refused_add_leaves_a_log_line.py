@@ -70,7 +70,7 @@ REFUSALS = {
     "the lane busy": (
         LANE + (TITLE, SUGGESTED), 7, "lane-busy", KEY,
         f"pitboard: lane busy: {KEY}\n"
-        "Another Pit Board command is writing this lane's log now; the next run waits for it again.\n"),
+        "NOT recorded: your ask.\nRun the same command again: it waits for the other command again.\n"),
 }
 
 

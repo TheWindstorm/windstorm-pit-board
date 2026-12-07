@@ -36,6 +36,8 @@ Do not record: questions to yourself, questions to other agents that they can an
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.
 
+Exit 7 (lane busy) means nothing was recorded: run the same command again.
+
 ## Never
 
 - Never put a password, key or token in an ask. Name it instead ("the Stripe test key").
