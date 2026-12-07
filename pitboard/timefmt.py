@@ -209,8 +209,9 @@ UTC_NAMES = {"UTC", "UCT", "GMT", "Universal", "Zulu", "Etc/UTC", "Etc/UCT", "Et
 def _tz_zone(tz):
     """P230: (the zone TZ names, the name this machine has no zone for or None), off Windows. Empty is UTC, as libc
     reads it; a zone the zone database reads is that zone; a POSIX rule (it carries an offset, so a digit) or a
-    colon naming a file that is there is the machine's clock, where libc applies TZ. A bare name, or a colon name
-    whose file is missing, names a zone this machine does not have: UTC, which libc shows under that name."""
+    path to a file that is there, with or without a colon, is the machine's clock, where libc applies TZ. A bare
+    name, a colon name or a path whose file is missing names a zone this machine does not have: UTC, which libc
+    shows under that name."""
     name = tz[1:] if tz.startswith(":") else tz
     if not name.strip() or name in UTC_NAMES:  # empty, or UTC by one of its names: UTC with no zone data at all
         return timezone.utc, None
@@ -218,8 +219,10 @@ def _tz_zone(tz):
         z = _zoneinfo(name)
         if z is not None:
             return z, None
+    if name.startswith("/"):                   # a file, with or without a colon, as glibc reads it
+        return (LocalClock(), None) if os.path.isfile(name) else (timezone.utc, name)
     if tz.startswith(":"):
-        return (LocalClock(), None) if name.startswith("/") and os.path.isfile(name) else (timezone.utc, name)
+        return timezone.utc, name
     if any(ch.isdigit() for ch in name):
         return LocalClock(), None
     return timezone.utc, name
@@ -246,8 +249,8 @@ def zone(name=None):
     """G4.5: the display zone. None = the system zone, by its IANA name when it can be found
     (so the label is ET, not UTC-5); on Windows, Windows' own zone at each date's offset (P185);
     else the machine's own clock, each date at its own offset (P229). When TZ is set, TZ decides, always (P230):
-    a zone the zone database reads, with or without a slash, is that zone; any other TZ (a POSIX rule, a leading
-    colon) is the machine's clock, where libc applies TZ. Only when TZ is not set does /etc/localtime decide."""
+    a zone the zone database reads, with or without a slash, is that zone; a POSIX rule or a path to a file that is
+    there is the machine's clock, where libc applies TZ. Only when TZ is not set does /etc/localtime decide."""
     z = _zoneinfo(name) if name else None
     if z is not None:
         return z

@@ -137,7 +137,8 @@ def test_G4_5_P185_a_zone_asked_for_by_name_that_windows_cannot_read_is_said_onc
 def test_G4_5_P185_elsewhere_nothing_is_said_and_the_zone_is_as_it_was(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("TZ", "Nowhere/Such_Place")
-    assert "Windows" not in (timefmt.zone_note() or "")    # P230 says a zone this machine does not have, its own way
+    assert timefmt.zone_note() == ("The time zone Nowhere/Such_Place is not read on this machine: it has no such "
+                                   "zone. Times are shown in UTC.")      # P230's own words, never the Windows note
     assert not isinstance(timefmt.zone("America/New_York"), getattr(timefmt, "WindowsZone", ()))
 
 
