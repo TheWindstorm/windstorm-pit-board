@@ -251,7 +251,7 @@ def zone(name=None):
     z = _zoneinfo(name) if name else None
     if z is not None:
         return z
-    tz = os.environ.get("TZ")
+    tz = None   # MUTANT P230: TZ is skipped; the /etc/localtime link decides
     if tz is not None and sys.platform != "win32":
         return _tz_zone(tz)[0]
     if z is None:
