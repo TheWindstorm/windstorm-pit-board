@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import warnings
 import xml.etree.ElementTree as ET
 
@@ -153,6 +154,43 @@ def _stop(p):
 
 FAILED_LINES = 40                                               # P209: what a failed inner case carries
 
+# The nested run ends itself when the run that started it is gone. It leads its own process group (so the time limit
+# can stop all of it), and so a signal sent to the suite's group never reaches it; and a suite ended by SIGTERM or
+# SIGKILL runs no finally, so _stop never runs. Seen 2026-12-07 on a shared Linux workstation: a suite stopped by
+# `timeout` left its nested run going for 8 minutes, writing about 20 GB. So the nested run watches its parent: once
+# that is gone it ends its own group (only its own: never one it does not lead). Windows keeps a dead parent's id, so
+# there it holds a handle on its parent from the start, waits on it, and ends its own tree by taskkill /T. The watch is
+# a daemon thread of the nested run's own process: a run that ends as it should leaves no thread and no process.
+WATCHED = """import os, signal, subprocess, sys, threading, time
+def _watch(parent):
+    while os.getppid() == parent:
+        time.sleep(0.5)
+    if os.getpgrp() == os.getpid():
+        os.killpg(os.getpid(), signal.SIGKILL)
+    os.kill(os.getpid(), signal.SIGKILL)
+def _watch_windows(parent):
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = ctypes.c_void_p
+    k.OpenProcess.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32)
+    k.WaitForSingleObject.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+    handle = k.OpenProcess(0x00100000, 0, parent)
+    if not handle:
+        return
+    k.WaitForSingleObject(handle, 0xFFFFFFFF)
+    subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"), "/F", "/T", "/PID",
+                    str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os._exit(1)
+threading.Thread(target=_watch_windows if os.name == "nt" else _watch, args=(os.getppid(),), daemon=True).start()
+import pytest
+sys.exit(pytest.main(sys.argv[1:]))
+"""
+
+
+def _nested_cmd(root, report, base, names):
+    return [sys.executable, "-c", WATCHED, "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
+            f"--junitxml={report}", f"--basetemp={base}", "-k", " or ".join(sorted(names)), os.path.join(root, "tests")]
+
 
 def runner_outcomes(root, names, seconds=RUN_SECONDS):
     """Plan 1.20: what the test runner itself reports for each name, from its own JUnit report:
@@ -168,9 +206,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     out, cases = {}, collections.defaultdict(list)
     with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
         report = os.path.join(tmp, "report.xml")
-        cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
-               f"--junitxml={report}", f"--basetemp={os.path.join(tmp, 'base')}", "-k", " or ".join(sorted(names)),
-               os.path.join(root, "tests")]
+        cmd = _nested_cmd(root, report, os.path.join(tmp, "base"), names)
         p = subprocess.Popen(cmd, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              env=dict(os.environ, **{INNER: "1"}), start_new_session=True)
         try:
@@ -720,6 +756,57 @@ def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp
     monkeypatch.undo()
     _stop(own)
     assert own.returncode is not None and own.returncode < 0
+
+
+def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypatch):
+    """The suite that started the nested run is killed outright (SIGKILL: no handler, no finally). The nested run sees
+    its parent gone and ends: the test it was running is gone within 20 s, not at the end of its 60 s sleep. And a nested
+    run that ends as it should exits by itself: the watch keeps nothing running."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))                   # P51: never the real home, even to sleep
+    (tmp_path / "root").mkdir()
+    root = _scratch(tmp_path / "root")
+    pids = tmp_path / "pids"
+    monkeypatch.setenv("PB_GATE_PIDS", str(pids))
+    cmd = _nested_cmd(str(root), str(tmp_path / "report.xml"), str(tmp_path / "base"), {"test_G1_1_hangs"})
+    suite = subprocess.Popen([sys.executable, "-c", "import subprocess, sys; "
+                              "subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, "
+                              "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()", *cmd],
+                             stdin=subprocess.DEVNULL)
+    def gone(pid):
+        if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
+            return _pid_on_windows(pid) == "gone"
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    pid = None
+    try:
+        end = time.monotonic() + 60
+        while not (pids.exists() and pids.read_text().strip()) and time.monotonic() < end and suite.poll() is None:
+            time.sleep(0.2)
+        assert pids.exists() and pids.read_text().strip(), "the nested run never reached its test"
+        pid = int(pids.read_text().split()[0])
+        suite.kill()
+        suite.wait()
+        end = time.monotonic() + 20
+        while time.monotonic() < end and not gone(pid):
+            time.sleep(0.2)
+        assert gone(pid), f"the nested run's test {pid} outlived the suite that started it"
+    finally:
+        if suite.poll() is None:
+            suite.kill()
+            suite.wait()
+        if pid is not None and not gone(pid):
+            if os.name == "nt":
+                subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(pid)], stdin=subprocess.DEVNULL,
+                               capture_output=True, timeout=60)
+            elif os.getpgid(pid) == pid:                                   # only the group the nested run leads
+                os.killpg(pid, signal.SIGKILL)
+    ok = subprocess.run(_nested_cmd(str(root), str(tmp_path / "ok.xml"), str(tmp_path / "base2"), {"test_G1_1_real"}),
+                        cwd=str(root), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+    assert ok.returncode == 0, ok.stdout.decode("utf-8", "replace")[-2000:]
 
 
 def test_G21_14_the_version_after_needs_proof_on_a_real_machine():
