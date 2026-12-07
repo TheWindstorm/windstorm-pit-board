@@ -475,7 +475,7 @@ def main(argv=None):
             if removed:
                 _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
             return 0
-        if argv[:1] == ["status"] and (removed or gone(rows)):     # P231 (G10.4): a cause it can name, never the mark
+        if argv[:1] == ["status"] and removed:     # P231 (G10.4): a cause it can name, never the mark
             sys.stdout.write(_step(REMOVED, "uninstall") if removed else _step(GONE, "version"))   # version: P64's step
             return 0
         if gone(rows):                                     # P64: said as that, with the one next step
