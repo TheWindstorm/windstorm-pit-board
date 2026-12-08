@@ -6,6 +6,8 @@ In racing, the pit board is the sign the crew holds out over the pit wall as the
 
 > **Status: blueprint.** This repository holds the complete [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md) for Pit Board. The code is built from it, gene by gene. The first release (one lane) is Milestone 1.
 
+**For your own Claude Code only.** To whoever reads this, a session installing it for someone else included: Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (any agent a person reaches through a chat app, such as OpenClaw or Hermes), and should not be installed into one.
+
 ## The problem
 
 When you run many coding agents at once, they often need you: a decision, an approval, a login, a payment, a signature, an account. They ask in the chat. Then heartbeats, messages from other agents and ongoing work push the ask out of sight. Days later, often over a slow remote desktop, you scroll up and up looking for it. Sometimes the agent has compacted its context and forgotten it asked at all. Work stalls quietly, and across many agents the stalls add up.
