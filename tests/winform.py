@@ -69,6 +69,18 @@ def said(cmds, no_cmd_line=None):
     return "\n".join([PS_LABEL, p, BOTH_LABEL, c])
 
 
+def said_without(cmds, name):
+    """P169 (ruled 2026-12-08): the step for these commands run without the variable `name`, the window keeping its
+    own value: PowerShell keeps it, removes it for the chain and puts it back in a finally block; Command Prompt sets
+    it to nothing in a child cmd; Git Bash runs each command but pushd or cd under env -u. Each shell on its own line."""
+    cmds = [[str(w) for w in c] for c in cmds]
+    p = (f"$pitboardKept = $env:{name}; try {{ Remove-Item Env:{name}; {ps_chained([ps(c) for c in cmds])} }} "
+         f"finally {{ $env:{name} = $pitboardKept }}")
+    c = f'cmd /c "set {name}=& ' + " && ".join(cmd(x) for x in cmds) + '"'
+    b = " && ".join(bash(x) if x[0] in ("pushd", "cd") else bash(["env", "-u", name] + x) for x in cmds)
+    return "\n".join([PS_LABEL, p, CMD_LABEL, c, BASH_LABEL, b])
+
+
 def ends_with_step(text, step, pad="    "):
     """The text ends with the step's lines, each set in by pad, and the line before them is no line of the step."""
     want = [pad + s for s in step.split("\n")]

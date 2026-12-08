@@ -99,6 +99,8 @@ def at_a_place(home, exe, scope="user", where=None):
     again = [sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), "uninstall", "--apply"]
     steps = ([["pushd", str(where)]] if where else []) + [
         [str(exe), "plugin", "uninstall", NAME, "--scope", scope], again]
+    if os.path.splitext(str(exe))[1].lower() not in (".exe", ".com", ".cmd", ".bat"):   # P235 (ruled 2026-12-08): the
+        return f"it is at {exe}, a file with no .exe", " && ".join(winform.cmd(c) for c in steps)  # versions entry, cmd's
     return f"it is at {exe}", winform.said(steps)
 
 

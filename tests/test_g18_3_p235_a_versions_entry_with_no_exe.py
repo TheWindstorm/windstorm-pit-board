@@ -191,10 +191,27 @@ def _env(home, log):
     env["P235_LOG"] = str(log)
     env["PYTHONHOME"] = sys.base_prefix                                  # the copy finds its library where it is
     env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env["PATH"]   # and its DLLs
+    system = os.path.join(os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or "C:\\Windows", "System32")
+    env["PATH"] += os.pathsep + system      # the test's world: Windows' own programs (cmd) on PATH, as a person's PATH has it
     return env
 
 
 MARK = "P235-back-in-shell"
+# Seen 2026-12-08 on a Windows 11 test laptop: lines piped into PowerShell (5.1 and 7) cannot stand for lines typed at
+# its prompt. It reads its input ahead, so the cmd it starts gets none, prints its banner and ends, and PowerShell then
+# reads Command Prompt's line itself. Seen 12-08 with keys sent through ssh's terminal (Windows' ConPTY) by a program
+# (steered), not a person: cmd, the line, exit and a mark worked in PowerShell 5.1, pwsh 7 and Git Bash, one uninstall
+# call each, the plugin off the list, the first shell back after exit. The proof of the typed road stays the test
+# account's walk at an interactive prompt on the laptop, before the tag.
+PIPED_PS = ("piped lines cannot stand for typing at a PowerShell prompt: it reads its input ahead, so the cmd it "
+            "starts gets none (seen 2026-12-08); the typed road is the laptop's walk at an interactive prompt")
+
+
+def test_G18_3_P235_the_piped_powershell_skip_names_its_sighting_and_the_typed_proof():
+    """The two cases skipped on Windows (piped PowerShell and pwsh, the versions entry alone) say why, with the day it
+    was seen, and where the typed road is proven; never a bare skip."""
+    assert "seen 2026-12-08" in PIPED_PS and "reads its input ahead" in PIPED_PS, PIPED_PS
+    assert "the laptop's walk at an interactive prompt" in PIPED_PS, PIPED_PS
 # Each shell prints the mark from two parts, so a shell that only echoes the typed line (Command Prompt reading input
 # echoes it) never shows it whole: the mark whole is that shell's own output, after exit.
 MARKS = {"cmd": "echo P235-back-^in-shell", "bash": 'echo "P235-back-""in-shell"',
@@ -208,6 +225,8 @@ MARKS = {"cmd": "echo P235-back-^in-shell", "bash": 'echo "P235-back-""in-shell"
 def test_G18_3_P235_on_windows_the_uninstalls_step_runs_as_printed_in_each_shell(tmp_path, monkeypatch, world, shell):
     exe = _shells()[shell]
     assert exe, f"{shell} is not on this Windows"
+    if shell in ("powershell", "pwsh") and not world.startswith("claude.exe"):
+        pytest.skip(PIPED_PS)
     home, entry, claude_exe, code, said = _printed(tmp_path, monkeypatch, world.startswith("claude.exe"))
     flat = " ".join(said.split())
     assert code == L.INCOMPLETE and "Claude Code was not found on this account" not in flat, said

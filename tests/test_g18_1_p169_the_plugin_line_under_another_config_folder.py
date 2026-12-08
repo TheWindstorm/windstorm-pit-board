@@ -65,6 +65,11 @@ def world(tmp_path, monkeypatch):
     other.mkdir()
     lane.mkdir(parents=True)
     stand_in_claude(bindir, CLAUDE)
+    if sys.platform == "win32":     # the test's world: Git Bash finds no .cmd by its bare name, so an extensionless
+        # claude beside claude.cmd, as npm writes it (a real Git Bash finds claude.exe or that shim)
+        with open(bindir / "claude", "w", encoding="utf-8", newline="\n") as f:
+            f.write('#!/bin/sh\nexec "{}" "{}" "$@"\n'.format(
+                sys.executable.replace("\\", "/"), str(bindir / "claude_stand_in.py").replace("\\", "/")))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))

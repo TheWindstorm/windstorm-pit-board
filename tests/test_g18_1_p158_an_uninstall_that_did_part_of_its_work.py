@@ -19,10 +19,12 @@ from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixtu
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
 
 
-def folder_step(lane):
+def folder_step(lane, road=None):
     """P216: on Windows the folder's step is pushd, then claude's uninstall, one chained line in each shell (the
-    rule written on its own in winform.py); on Linux and macOS cd DIR && claude ... as before."""
-    return W.said([["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]])
+    rule written on its own in winform.py); on Linux and macOS cd DIR && claude ... as before. P169: where Claude Code
+    is pointed at another config folder, each shell runs it without CLAUDE_CONFIG_DIR and the window keeps its own."""
+    cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]]
+    return W.said_without(cmds, "CLAUDE_CONFIG_DIR") if road == "another config folder" else W.said(cmds)
 
 
 def flat(t):
@@ -84,7 +86,7 @@ def test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and
     text = out if not err.strip() else out + err
     step = text.rstrip().splitlines()[-1]
     if os.name == "nt":
-        assert W.ends_with_step(text, folder_step(lane)), text
+        assert W.ends_with_step(text, folder_step(lane, road)), text
     else:
         assert f"plugin uninstall {PLUGIN} --scope local" in step and step.startswith("    cd "), step
 
