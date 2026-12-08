@@ -147,8 +147,10 @@ def session_file(sid, pid, start, name=None, form=None, key=True):
 
 def another_process():
     """The number of a living process that is not the session's, for the case where a session's number now names
-    another process: (its number, the process to stop afterwards, or None)."""
-    return 1, None
+    another process: (its number, the process to stop afterwards, or None). P245: a child this test starts, never
+    pid 1: a /proc that hides other users' processes (hidepid) does not show this account pid 1."""
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL)
+    return p.pid, p
 
 
 def a_pid_that_is_gone():
