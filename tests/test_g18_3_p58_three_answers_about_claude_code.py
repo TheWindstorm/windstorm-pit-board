@@ -465,6 +465,46 @@ def test_G18_3_P241_on_windows_a_folder_that_may_not_be_listed_still_answers_for
     assert asks_kept(home), out
 
 
+
+BARE = {  # where a bare claude stands, and whether Claude Code's program (claude.exe) is at a place too
+    "a bare claude at an install place": (".local/bin", None),
+    "a bare claude in a folder of the PATH": ("on the PATH", None),
+    "a bare claude beside claude.exe at another place": (".local/bin", ".npm-global/bin"),
+}
+
+
+@pytest.mark.skipif(not WINDOWS, reason="a fact of Windows: there a file is a program by its name alone, so a file "
+                                         "that is no program is a bare claude; on Linux and macOS it is a claude "
+                                         "with no run bit, held by P58's worlds of a file that is not a program")
+@pytest.mark.parametrize("where", sorted(BARE))
+def test_G18_3_P243_on_windows_a_bare_claude_at_a_place_is_never_not_here(home, tmp_path, monkeypatch, where):
+    """P243: on Windows a bare claude (npm's script for another shell) at a place the leave looks at, with no
+    claude.exe or claude.cmd found at any place, is said as a place that could not be read, never "not found on this
+    account"; it is never run. A claude.exe at another place is still the answer (P197 stands)."""
+    at, beside = BARE[where]
+    if at == "on the PATH":
+        folder = tmp_path / "on-path"
+        monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{NO_CLAUDE_PATH}")
+    else:
+        folder = home / at
+    plain(folder / "claude")
+    exe = program(home / beside / CLAUDE) if beside else None
+    calls = []
+
+    def run(args, **kw):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+    code, out = leave("--apply", run=run)
+    assert calls == [], calls                                                          # never run
+    assert code == L.INCOMPLETE, out
+    if exe is None:
+        stays(home, out)
+    else:
+        words, step = at_a_place(home, exe)
+        assert words in flat(out) and holds_step(out, step), out
+        assert "Claude Code was not found on this account" not in flat(out), out
+        assert asks_kept(home), out
+
 @pytest.mark.parametrize("what", [
     pytest.param("a part under a folder that may not be entered", marks=pytest.mark.skipif(WINDOWS, reason=LISTED_NOT)),
     "a link into such a folder"])
