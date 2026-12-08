@@ -3003,6 +3003,18 @@
    "test": "",
    "proven": "",
    "issue": 388
+  },
+  {
+   "id": "P245",
+   "codon": "G3.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-08, on a Linux machine of ours (Ubuntu 26.04.1, Python 3.14.4) whose /proc hides other users' processes (hidepid=invisible), in a test account: the whole suite at v0.1.5 failed 2 tests. P80's test failed: its reused-number case is built from pid 1, which that /proc does not show to the account (FileNotFoundError on /proc/1/stat). The version gate G21.14 failed only because P80's test failed. Read on the same machine: the product's own read of a process's start gives no process for pid 1, the verdict the case expects, and a start time for the account's own processes; a person's sessions are their own processes, so the product is unaffected. FALSE: the suite fails on such a machine though the product works there.",
+   "promise": "The suite passes on a Linux machine whose /proc hides other users' processes (hidepid=invisible or noaccess). P80's reused-number case is built from a child process the test starts, never from pid 1, and no test reads a process of another account. A test makes pid 1's entry absent, as such a /proc does, and sees the old form of the case fail; seen red first. Test only: no product file changes.",
+   "test": "",
+   "proven": "",
+   "issue": 390
   }
  ],
  "declined": [
