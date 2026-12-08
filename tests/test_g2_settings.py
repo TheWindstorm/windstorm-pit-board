@@ -11,7 +11,9 @@ HOST = {"CLAUDE_CODE_SESSION_ID", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "TMUX
         "CLAUDE_CONFIG_DIR",                     # P80: Claude Code's config folder, where its list of running sessions is
         "CLAUDE_CODE_GIT_BASH_PATH",             # W-SEGMENT: Claude Code's own setting for the Git Bash it runs commands in
         "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY",   # W-SEGMENT: Claude Code's own, kept for PowerShell's Bypass
-        "SYSTEMROOT"}                            # W-SEGMENT: Windows' own folder, where Windows PowerShell 5.1 is
+        "SYSTEMROOT",                            # W-SEGMENT: Windows' own folder, where Windows PowerShell 5.1 is
+        "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED",   # P201: Claude Code's facts of a session with no
+        "CLAUDE_PID"}                                               # person in it, read by the hooks
 OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",   # the launcher's, to its own code
        "PITBOARD_LAUNCH_HOME",                           # P134: the launcher's mark on a home it named for the call
        "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME"}                          # P54: the wrapper's, to status

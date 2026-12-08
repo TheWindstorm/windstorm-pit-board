@@ -4,7 +4,8 @@ Every handler is wrapped so that any exception means no output and exit 0 (INV6)
 Each handler appends one line to logs/pitboard.log: time, hook name, lane key, what it
 did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
 key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
-user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8).
+user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8). In a session with no person in
+it (P201) every handler only logs its line.
 Standard library only.
 """
 import json
@@ -32,6 +33,38 @@ PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each f
             'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
 PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
             '"<their words>". If it is not, ask them.')
+
+
+# ---------------------------------------------------------------- P201 (G7.7): a session with no person in it
+
+PRINT_FLAGS = ("-p", "--print")
+
+
+def no_person_in_it(env=None, proc="/proc"):
+    """P201: the fact that tells this hook's session has no person in it, as a short word for the log; None for a
+    person's session. Facts of the process only, never the name of whatever started Claude Code: Claude Code's
+    entrypoint begins "sdk-" (sdk-cli under -p and stream-json; sdk-ts, sdk-py from the SDKs; a desktop or editor host
+    has a name of its own and is a person's), CLAUDE_CODE_SESSION_ATTENDED is 0, or the session's own process
+    (CLAUDE_PID) was started with -p, --print or --print=, read where the system shows a process's arguments as a file.
+    A fact that cannot be read leaves the session a person's. Having no terminal is not taken alone: a desktop or
+    editor host has none, and is a person's session."""
+    env = os.environ if env is None else env
+    entry = env.get("CLAUDE_CODE_ENTRYPOINT")
+    if isinstance(entry, str) and entry.startswith("sdk-"):
+        return "entrypoint=" + re.sub(r"[^0-9A-Za-z_-]", "_", entry[:20])
+    if env.get("CLAUDE_CODE_SESSION_ATTENDED") == "0":
+        return "attended=0"
+    pid = env.get("CLAUDE_PID")
+    if not (isinstance(pid, str) and pid.isdigit()):
+        return None
+    try:
+        with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
+            args = f.read().split(b"\0")[1:]
+    except OSError:
+        return None
+    if any(a.decode("utf-8", "replace") in PRINT_FLAGS or a.startswith(b"--print=") for a in args):
+        return "print-mode"
+    return None
 
 
 # ---------------------------------------------------------------- plumbing
@@ -751,6 +784,10 @@ def handle(name, raw):
     try:
         fn = HANDLERS.get(name)
         if fn is None:
+            return None
+        why = no_person_in_it()
+        if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
+            log(name, None, f"no person in this session ({why}): nothing said, nothing kept")
             return None
         inp = json.loads(raw or "{}")
         if not isinstance(inp, dict):

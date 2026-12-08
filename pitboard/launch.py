@@ -29,6 +29,7 @@ NAMES = frozenset((
     "PITBOARD_WRAPPER_NAME", "PITBOARD_WRAPPER_SID",
     "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_GIT_BASH_PATH",
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY", "COLUMNS", "KITTY_WINDOW_ID", "NO_COLOR", "TERM_PROGRAM", "TMUX_PANE", "TZ",
+    "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_PID",   # P201: a session with no person in it
     # read with no name in the code
     "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",     # os.path.expanduser; on Windows (P192) the last three, never HOME
     "PATH", "PATHEXT", "SYSTEMROOT",    # programs started (tmux, ps, lsof, python3); Windows (P192): shutil.which, Winsock
