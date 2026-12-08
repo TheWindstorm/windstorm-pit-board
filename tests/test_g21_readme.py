@@ -48,3 +48,18 @@ def test_G21_2_P168_an_agent_of_another_kind_is_told_before_it_installs():
     for never in ("does not work", "works with any agent", "can use it too", "use MCP"):
         assert never not in text, never
     assert "Not seen by us: Pit Board with any other agent." in text
+
+
+def test_G21_P203_the_readme_opens_by_saying_it_is_not_for_a_chat_gateway_agent():
+    """P203 (G21.2): within the README's first 20 lines, one line says to any reader, a session installing for someone
+    else included, that Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway
+    agent (any agent a person reaches through a chat app), and should not be installed into one. Seen 2026-12-05: a
+    session installing for its owner put Pit Board into such an agent after reading the README's first 60 lines."""
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+        head = f.read().splitlines()[:20]
+    told = [ln for ln in head if "chat-gateway agent" in ln]
+    assert len(told) == 1, "one line of the first 20 says it"
+    for words in ("built for a person's own Claude Code", "has not been tried inside a chat-gateway agent",
+                  "any agent a person reaches through a chat app", "should not be installed into one",
+                  "installing it for someone else"):
+        assert words in told[0], words
