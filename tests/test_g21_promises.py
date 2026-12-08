@@ -737,6 +737,15 @@ def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp
     assert own.returncode is not None and own.returncode < 0
 
 
+def _start_suite(cmd, root):
+    """A stand-in for the suite: a process that starts the nested run `cmd` (in its own session, its output dropped)
+    and waits on it. `root` is the scratch root the nested run tests."""
+    return subprocess.Popen([sys.executable, "-c", "import subprocess, sys; "
+                             "subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, "
+                             "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()", *cmd],
+                            stdin=subprocess.DEVNULL)
+
+
 def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypatch):
     """The suite that started the nested run is killed outright (SIGKILL: no handler, no finally). The nested run sees
     its parent gone and ends: the test it was running is gone within 20 s, not at the end of its 60 s sleep. And a nested
@@ -747,10 +756,7 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
     pids = tmp_path / "pids"
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
     cmd = _nested_cmd(str(root), str(tmp_path / "report.xml"), str(tmp_path / "base"), {"test_G1_1_hangs"})
-    suite = subprocess.Popen([sys.executable, "-c", "import subprocess, sys; "
-                              "subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, "
-                              "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()", *cmd],
-                             stdin=subprocess.DEVNULL)
+    suite = _start_suite(cmd, str(root))
     def gone(pid):
         if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
             return _pid_on_windows(pid) == "gone"
@@ -786,6 +792,45 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
     ok = subprocess.run(_nested_cmd(str(root), str(tmp_path / "ok.xml"), str(tmp_path / "base2"), {"test_G1_1_real"}),
                         cwd=str(root), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     assert ok.returncode == 0, ok.stdout.decode("utf-8", "replace")[-2000:]
+
+
+def test_G21_14_P246_a_nested_run_started_beside_an_entry_it_cannot_read_still_reaches_its_test(tmp_path, monkeypatch):
+    """P246: the suite runs from a checkout in a shared folder (a machine's shared temporary folder) that also holds an
+    entry this account cannot read: here a link into a folder of mode 000, as another account's link into its own
+    private folder is. The nested run the suite starts reaches its test and reports it passed; it never walks the
+    folder around the checkout."""
+    if os.name == "nt":
+        pytest.skip("a folder of mode 000 and a link into it are a POSIX world: on Windows neither stops a read")
+    shared = tmp_path / "shared"
+    locked = shared / "locked"
+    locked.mkdir(parents=True)
+    os.symlink(str(locked / "theirs"), str(shared / "theirs"))
+    (shared / "checkout").mkdir()
+    (shared / "root").mkdir()
+    root = _scratch(shared / "root")
+    locked.chmod(0)
+    try:
+        try:
+            os.stat(str(shared / "theirs"))
+        except PermissionError:
+            pass
+        else:
+            pytest.skip("this account reads a folder of mode 000 (it is root): the shared folder's world cannot be made")
+        monkeypatch.chdir(shared / "checkout")                       # the suite's own folder, beside the entry
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))           # P51: never the real home
+        report = tmp_path / "report.xml"
+        suite = _start_suite(_nested_cmd(str(root), str(report), str(tmp_path / "base"), {"test_G1_1_real"}), str(root))
+        try:
+            suite.wait(timeout=120)
+        finally:
+            if suite.poll() is None:
+                suite.kill()
+                suite.wait()
+        assert report.exists(), "the nested run wrote no report: it never reached its test"
+        got = junit_outcomes(str(report), {"test_G1_1_real"})
+        assert got == {"test_G1_1_real": ("passed",)}, report.read_text(encoding="utf-8", errors="replace")[-1500:]
+    finally:
+        locked.chmod(0o700)
 
 
 def test_G21_14_the_version_after_needs_proof_on_a_real_machine():
