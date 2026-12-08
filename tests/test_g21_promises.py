@@ -739,11 +739,13 @@ def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp
 
 def _start_suite(cmd, root):
     """A stand-in for the suite: a process that starts the nested run `cmd` (in its own session, its output dropped)
-    and waits on it. `root` is the scratch root the nested run tests."""
+    and waits on it. P246: both start in `root`, the scratch root the nested run tests, as the gate's own runs do, never
+    in the suite's folder: from there the test runner's collection could walk the folder around the checkout, and a
+    shared one may hold an entry this account cannot read."""
     return subprocess.Popen([sys.executable, "-c", "import subprocess, sys; "
                              "subprocess.Popen(sys.argv[1:], start_new_session=True, stdin=subprocess.DEVNULL, "
                              "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()", *cmd],
-                            stdin=subprocess.DEVNULL)
+                            stdin=subprocess.DEVNULL, cwd=root)
 
 
 def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypatch):
