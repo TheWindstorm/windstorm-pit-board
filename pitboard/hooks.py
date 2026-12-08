@@ -326,7 +326,7 @@ def session_start(inp, cfg):
 
 def _board(key, name, every, cfg):
     tz = timefmt.zone(cfg["display_tz"])
-    plain = render.plain_wanted()
+    plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
     note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
     if every:
