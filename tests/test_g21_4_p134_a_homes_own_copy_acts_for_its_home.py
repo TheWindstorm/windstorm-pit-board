@@ -26,7 +26,7 @@ import pytest
 
 from claude_list import CLAUDE
 from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
-from pitboard import __version__, folder as F, leave as L
+from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
 from told import step_line
@@ -88,7 +88,8 @@ class World:
         env = {"HOME": str(self.home), "PATH": self.path, "LANG": "C.UTF-8"}
         if variable:
             env["PITBOARD_HOME"] = str(self.other)
-        r = subprocess.run(["sh", "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        sh = (W.git_bash() if os.name == "nt" else None) or "sh"   # a line printed for Git Bash, taken by it (P241)
+        r = subprocess.run([sh, "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=120, cwd=str(self.home))
         return r.returncode, self.flat(r.stdout + r.stderr)
 
