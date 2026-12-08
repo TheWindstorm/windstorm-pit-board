@@ -2940,6 +2940,19 @@
    "test": "test_G18_3_P239_on_windows_a_real_link_that_leads_nowhere_under_a_drive_is_never_not_here",
    "proven": "",
    "issue": 370
+  },
+  {
+   "id": "P240",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read in the gate's own lines on two heads of a Windows change: the release gate counts a row as built when its test is collected and skipped for a written reason (a mark that holds it to another system). Such a row is listed as \"not run here\" and not counted as missing. So on a Linux or macOS run, a row whose only test runs on Windows reads as built, though no run may ever have passed it. 0.1.6 is the first version with rows whose tests run on Windows only, so it is the first version this lets through.",
+   "promise": "A row is built only where its test is reported passed on a system where it is meant to run. On a run that cannot run it, the gate says the row is held on the other system's runs only, not counted here, and does not count it as built. A release head needs every row due in it passed on at least one of its own runs, read by test name.",
+   "proof_needed": "CI read by test name on every leg: a planted row whose only test is skipped by a mark for another system, seen read as built first (red), then read as not built, with the line naming the system it is held on. Then the gate's six planted ways of a test that cannot run, shown again with the skipped one among them.",
+   "test": "test_G21_14_P240_a_row_whose_only_test_is_skipped_by_a_mark_for_another_system_is_not_counted_as_built",
+   "proven": "",
+   "issue": 372
   }
  ],
  "declined": [
