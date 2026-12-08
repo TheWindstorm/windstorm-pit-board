@@ -3015,6 +3015,18 @@
    "test": "",
    "proven": "",
    "issue": 390
+  },
+  {
+   "id": "P246",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-08, on a shared Linux machine of ours: the whole suite on windows-0-1-6 at 35fd9c0, run from a checkout in the machine's shared temporary folder, failed the test of a nested run whose suite is gone, saying the nested run never reached its test; the same commit from a checkout in the account's home passed, alone and under load. The nested run's own output: its collection walked the shared temporary folder and stopped at an entry there that this account cannot read (another account's link). Read in the code: that test starts its outer run with no folder of its own, so the nested run starts in the suite's folder; the gate's own runs name the scratch root as their folder. The product is unaffected. FALSE: the suite fails where the release gate itself would pass.",
+   "promise": "The test of a nested run whose suite is gone passes wherever the suite runs, a checkout in a shared temporary folder that holds an entry this account cannot read included: its runs start in their own scratch root, or name their root folder, and never walk the folder around the checkout. A test puts an entry this account cannot read beside the scratch root and sees the old form fail; seen red first. Test only: no product file changes.",
+   "test": "",
+   "proven": "",
+   "issue": 391
   }
  ],
  "declined": [
