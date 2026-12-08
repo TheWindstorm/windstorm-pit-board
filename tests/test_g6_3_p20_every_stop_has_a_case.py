@@ -136,6 +136,8 @@ CASES = {
     "leave.py _leads_nowhere raise Unread 3": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _runs raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _runs raise Unread 2": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
+    "leave.py _bare raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
+    "leave.py _bare raise Unread 2": READ + " (P243: a bare claude on Windows; the census keeps it, and its step is in the line)",
     "leave.py _entries raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _path_folders raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _installs raise Unread 1": READ + " (as above)",

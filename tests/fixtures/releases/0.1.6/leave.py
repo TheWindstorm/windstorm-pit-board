@@ -502,6 +502,22 @@ def _runs(path):
     return True
 
 
+def _bare(path):
+    """P243: on Windows, a file named claude with no extension at a place (npm's script for another shell) is never
+    Claude Code's program (P197) and is never run, but it is there: Unread, never "not here". Nothing there, or a
+    folder of that name, is False."""
+    try:
+        st = os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        _leads_nowhere(path)
+        return False
+    except OSError as e:
+        raise Unread(f"{path} could not be looked at ({type(e).__name__})")
+    if stat.S_ISDIR(st.st_mode):
+        return False
+    raise Unread(f"{path} is there and is not a program this account can run")
+
+
 def _entries(path):
     """P58: the names in a folder; none where there is no folder; Unread where it cannot be listed."""
     try:
@@ -572,6 +588,13 @@ def claude_place():
                 return place, None
         except Unread as e:
             why = why or str(e)
+    if WINDOWS:                                    # P243: a bare claude beside where the program would be, once no
+        for place in places:                       # program was found at any place: there, never "not here"
+            if os.path.basename(place) == names[0]:
+                try:
+                    _bare(os.path.join(os.path.dirname(place), "claude"))
+                except Unread as e:
+                    why = why or str(e)
     return None, why
 
 

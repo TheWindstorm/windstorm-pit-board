@@ -139,8 +139,8 @@ def test_G18_3_P197_with_windows_stood_in_a_file_named_claude_at_a_place_is_not_
     another shell: PowerShell and Command Prompt cannot run it as printed. The versions folder's entries are the program
     itself and are still found (P235 words that road)."""
     home = _stood_in(tmp_path, monkeypatch, True)
-    _program(home / ".local" / "bin" / "claude")
-    assert L.claude_place() == (None, None)
+    bare = _program(home / ".local" / "bin" / "claude")
+    assert L.claude_place() == (None, f"{bare} is there and is not a program this account can run")   # P243
     entry = _program(home / ".local" / "share" / "claude" / "versions" / "2.1.336")
     monkeypatch.setattr(L, "_FOUND", {})
     assert L.claude_place() == (entry, None)
