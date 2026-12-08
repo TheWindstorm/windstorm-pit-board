@@ -197,6 +197,8 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     {name: ("passed",) | ("skipped", reason) | ("failed", its last lines)}. A name the runner does not collect is absent.
     P209: a failed case carries the last FAILED_LINES lines of what the runner said of it (its traceback), so a red seen
     only in this inner run says its own cause, never the bare word "fails".
+    P240: a test run as several cases is failed if any case failed, passed if none failed and one passed, and skipped
+    only when every case was skipped (with the first case's reason).
     Runs only those tests (never the gate), in its own process group with a time limit, and leaves
     nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
     if not names:
@@ -232,8 +234,8 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
             else:
                 cases[base].append(("passed",))
     for name, got in cases.items():
-        out[name] = (next((c for c in got if c[0] == "failed"), None) or next((c for c in got if c[0] == "skipped"), None)
-                     or ("passed",))
+        out[name] = (next((c for c in got if c[0] == "failed"), None) or next((c for c in got if c[0] == "passed"), None)
+                     or got[0])
     return out
 
 
@@ -376,7 +378,9 @@ def platform_name_problems(r):
 
 def unbuilt_problems(w):
     """Plan 1.20: a row's test counts only when the runner collects it and runs it to a pass. Every row that
-    names a test is checked at every version; a row due by this version must name one."""
+    names a test is checked at every version; a row due by this version must name one. P240: a test every case of which
+    was skipped here for a written reason (held to another system, say) is listed too: it is not counted as built on
+    this leg, so a release head needs it passed, by name, on a leg where it runs."""
     out = []
     for r in w["doc"]["rows"]:
         if "test_on" in r:
@@ -406,6 +410,9 @@ def unbuilt_problems(w):
             out.append(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
             out.append(f"{r['id']}: its test {t} is skipped unconditionally ({got[1]}), so it runs on no machine")
+        elif got[0] == "skipped":                       # P240: every case skipped here, by a mark or in its body
+            out.append(f"{r['id']}: its test {t} was skipped here ({got[1]}), so it is not counted as built "
+                       f"on {w.get('platform', sys.platform)}")
         out += [f"{r['id']}: {x}" for x in w["twice"] if f" {t} is defined " in x or f".{t} is defined " in x]
     return out
 
@@ -562,7 +569,7 @@ def test_G21_14_a_replaced_row_is_not_asked_for_its_own_test_only_while_its_repl
     six["doc"]["rows"] += [dict(id=by_id, codon="G1.1", ship_in="0.1.0", promise=by_id, test="test_G1_1_real"),
                            dict(id="PX", codon="G1.1", ship_in="0.1.0", promise="PX", test="test_G1_1_PX_gone",
                                 replaced=f"Replaced in 0.1.0 by {by_id}.")]
-    assert len(before) == 8 and unbuilt_problems(six) == before
+    assert len(before) == 9 and unbuilt_problems(six) == before
 
 
 SCRATCH = '''import os
@@ -656,10 +663,13 @@ def test_G21_14_the_gate_counts_only_tests_the_runner_runs(tmp_path):
          "version": (0, 1, 0), "runner": got, "twice": twice_defined(str(root / "tests")),
          "always_skipped": always_skipped(str(root / "tests"))}
     problems = unbuilt_problems(w)
-    assert [p.split(":")[0] for p in problems] == ["skipped_bare", "skipped_always_with_a_reason", "skipped_in_its_body",
-                                                   "in_a_string", "after_a_return", "under_if_false", "shadowed", "fails"]
-    assert "skipped unconditionally (later), so it runs on no machine" in problems[1]
-    assert "defined 2 times, and only the last one runs" in problems[6]
+    assert [p.split(":")[0] for p in problems] == ["skipped_for_a_reason", "skipped_bare",
+                                                   "skipped_always_with_a_reason", "skipped_in_its_body", "in_a_string",
+                                                   "after_a_return", "under_if_false", "shadowed", "fails"]
+    assert problems[0] == ("skipped_for_a_reason: its test test_G1_1_skipped_for_a_reason was skipped here (another "
+                           f"system), so it is not counted as built on {sys.platform}")                    # P240
+    assert "skipped unconditionally (later), so it runs on no machine" in problems[2]
+    assert "defined 2 times, and only the last one runs" in problems[7]
     assert not_run_here(w) == ["skipped_for_a_reason: its test test_G1_1_skipped_for_a_reason was not run here (another system)"]
 
 

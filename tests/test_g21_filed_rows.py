@@ -67,8 +67,10 @@ def test_G21_14_a_built_filed_rows_test_is_treated_as_any_built_rows(kind):
     assert gate.unbuilt_problems(world(filed=WORD)) == []
     plain, with_word = gate.unbuilt_problems(world(**how)), gate.unbuilt_problems(world(filed=WORD, **how))
     assert len(plain) == 1 and with_word == plain
-    on_a_condition = dict(runner={GOOD: ("skipped", "a Mac only")})                     # no gate is tightened
-    assert gate.unbuilt_problems(world(filed=WORD, **on_a_condition)) == []
+    on_a_condition = dict(runner={GOOD: ("skipped", "a Mac only")})          # P240: held elsewhere, not built here
+    plain = gate.unbuilt_problems(world(**on_a_condition))
+    with_word = gate.unbuilt_problems(world(filed=WORD, **on_a_condition))
+    assert len(plain) == 1 and "not counted as built" in plain[0] and with_word == plain
     assert len(gate.not_run_here(world(filed=WORD, **on_a_condition))) == 1
 
 
