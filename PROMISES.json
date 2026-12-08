@@ -2545,7 +2545,7 @@
    "test": "",
    "proven": "",
    "issue": "286",
-   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A load the suite made; no person has reported an empty segment."
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A MISS: A load the suite made; no person has reported an empty segment."
   },
   {
    "id": "P208",
@@ -2559,7 +2559,7 @@
    "test": "",
    "proven": "",
    "issue": "287",
-   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen in a made home in the suite; no person has reported it. Its cure may ride 0.1.6 if built; it holds nothing."
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A MISS: Seen in a made home in the suite; no person has reported it. Its cure may ride 0.1.6 if built; it holds nothing."
   },
   {
    "id": "P209",
@@ -2599,7 +2599,7 @@
    "test": "",
    "proven": "",
    "issue": "290",
-   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen once in the suite under load; its cure may ride 0.1.6 if built; it holds nothing."
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A MISS: Seen once in the suite under load; its cure may ride 0.1.6 if built; it holds nothing."
   },
   {
    "id": "P212",
@@ -2649,8 +2649,8 @@
    "promise": "A write that fails at the move into place takes its own temporary file away, on every system; where it cannot, the stop names that file.",
    "test": "",
    "proven": "",
-   "issue": "",
-   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Seen on a laptop of ours, reached by uninstall in the code only; its cure may ride 0.1.6 if built; it holds nothing."
+   "issue": "392",
+   "filed": "By the maintainer's word, 2026-12-05: waits for a real report. A MISS: Seen on a laptop of ours, reached by uninstall in the code only; its cure may ride 0.1.6 if built; it holds nothing."
   },
   {
    "id": "P216",
@@ -2789,8 +2789,8 @@
    "promise": "At a session's end, a failed write of the lane map is said as that, with its error, never as the lane's lock; the lock's own failure keeps its words.",
    "test": "",
    "proven": "",
-   "issue": "",
-   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A read-only lane map is not a road a person reaches by ordinary use; it holds nothing."
+   "issue": "394",
+   "moved_why": "Un-filed on 2026-12-08 by the maintainer's word; it stays due in 0.1.7. The word of 2026-12-06, \"P227 (misworded lock line on lanes.json write fail) FILED 0.1.7 yes\", meant moved to 0.1.7: a false line on an error path holds 0.1.7, and a filed row is due in no version."
   },
   {
    "id": "P228",
@@ -2802,8 +2802,8 @@
    "promise": "The lane's lock keeps a turn: a program that waits for it gets it before a program that has just let it go takes it again, so every waiting command gets in within a bounded time, on every system.",
    "test": "",
    "proven": "",
-   "issue": "",
-   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A new lock with turns touches every write, a week before a Windows release; P218's cure (one more wait, and words that say the ask was not recorded) covers what a person loses. If a person's machine shows commands starving, this row comes back."
+   "issue": "393",
+   "filed": "By the maintainer's word, 2026-12-06: waits for a real report. A MISS: A new lock with turns touches every write, on 2026-12-06, a week before the planned Windows release; P218's cure (one more wait, and words that say the ask was not recorded) covers what a person loses. If a person's machine shows commands starving, this row comes back."
   },
   {
    "id": "P229",
@@ -2987,7 +2987,8 @@
    "proof_needed": "CI read by whole test name on both Windows legs: the count of P58's Windows reds, from 37 down to 0, each world either passing or skipped by a mark that names why it cannot exist on Windows; nothing new red on any leg.",
    "test": "",
    "proven": "",
-   "issue": 373
+   "issue": 373,
+   "filed": "By the maintainer's word, 2026-12-08: waits for a real report. A MISS: its build is in the tests only (P58's worlds built for Windows, which pass there), and no line of the product changed."
   },
   {
    "id": "P243",

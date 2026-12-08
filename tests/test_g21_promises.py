@@ -298,7 +298,9 @@ def filed(r):
 
 
 def filed_problems(w):
-    """The text's first words say whose word filed the row, and the day. A person's row is filed by the owner only."""
+    """The text's first words say whose word filed the row, and the day. A person's row is filed by the owner only.
+    A filed row with no test names its kind, MISS, and never LOSES, RUNS or FALSE (only a miss is filed). The kind
+    words are read in capitals only: a lowercase "loses" in the text is a plain word, not a kind."""
     out = []
     for r in w["doc"]["rows"]:
         if not filed(r):
@@ -308,6 +310,13 @@ def filed_problems(w):
             out.append(f"{r.get('id')}: filed, when given, begins with whose word it was and the day")
         elif r.get("owner") == "person" and m.group(1) != "owner":
             out.append(f"{r.get('id')}: only the owner's word files a row whose owner is 'person'")
+        if not str(r.get("test") or "").strip():         # unbuilt, so due in no version: a MISS only
+            held = [k for k in ("LOSES", "RUNS", "FALSE") if re.search(r"\b" + k + r"\b", str(r["filed"]))]
+            if held:
+                out += [f"{r.get('id')}: an unbuilt filed row names {k}: a fault of that kind holds a version, "
+                        "and is never filed" for k in held]
+            elif not re.search(r"\bMISS\b", str(r["filed"])):
+                out.append(f"{r.get('id')}: an unbuilt filed row names its kind, MISS: only a miss is filed")
     return out
 
 
