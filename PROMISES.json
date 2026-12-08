@@ -2953,6 +2953,19 @@
    "test": "test_G21_14_P240_a_row_whose_only_test_is_skipped_by_a_mark_for_another_system_is_not_counted_as_built",
    "proven": "",
    "issue": 372
+  },
+  {
+   "id": "P242",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, while the release gate was taught that a test skipped on a leg is not built there (P240). Each leg's gate lists only what that leg did not pass, and no step reads the legs together: whether every built row passed on at least one leg was read by hand, from each leg's log, by test name. A read by hand is how a \"nothing new red\" said of a head was found untrue this week. And since a test run as several cases reads as passed on a leg when one case passed, a row whose promise lives in its skipped cases is not checked by that leg.",
+   "promise": "After every leg has run, one join step reads each leg's report and fails unless every built row has its test reported passed, by name, on at least one leg. It also fails when a leg's report is missing: a cancelled leg, or one that wrote no report, is never a pass. The join says which rows passed on no leg and how many reports it read of how many expected.",
+   "proof_needed": "Red first: a planted row that passes on no leg fails the join, and a run with one leg's report taken away fails it. Then CI read by whole test name on every leg, the join step reading all of them, nothing new red.",
+   "test": "test_G21_14_P242_a_join_after_every_leg_needs_each_built_row_passed_on_one_leg",
+   "proven": "",
+   "issue": 375
   }
  ],
  "declined": [
