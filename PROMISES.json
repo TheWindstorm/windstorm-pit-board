@@ -2991,6 +2991,18 @@
    "test": "test_G18_3_P243_on_windows_a_bare_claude_at_a_place_is_never_not_here",
    "proven": "",
    "issue": 380
+  },
+  {
+   "id": "P244",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine (0.1.5's code at f698daa, Python 3.9.13 and 3.14.2), and the same day on Linux at f698daa, at this branch's head cde0cba and at v0.1.4: pb typed in a session, with an ask open, was answered by the prompt hook with Pit Board's own colour code around the red mark shown as text: the line said \"A1 �[31m🔴 RED�[0m\". Read in the code: the board's line carries the terminal colour code of the ask's flag, and the hook's answer marks every control character with U+FFFD (the one rule for what is printed), the escape character of Pit Board's own colour code too. FALSE: the answer shows characters that are no part of the ask or the board; nothing is lost, and nothing is run.",
+   "promise": "The prompt hook's answer to pb, and to every other word it answers with the board, carries no colour code shown as text: the flag's mark and its word show as the board says them, with no terminal code around them, while a control character in an ask's own text is still shown with the mark. A test with an ask open reads the hook's answer to pb on every system: no U+FFFD and no \"[31m\" in it, and a title holding a control character still shown with the mark; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 388
   }
  ],
  "declined": [
