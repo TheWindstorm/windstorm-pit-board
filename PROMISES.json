@@ -1843,7 +1843,7 @@
    "seen": "2026-11-26, at the tag v0.1.3 (P138's sighting): a fresh clone of the pushed tag failed one test of its own suite, the tag check. A tag's push starts no run in this repository, so the tag check ran nowhere on GitHub.",
    "promise": "A release tag's push starts the whole suite on GitHub; that the tag before started none is read, and the first tag after the change is read by job.",
    "test": "test_G21_1_P141_a_push_of_a_tag_that_begins_with_v_starts_the_workflow",
-   "proven": "",
+   "proven": "Seen 2026-12-08 on GitHub's runners: run 48041784573 was started by the tag's own push (event push, ref v0.1.5, head 1a845a1d87be1e2b7d37b7574a70ee336251badd), the first tag after the change, and ended success with all 7 of its jobs: skills (job 147392679989), test (ubuntu-24.04, 3.9) (147392680163), test (ubuntu-24.04, 3.10) (147392679995), test (ubuntu-24.04, 3.13) (147392679574), test (macos-26, 3.9) (147392680570), test (macos-26, 3.10) (147392679928), test (macos-26, 3.13) (147392680082); test_G21_1_P141_a_push_of_a_tag_that_begins_with_v_starts_the_workflow PASSED in each of the six test jobs. The tag before, v0.1.4, started no run (the runs list for ref v0.1.4 holds 0).",
    "issue": 220,
    "promise_changed": "Part (a) changed on 2026-11-27 by the maintainer's ruling: no throwaway repository; the tag before is read to have started no run, and the first tag after by its jobs.",
    "proven_after_release": "The maintainer's ruling (2026-12-01): its proof is the first tag pushed after the change, read by its jobs on GitHub; no read before that tag can exist."
