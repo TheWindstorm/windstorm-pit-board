@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import re
+import shlex
 
 import pytest
 
@@ -50,12 +51,20 @@ def test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_ther
     text = out.getvalue() + err.getvalue()
     assert code == L.INCOMPLETE, text
     copy = L._running_copy()                         # the copy running this uninstall, by its full path, never the PATH's
-    assert copy != "pitboard" and os.path.isfile(copy.strip("'")), copy
-    assert ("  kept: Pit Board's files in ~/.pitboard (a step above was not finished; they stay so that "
-            f"{copy} uninstall can run again)") in text.splitlines()
-    again = (f"run {copy} uninstall --apply again" if place[0] is None
-             else f"{place[0]} plugin uninstall {KEY} --scope user && {copy} uninstall --apply")
-    assert again in text
+    line = copy.splitlines()[-1]                     # Windows says a quoted path twice; the last is Command Prompt's
+    paths = [p.strip("'\"") for p in shlex.split(line, posix=os.name != "nt") if not p.startswith("-")]
+    assert copy != "pitboard" and paths and all(os.path.isfile(p) for p in paths), copy   # each program and file there
+    said = copy if "\n" not in copy else f"Python ({sys.executable}) on {paths[-1]}, with"
+    assert (f"  kept: Pit Board's files in {os.path.join('~', '.pitboard')} (a step above was not finished; they stay "
+            f"so that {said} uninstall can run again)") in text.splitlines()
+    if place[0] is None:
+        assert f"run {said} uninstall --apply again" in text
+    elif os.name != "nt":
+        assert f"{place[0]} plugin uninstall {KEY} --scope user && {copy} uninstall --apply" in text
+    else:                                            # P184: one command a line, nothing joined
+        steps = {f"{place[0]} plugin uninstall {KEY} --scope user", f"{line} uninstall --apply"}
+        assert steps <= {ln.strip() for ln in text.splitlines()}, text   # the census says a step's lines indented
+        assert "&&" not in text, text
     assert " pitboard uninstall" not in text, text   # a bare name leans on a PATH that may not hold it (Windows: never)
     named = re.findall(r"(\S*bin[/\\]pitboard)\b", text)
     assert [p for p in named if not os.path.isfile(os.path.expanduser(p))] == [], text
