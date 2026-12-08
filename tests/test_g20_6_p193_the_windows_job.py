@@ -63,6 +63,12 @@ def test_G20_6_P193_the_windows_job_runs_the_whole_suite():
         assert windows_problems(f.read()) == []
 
 
+def _last(text, old, new):
+    """text with the last occurrence of old made new (unchanged when old is not there)."""
+    i = text.rfind(old)
+    return text if i < 0 else text[:i] + new + text[i + len(old):]
+
+
 def test_G20_6_P193_the_reader_finds_each_thing_missing():
     with open(WORKFLOW, encoding="utf-8") as f:
         good = f.read()
@@ -71,13 +77,9 @@ def test_G20_6_P193_the_reader_finds_each_thing_missing():
         "no job runs on a Windows runner": good.replace("runs-on: windows-2025", "runs-on: windows-latest"),
         "no Python 3.9": good.replace('python: ["3.9", "3.13"]', 'python: ["3.13"]'),
         "no Python 3.13": good.replace('python: ["3.9", "3.13"]', 'python: ["3.9"]'),
-        "leaves tests out": good.replace("--junitxml=report.xml tests/\n        env:\n          COLUMNS: \"4096\"\n"
-                                         "      - run: python -I tests/report_check.py report.xml tests/\n  skills:",
-                                         "--junitxml=report.xml --ignore=tests/x.py tests/\n        env:\n"
-                                         "          COLUMNS: \"4096\"\n      - run: python -I tests/report_check.py "
-                                         "report.xml tests/\n  skills:"),
-        "not the report check": good.replace("      - run: python -I tests/report_check.py report.xml tests/\n  skills:",
-                                             "  skills:"),
+        # the Windows job is the last of the test jobs: its whole-suite step and report check are the last of each
+        "leaves tests out": _last(good, "--junitxml=report.xml tests/", "--junitxml=report.xml --ignore=tests/x.py tests/"),
+        "not the report check": _last(good, "      - run: python -I tests/report_check.py report.xml tests/\n", ""),
     }
     for want, text in cases.items():
         assert text != good, want                                      # the plant took

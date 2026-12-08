@@ -17,11 +17,12 @@ import sys
 import tempfile
 import time
 import warnings
-import xml.etree.ElementTree as ET
 
 import pytest
 
 from conftest import SHORT_TMP
+# P242: the join after every leg reads with these same rules, from one place
+from gate_join import FAILED_LINES, REPLACED, _v, asked, junit_outcomes, replaced_by  # noqa: F401
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
@@ -38,10 +39,6 @@ PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: s
 def _read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
         return f.read()
-
-
-def _v(s):
-    return tuple(int(x) for x in s.split("."))
 
 
 def twice_defined(tests_dir):
@@ -152,7 +149,6 @@ def _stop(p):
     p.communicate()
 
 
-FAILED_LINES = 40                                               # P209: what a failed inner case carries
 
 # The nested run ends itself when the run that started it is gone. It leads its own process group (so the time limit
 # can stop all of it), and so a signal sent to the suite's group never reaches it; and a suite ended by SIGTERM or
@@ -205,7 +201,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
         return {}
     if os.environ.get(INNER) and os.path.realpath(root) == os.path.realpath(ROOT):
         raise RuntimeError("the promise gate does not run itself again")
-    out, cases = {}, collections.defaultdict(list)
+    out = {}
     with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
         report = os.path.join(tmp, "report.xml")
         cmd = _nested_cmd(root, report, os.path.join(tmp, "base"), names)
@@ -220,22 +216,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
                 _stop(p)
         if not os.path.exists(report):
             raise AssertionError("the test runner wrote no report:\n" + text[-2000:])
-        for case in ET.parse(report).getroot().iter("testcase"):
-            base = case.get("name", "").split("[")[0]
-            if base not in names:
-                continue
-            skipped = case.find("skipped")
-            bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
-            if bad:
-                said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
-                cases[base].append(("failed", "\n".join(said[-FAILED_LINES:])))
-            elif skipped is not None:
-                cases[base].append(("skipped", (skipped.get("message") or "").strip()))
-            else:
-                cases[base].append(("passed",))
-    for name, got in cases.items():
-        out[name] = (next((c for c in got if c[0] == "failed"), None) or next((c for c in got if c[0] == "passed"), None)
-                     or got[0])
+        out = junit_outcomes(report, names)                   # P242: the join reads each leg with the same rules
     return out
 
 
@@ -308,16 +289,6 @@ def whole_problems(w):
 # X.Y.Z by PNNN". From X.Y.Z on, the row is not asked for its own test, only while the row it names is due in X.Y.Z or
 # earlier and is built, its test PASSED by the runner here. Before X.Y.Z it is asked as any row. Its proof is still
 # owed as any row's (unproven_problems does not read this field).
-REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
-
-
-def replaced_by(r, w):
-    """(version, the replacing row) when r carries a 'replaced' of the right form naming a row; else None."""
-    m = REPLACED.match(r["replaced"]) if isinstance(r.get("replaced"), str) else None
-    by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
-    return (_v(m.group(1)), by) if m and by is not None else None
-
-
 FILED = re.compile(r"By the (maintainer|owner)'s word, 20[0-9]{2}-[0-9]{2}-[0-9]{2}: ")
 
 
@@ -343,16 +314,6 @@ def filed_problems(w):
 def declined_problems(w):
     return ["a declined lesson needs what was heard and why it was not taken"
             for d in w["doc"].get("declined", []) if not (d.get("heard") and d.get("why"))]
-
-
-def asked(r, w):
-    """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
-    value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
-    on = r.get("test_on")
-    name = on.get(w.get("platform", sys.platform)) if isinstance(on, dict) else None
-    if isinstance(name, str) and name.strip():
-        return name, "test_on"
-    return r.get("test") or "", "test"
 
 
 def asked_lines(w):

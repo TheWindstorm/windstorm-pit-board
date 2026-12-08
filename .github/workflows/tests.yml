@@ -51,6 +51,16 @@ jobs:
           COLUMNS: "4096"
       # P67: pytest exits 0 when a test ends its process early (os._exit(0)); the report holds every collected test.
       - run: python -I tests/report_check.py report.xml tests/
+      # P242: this leg's report for the join, whatever its tests said. A leg that wrote none fails here, and the join
+      # counts it missing.
+      - if: always()
+        run: python -I tests/gate_join.py leg report.xml leg.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leg-${{ runner.os }}-${{ matrix.python }}
+          path: leg.json
+          if-no-files-found: error
   test-mac:
     # Rule 17: a pull request runs ONE Mac job, the floor's Python (G21.15); main and release-* run every Python.
     # macos-26 is what macos-latest was when 3.9 first passed there (2026-11-23).
@@ -84,6 +94,16 @@ jobs:
           COLUMNS: "4096"
       # P67: pytest exits 0 when a test ends its process early (os._exit(0)); the report holds every collected test.
       - run: python -I tests/report_check.py report.xml tests/
+      # P242: this leg's report for the join, whatever its tests said. A leg that wrote none fails here, and the join
+      # counts it missing.
+      - if: always()
+        run: python -I tests/gate_join.py leg report.xml leg.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leg-${{ runner.os }}-${{ matrix.python }}
+          path: leg.json
+          if-no-files-found: error
   test-windows:
     # 2026-12-03: Windows is a first-class platform. GitHub's own Windows runner, named (never latest),
     # Windows' own CPython, native, not WSL; a stock Windows on every run. A test that cannot run on Windows is marked
@@ -111,6 +131,33 @@ jobs:
         env:
           COLUMNS: "4096"
       - run: python -I tests/report_check.py report.xml tests/
+      # P242: this leg's report for the join, whatever its tests said. A leg that wrote none fails here, and the join
+      # counts it missing.
+      - if: always()
+        run: python -I tests/gate_join.py leg report.xml leg.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leg-${{ runner.os }}-${{ matrix.python }}
+          path: leg.json
+          if-no-files-found: error
+  join:
+    # P242: after every leg, however each ended: every row that names a test has it passed on at least one leg, read
+    # from each leg's report; a missing report (a cancelled leg) fails. Six legs on a pull request (3 Ubuntu, 1 Mac,
+    # 2 Windows), eight on a push (3 Ubuntu, 3 Mac, 2 Windows).
+    needs: [test, test-mac, test-windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: leg-*
+          path: legs
+      - run: python -I tests/gate_join.py join --expect ${{ github.event_name == 'pull_request' && 6 || 8 }} legs/*/leg.json
   skills:
     # G9.5: the skill format gate (check C15). A gh without `skill` gets the pinned release.
     runs-on: ubuntu-24.04

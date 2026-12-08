@@ -1,0 +1,146 @@
+"""P242 (G21.14): the join after every leg. Standard library only, so it runs with python -I and never loads the
+suite's own set-up (conftest), and the gate (test_g21_promises.py) reads a runner's report with the same rules.
+
+Each leg, after its tests, whatever they said:
+
+    python -I tests/gate_join.py leg report.xml leg.json
+
+turns the test runner's own JUnit report into a leg report: the leg's system (sys.platform) and, for every test, its
+outcome there. A test run as several cases is failed if any case failed, passed if none failed and one passed, and
+skipped only when every case was skipped (P240). A leg with no readable report writes nothing; its upload then fails.
+
+Then one job, after every leg, however each ended:
+
+    python -I tests/gate_join.py join --expect N legs/*/leg.json
+
+reads PROMISES.json and the version from the checkout it runs in, and fails (exit 1) unless it read N leg reports and
+every row that names a test has that test reported passed on at least one leg: by the name the row's test_on gives for
+that leg's system, else its own test. A row replaced by a later row from its version on is not asked for its own test
+(the later row is asked for its own). A cancelled leg, or one that wrote no report, is never a pass.
+"""
+import json
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAILED_LINES = 40                                               # P209: what a failed case carries
+REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
+
+
+def _v(s):
+    return tuple(int(x) for x in s.split("."))
+
+
+def asked(r, w):
+    """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
+    value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
+    on = r.get("test_on")
+    name = on.get(w.get("platform", sys.platform)) if isinstance(on, dict) else None
+    if isinstance(name, str) and name.strip():
+        return name, "test_on"
+    return r.get("test") or "", "test"
+
+
+def replaced_by(r, w):
+    """(version, the replacing row) when r carries a 'replaced' of the right form naming a row; else None."""
+    m = REPLACED.match(r["replaced"]) if isinstance(r.get("replaced"), str) else None
+    by = next((x for x in w["doc"]["rows"] if m and x.get("id") == m.group(2)), None)
+    return (_v(m.group(1)), by) if m and by is not None else None
+
+
+def junit_outcomes(report, names=None):
+    """{test name: ("passed",) | ("skipped", reason) | ("failed", its last lines)} from a JUnit report, for the names
+    given (every test when None). A test run as several cases ("name[case]") is failed if any case failed, passed if
+    none failed and one passed, and skipped only when every case was skipped (with the first case's reason).
+    Raises OSError or ET.ParseError when the report cannot be read."""
+    cases = {}
+    for case in ET.parse(report).getroot().iter("testcase"):
+        base = case.get("name", "").split("[")[0]
+        if names is not None and base not in names:
+            continue
+        skipped = case.find("skipped")
+        bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
+        if bad:
+            said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
+            cases.setdefault(base, []).append(("failed", "\n".join(said[-FAILED_LINES:])))
+        elif skipped is not None:
+            cases.setdefault(base, []).append(("skipped", (skipped.get("message") or "").strip()))
+        else:
+            cases.setdefault(base, []).append(("passed",))
+    return {name: (next((c for c in got if c[0] == "failed"), None) or next((c for c in got if c[0] == "passed"), None)
+                   or got[0]) for name, got in cases.items()}
+
+
+def leg_report(junit, out, platform=None):
+    """Write this leg's report: its system and each test's outcome word there (a failed test's lines are left out)."""
+    got = junit_outcomes(junit)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"platform": platform or sys.platform, "outcomes": {n: o[0] for n, o in sorted(got.items())}}, f,
+                  indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def _load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _reports(n):
+    return f"{n} leg report{'' if n == 1 else 's'}"
+
+
+def join(paths, expect, root=ROOT):
+    """(exit code, the lines to print) for the leg reports at paths, expect of them."""
+    said, legs = [], []
+    for p in paths:
+        try:
+            d = _load(p)
+            if not (isinstance(d, dict) and isinstance(d.get("platform"), str) and isinstance(d.get("outcomes"), dict)):
+                raise ValueError("no platform or outcomes")
+            legs.append(d)
+        except (OSError, ValueError) as e:
+            said.append(f"{p}: not a leg report ({e.__class__.__name__}), so that leg is not a pass")
+    if len(paths) != expect or not paths:
+        said.append(f"{_reports(len(paths))}, {expect} expected")
+    w = {"doc": _load(os.path.join(root, "PROMISES.json")),
+         "version": _v(_load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"])}
+    asked_rows, passed = [], 0
+    for r in w["doc"]["rows"]:
+        rep = replaced_by(r, w)
+        if rep and w["version"] >= rep[0]:
+            continue                                     # the row that replaced it is asked for its own test
+        names = {asked(r, {"platform": d["platform"]})[0] for d in legs} | {asked(r, {"platform": None})[0]}
+        if not any(names):
+            continue
+        asked_rows.append(r["id"])
+        if any(d["outcomes"].get(asked(r, d)[0]) == "passed" for d in legs):
+            passed += 1
+        else:
+            said.append(f"{r['id']}: its test passed on none of the {_reports(len(legs))} "
+                        f"({', '.join(d['platform'] for d in legs)})")
+    said.append(f"{passed} of {len(asked_rows)} rows with a test passed on at least one of {_reports(len(legs))} "
+                f"({expect} expected)")
+    return (1 if len(said) > 1 else 0), said
+
+
+def main(argv):
+    if argv[:1] == ["leg"] and len(argv) == 3:
+        try:
+            leg_report(argv[1], argv[2])
+        except (OSError, ET.ParseError) as e:
+            print(f"GATE: {argv[1]} cannot be read ({e.__class__.__name__}): no leg report written", file=sys.stderr)
+            return 1
+        return 0
+    if argv[:2] == ["join", "--expect"] and len(argv) >= 3 and argv[2].isdigit():
+        code, said = join(argv[3:], int(argv[2]))
+        for x in said:
+            print(("GATE: " if code and x is not said[-1] else "") + x)
+        return code
+    print("usage: gate_join.py leg REPORT.xml OUT.json | gate_join.py join --expect N LEG.json...", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
