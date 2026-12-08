@@ -2455,6 +2455,8 @@ def no_claude(census, homes, cmd, where=None):
         if os.name == "nt":                                   # P184: no ~, pushd (cd keeps cmd's drive); P216:
             steps = ([["pushd", os.path.abspath(where)]] if where else []) + [   # one chained line in each shell
                 [place] + shlex.split(cmd)[1:], _again_argv(homes) + ["uninstall", "--apply"]]
+            if os.path.splitext(place)[1].lower() not in STARTED:            # P235: the installer's versions entry
+                return _cmd_only(place, steps), INCOMPLETE
             return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until this is "
                     f"run:\n{_win_steps(steps)}", INCOMPLETE)
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
@@ -2475,6 +2477,26 @@ def no_claude(census, homes, cmd, where=None):
     return ("Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install "
             f"places. Its own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
             f"Code comes back, take them off with this line:\n{line}", 0)
+
+
+STARTED = (".exe", ".com", ".cmd", ".bat")       # P235: the ends of a name PowerShell starts as a program
+
+
+def _cmd_only(place, steps):
+    """P235: on Windows, Claude Code's program at an entry of its installer's versions folder, a file with no .exe.
+    PowerShell does not start it ("The operation attempted is not supported", seen 2026-12-07); Command Prompt does
+    (seen the same day). So the step is Command Prompt's line, said once, with how to reach Command Prompt from the
+    other shells and back. Where a word of it holds % or ", Command Prompt would change it: no shell both starts the
+    file and takes the line, and that is said, with no line (never one that fails)."""
+    quoted = [w for c in steps for i, w in enumerate(c) if not _plain(i, w)]
+    head = f"{NO_CLAUDE}; it is at {place}, a file with no .exe, which PowerShell does not start"
+    if any("%" in w or '"' in w for w in quoted):
+        return (f"{head}, and a word of the line that would take the plugin off holds % or \", which Command Prompt "
+                "would change: so no shell both starts it and takes the line, and Pit Board cannot hand one. Claude "
+                "Code's own entry for the plugin stays until Claude Code itself takes it off")
+    return (f"{head} and Command Prompt does, so Claude Code's own entry for the plugin stays until this is run in "
+            "Command Prompt. In PowerShell or Git Bash, type cmd and press Enter first, and after the line type exit "
+            f"to go back to your shell:\n{' && '.join(_cmd_line(c) for c in steps)}")
 
 
 def _again(homes):
