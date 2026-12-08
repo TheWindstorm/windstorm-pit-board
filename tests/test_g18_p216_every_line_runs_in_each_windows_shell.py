@@ -247,7 +247,7 @@ def _env(user, pb):
                     "roads above are read on every system")
 @pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
 @pytest.mark.parametrize("world", sorted(WORLDS))
-def test_G18_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_whole(tmp_path, world, shell):
+def test_G18_1_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_whole(tmp_path, world, shell):
     exe = _shells()[shell]
     assert exe, f"{shell} is not on this Windows; the promise names it, so this line was not run in it"
     user = tmp_path / "user"

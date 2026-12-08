@@ -84,7 +84,7 @@ def _readme():
 
 
 @pytest.mark.parametrize("case", CASES, ids=[_ids(c) for c in CASES])
-def test_G7_P202_a_prompt_with_no_person_at_the_terminal_is_never_the_operators_word(tmp_path, case):
+def test_G7_2_P202_a_prompt_with_no_person_at_the_terminal_is_never_the_operators_word(tmp_path, case):
     """One case for each of the hook's forms, each of P201's two gateway ways, in a lane of its own; and one for the
     README's line."""
     way, phrase = case

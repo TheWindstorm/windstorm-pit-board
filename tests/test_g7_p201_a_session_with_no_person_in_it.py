@@ -83,7 +83,7 @@ WAYS = {  # how a chat gateway hands Claude Code its messages: the arguments of 
 
 
 @pytest.mark.parametrize("way", sorted(WAYS))
-def test_G7_P201_a_session_with_no_person_in_it_gets_no_reminder_and_keeps_nothing(tmp_path, way):
+def test_G7_7_P201_a_session_with_no_person_in_it_gets_no_reminder_and_keeps_nothing(tmp_path, way):
     argv, runs = WAYS[way]
     s = Session(tmp_path, argv, GATEWAY)
     said = []
