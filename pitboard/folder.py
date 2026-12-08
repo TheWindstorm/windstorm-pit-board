@@ -6,8 +6,9 @@ the settings file exactly as it was, so the undo can put it back byte for byte. 
 """
 import json
 import os
+import shlex
+import stat
 import subprocess
-import textwrap
 import time
 
 from . import leave
@@ -20,7 +21,67 @@ CLAUDE_LIMIT_SECONDS = 120   # as G21.3
 
 
 class Refused(Exception):
-    """The folder is not one setup --folder may change; nothing was changed."""
+    """The folder is not one setup --folder may change; nothing was changed. `tell`: the person's step, for the
+    numbered block printed last (P20), when the step is theirs."""
+
+    def __init__(self, text, tell=()):
+        super().__init__(text)
+        self.tell = list(tell)
+
+
+class NotUndone(RuntimeError):
+    """P23: a setup for one folder that stopped, and whose undo could not put the folder back; its record stays.
+    `tell`: the person's step, for the numbered block printed last (P20)."""
+
+    def __init__(self, text, tell=()):
+        super().__init__(text)
+        self.tell = list(tell)
+
+
+class Unusable(RuntimeError):
+    """P23: a read that setup --folder hangs a step on gave the third answer: there, and it could not be read or
+    looked at. That is never taken for "not there". The text: what, then where, then why, each on a line of its own."""
+
+    def __init__(self, said, where, why=None, to=None):
+        super().__init__(f"{said}\n  where: {leave._short(where)}" + (f"\n  why: {why}" if why else "")
+                         + (f"\n  the file it leads to: {leave._short(to)}" if to else ""))
+
+
+NO_READ = 'this folder\'s settings file could not be read; that is never taken for "no settings file".'
+NO_LINK = 'this folder\'s settings file is a link to nothing; that is never taken for "no settings file".'
+NO_JSON = "this folder's settings file is not JSON text; Pit Board changes no file it cannot read."
+NO_FOLDER = 'the folder could not be looked at; that is never taken for "no such folder".'
+NO_RECORD = 'this folder\'s own .claude could not be looked into; that is never taken for "not set up here".'
+NO_HOME = 'Pit Board\'s own home could not be looked into; that is never taken for "no home yet".'
+NO_UNDO = 'this folder\'s record could not be read; that is never taken for "not set up here".'
+
+
+class NoUndo(Refused):
+    """P23: the undo could not read the folder's record: the third answer. Nothing was undone and the record stays."""
+
+
+def _there(path, link=True):
+    """P23: is something at this path? True, or False when nothing is. An OSError of any other kind is the third
+    answer and is the caller's to say. With link, a link counts as there wherever it points."""
+    try:
+        (os.lstat if link else os.stat)(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
+def _looked(path, said, link=True):
+    """_there, with the third answer said: Unusable, naming the path and what it is never taken for."""
+    try:
+        return _there(path, link)
+    except OSError as e:
+        raise Unusable(said, path, setup_mod.why(e))
+
+
+def _home_made(home):
+    """Are the launcher's copy and the wrapper both in Pit Board's home? P23: Unusable when one cannot be looked at."""
+    return (_looked(os.path.join(home, "bin", "pitboard"), NO_HOME, link=False)
+            and _looked(setup_mod.wrapper_path(home), NO_HOME, link=False))
 
 
 def default_home():
@@ -32,30 +93,64 @@ def _paths(folder):
     return d, os.path.join(d, "settings.local.json"), os.path.join(d, RECORD)
 
 
-def _ps_lines():
-    """`pid args` for this user's processes (Linux and macOS both have ps -U -o)."""
+class Uncounted(Exception):
+    """P60: the sessions in a folder could not be counted: the program that would tell did not answer. That is never
+    "no sessions" (an exit code, or an empty list, can say "no" for "could not ask")."""
+
+
+def _asked(argv, name):
+    """Run `ps` or `lsof` (20 seconds at most); Uncounted when it could not be started or did not answer in time."""
     try:
-        r = subprocess.run(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], capture_output=True,
-                           text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return []
+        return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20)
+    except subprocess.TimeoutExpired:
+        raise Uncounted(f"{name} did not answer in 20 seconds")
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Uncounted(f"{name} could not be started ({type(e).__name__})")
+
+
+def _ps_lines():
+    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read."""
+    r = _asked(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], "ps")
+    if r.returncode != 0:
+        raise Uncounted(f"ps ended with exit {r.returncode}")
     return r.stdout.split("\n")            # P75: a line ends at a line feed only (args can hold U+2028)
 
 
-def _cwd_of(pid):
+def _proc():
+    return os.path.isdir("/proc/self")     # Linux; a Mac has no /proc
+
+
+def _lives(pid):
     try:
-        return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
     except OSError:
-        pass
-    try:   # macOS: no /proc
-        r = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], capture_output=True,
-                           text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+        pass                               # it is there, and not ours to signal
+    return True
+
+
+def _cwd_of(pid):
+    """The folder process `pid` runs in; None when the process has ended since `ps` listed it. P60: Uncounted when
+    it lives and its folder could not be read. On a Mac `lsof` says it; seen on macOS 13 and 27 (2026-11-25): exit 0
+    and a line n<folder> for a live process of this account (its warnings on stderr say nothing about this); exit 1
+    and nothing for a process that ended, and the same for one it may not read, so that answer says "ended" only
+    when the process is really gone."""
+    if _proc():
+        try:
+            return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+        except OSError as e:
+            if not _lives(pid):
+                return None
+            raise Uncounted(f"the folder of process {pid} could not be read ({type(e).__name__})")
+    r = _asked(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], "lsof")
+    if r.returncode == 0:
+        for line in r.stdout.split("\n"):    # P75: a folder's name can hold U+2028
+            if line.startswith("n/"):
+                return os.path.realpath(line[1:])
+    if not _lives(pid):
         return None
-    for line in r.stdout.split("\n"):    # P75: a folder's name can hold U+2028
-        if line.startswith("n"):
-            return os.path.realpath(line[1:])
-    return None
+    raise Uncounted(f"lsof did not give the folder of process {pid} (exit {r.returncode})")
 
 
 def sessions_in(folder, ps_lines=None, cwd_of=None):
@@ -78,11 +173,22 @@ def sessions_in(folder, ps_lines=None, cwd_of=None):
 
 
 def _load(ls):
-    raw = setup_mod._read(ls)
-    if raw is None:
+    """The folder's settings file: (its text, its object), and (None, {}) when it is not there. P23: Unusable when
+    it is there and cannot be opened, is a link to nothing, or is not JSON text; never "no settings file"."""
+    try:
+        with open(ls, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        if _looked(ls, NO_READ):
+            raise Unusable(NO_LINK, ls, to=leave.link_target(ls))
         return None, {}
-    text = raw.decode("utf-8")
-    d = json.loads(text) if text.strip() else {}
+    except OSError as e:
+        raise Unusable(NO_READ, ls, setup_mod.why(e))
+    try:
+        text = raw.decode("utf-8")
+        d = json.loads(text) if text.strip() else {}
+    except ValueError as e:
+        raise Unusable(NO_JSON, ls, type(e).__name__)
     if not isinstance(d, dict):
         raise Refused(f"not a JSON object: {ls}\nNothing changed.")
     return text, d
@@ -100,45 +206,99 @@ NOT_SET_UP, ERROR_LINES, WRAP, PROGRESS = leave.NOT_SET_UP, leave.ERROR_LINES, l
 
 
 def _claude(args, folder, run=None):
-    """Run `claude plugin ...` in the folder; (ok, Claude Code's error when it failed, G18.1 step 6)."""
+    """Run `claude plugin ...` in the folder; (ok, Claude Code's error when it failed, G18.1 step 6). P56: as
+    leave.claude, by the full path found once, in the person's own environment, never under another config folder."""
     run = run or subprocess.run
+    named = leave.other_config()
+    if named:
+        return False, leave.other_config_line(named)
+    exe = leave.claude_path()
+    if exe is None:
+        return False, leave.NO_CLAUDE
     try:
-        r = run(["claude"] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                timeout=CLAUDE_LIMIT_SECONDS)
+        r = run([exe] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",                               # P195: UTF-8 on every system
+                timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr))
 
 
+def _registry_path():
+    return os.path.join(leave.claude_dir(), "plugins", "installed_plugins.json")
+
+
 def installed_here(folder, plugin=PLUGIN, registry=None):
-    """True when Claude Code's plugin registry already has the plugin with local scope for this folder."""
-    registry = registry or os.path.join(os.path.expanduser("~"), ".claude", "plugins", "installed_plugins.json")
+    """True when Claude Code's plugin list has the plugin with local scope for this folder; False when it has not, or
+    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
+    registry = registry or _registry_path()
     try:
         with open(registry, encoding="utf-8") as f:
-            entries = (json.load(f).get("plugins") or {}).get(plugin) or []
-    except (OSError, ValueError, AttributeError):
+            d = json.load(f)
+    except FileNotFoundError:
         return False
+    except (OSError, ValueError) as e:
+        raise leave.Unread(f"Claude Code's plugin list could not be read ({type(e).__name__}):\n  {leave._short(registry)}")
+    plugins = d.get("plugins", {}) if isinstance(d, dict) else None
+    if not isinstance(plugins, dict):
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no object of plugins):\n  {leave._short(registry)}")
+    entries = plugins.get(plugin) or []
+    if not isinstance(entries, list):
+        raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}):\n  {leave._short(registry)}")
     return any(isinstance(e, dict) and e.get("scope") == "local"
                and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder) for e in entries)
 
 
 def check(folder, home=None, plugin=PLUGIN, sessions=None):
     """The refusals of the folder mode, step 1. Returns (folder, settings text or None, settings dict)."""
-    if not os.path.isdir(folder):
+    if leave.unusual(plugin):                             # P96: never into the record, a command or a printed line
+        raise Refused("--plugin takes a plugin as Claude Code names it: name@catalog, of letters, digits, '.', '_'\n"
+                      "and '-'. That is not what was given.\nNothing changed.")
+    try:
+        is_folder = stat.S_ISDIR(os.stat(folder).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        is_folder = False
+    except OSError as e:                                  # P23: there, and out of reach: never "no such folder"
+        raise Refused(f"{Unusable(NO_FOLDER, folder, setup_mod.why(e))}\nNothing changed.")
+    if not is_folder:
         raise Refused(f"no such folder: {folder}")
     folder = os.path.realpath(folder)
     home = home or store.home()
     if folder == os.path.realpath(os.path.expanduser("~")):
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
-                      "Give the lane its own folder first.")
-    n = len(sessions if sessions is not None else sessions_in(folder))
+                      "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
+                          f"Pit Board's setup for one folder changed nothing: {leave.path_in(folder)} is your home "
+                          "folder, and the plugin set up there would reach every Claude Code session started from "
+                          "it. Give the lane its own folder first."])
+    try:
+        n = len(sessions if sessions is not None else sessions_in(folder))
+    except Uncounted as e:                                # P60: said, and a stop; short lines, none is cut
+        raise Refused(f"the Claude Code sessions in this folder could not be counted.\n  why: {e}\n"
+                      "That is never taken for \"no sessions\": local scope reaches every session in the folder.\n"
+                      "Nothing changed.")
     if n > 1:
         raise Refused(f"{n} Claude Code sessions run in {folder}.\nLocal scope would reach all of them. "
-                      "Give this lane its own folder first.")
+                      "Nothing changed.", tell=[            # P20: as above
+                          f"Pit Board's setup for one folder changed nothing: {n} Claude Code sessions run in "
+                          f"{leave.path_in(folder)}, and the plugin set up there would reach all of them. Give this "
+                          "lane its own folder first."])
     _, ls, rec = _paths(folder)
-    if os.path.exists(rec):
-        raise Refused(f"already set up here: {rec}\nUndo it first.")
-    text, d = _load(ls)
+    try:                                                  # P23: each read has its third answer, said as that
+        if _looked(rec, NO_RECORD, link=False):
+            raise Refused(f"already set up here: {rec}\nUndo it first.")
+        try:
+            to = leave.through_link(ls)                   # P144: a link's file, before the first write anywhere
+        except leave.LinkStop as e:
+            if e.found != leave.LINK_FOUND["absent"][0]:
+                raise
+        else:
+            if to != ls:                                  # P144: Claude Code's own install for one folder was seen
+                raise leave.LinkStop(ls, to, *leave.LINK_FOUND["folder"])   # not to write through a link
+        text, d = _load(ls)                               # P23's own refusal for a link to nothing stands
+    except Unusable as e:
+        raise Refused(f"{e}\nNothing changed.")
+    except leave.LinkStop as e:
+        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]) from None
     if "statusLine" in d:
         raise Refused("this folder sets its own statusLine; the wrapper wraps only the shared one.\nNothing changed.")
     if (d.get("enabledPlugins") or {}).get(plugin) is not None:
@@ -149,7 +309,26 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         setup_mod.wrapper_word(home)                    # P99 (a): refused here, before the record is written
     except ValueError as e:
         raise Refused(str(e))
+    try:
+        _home_made(home)                                  # P23: asked here, before the first write anywhere
+    except Unusable as e:
+        raise Refused(f"{e}\nNothing changed.")
+    named = leave.other_config()
+    if named:                                             # P56: claude plugin acts only on the list Pit Board reads
+        raise Refused(f"Claude Code here runs under another config folder: {leave._short(named)} "
+                      "(CLAUDE_CONFIG_DIR).\nPit Board does not work there in this version: it works with Claude "
+                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.")
     return folder, text, d
+
+
+def precheck(folder, home=None, plugin=PLUGIN, sessions=None):
+    """Every refusal of --apply, before the first write anywhere (Pit Board's home too): check()'s, and P106: a plugin
+    list that is there and cannot be read. Returns (the folder, whether the plugin is installed for it)."""
+    folder = check(folder, home, plugin, sessions)[0]
+    try:
+        return folder, installed_here(folder, plugin)
+    except leave.Unread as e:
+        raise Refused(f"{e}\nSetup cannot tell whether the plugin is installed for this folder.\nNothing changed.")
 
 
 def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
@@ -158,68 +337,155 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     folder, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
-             f"2. plugin {plugin}, local scope, this folder only",
-             "   already installed here: kept" if installed_here(folder, plugin) else "   claude plugin install --scope local"]
+             f"2. plugin {plugin}, local scope, this folder only"]
+    try:
+        if installed_here(folder, plugin):
+            lines.append("   already installed here: kept")
+        else:                                                # P109: what that install leaves outside the folder
+            gi = leave._short(leave.git_ignore())
+            exe = leave.claude_path()                        # P56: the claude it runs, named
+            lines += [f"   {leave._shell(exe)} plugin install --scope local" if exe else
+                      f"   claude plugin install --scope local: {leave.NO_CLAUDE}, so --apply stops at this step",
+                      f"   Claude Code's own install for one folder makes {gi}, or adds a line to it,",
+                      "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",
+                      "   Pit Board never edits or removes that file, and uninstall names it as kept."]
+    except leave.Unread as e:                                # P106: said in a line of its own, never "not installed"
+        lines += [f"   {ln}" for ln in str(e).split("\n")] + [   # P56: the path on a line of its own (G6.8)
+                  "   so setup cannot tell whether the plugin is installed here;",
+                  "   --apply changes nothing in this folder until that list can be read"]
     n = 3
-    if not (os.path.exists(os.path.join(home, "bin", "pitboard")) and os.path.exists(setup_mod.wrapper_path(home))):
+    if not _home_made(home):
         lines += [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
                   "(the user's own status line setting is not touched)"]
         n += 1
     lines += [f"{n}. folder status line: {ls}",
-              "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)"),
-              f"   the wrapper: {setup_mod.wrapper_path(home)}"]
+              "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
+    lines += [f"   the wrapper: {setup_mod.wrapper_path(home)}"]
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
     return lines
 
 
+def must_hear(folder, home=None, plugin=PLUGIN):
+    """P28: what a person must hear before setup for one folder changes anything, each line a fact that stands by
+    itself; the last names the way back for that folder, its command alone on a line of its own."""
+    home = home or store.home()
+    folder = os.path.realpath(folder)
+    here = installed_here(folder, plugin)
+    lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
+             + ("the plugin is already installed for that folder, and" if here else
+                "Claude Code installs the plugin for that folder, and")
+             + " the folder's own settings file gets Pit Board's status line."]
+    if not here:                                             # P109
+        lines.append(f"Claude Code's own install makes {leave.path_in(leave.git_ignore())}, or adds a line to it, so "
+                     "that git does not list the folder's settings file. Pit Board never edits or removes that file.")
+    if not _home_made(home):
+        lines.append(f"Pit Board's own files go in {leave.path_in(home)}; your account's own status line setting "
+                     "is not touched.")
+    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
+    return lines + ["The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
+                    f"{copy} uninstall --folder {shlex.quote(folder)} --apply"]
+
+
 def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError (undone)."""
     home = home or store.home()
-    folder, text, d = check(folder, home, plugin, sessions)
+    folder, here = precheck(folder, home, plugin, sessions)
+    _, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
+    gi = leave.git_ignore()                                  # P109: whether it was there before, kept in the record
+    try:
+        gi_before = _there(gi)
+    except OSError:                                          # P23: it could not be seen: null, never "was not there"
+        gi_before = None
     os.makedirs(cd, exist_ok=True)
     _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "claude_dir_existed": had, "home": home},
-                                  indent=1) + "\n")
+                                   "settings_local_before": text, "claude_dir_existed": had, "home": home,
+                                   "git_ignore": {"path": gi, "was_there": gi_before},
+                                   "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
     out = []
     try:
-        if installed_here(folder, plugin):
+        if here:
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
             if not ok:
                 raise RuntimeError(f"claude plugin install failed\n{tail}")
+            try:                                             # P56: read what it did (C13); go on only on "as set"
+                listed = installed_here(folder, plugin)
+            except leave.Unread as e:                        # P106's own stop for that list, and undone
+                raise RuntimeError(f"claude plugin install ended without an error\n{e}\n"
+                                   "Setup cannot tell whether the plugin is installed for this folder.")
+            if not listed:                                   # the person's own read is the one step
+                e = RuntimeError("claude plugin install ended without an error\n"
+                                 "  Claude Code's plugin list, read after, does not name it for this folder\n"
+                                 f"  the list: {leave._short(_registry_path())}")
+                e.tell = ["Pit Board's setup for this folder was undone and the folder's settings were put back. "
+                          "Claude Code's install ended without an error, but its plugin list, read after, does not "
+                          "name Pit Board for this folder, so what Claude Code did with the install is not known to "
+                          "Pit Board. To see what Claude Code has installed, run this in that folder:\n"
+                          "claude plugin list"]
+                raise e
             out.append(f"plugin {plugin}: installed for {folder} only")
-        if not (os.path.exists(os.path.join(home, "bin", "pitboard")) and os.path.exists(setup_mod.wrapper_path(home))):
+            if gi_before is False and os.path.lexists(gi):   # P109: said when it is true, as Claude Code's doing
+                out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",
+                        "folder makes it, so that git does not list .claude/settings.local.json. It is Claude",
+                        "Code's and yours; Pit Board never edits or removes it."]
+        if not _home_made(home):
             items = setup_mod.plan_minimal(home=home, root=root, setting=False)
             setup_mod.apply(items)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
-        _, now = _load(ls)
+        try:
+            _, now = _load(ls)
+        except Unusable as e:                                # P23: a file that cannot be read is never written over
+            raise RuntimeError("the folder's settings could not be read after the install\n" + str(e).split("\n", 1)[1])
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
             now.setdefault("env", {})["PITBOARD_HOME"] = home
-        _write_atomic(ls, json.dumps(now, indent=2) + "\n")
+        leave.write_settings(ls, json.dumps(now, indent=2) + "\n", leave.mode_of(ls))   # P26: its mode kept
         if setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is not True:   # P99 (b): said only after the read
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         out.append(f"folder status line: {ls}")
     except Exception as e:
-        undo(folder, run=run)
+        try:
+            undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
+        except NoUndo:                             # P23: said below as NOT undone, with the one next step
+            pass
         first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
-        raise RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
+        try:
+            left = _there(rec)
+        except OSError:
+            left = True
+        if left:                                   # P23: "undone" is said only when the folder was put back
+            copy = os.path.join(home, "bin", "pitboard")
+            raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+                "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
+                f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+                f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo could not put "
+                f"that folder's settings back. Put right what stops {leave.path_in(ls)} or its record, "
+                f"{leave.path_in(rec)}, being read, then run:\n"
+                f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
+                f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
+        undone = RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
+        undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
+        raise undone
     setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
     return out
 
 
-def undo(folder, run=None, envhome=None):
+def undo(folder, run=None, envhome=None, by_setup=False):
     """Uninstall the plugin from the folder and put its settings back: G18.3's `uninstall --folder DIR`, which
-    is leave.folder_undo. Returns the lines to print; raises Refused when the folder has no readable record."""
+    is leave.folder_undo. Returns the lines to print; raises Refused when the folder has no record, and NoUndo (a
+    Refused) when its record is there and could not be read (P23)."""
+    rec = _paths(os.path.realpath(folder))[2]
     try:
-        lines, _ = leave.folder_undo(folder, run=run, envhome=envhome or store.home())
-    except (leave.NoRecord, leave.Unread) as e:
-        raise Refused(f"no readable record at {_paths(os.path.realpath(folder))[2]}: setup --folder did not set up "
-                      f"here ({e})")
+        lines, _ = leave.folder_undo(folder, run=run, envhome=envhome or store.home(), by_setup=by_setup)
+    except leave.NoRecord as e:
+        raise Refused(f"no readable record at {rec}: setup --folder did not set up here ({e})")
+    except leave.Unread as e:
+        why = str(e)
+        raise NoUndo(str(Unusable(NO_UNDO, rec, why[len(rec) + 1:] if why.startswith(rec + " ") else why)))
     return lines

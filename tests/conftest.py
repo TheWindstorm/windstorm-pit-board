@@ -17,6 +17,18 @@ test takes the hook out only in its own planted copy of this file, and a test ho
 setting.
 Not seen by the hook: a read that only stats a path (no audit event), and what a child does by itself (parts 1 and 2
 are for those).
+
+The umask (P116). Before anything imports the tool, the whole run gets the umask the launcher gives every command (022
+added to that of the shell that started the run), so a test that calls a command in its own process, past the launcher,
+sees the modes a real run makes. A test that leaves the process umask changed fails in its own result, and the umask
+is put back for the next one; a fixture that leaves it changed is an error at its test's teardown. The gate test is
+tests/test_g20_3_p116_umask.py.
+
+The width and the temp path. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never
+widens a test's output (a test that wants a width sets its own). The run's temporary folders sit under a short base
+of the suite's own (the temp folder when its path is short, else /tmp, else the temp folder), so a line a test holds
+to a width is not cut by a long temp path. A run given --basetemp keeps it; when a test fails and the base is longer
+than SHORT_BASE characters, its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
 import shutil
@@ -28,6 +40,8 @@ import tempfile
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_RUN_UMASK = os.umask(0) | 0o022                       # P116: the launcher's first act, for the whole run
+os.umask(_RUN_UMASK)
 try:
     import pwd
     REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
@@ -43,6 +57,17 @@ for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "
     os.environ.pop(_k, None)
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
+SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for
+
+
+def _short_root():
+    """The temp folder when its real path is short, else /tmp when it can be written, else the temp folder."""
+    tmp = os.path.realpath(tempfile.gettempdir())
+    if len(tmp) + 13 <= SHORT_BASE or not os.path.isdir("/tmp") or not os.access("/tmp", os.W_OK | os.X_OK):
+        return tmp
+    return os.path.realpath("/tmp")
+
+
 _SYSTEM = ("claude", "tmux", "crontab", "systemctl", "loginctl", "launchctl")
 _STUBS = os.path.join(_SESSION_TMP, "stubs")
 os.makedirs(_STUBS)
@@ -87,7 +112,18 @@ _ALLOWED = sorted({r for r in map(os.path.realpath, [ROOT, _SESSION_TMP] + [p fo
                    if r != REAL_HOME and not REAL_HOME.startswith(r + os.sep)
                    and not any(k == r or k.startswith(r + os.sep) for k in _KEPT)})
 _TEMP = sorted({os.path.realpath(tempfile.gettempdir()), "/tmp", os.path.realpath("/tmp"), _SESSION_TMP})
-_seen = {"test": None, "hits": []}
+_seen = {"test": None, "hits": [], "umask": None}
+
+
+def _umask_now():
+    m = os.umask(0)
+    os.umask(m)
+    return m
+
+
+def _umask_says(found, left):
+    return (f"P116: this test left the process umask changed: it found {oct(found)} and left {oct(left)} "
+            "(put back for the next test)")
 
 
 def _under(p, roots):
@@ -135,13 +171,54 @@ def _guard_says(hits):
             + "; ".join(hits[:5]) + (f"; and {len(hits) - 5} more" if len(hits) > 5 else ""))
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    """The short base: made here, before pytest's own temp folders are, unless the run was given --basetemp."""
+    if not config.option.basetemp:
+        config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
+        _seen["made_base"] = os.path.dirname(config.option.basetemp)
+
+
+@pytest.fixture(autouse=True)
+def _no_runners_width(monkeypatch):
+    monkeypatch.delenv("COLUMNS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_machines_claude(monkeypatch):
+    """P58: which programs the machine has in its system places, and whether the suite runs inside a Claude Code
+    session, are never a test's input (P51)."""
+    for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        import pitboard.leave
+    except ModuleNotFoundError:                               # a planted folder of a nested run holds no Pit Board
+        return
+    monkeypatch.setattr(pitboard.leave, "SYSTEM_PLACES", ())
+
+
 @pytest.fixture(autouse=True)
 def _own_home_only(request):
-    _seen.update(test=request.node.nodeid, hits=[])
+    _seen.update(test=request.node.nodeid, hits=[], umask=None)
+    found = _umask_now()
     yield
     hits, _seen["test"] = _seen["hits"], None
+    left = _umask_now()
+    if left != found:                                   # a fixture put back another umask than it found
+        os.umask(found)
+        pytest.fail(_umask_says(found, left), pytrace=False)
     if hits:
         pytest.fail(_guard_says(hits), pytrace=False)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    before = _umask_now()                               # after the fixtures: one of them may set its own, and undo it
+    yield
+    left = _umask_now()
+    if left != before:
+        os.umask(before)
+        _seen["umask"] = (before, left)
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -151,10 +228,22 @@ def pytest_runtest_makereport(item, call):
     if call.when == "call" and _seen["hits"] and rep.passed:
         rep.outcome, rep.longrepr = "failed", _guard_says(_seen["hits"])
         _seen["hits"] = []                              # said once, in the test's own result
+    if rep.failed and call.when == "call":
+        base = os.path.realpath(str(item.config.option.basetemp or ""))
+        if len(base) > SHORT_BASE:
+            rep.sections.append(("the temp path", f"this run's base temp path is {len(base)} characters long, over "
+                                 f"the {SHORT_BASE} the suite is written for: a line held to a width may be cut by "
+                                 "the path alone"))
+    if call.when == "call" and _seen["umask"]:
+        if rep.passed:
+            rep.outcome, rep.longrepr = "failed", _umask_says(*_seen["umask"])
+        _seen["umask"] = None
 
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)
+    if _seen.get("made_base"):
+        shutil.rmtree(_seen["made_base"], ignore_errors=True)
 
 
 if ROOT not in sys.path:

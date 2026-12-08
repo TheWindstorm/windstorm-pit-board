@@ -29,6 +29,10 @@ def test_made():
 GREEN = "def test_made():\n    assert True\n"
 ENDS_EARLY = "import os\ndef test_made():\n    os._exit(0)\n"
 NEVER = "v9.9.9 is already at the origin, and a release tag is never moved or remade"
+READS_THE_WORD = '''import os
+def test_made():
+    assert os.environ.get("PITBOARD_RELEASE_TAG") == "v9.9.9", ("the word in the suite's run", os.environ.get("PITBOARD_RELEASE_TAG"))
+'''
 
 
 class Made:
@@ -146,3 +150,15 @@ def test_G21_1_P138_a_version_label_that_is_no_version_pushes_no_tag(tmp_path):
     rc, said = m.step("--push")
     assert rc == 1 and "REFUSED" in said and m.tags_at_origin() == [] and "passed" not in said, said
     assert not os.listdir(tmp_path / "t")
+
+
+@pytest.mark.parametrize("before", [None, "v1.2.3", ""])
+def test_G21_1_P138_the_suite_in_the_clone_runs_with_the_word_set_to_the_tag_the_step_made(tmp_path, before):
+    """Row P100: the release step says the tag it expects. The suite's run in the clone has PITBOARD_RELEASE_TAG set
+    to the tag made there, whatever the step's own environment held, so the release checks read that tag by name."""
+    m = Made(tmp_path, READS_THE_WORD)
+    if before is not None:
+        m.env["PITBOARD_RELEASE_TAG"] = before
+    rc, said = m.step()
+    faults = m.faults(rc, said, 0, pushed=False)
+    assert not faults and "1 passed" in said and "REFUSED" not in said, (faults, said)

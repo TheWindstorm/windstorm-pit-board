@@ -50,7 +50,8 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "PITBOARD_LAUNCH_NS", "PITBOARD_WRAPPER_SID",
               "PITBOARD_WRAPPER_NAME"):
         monkeypatch.delenv(k, raising=False)
-    old = os.umask(os.umask(0) | 0o022)
+    old = os.umask(0)                                 # P116: put back what was found, not 0
+    os.umask(old | 0o022)
     assert run("setup", "--minimal", "--apply")[0] == 0
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -508,8 +509,8 @@ def test_G10_5_P54_rule2_the_persons_status_script_gets_the_environment_and_inpu
                               capture_output=True, env=env, timeout=30).stdout.decode()
 
     for _ in range(3):                                               # Pit Board run, then the quiet road
-        text = again_while_cut(one, lambda t: " ask · oldest " in t) if asks else one()   # P142: a cut is made again
-        assert (" ask · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
+        text = again_while_cut(one, lambda t: " ask (word) · oldest " in t) if asks else one()   # P142: a cut is made again
+        assert (" ask (word) · oldest " in text) == bool(asks)                      # Pit Board's segment, then the person's
         got = json.loads(text[text.index("{"):])
         want = json.loads(direct)
         assert got["n"] == want["n"] == len(data)

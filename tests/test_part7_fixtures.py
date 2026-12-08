@@ -9,7 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.join(HERE, "fixtures", "hooks")
 # G20.2 / G7.0 layout: tests/fixtures/hooks/<hook name>/<variant>.json. Folders for events
-# Pit Board has no hook for (notification, session-end) are evidence for Part 7 only.
+# Pit Board has no hook for (notification) are evidence for Part 7 only; session-end has one since P31.
 FOLDER = {"SessionStart": "session-start", "UserPromptSubmit": "user-prompt-submit",
           "PreToolUse": "pre-tool-use", "PostToolUse": "post-tool-use",
           "PermissionRequest": "permission-request", "Stop": "stop", "CwdChanged": "cwd-changed",

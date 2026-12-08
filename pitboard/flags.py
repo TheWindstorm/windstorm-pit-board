@@ -89,8 +89,14 @@ def _deadline_key(a):
 
 
 def sort_asks(asks, order="severity", now=None, **kw):
-    """G5.4 sort orders: severity, deadline, age, lane."""
+    """G5.4 sort orders: stopped (P94: what the board, the page and the reminder use), severity, deadline, age,
+    lane. "stopped": by what is stopped (all of the lane's work, then one named piece or not said, then nothing
+    yet); inside a level an ask that is urgent or due within the urgent hours stands first, then the longest
+    waiting. A deadline shows its flag and moves no ask to another level."""
     asks = list(asks)
+    if order == "stopped":
+        return sorted(asks, key=lambda a: (contract.LEVEL[contract.stopped(a)],
+                                           0 if flag(a, now, **kw) == BLINK_RED else 1, a.get("asked_at") or ""))
     if order == "severity":
         return sorted(asks, key=lambda a: (RANK[flag(a, now, **kw)], _deadline_key(a), a.get("asked_at") or ""))
     if order == "deadline":

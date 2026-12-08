@@ -2,14 +2,16 @@ name: tests
 on:
   push:
     branches: [main, "release-*"]
+    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
 # Family rule 17 (2026-11-23): GitHub gives the account a few Mac runners for all its repositories together. A newer
 # push to a pull request cancels that pull request's older runs; a push to main or a release branch is never cancelled
-# (each push is its own group).
+# (each push is its own group). P141: a release tag's push (v*) runs the same jobs as main's push; its group names
+# the pushed ref beside the commit, so a tag's push and main's push on one commit never wait on or cancel each other.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-push-{1}', github.workflow, github.sha) }}
+  group: ${{ github.event_name == 'pull_request' && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('{0}-push-{1}-{2}', github.workflow, github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Every run step uses bash with pipefail, so a command piped into another can never hide a failure.
 defaults:
