@@ -2471,7 +2471,7 @@
    "promise": "Only the operator's own prompt is the operator's word: in a session with no person in it (P201's facts), a prompt is never taken as an approval or a decline and never blocked or swallowed for the board; it reaches the agent as written. The README says who the operator is and that a person writing through a chat app is not, in one line. A test sends each of the hook's own phrases as a gateway's prompt and reads that nothing was recorded or blocked.",
    "test": "test_G7_P202_a_prompt_with_no_person_at_the_terminal_is_never_the_operators_word",
    "proven": "",
-   "issue": ""
+   "issue": 383
   },
   {
    "id": "P203",
