@@ -211,10 +211,12 @@ def test_G21_4_P56_uninstall_of_a_folder_under_another_config_folder_runs_no_cla
     run, census = Run(home), leave.Census(apply)
     leave.folder_undo(str(lane), run=run, census=census, apply=apply)
     kept = [r for r in rows(census) if r.startswith("kept: plugin ")]
-    # P216: on Windows pushd, then claude's uninstall, one chained line in each shell (the rule in winform.py)
-    by_hand = (W.said([["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]])
+    # P169: the line runs claude without CLAUDE_CONFIG_DIR (its run in each shell: test_g18_1_p169_...)
+    by_hand = ("In PowerShell:\n$pitboardKept = $env:CLAUDE_CONFIG_DIR; try { Remove-Item Env:CLAUDE_CONFIG_DIR; "
                if os.name == "nt" else "cd ")
     assert run.calls == [] and len(kept) == 1 and "run it yourself:\n" + by_hand in kept[0], rows(census)
+    if os.name != "nt":
+        assert f"&& env -u CLAUDE_CONFIG_DIR claude plugin uninstall {PLUGIN} --scope local" in kept[0], kept
     assert "CLAUDE_CONFIG_DIR" in " ".join(rows(census)) and "failed" not in " ".join(rows(census))
     if apply:                                         # the folder's settings still go back (there were none)
         assert not (lane / ".claude" / "settings.local.json").exists()
@@ -240,7 +242,8 @@ def test_G21_4_P56_the_whole_uninstall_under_another_config_folder_runs_no_claud
     _, _, census, _ = leave.uninstall(apply=apply, run=run)
     kept = [r for r in rows(census) if r.startswith(f"kept: plugin {PLUGIN} (user scope)")]
     assert run.calls == [] and len(kept) == 1 and "CLAUDE_CONFIG_DIR" in kept[0], rows(census)
-    assert f"run it yourself:\nclaude plugin uninstall {PLUGIN} --scope user" in kept[0]
+    assert (f"run it yourself:\nenv -u CLAUDE_CONFIG_DIR claude plugin uninstall {PLUGIN} --scope user" in kept[0]
+            if os.name != "nt" else "Remove-Item Env:CLAUDE_CONFIG_DIR" in kept[0]), kept    # P169
 
 
 def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world):

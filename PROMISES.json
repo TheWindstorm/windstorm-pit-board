@@ -2131,7 +2131,8 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-01 on a stock Linux guest, Claude Code 2.1.332, in a rehearsal: in a shell that points Claude Code at another config folder, Pit Board's uninstall for the whole account ran no Claude Code command, said so, and printed the line that takes the plugin off Claude Code's list in its usual config folder. Typed as printed in that same shell, Claude Code said the plugin was not found in its installed plugins and changed nothing. Typed where Claude Code uses its usual config folder, the same line ended without an error and the plugin was gone from the list.",
    "promise": "The line that takes the plugin off Claude Code's list works where the person types it, or the block says where to type it. A test types the printed line in a shell where Claude Code is pointed at another config folder.",
-   "test": "",
+   "test": "test_G18_1_P169_the_plugin_line_typed_where_another_config_folder_is_set_takes_the_plugin_off_homes_list",
+   "test_on": {"win32": "test_G18_1_P169_on_windows_each_shell_types_its_line_and_takes_the_plugin_off_homes_list"},
    "proven": "",
    "issue": 242
   },

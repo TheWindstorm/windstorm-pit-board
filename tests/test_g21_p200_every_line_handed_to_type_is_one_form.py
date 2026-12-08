@@ -338,10 +338,16 @@ def test_G21_P200_the_folder_road_hands_no_claudes_step_whole(monkeypatch, tmp_p
 
 
 def test_G21_P200_on_windows_claude_codes_config_folder_line_is_the_builders(win, monkeypatch):
-    """leave.py:2209: with CLAUDE_CONFIG_DIR set, claude is not run and the line is handed. The same text in every
-    shell while the names are plain (unusual() keeps an odd name out); held so a change cannot leave the builder."""
-    step = W.said([["claude", "plugin", "uninstall", PLUGIN, "--scope", "user"]])
-    assert "\n" not in step and step == f"claude plugin uninstall {PLUGIN} --scope user"
+    """With CLAUDE_CONFIG_DIR set, claude is not run and the line is handed by the builder, run without that
+    variable while the window keeps its own (P169, ruled 2026-12-08): each shell under its own name, PowerShell first.
+    Each form's run in its shell: test_g18_1_p169_the_plugin_line_under_another_config_folder.py."""
+    step = L.Steps([["claude", "plugin", "uninstall", PLUGIN, "--scope", "user"]], "CLAUDE_CONFIG_DIR")
+    own = f"claude plugin uninstall {PLUGIN} --scope user"
+    assert step.split("\n") == [
+        W.PS_LABEL, f"$pitboardKept = $env:CLAUDE_CONFIG_DIR; try {{ Remove-Item Env:CLAUDE_CONFIG_DIR; {own} }} "
+                    "finally { $env:CLAUDE_CONFIG_DIR = $pitboardKept }",
+        W.CMD_LABEL, f'cmd /c "set CLAUDE_CONFIG_DIR=& {own}"',
+        W.BASH_LABEL, f"env -u CLAUDE_CONFIG_DIR {own}"], step
 
 
 # ------------------------------------------------------------------ the README (the owner's ruling A, C)

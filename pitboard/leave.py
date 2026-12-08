@@ -1390,6 +1390,10 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     by_hand = person_step(f"cd {_shell(folder)} && {plugin_cmd}",                          # P216
                           [["pushd", os.path.abspath(folder)], ["claude", "plugin", "uninstall", plugin, "--scope", "local"]])
     named = other_config()                                    # P56: claude is not run; said as that, in both runs
+    if named:                                                 # P169: the line works in the shell that set it
+        by_hand = person_step(f"cd {_shell(folder)} && {unconfigured(plugin_cmd)}",
+                              [["pushd", os.path.abspath(folder)], ["claude", "plugin", "uninstall", plugin, "--scope",
+                                                                    "local"]], clear="CLAUDE_CONFIG_DIR")
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
         not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
@@ -2367,9 +2371,11 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                         f"settings; to take it off there:{step if os.name != 'nt' else chr(10) + step}")
             continue
         named = other_config()                                # P56: claude is not run; said as that
-        if named:
+        if named:                                             # P169: the line works in the shell that set it
+            step = person_step(unconfigured(cmd), [["claude", "plugin", "uninstall", name, "--scope", scope or "user"]],
+                               clear="CLAUDE_CONFIG_DIR")
             census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run it yourself:"
-                        f"\n{cmd}", INCOMPLETE)
+                        f"\n{step}", INCOMPLETE)
             continue
         if not apply:
             exe = claude_path()                               # P56: the claude it runs, named
@@ -2526,7 +2532,7 @@ def _ps_chain(lines):
     return out
 
 
-def _win_steps(cmds):
+def _win_steps(cmds, clear=None):
     """P184, P216: a step on Windows, each program by its full path, no VAR= prefix. A step of more than one command
     is ONE line in each shell, each command after the first run only when the one before ended well (a paste of the
     whole never takes the home off after the plugin's uninstall failed, nor runs claude after a failed pushd):
@@ -2534,17 +2540,27 @@ def _win_steps(cmds):
     shell it is for, each set under its shell's name, PowerShell's first (what Windows Terminal opens): then Command
     Prompt and Git Bash together, or each on its own where a word needs Git Bash's own form, or Git Bash alone with
     one sentence where a word holds a % or a ". Where the line is the same in every shell, it is given once,
-    unlabelled."""
+    unlabelled.
+    P169: clear names a variable the step runs without (CLAUDE_CONFIG_DIR), and the window keeps its own value:
+    PowerShell keeps it, takes it out and puts it back in a finally (so a stop part-way still puts it back); Command
+    Prompt runs the step in a child
+    (cmd /c), whose change ends with it; Git Bash runs each program but pushd under env -u. Each shell is then said
+    under its own name."""
     cmds = [[str(w) for w in c] for c in cmds]
-    ps, cmd, bash = ([f(c) for c in cmds] for f in (_ps_line, _cmd_line, _bash_line))
+    ps, cmd = ([f(c) for c in cmds] for f in (_ps_line, _cmd_line))
+    bash = [_bash_line((["env", "-u", clear] if clear and c[0] not in ("pushd", "cd") else []) + c) for c in cmds]
     ps, cmd, bash = [_ps_chain(ps)], [" && ".join(cmd)], [" && ".join(bash)]
+    if clear:
+        ps = [f"$pitboardKept = $env:{clear}; try {{ Remove-Item Env:{clear}; {ps[0]} }} "
+              f"finally {{ $env:{clear} = $pitboardKept }}"]
+        cmd = [f'cmd /c "set {clear}=& {cmd[0]}"']
     if ps == cmd == bash:
         return "\n".join(ps)
     quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)]
     out = ["In PowerShell:"] + ps
     if any("%" in w or '"' in w for w in quoted):
         return "\n".join(out + ["In Git Bash:"] + bash + [NO_CMD_LINE])
-    if any(_BASH_OWN.search(w) for w in quoted):
+    if clear or any(_BASH_OWN.search(w) for w in quoted):
         return "\n".join(out + ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash)
     return "\n".join(out + ["In Command Prompt or Git Bash:"] + cmd)
 
@@ -2581,20 +2597,27 @@ def indented(text, pad):
 class Steps(str):
     """P216: a person's step on Windows: its text is what _win_steps gives for its commands, which it keeps (cmds),
     so a step that has more to do after it is said again whole (then), never with words added to its last line."""
-    def __new__(cls, cmds):
+    def __new__(cls, cmds, clear=None):
         cmds = [[str(w) for w in c] for c in cmds]
-        made = str.__new__(cls, _win_steps(cmds))
-        made.cmds = cmds
+        made = str.__new__(cls, _win_steps(cmds, clear))
+        made.cmds, made.clear = cmds, clear
         return made
 
     def then(self, *more):
-        return Steps(self.cmds + [list(c) for c in more])
+        return Steps(self.cmds + [list(c) for c in more], self.clear)
 
 
-def person_step(posix, cmds):
+def person_step(posix, cmds, clear=None):
     """P216: the one builder of a line a person runs in their own terminal: on Linux and macOS the line as it was
-    (posix), on Windows the commands (argument lists) in each shell's own form (Steps)."""
-    return Steps(cmds) if os.name == "nt" else posix
+    (posix), on Windows the commands (argument lists) in each shell's own form (Steps). P169: clear, a variable the
+    step runs without (on Linux and macOS posix says it with env -u)."""
+    return Steps(cmds, clear) if os.name == "nt" else posix
+
+
+def unconfigured(posix_cmd):
+    """P169: a claude line run without CLAUDE_CONFIG_DIR, so it acts on the list Pit Board reads (HOME/.claude), and
+    the shell keeps its own value."""
+    return f"env -u CLAUDE_CONFIG_DIR {posix_cmd}"
 
 
 STEP_LEAD = " · run in PowerShell: "                        # P200 (ruling B): the status line's step on Windows
