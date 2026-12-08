@@ -1172,10 +1172,18 @@ def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person
     assert code == L.INCOMPLETE and st.read_text() == MINE_TEXT                       # the status line is back
     assert native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte)") in rows
     line = [r for r in rows if r.startswith("  kept: plugin windstorm-pit-board@thewindstorm (user scope)")]
+    # the copy to run again, inside the sentence: its launcher under ~ on Linux and macOS; on Windows (P184) the step
+    # itself where one line runs in every shell, else Python and the copy's launch.py said in words, each by its full
+    # path (a line for two shells does not fit in a sentence)
+    again = "~/.pitboard/bin/pitboard"
+    if os.name == "nt":
+        argv = [sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py")]
+        one = W.said([argv])
+        again = one if "\n" not in one else f"Python ({argv[0]}) on {argv[2]}, with"
     assert line == ["  kept: plugin windstorm-pit-board@thewindstorm (user scope) (The claude command was not found on the "
                     "PATH, so Claude Code's own entry for the plugin stays; your status line is already back, and Pit "
                     "Board's files stay where the line below says. If Claude Code is still on this account, put its "
-                    "claude command on the PATH and run ~/.pitboard/bin/pitboard uninstall --apply again. If Claude Code "
+                    f"claude command on the PATH and run {again} uninstall --apply again. If Claude Code "
                     "is gone, nothing of Pit Board runs any more)"], rows
     assert "run yourself: claude plugin uninstall" not in out.getvalue()
     assert any(r.startswith(native("  kept: Pit Board's files in ~/.pitboard (a step above was not finished")) for r in rows)

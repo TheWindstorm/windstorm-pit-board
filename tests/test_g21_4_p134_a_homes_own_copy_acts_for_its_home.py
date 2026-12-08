@@ -24,11 +24,13 @@ import tempfile
 
 import pytest
 
+from claude_list import CLAUDE
 from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
 from pitboard import __version__, folder as F, leave as L
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
 from told import step_line
+import winform
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "windstorm-pit-board@thewindstorm"
@@ -173,16 +175,25 @@ def test_G21_4_P134_and_P58_where_claude_was_not_found_the_sentence_names_a_copy
     def line_of(w):
         monkeypatch.setenv("PATH", NO_CLAUDE_PATH)           # no `claude` here: the leave says the one step there is
         (w.home / ".local" / "bin").mkdir(parents=True, exist_ok=True)
-        os.symlink(w.home / "nowhere", w.home / ".local" / "bin" / "claude")    # P58: and it cannot be told that it is not
+        os.symlink(w.home / "nowhere", w.home / ".local" / "bin" / CLAUDE)    # P58: and it cannot be told that it is not
         code, said = run("uninstall", "--apply")
-        found = re.search(r"put its claude command on the PATH and run (\S+) uninstall --apply ", " ".join(said.split()))
-        assert code == L.INCOMPLETE and found, (code, said)
-        copy = os.path.expanduser(found.group(1))
+        flat = " ".join(said.split())
+        if os.name == "nt":       # P184: Python and the copy's launch.py in words, each by its full path (a line for
+            found = re.search(r"put its claude command on the PATH and run Python \((.+?)\) on (.+?), with uninstall "
+                              r"--apply ", flat)                          # two shells does not fit in a sentence)
+            assert code == L.INCOMPLETE and found, (code, said)
+            copy, shown = found.group(2), found.group(2)
+            line = winform.bash([found.group(1), "-I", copy, "uninstall", "--apply"])   # sh takes Git Bash's form
+        else:
+            found = re.search(r"put its claude command on the PATH and run (\S+) uninstall --apply ", flat)
+            assert code == L.INCOMPLETE and found, (code, said)
+            shown = found.group(1)
+            copy, line = os.path.expanduser(shown), shown + " uninstall --apply"
         if not os.path.isfile(copy):
-            named.append(f"the sentence names {found.group(1)}, and no such copy is there")
+            named.append(f"the sentence names {shown}, and no such copy is there")
         elif os.path.dirname(os.path.dirname(copy)) != str(w.other):
-            named.append(f"the sentence names {found.group(1)}, not the copy of the home uninstall acted for")
-        return found.group(1) + " uninstall --apply"
+            named.append(f"the sentence names {shown}, not the copy of the home uninstall acted for")
+        return line
     named = []
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of)
     faults = named + faults
