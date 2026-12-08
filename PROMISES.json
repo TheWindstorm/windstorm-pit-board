@@ -2966,6 +2966,31 @@
    "test": "test_G21_14_P242_a_join_after_every_leg_needs_each_built_row_passed_on_one_leg",
    "proven": "",
    "issue": 375
+  },
+  {
+   "id": "P241",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, read by whole test name on the Windows CI legs after a cure to the look for a link that leads nowhere: 37 of P58's \"could not be read is never not here\" worlds stay red on Windows, the same 37 on both Windows legs, and none of them for that cure's cause. Read from each failure's assert and each world's code, they are of six kinds: a world that plants Claude Code's program under its Linux and macOS name, which is not its name on Windows; a world that shuts a folder or makes a file that is no program with mode bits, which Windows does not have; a world that removes the folder a process stands in, which Windows does not allow; a test that expects the Linux and macOS form of a line where Windows shows its own two-shell form; a stand-in claude command that is a shell script, which is no command on Windows; and one sentence that names a full path where a path under the home is shortened to ~ everywhere else (its cause traced on its own first).",
+   "promise": "P58's promise, that a place that could not be read is never taken as \"not here\", holds on Windows, shown by its own worlds built for Windows and passing there: Claude Code's program planted under its Windows name, a stand-in claude command that is a real Windows command, a folder a person cannot enter made with a real deny entry (taken off again, and that checked), a file that is no program made as one whose extension is not a program extension, and each line expected in the form that system shows the person, read from the code the person sees. A world that cannot exist on Windows is skipped there by a mark that says why in plain words, and counts only on the systems where it runs. A product fault one of these worlds shows gets its own row.",
+   "proof_needed": "CI read by whole test name on both Windows legs: the count of P58's Windows reds, from 37 down to 0, each world either passing or skipped by a mark that names why it cannot exist on Windows; nothing new red on any leg.",
+   "test": "",
+   "proven": "",
+   "issue": 373
+  },
+  {
+   "id": "P243",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-07, while building P58's worlds for Windows (P241): Windows has no run bit, and a file named claude.exe or claude.cmd is a program there by its name alone, so a file that is no program is made there as one whose name is not a program's name: a bare claude, the script for another shell that npm puts beside claude.cmd. The leave does not look at such a file at all, so with one at an install place or in a folder of the PATH, and no claude.exe or claude.cmd anywhere, it says Claude Code was not found on this account. P58 says a thing there that is not a program this account can run is never taken as \"not here\".",
+   "promise": "On Windows, a bare claude at a place the leave looks at (an install place or a folder of the PATH), with no claude.exe or claude.cmd found at any place, is said as there and not a program this account can run: the answer for a place that could not be read, never \"not found on this account\". It is never taken as Claude Code's program and never run (P197 stands): a claude.exe or claude.cmd found at any place is still the answer. A test plants the bare claude at an install place, and on the PATH, on Windows itself.",
+   "test": "test_G18_3_P243_on_windows_a_bare_claude_at_a_place_is_never_not_here",
+   "proven": "",
+   "issue": 380
   }
  ],
  "declined": [
