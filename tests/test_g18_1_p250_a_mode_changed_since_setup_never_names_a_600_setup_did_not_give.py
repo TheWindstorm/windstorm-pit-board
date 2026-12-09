@@ -219,6 +219,30 @@ def test_G18_1_P250_a_read_only_temporary_file_of_ours_is_taken_away_too(tmp_pat
     assert sorted(p.name for p in tmp_path.iterdir()) == ["settings.json"]
 
 
+def test_G18_1_P250_a_folder_at_the_temporary_files_name_is_never_changed(tmp_path, monkeypatch):
+    """Seen on the macOS legs (CI run 48260126738, P65's and P87's tests): a folder stands at the temporary file's name,
+    and macOS refuses to delete a folder with PermissionError, as Windows does; the write bit was set on that folder
+    and its mode went from 755 to 600. Only a plain file of that name has its write bit set; anything else (a folder,
+    a link) is left exactly as it is and the refusal is raised. macOS's refusal stood in on every system."""
+    real_unlink = os.unlink
+
+    def as_macos(p, *a, **k):
+        if os.path.isdir(p) and not os.path.islink(p):
+            raise PermissionError(1, "Operation not permitted (planted)", str(p))
+        return real_unlink(p, *a, **k)
+
+    target = tmp_path / "settings.json"
+    target.write_text("theirs\n")
+    folder = tmp_path / f"settings.json.{os.getpid()}.tmp"
+    folder.mkdir()
+    os.chmod(folder, 0o755)
+    was = mode(folder)
+    monkeypatch.setattr(os, "unlink", as_macos)
+    with pytest.raises(OSError):
+        L.write_atomic(str(target), "ours\n", 0o600)
+    assert mode(folder) == was and folder.is_dir() and target.read_text() == "theirs\n"
+
+
 def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path):
     """Every system reads the words and the line the census gives where Windows' read-only mark is read as set (the
     mark stood in, each shell's form built as on Windows), and that a refusal with no mark keeps today's words."""

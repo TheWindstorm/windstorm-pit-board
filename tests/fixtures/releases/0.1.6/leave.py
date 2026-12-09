@@ -240,10 +240,13 @@ def _unlink_ours(tmp):
     """P250: a temporary file of this process taken away. It is written at the file's own mode, and on Windows a file
     with the read-only mark (mode 444) cannot be deleted: where the delete is refused, the file's own write bit is set
     (it is ours) and it is deleted once more. Elsewhere only the folder refuses a delete, and the second try is refused
-    as the first."""
+    as the first. Only a plain file of that name is changed: a folder or a link there (macOS and Windows refuse to
+    delete a folder with PermissionError too) is left exactly as it is, and the refusal is raised."""
     try:
         os.unlink(tmp)
     except PermissionError:
+        if not stat.S_ISREG(os.lstat(tmp).st_mode):
+            raise
         os.chmod(tmp, stat.S_IREAD | stat.S_IWRITE)
         os.unlink(tmp)
 
