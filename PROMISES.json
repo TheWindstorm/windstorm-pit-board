@@ -3046,6 +3046,10 @@
   {
    "heard": "2026-11-21, the M1 pilot: the pitboard command on the agent's PATH is the pilot marketplace's source folder, not the version folder the hooks run from.",
    "why": "Only a directory (local) marketplace has a source folder to put on PATH. In the pilot both copies were the same commit, and both go through the G21.4 launcher. M2a installs from the GitHub marketplace, and the first M2a lane checks which folder is on PATH there. If it differs from the hooks' folder, this becomes a row."
+  },
+  {
+   "heard": "2026-12-08, the skill's owner, after P232: the stable copy's refresh should rewrite a home file whose bytes differ from its version's own, checked against the version's sums, so that a home copy that cannot be loaded heals at the next session start and P232's fixed line loses its take-away step.",
+   "why": "Declined by the skill's owner's word, 2026-12-08, on a reading of the code and a test. The refresh already compares each home file's bytes with the installed version's own and writes the copy again when they differ: a home leave.py of readable wrong bytes (not Python, or Python without the words) is written again by one session start, and P232's fixed line gives no take-away for it (held by test_G10_4_P232_where_the_homes_leave_py_cannot_be_loaded_the_fixed_line_s_steps_taken_in_order_mend_it). The take-away step stands only where the path cannot be read, such as a folder in the file's place; there P23 (a file never replaced unseen) is the right rule, since a folder in that place may hold the person's things."
   }
  ]
 }

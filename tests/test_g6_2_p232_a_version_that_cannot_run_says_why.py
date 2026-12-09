@@ -115,10 +115,15 @@ def hook_entry(home, ver):
                           text=True, encoding="utf-8", env=env, timeout=60)
 
 
-@pytest.mark.parametrize("how", ["missing", "unloadable"])
+BYTES = {"not-python": (b"this is not python (\n", "SyntaxError"), "no-words": (b"x = 1\n", "KeyError")}
+
+
+@pytest.mark.parametrize("how", ["missing", "unloadable", "not-python", "no-words"])
 def test_G10_4_P232_where_the_homes_leave_py_cannot_be_loaded_the_fixed_line_s_steps_taken_in_order_mend_it(world, how):
     """The world the fixed line describes: no version runs (the listed folder is gone, P64) and the home's leave.py
-    is not there, or is there and cannot be loaded (a folder in its place). The line's steps, one by one in their
+    is not there, or is there and cannot be loaded (a folder in its place), or is a file that can be read and holds
+    the wrong bytes (not Python, or Python without the words): the refresh compares the home's bytes with the
+    version's own, so those are written again with no take-away. The line's steps, one by one in their
     printed order: take it away (where it is there), `claude plugin list` (here its stand-in puts the listed folder
     back, as Claude Code was seen to), then a session start through the real hook entry; the status line is then the
     one of a home with nothing wrong. Each step is shown needed: without it the copy is not mended."""
@@ -131,9 +136,12 @@ def test_G10_4_P232_where_the_homes_leave_py_cannot_be_loaded_the_fixed_line_s_s
     os.remove(leave)
     if how == "unloadable":
         leave.mkdir()                                         # there, and not a file that can be read
+    if how in BYTES:
+        leave.write_bytes(BYTES[how][0])                      # there, read, and not this version's
     r = by_copy(home, "status")
-    err = "FileNotFoundError" if how == "missing" else ("PermissionError" if os.name == "nt" else "IsADirectoryError")
-    first = "" if how == "missing" else f"take away {leave}, then "
+    err = ("FileNotFoundError" if how == "missing" else BYTES[how][1] if how in BYTES
+           else "PermissionError" if os.name == "nt" else "IsADirectoryError")
+    first = f"take away {leave}, then " if how == "unloadable" else ""
     want = (f"Pit Board's copy in {pb} is not whole ({leave} could not be loaded: {err}); nothing run · to put it "
             f"back, {first}run: claude plugin list, then start a new Claude Code session: its hooks write the copy again")
     faults = []
@@ -143,8 +151,9 @@ def test_G10_4_P232_where_the_homes_leave_py_cannot_be_loaded_the_fixed_line_s_s
     if (r.returncode, r.stdout, r.stderr) != (1, "", "pitboard: " + want + "\n"):
         faults.append(f"version: exit {r.returncode}, out {r.stdout!r}, err {r.stderr!r}")
     h = hook_entry(home, ver)                                 # a session start before the plugin list: nothing runs
-    if h.returncode != 0 or os.path.isfile(leave):
-        faults.append(f"a session start with no version folder: exit {h.returncode}; leave.py written: {os.path.isfile(leave)}")
+    written = leave.read_bytes() != BYTES[how][0] if how in BYTES else os.path.isfile(leave)
+    if h.returncode != 0 or written:
+        faults.append(f"a session start with no version folder: exit {h.returncode}; leave.py written: {written}")
     if how == "unloadable":                                   # the take-away is needed: without it nothing mends it
         os.rename(aside, ver)
         hook_entry(home, ver)
