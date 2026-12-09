@@ -140,6 +140,39 @@ def test_G18_1_P250_a_refused_write_leaves_no_file_of_uninstalls_beside_the_sett
     assert _leftovers(st) == [], out
 
 
+def test_G18_1_P250_a_temporary_file_of_ours_that_cannot_be_taken_away_is_named_never_silent(world, monkeypatch):
+    """The maintainer's ruling 2026-12-09: a cleanup that still fails is never silent. The rename onto the settings
+    file is refused and so is every delete of the temporary file beside it, both tries (planted). The census names that
+    file by its absolute path, with the error's name, as left by Pit Board, and the run does not say it left nothing."""
+    home, st = world
+    before = 0o666 if os.name == "nt" else 0o664
+    _set_up_then_another_key(home, st, before)
+    tmp = os.path.abspath(f"{st}.{os.getpid()}.tmp")
+    real_replace, real_unlink = os.replace, os.unlink
+
+    def refused(src, dst, *a, **k):
+        if os.path.abspath(str(dst)) == os.path.abspath(str(st)):
+            raise PermissionError(13, "Permission denied (planted)", str(dst))
+        return real_replace(src, dst, *a, **k)
+
+    def kept_on(p, *a, **k):
+        if os.path.abspath(str(p)) == tmp and os.path.exists(tmp):
+            raise PermissionError(13, "Permission denied (planted)", str(p))
+        return real_unlink(p, *a, **k)
+
+    monkeypatch.setattr(os, "replace", refused)
+    monkeypatch.setattr(os, "unlink", kept_on)
+    code, out, err = run("uninstall", "--apply")
+    monkeypatch.undo()
+    flat = " ".join(out.split())
+    assert code == L.INCOMPLETE, (out, err)
+    assert os.path.exists(tmp), out
+    assert (f"kept: {tmp} (Pit Board's own temporary file, left by Pit Board: deleting it was refused (PermissionError)"
+            in flat), out
+    assert "nothing of Pit Board is here" not in flat, out
+    assert L.LEFT_TMP == [], "a run's leftovers are said by that run once, never carried to the next"
+
+
 def test_G18_1_P250_write_atomic_takes_its_own_temporary_file_away_when_the_rename_is_refused(tmp_path, monkeypatch):
     target = tmp_path / "settings.json"
     target.write_text("theirs\n")
@@ -150,6 +183,34 @@ def test_G18_1_P250_write_atomic_takes_its_own_temporary_file_away_when_the_rena
     monkeypatch.setattr(os, "replace", refused)
     with pytest.raises(PermissionError):
         L.write_atomic(str(target), "ours\n", 0o600)
+    assert target.read_text() == "theirs\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["settings.json"]
+
+
+def test_G18_1_P250_a_read_only_temporary_file_of_ours_is_taken_away_too(tmp_path, monkeypatch):
+    """Seen on the Windows legs (CI run 48253581777): the temporary file is written at the file's own mode, 444, and
+    Windows refuses to delete a file with the read-only mark, so it stayed. Windows' refusal stood in on every system:
+    a delete is refused while the file's own write bit is off. Both deletes are ours: after a refused rename, and of a
+    leftover of this process id before the write."""
+    real_unlink = os.unlink
+
+    def as_windows(p, *a, **k):
+        if os.path.exists(p) and not os.stat(p).st_mode & stat.S_IWRITE:
+            raise PermissionError(13, "Access is denied (planted)", str(p))
+        return real_unlink(p, *a, **k)
+
+    def refused(src, dst, *a, **k):
+        raise PermissionError(13, "Access is denied (planted)", str(dst))
+
+    target = tmp_path / "settings.json"
+    target.write_text("theirs\n")
+    leftover = tmp_path / f"settings.json.{os.getpid()}.tmp"
+    leftover.write_text("an earlier run's\n")
+    os.chmod(leftover, 0o444)
+    monkeypatch.setattr(os, "unlink", as_windows)
+    monkeypatch.setattr(os, "replace", refused)
+    with pytest.raises(PermissionError):
+        L.write_atomic(str(target), "ours\n", 0o444)
     assert target.read_text() == "theirs\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["settings.json"]
 
@@ -172,7 +233,12 @@ def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path)
 @pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
 def test_G18_1_P250_on_windows_a_read_only_settings_file_is_named_and_its_line_clears_it(world, shell, tmp_path):
     from test_g18_3_p235_a_versions_entry_with_no_exe import _line_for, _shells, _typed
-    exe = _shells()[shell]
+    # by where each is installed: the made world's PATH holds stand-ins only, where shutil.which finds no PowerShell
+    # (CI run 48253581777)
+    root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or "C:\\Windows"
+    known = {"powershell": os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+             "pwsh": os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "PowerShell", "7", "pwsh.exe")}
+    exe = known[shell] if shell in known and os.path.isfile(known[shell]) else _shells()[shell]
     assert exe, f"{shell} is not on this Windows"
     home, st = world
     _set_up_then_another_key(home, st, 0o666)

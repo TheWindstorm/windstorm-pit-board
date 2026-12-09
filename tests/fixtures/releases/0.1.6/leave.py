@@ -236,11 +236,28 @@ def write_new(path, data, mode=0o600):
         raise
 
 
+def _unlink_ours(tmp):
+    """P250: a temporary file of this process taken away. It is written at the file's own mode, and on Windows a file
+    with the read-only mark (mode 444) cannot be deleted: where the delete is refused, the file's own write bit is set
+    (it is ours) and it is deleted once more. Elsewhere only the folder refuses a delete, and the second try is refused
+    as the first."""
+    try:
+        os.unlink(tmp)
+    except PermissionError:
+        os.chmod(tmp, stat.S_IREAD | stat.S_IWRITE)
+        os.unlink(tmp)
+
+
+# P250: a temporary file of Pit Board's own that write_atomic could not take away after both tries: (absolute path, the
+# error's name). Never silent: uninstall's census names each one, and a run starts with none of an earlier one's.
+LEFT_TMP = []
+
+
 def write_atomic(path, data, mode=0o600):
     """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename."""
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
-        os.unlink(tmp)                                   # one this process id left before: never reused
+        _unlink_ours(tmp)                                # one this process id left before: never reused
     except FileNotFoundError:
         pass
     write_new(tmp, data, mode)
@@ -248,9 +265,11 @@ def write_atomic(path, data, mode=0o600):
         os.replace(tmp, path)
     except BaseException:                                # P250: a refused rename leaves no file of ours beside it
         try:
-            os.unlink(tmp)
-        except OSError:
+            _unlink_ours(tmp)
+        except FileNotFoundError:
             pass
+        except OSError as e:                             # ... or names it: never silent
+            LEFT_TMP.append((os.path.abspath(tmp), type(e).__name__))
         raise
 
 
@@ -2511,6 +2530,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
 def _pass(apply, folder, run):
     """P122: one pass of uninstall that never ends in an error of its own: (out, kept lines, census, homes)."""
     census = Census(apply)
+    del LEFT_TMP[:]                                           # P250: only this run's own are said by this run
     try:
         return uninstall(apply=apply, folder=folder, run=run, census=census)
     except Exception as e:  # noqa: BLE001
@@ -3086,6 +3106,10 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                 census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}",
                             f"you asked to delete them, but {why}; so nothing there was deleted. Yours to delete "
                             "after you look inside")
+    while LEFT_TMP:                                           # P250: a temporary file of ours it could not take away
+        left, why = LEFT_TMP.pop(0)
+        census.kept(_shown(left), f"Pit Board's own temporary file, left by Pit Board: deleting it was refused ({why}); "
+                    "delete it yourself", INCOMPLETE)
     text = list(out)
     if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
         text.append("nothing of Pit Board is here")
