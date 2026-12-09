@@ -354,6 +354,7 @@ OWN_IN = {
     "update/generation-shown": re.compile(r"[A-Za-z0-9_.-]+"),
     "views": re.compile(r"[A-Za-z0-9_.-]+"),
 }
+LOCK = re.compile(r"[a-z0-9][a-z0-9-]*\.lock")      # lanes/ of these alone, or an empty lanes/ or logs/: Pit Board's
 PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
 
 
@@ -377,9 +378,26 @@ def _not_own(home):
     """P247: the names at the top of the home that are not Pit Board's own to go (empty: all are). OSError: unread."""
     out = []
     for n in sorted(os.listdir(home)):
-        p = os.path.join(home, n)
+        p, q = os.path.join(home, n), (lambda e: os.path.join(home, n, e))
+        if n in ("lanes", "logs") and os.path.isdir(p) and not os.path.islink(p) and all(n == "lanes" and LOCK.fullmatch(
+                e) and os.path.isfile(q(e)) and not os.path.islink(q(e)) for e in os.listdir(p)):   # as leave.py: P43, P46, P110
+            continue
         if not OWN_TOP.fullmatch(n) or os.path.islink(p) or (os.path.isdir(p) and not _all_own(p, n)):
             out.append(n)
+    return out
+
+
+def _noted(home):
+    """P247: what setup's record notes it changed (settings files, folders); None: no record. ValueError, TypeError,
+    KeyError, AttributeError or OSError: not read as setup writes it (never taken for "nothing noted")."""
+    p = os.path.join(home, "setup-record.json")
+    if not os.path.lexists(p):
+        return None
+    with open(p, encoding="utf-8") as f:
+        rec = json.load(f)
+    out = [e["path"] for e in rec.get("files") or []] + list(rec.get("folders") or [])
+    if os.path.islink(p) or not all(isinstance(x, str) for x in out):
+        raise ValueError("not as setup writes it")
     return out
 
 
@@ -403,16 +421,29 @@ def left_words(home):
     head = ("pitboard: no installed version found\nClaude Code's plugin list has no Pit Board, and Pit Board's files "
             "are still in {}".format(home))
     try:
-        other = _not_own(home)
+        other = [n for n in _not_own(home) if n != "setup-record.json"]     # setup's record is Pit Board's (P48)
     except OSError as e:
         return ("{}, which could not be read ({}): what it holds is not known, so no line to delete it is handed. "
                 "Nothing of Pit Board is left to take its files off.\n".format(head, type(e).__name__))
+    try:
+        noted = _noted(home)
+        rec = "" if noted is None else " Setup's record there notes no setting Pit Board changed." if not noted else (
+            " Setup's record there (setup-record.json) notes what Pit Board changed: {}. Nothing of Pit Board is left "
+            "to put it back, and the record is the only note of how it was, so no line to delete the folder is handed."
+            " To have it put back, install Pit Board again in Claude Code, then run the same uninstall command again."
+            .format(", ".join(noted)))                    # no claude line: this road has found no claude (P235)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        noted, rec = True, (" Setup's record there (setup-record.json) could not be read ({}): whether it notes a "
+                            "setting Pit Board changed is not known, so no line to delete the folder is handed."
+                            .format(type(e).__name__))
     if other:
         return ("{}, with what is not Pit Board's own: {}. Nothing of Pit Board is left to take its own files off, "
-                "and Pit Board deletes nothing there: look inside, and keep or delete what is yours.\n"
-                .format(head, ", ".join(other)))
-    return ("{}. Nothing of Pit Board is left to take them off, and Pit Board does not delete them itself. None of "
-            "them is yours (no asks, no log), so you can delete the folder:\n{}\n".format(head, _delete_lines(home)))
+                "and Pit Board deletes nothing there: look inside, and keep or delete what is yours.{}\n"
+                .format(head, ", ".join(other), rec))
+    if noted:
+        return head + "." + rec + "\n"
+    return ("{}.{} Nothing of Pit Board is left to take them off, and Pit Board does not delete them itself. None of "
+            "them is yours (no asks, no log), so you can delete the folder:\n{}\n".format(head, rec, _delete_lines(home)))
 
 
 def _copy_cmd(sub):

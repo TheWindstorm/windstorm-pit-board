@@ -173,8 +173,104 @@ def test_G18_3_P247_no_copy_can_run_and_the_folder_is_pit_boards_alone_the_perso
 
 
 @pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
-@pytest.mark.parametrize("theirs", ["lanes/l1-lane.jsonl", "logs/pitboard.log", "lanes.json", "setup-record.json",
-                                    "notes.txt", "state/notes.txt"])
+@pytest.mark.parametrize("locks", [(), ("l1-lane.lock",)], ids=["as setup makes it", "lanes holding only its locks"])
+def test_G18_3_P247_a_home_as_setup_makes_it_is_pit_boards_alone_and_the_persons_line_deletes_it(tmp_path, monkeypatch,
+                                                                                                 locks):
+    """Seen 2026-12-09 on the stock machine: setup's own home has an empty lanes/ and logs/ (store.ensure_home makes
+    them), which the full uninstall takes as Pit Board's (P43, P46; a lanes/ of lock files only, P110). The launcher
+    named them the person's, so no real home was handed the line. The home here is made by setup's own code."""
+    from pitboard import store
+    home, v, pb, env = _orphaned_world(tmp_path)
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    store.ensure_home()
+    assert sorted(os.listdir(pb)) == ["config.json", "lanes", "logs", "state"]
+    for n in locks:
+        (pb / "lanes" / n).write_text("")
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == 1 and REMOVED not in said and "not Pit Board's own" not in said, said
+    line = said.rstrip("\n").splitlines()[-1]
+    assert line == f"    rm -r -- '{pb}'", said
+    code, _ = _bash(line.strip(), env)
+    assert code == 0 and not pb.exists()
+
+
+def _with_record(tmp_path, monkeypatch, changed):
+    """A home as setup makes it, with setup's record written by setup's own code: a settings change noted, or not."""
+    from pitboard import setup, store
+    home, v, pb, env = _orphaned_world(tmp_path)
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    store.ensure_home()
+    settings = home / ".claude" / "settings.json"
+    before = settings.read_bytes()
+    setup.note(str(pb), made=["config.json"])
+    if changed:
+        after = json.dumps({"statusLine": {"type": "command", "command": f"{pb}/statusline.sh"}}).encode()
+        settings.write_bytes(after)
+        setup.note(str(pb), settings=(str(settings), before, 0o644, after))
+    return home, v, pb, env, settings, before
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+def test_G18_3_P247_a_record_that_notes_a_change_is_named_with_the_step_that_puts_it_back(tmp_path, monkeypatch):
+    """Setup's record is Pit Board's own (P48), and the only note of the settings as they were: never called the
+    person's, never a delete line; the change named, and its step: Pit Board installed again, then the same command.
+    Typed: the settings file is as before setup."""
+    home, v, pb, env, settings, before = _with_record(tmp_path, monkeypatch, changed=True)
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == 1 and REMOVED not in said and "rm -r" not in said and pb.is_dir(), said
+    assert "not Pit Board's own" not in said and "yours" not in said, said
+    assert f"Setup's record there (setup-record.json) notes what Pit Board changed: {settings}." in said, said
+    assert said.rstrip().endswith(" To have it put back, install Pit Board again in Claude Code, then run the same "
+                                  "uninstall command again."), said
+    assert "plugin install" not in said, said                    # no line here names a claude it has not found
+    reg = home / ".claude" / "plugins" / "installed_plugins.json"            # Claude Code's install, as it writes it
+    reg.write_text(json.dumps({"version": 2, "plugins": {NAME: [{"scope": "user", "version": "0.1.6",
+                                                                 "installPath": str(v)}]}}))
+    (v / ".orphaned_at").unlink()
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert settings.read_bytes() == before and REMOVED not in said, said
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+def test_G18_3_P247_a_record_that_notes_no_change_is_said_and_the_line_deletes_the_folder(tmp_path, monkeypatch):
+    home, v, pb, env, settings, before = _with_record(tmp_path, monkeypatch, changed=False)
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == 1 and REMOVED not in said and "not Pit Board's own" not in said, said
+    assert "Setup's record there notes no setting Pit Board changed." in said, said
+    line = said.rstrip("\n").splitlines()[-1]
+    assert line == f"    rm -r -- '{pb}'", said
+    code, _ = _bash(line.strip(), env)
+    assert code == 0 and not pb.exists() and settings.read_bytes() == before
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+@pytest.mark.parametrize("raw", [b"", b"not json", b"[]", b'{"files": [7]}'], ids=["empty", "not json", "not an object",
+                                                                                 "an entry not read"])
+def test_G18_3_P247_a_record_that_cannot_be_read_is_said_and_no_line_is_handed(tmp_path, monkeypatch, raw):
+    home, v, pb, env, settings, before = _with_record(tmp_path, monkeypatch, changed=False)
+    (pb / "setup-record.json").write_bytes(raw)
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == 1 and REMOVED not in said and "rm -r" not in said and pb.is_dir(), said
+    assert "Setup's record there (setup-record.json) could not be read" in said, said
+    assert "notes no setting" not in said and "nothing to put back" not in said, said
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+def test_G18_3_P247_an_ask_beside_a_lock_in_lanes_is_the_persons_and_no_line_is_handed(tmp_path, monkeypatch):
+    from pitboard import store
+    home, v, pb, env = _orphaned_world(tmp_path)
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    store.ensure_home()
+    (pb / "lanes" / "l1-lane.lock").write_text("")
+    (pb / "lanes" / "l1-lane.jsonl").write_text("{}\n")
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == 1 and REMOVED not in said and "rm -r" not in said and pb.is_dir(), said
+    assert "with what is not Pit Board's own: lanes." in said, said
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+@pytest.mark.parametrize("theirs", ["lanes/l1-lane.jsonl", "logs/pitboard.log", "lanes.json", "notes.txt",
+                                    "state/notes.txt"])
 def test_G18_3_P247_where_anything_there_is_the_persons_or_not_known_no_delete_line_is_handed(tmp_path, theirs):
     home, v, pb, env = _orphaned_world(tmp_path)
     (pb / theirs).parent.mkdir(parents=True, exist_ok=True)
@@ -219,6 +315,8 @@ def test_G18_3_P247_the_launchers_own_names_are_leaves():
     assert all(launch.OWN_TOP.fullmatch(t) for t in leave.TOOL)
     assert not any(launch.OWN_TOP.fullmatch(n) for n in leave.PERSON)
     assert leave.OWN_NAMES[""].fullmatch("lanes.json.lock") and not launch.OWN_TOP.fullmatch("lanes.json.lock")
+    for n in ("l1-lane.lock", "a.lock", "l1-lane.jsonl", "l1-lane.lock.tmp", "L1.lock", ".lock", "x.lock.prev"):
+        assert bool(launch.LOCK.fullmatch(n)) == bool(leave.OWN_NAMES["lanes"].fullmatch(n) and n.endswith(".lock")), n
 
 
 def test_G18_3_P247_the_handed_step_is_one_command_in_each_shell(tmp_path, monkeypatch):

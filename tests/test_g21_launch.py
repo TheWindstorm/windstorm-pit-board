@@ -242,11 +242,15 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # On the pilot machine (Python 3.12.3, one core, 60 alternating compiles each): 2.07 to 2.38 ms median, about 5%
     # of the 50 ms. The words run only where no version runs and no leave.py loads; never on the status line's road.
     # The Windows legs' before and after: read from CI on the push (test below).
-    assert len(src.splitlines()) < 600
+    # +30 for setup's record on the road where no leave.py loads (P247, the false that called it the person's), by the
+    # maintainer's word, 2026-12-09: 600 to 630. On the pilot machine (Python 3.12.3, one core, 60 alternating
+    # compiles each, under load): 594 lines 2.32 ms, 627 lines 2.57 ms median, about 5% of the 50 ms. The Windows
+    # legs' before and after: read from CI on the push (test below).
+    assert len(src.splitlines()) < 630
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
-    """P232, P234, P247: the launcher's line (600) is a compile cost, so each leg says what compiling the launcher costs
+    """P232, P234, P247: the launcher's line (630) is a compile cost, so each leg says what compiling the launcher costs
     there, as a warning in the run's log (the Windows legs among them: owed before 0.1.6's tag). The measure: CPU time
     of 100 compiles in a row, divided by 100, the median of 3 such runs. A run of 100 and not one compile at a time,
     because Windows' CPU clock moves in steps of about 15.6 ms, more than one compile takes."""
