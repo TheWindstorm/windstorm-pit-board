@@ -3,6 +3,7 @@ person, typed first), the account's uninstall names every version folder of Pit 
 in its plugin cache, as what was read there, and its last lines never claim more than is true. Seen on the Windows
 test laptop (2026-12-07, Claude Code 2.1.336): the person's road left a marked folder unnamed."""
 import json
+import re
 import os
 
 import pytest
@@ -163,3 +164,69 @@ def test_G18_3_P236_on_windows_the_by_hand_path_is_in_each_shells_quoting_and_ne
     else:
         assert said[2:] == ["In Command Prompt or Git Bash:", f'"{w}"'], said
     assert not any(line.startswith("&") for line in said), said
+
+
+# ------------------------------------------------------------------ the last lines where a home is kept (seen 12-09)
+# Seen 2026-12-09 in a stock machine at 3f522a9 (Claude Code 2.1.340, from its own installer, not on the PATH of a
+# plain terminal): Pit Board installed again by Claude Code after its own uninstall, the home's copy gone, setup's
+# record noting a settings change. The uninstall put the setting back, kept Pit Board's home because the plugin could
+# not go ("a step above was not finished"), handed the --claude line in the census, and then ended on "Pit Board's own
+# files are removed from this account's home, ...": false, with the home kept, and the line to type no longer last.
+from test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder import (  # noqa: E402
+    NAME, ON_WINDOWS, _bash, _listed, _world)
+
+CLAUDE_LINE = r"^\s*\S+ uninstall --apply --claude \S+$"
+
+
+def _kept_world(tmp_path, monkeypatch, kind):
+    """The plugin listed, claude not on the PATH, and Pit Board's home as each kind leaves it."""
+    from pitboard import setup, store
+    home, v, pb, claude, env = _world(tmp_path)
+    settings = home / ".claude" / "settings.json"
+    before = settings.read_bytes()
+    if kind != "a stopped setup's config only":
+        monkeypatch.setenv("PITBOARD_HOME", str(pb))
+        store.ensure_home()
+        setup.note(str(pb), made=["config.json"])
+    if kind == "setup's record notes a change":
+        after = json.dumps({"statusLine": {"type": "command", "command": f"{pb}/statusline.sh"}}).encode()
+        settings.write_bytes(after)
+        setup.note(str(pb), settings=(str(settings), before, 0o644, after))
+    if kind == "an ask of the person's":
+        (pb / "lanes" / "l1-lane.jsonl").write_text('{"id": "A1"}\n')
+    return home, v, pb, env, settings, before
+
+
+KINDS = ["a stopped setup's config only", "setup's record notes a change", "setup's record notes none",
+         "an ask of the person's"]
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+def test_G18_3_P236_a_home_kept_because_a_step_did_not_finish_is_never_said_removed(tmp_path, monkeypatch):
+    """The stock machine's world of 2026-12-09, whole: the setting put back and said, the home kept and never said
+    removed, the --claude line the last line; typed as printed, it ends 0: off the list, the home gone, the settings
+    file byte for byte as before setup."""
+    home, v, pb, env, settings, before = _kept_world(tmp_path, monkeypatch, "setup's record notes a change")
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
+    assert code == L.INCOMPLETE and pb.is_dir() and _listed(home), said
+    assert "status line setting" in said and settings.read_bytes() == before, said      # put back, and said
+    assert "own files are removed" not in said, said                                    # never, with the home kept
+    last = said.rstrip().splitlines()[-1]
+    assert re.match(CLAUDE_LINE, last), said
+    code, said2 = _bash(last.strip(), env)
+    assert code == 0 and not _listed(home) and not pb.exists(), said2
+    assert settings.read_bytes() == before, said2
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+@pytest.mark.parametrize("apply", [True, False], ids=["--apply", "the plan"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_G18_3_P236_where_the_claude_line_is_handed_it_is_the_last_line(tmp_path, monkeypatch, kind, apply):
+    """Every world where the line naming claude by its place is handed, --apply and the plan (P248: the plan looks for
+    claude as --apply does), it is the last line: what the person types next is never above a sentence."""
+    home, v, pb, env, settings, before = _kept_world(tmp_path, monkeypatch, kind)
+    code, said = _bash(f"{v}/bin/pitboard uninstall" + (" --apply" if apply else ""), env)
+    handed = [ln for ln in said.splitlines() if re.match(CLAUDE_LINE, ln)]
+    assert handed, said
+    assert said.rstrip().splitlines()[-1] == handed[-1], said
+    assert "own files are removed" not in said or not pb.is_dir(), said

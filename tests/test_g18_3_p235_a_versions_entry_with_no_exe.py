@@ -17,6 +17,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -260,3 +261,25 @@ def _line_for(block, shell):
         if b in labels and shell in labels[b]:
             return block[i + 1]                                  # typed as printed, its leading spaces with it
     raise AssertionError(f"no line for {shell}: {block}")
+
+
+# ------------------------------------------------------------------ no bare claude where claude is off the PATH (12-09)
+# Seen 2026-12-09 in the suite's copy of a stock machine's world (claude at ~/.local/bin, not on the PATH, an install
+# still listed): the census handed the line naming claude by its place, and the row for Pit Board's code in Claude
+# Code's plugin cache, two rows below, handed "claude plugin uninstall ..." bare, in that same terminal.
+from test_g18_3_p236_the_plugin_cache_on_every_road import KINDS, _kept_world  # noqa: E402
+from test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder import _bash  # noqa: E402
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+@pytest.mark.parametrize("apply", [True, False], ids=["--apply", "the plan"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_G18_3_P235_where_claude_is_off_the_path_no_line_names_a_bare_claude(tmp_path, monkeypatch, kind, apply):
+    """In a run whose census found claude off the PATH, every line handed runs as printed in that terminal: none
+    starts with a bare claude, in --apply and in the plan."""
+    home, v, pb, env, settings, before = _kept_world(tmp_path, monkeypatch, kind)
+    code, said = _bash(f"{v}/bin/pitboard uninstall" + (" --apply" if apply else ""), env)
+    assert "the claude command is not on the PATH" in said, said
+    bare = [ln for ln in said.splitlines() if re.match(r"^\s*(cd \S+ && )?claude\s", ln)
+            or re.search(r"\brun:?\s+claude\s", ln)]
+    assert not bare, said

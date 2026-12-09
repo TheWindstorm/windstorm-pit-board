@@ -850,7 +850,10 @@ def cache_left(census, skip, apply):
                             f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). "
                             "Sessions started " + (f"in {project}" if project else "for this account")
                             + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
-                            "its log). To take that install off too, run:" + _install_off_step(name, scope, project))
+                            "its log). To take that install off too, "
+                            + ("run the line above that names Claude Code's program by its place" if census.claude_line
+                               else "run:" + _install_off_step(name, scope, project)))   # P235: never a bare claude
+
             elif os.path.exists(os.path.join(d, ".orphaned_at")):
                 census.kept(_short(d), "Pit Board's code, a version folder Claude Code keeps in its plugin cache after "
                             "its own uninstall (it marked it .orphaned_at); Claude Code's to clean up, so Pit Board "
@@ -878,6 +881,7 @@ class Census:
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
         self.apart = None          # P133: a home the account's status line setting names and this run does not undo
         self.in_use = False        # P236: Claude Code still lists an install that loads Pit Board's code from its cache
+        self.claude_line = None    # P236: the line naming claude by its place (--claude), as handed in the census
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
         self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
@@ -2389,7 +2393,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 continue
             if not apply:
                 exe = claude_path()                               # P56: the claude it runs, named
-                if exe is None and claude_place() == (None, None):                        # P58: as --apply says it
+                if exe is None:                   # P58, as --apply says it; P248: off the PATH, never "would go"
                     census.kept(f"plugin {name} ({scope or 'user'} scope)",
                                 *no_claude(census, homes, cmd, where if where != _home_dir() else None))
                     continue
@@ -2429,6 +2433,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         after_plugins()
     unfinished = census.code != 0                             # a read failed or a step failed above
     code_before = census.code
+    held = []                                                 # P236: a home kept because a step was not finished
     for h in homes:                                           # last, each home: the running launcher copy goes last
         blocked = ("this run stops at the line above that could not be read" if census.unread
                    else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
@@ -2440,6 +2445,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             break
         if line:
             kept_lines.append(line)
+        if blocked and os.path.isdir(h):
+            held.append(h)
     if late:                                                  # P247: then the named claude, only when Pit Board's own
         if census.code == code_before and not census.stopped:     # step finished: never one without the other's word
             take_plugins()
@@ -2450,7 +2457,12 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: Pit Board's own step above "
                             f"did not finish, so {_shell(_NAMED[0])} was not run", INCOMPLETE)
         after_plugins()
-    if census.in_use and not census.stopped and not any(l.startswith(IN_USE) for l in kept_lines):
+    if held:                          # P236 (seen 2026-12-09): never "removed" with a home kept; the line to type last
+        if census.claude_line and not census.stopped:
+            kept_lines.append(f"Pit Board's files stay in {' and '.join(_short(h) for h in held)} until Claude Code's "
+                              f"own entry for the plugin is taken off. This one line takes both off:\n"
+                              f"{census.claude_line}")
+    elif census.in_use and not census.stopped and not any(l.startswith(IN_USE) for l in kept_lines):
         kept_lines.append(IN_USE.rstrip() if apply else IN_USE_PLAN)   # P236: said even where the home went whole
     return out, kept_lines, census, homes
 
@@ -2509,10 +2521,12 @@ def no_claude(census, homes, cmd, where=None):
         # with no .exe too: Python starts a program by its full path, as Command Prompt does).
         if os.name == "nt":                                   # P184: no ~; P216: said in each shell's quoting
             steps = [_again_argv(homes) + ["uninstall", "--apply", "--claude", place]]
+            census.claude_line = _win_steps(steps)
             return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until this is "
-                    f"run:\n{_win_steps(steps)}", INCOMPLETE)
+                    f"run:\n{census.claude_line}", INCOMPLETE)
+        census.claude_line = f"{again} uninstall --apply --claude {_shell(place)}"
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
-                f"run:\n{again} uninstall --apply --claude {_shell(place)}", INCOMPLETE)
+                f"run:\n{census.claude_line}", INCOMPLETE)
     if place or why:
         if why and not place:
             why = f". {why}, so Pit Board does not take Claude Code for gone"
@@ -3038,8 +3052,10 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         text.append("pitboard uninstall: the plan (nothing changes without --apply)")
     if census.rows:
         text += ["census:"] + census.lines()
+    if not apply and census.claude_line:                      # P248: the plan's step is that line, said last
+        text.append("Nothing changed.")
     text += kept_lines
-    if not apply:
+    if not apply and not census.claude_line:
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
     tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
