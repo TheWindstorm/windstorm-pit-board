@@ -3108,8 +3108,9 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                             "after you look inside")
     while LEFT_TMP:                                           # P250: a temporary file of ours it could not take away
         left, why = LEFT_TMP.pop(0)
-        census.kept(_shown(left), f"Pit Board's own temporary file, left by Pit Board: deleting it was refused ({why}); "
-                    "delete it yourself", INCOMPLETE)
+        census.kept(_shown(left), "Pit Board's own temporary file, a copy of what it was writing to the settings file "
+                    f"beside it; its row above says how it stands; deleting it was refused ({why}), and it can be "
+                    "deleted", INCOMPLETE)
     text = list(out)
     if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
         text.append("nothing of Pit Board is here")

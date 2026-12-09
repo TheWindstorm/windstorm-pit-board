@@ -167,8 +167,12 @@ def test_G18_1_P250_a_temporary_file_of_ours_that_cannot_be_taken_away_is_named_
     flat = " ".join(out.split())
     assert code == L.INCOMPLETE, (out, err)
     assert os.path.exists(tmp), out
-    assert (f"kept: {tmp} (Pit Board's own temporary file, left by Pit Board: deleting it was refused (PermissionError)"
-            in flat), out
+    assert (f"kept: {tmp} (Pit Board's own temporary file, a copy of what it was writing to the settings file beside "
+            "it; its row above says how it stands; deleting it was refused (PermissionError), and it can be deleted)") \
+        in flat, out
+    rows = [r for r in out.split("\n") if r.startswith("  kept: ")]
+    assert any("status line setting in" in r for r in rows[:[i for i, r in enumerate(rows) if tmp in r][0]]), out
+    assert "delete it yourself" not in flat, out
     assert "nothing of Pit Board is here" not in flat, out
     assert L.LEFT_TMP == [], "a run's leftovers are said by that run once, never carried to the next"
 
