@@ -1466,6 +1466,7 @@ AGAIN = {
     ("leave.py", "taken off {1}, {0} runs again"): "change first",          # P232: the line off update/bad-versions first
     ("launch.py", "its hooks write the copy again"): "change first",        # P232: claude plugin list, a new session
     ("launch.py", "then run the same uninstall command again"): "change first",   # P247: Pit Board installed again first
+    ("leave.py", "then run the same uninstall again"): "change first",      # P250: the read-only mark cleared first
 }
 
 

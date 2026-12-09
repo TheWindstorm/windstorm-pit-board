@@ -244,7 +244,14 @@ def write_atomic(path, data, mode=0o600):
     except FileNotFoundError:
         pass
     write_new(tmp, data, mode)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except BaseException:                                # P250: a refused rename leaves no file of ours beside it
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ------------------------------------------------------------------ a settings file that is a link (P144)
@@ -1602,10 +1609,12 @@ def made_dirs_off(path, entry, census, apply):
         going = {os.path.basename(d)}
 
 
-def settings_back(path, home, entry, census, apply, plan=None):
+def settings_back(path, home, entry, census, apply, plan=None, made_private=False):
     """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
     P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
-    file, so that a later step answers for the file as it would stand then, as it does in the run that changes it."""
+    file, so that a later step answers for the file as it would stand then, as it does in the run that changes it.
+    P250: made_private, the home's record was last written by a setup that always wrote the file 600 (MADE_PRIVATE):
+    only then is a file at 600 shown to be Pit Board's doing, and put back to its mode from before setup."""
     wpath = os.path.join(home, wrapper_name())
     planned = plan is not None and path in plan
     try:
@@ -1676,12 +1685,15 @@ def settings_back(path, home, entry, census, apply, plan=None):
             new["statusLine"] = old
         now, was, mode_said = os.stat(path).st_mode & 0o777, (entry or {}).get("before_mode"), ""
         mode = now
-        if isinstance(was, int) and was != now:                # P26: an earlier setup made the file private (600)
-            if now == 0o600:
+        if isinstance(was, int) and was != now:                # P26, P250: never a mode setup did not give
+            if now == 0o600 and made_private:                  # a setup of 0.1.3 or 0.1.4 made the file private
                 mode, mode_said = was, f"; its mode is back to {was:o}, as it was before setup"
+            elif now == 0o600:
+                mode_said = (f"; its mode (600) is not the {was:o} it had before setup, and nothing shows that Pit "
+                             "Board made it 600: left as it is")
             else:
-                mode_said = (f"; its mode ({now:o}) is neither the {was:o} it had before setup nor the 600 setup gave "
-                             "it: you changed it, left as it is")
+                mode_said = (f"; its mode ({now:o}) is not the {was:o} it had before setup: it was changed since "
+                             "setup, left as it is")
         if apply:
             write_settings(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         elif plan is not None:
@@ -1701,8 +1713,37 @@ def settings_back(path, home, entry, census, apply, plan=None):
                     INCOMPLETE)
         return False
     except OSError as e:
-        census.kept(f"status line setting in {_short(path)}", f"could not be written ({type(e).__name__})", INCOMPLETE)
+        census.kept(f"status line setting in {_short(path)}", refused_why(path, e), INCOMPLETE)
         return False
+
+
+# P250: the setups that wrote a settings file 600 whatever its mode (0.1.3 and 0.1.4; from 0.1.5 setup keeps the mode,
+# P26). A record's version is the last setup's that wrote it, and an entry's fields are the same in every version since
+# 0.1.3, so only a record one of these wrote last shows that Pit Board made a file 600.
+MADE_PRIVATE = ("0.1.3", "0.1.4")
+
+
+def read_only_mark(path):
+    """P250: on Windows, whether the file's read-only mark is read as set (the file a link leads to); False elsewhere,
+    and where it cannot be read: never guessed."""
+    if os.name != "nt":
+        return False
+    try:
+        return bool(os.stat(path).st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
+    except (OSError, AttributeError):
+        return False
+
+
+def refused_why(path, e, mark=None):
+    """P250: the census's reason where a settings file could not be written. Where Windows' read-only mark is read as
+    set (mark; read here when None), that is said, with the one line that clears it in each shell's own form, then the
+    same uninstall again. Anywhere else the words stay, with the error's name: a read-only file does not stop a rename
+    on Linux or macOS, so the mark is never named there."""
+    said = f"could not be written ({type(e).__name__})"
+    if not (read_only_mark(path) if mark is None else mark):
+        return said
+    return (f"{said}: the file is read-only. Clear its read-only mark with the line below, then run the same "
+            "uninstall again\n" + _shown(_win_steps([["attrib", "-r", os.path.abspath(link_target(path) or path)]])))
 
 
 # ------------------------------------------------------------------ a home
@@ -2307,7 +2348,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
 
     def back(p, h, e):                                        # P139: one census line for one file, the last answer
         n = len(census.rows)                                  # standing (two homes may each put the same file back)
-        ok = settings_back(p, h, e, census, apply, plan)
+        ok = settings_back(p, h, e, census, apply, plan, (records.get(h) or {}).get("version") in MADE_PRIVATE)
         new = [r for r in census.rows[n:] if r[0] != "kept" and r[1] == f"status line setting in {_short(p)}"]
         if new and said.get(p) in census.rows:
             census.rows.remove(said[p])

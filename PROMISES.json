@@ -353,10 +353,11 @@
    "first_ship_in": "0.1.4",
    "ship_in": "0.1.5",
    "seen": "2026-11-23, `setup --minimal --apply` at user scope on a shared Linux workstation and on a cloud server: the person's settings file went from mode 664 to 600. The plan said only that `statusLine.command` would be set. The backup kept 664, and uninstall puts 664 back only on its byte-for-byte path. Seen once 2026-11-27 on a stock Linux guest with Claude Code 2.1.332 on the folder road: a setup for one folder that Claude Code's own install stopped said \"undone\", and the folder's settings file had its bytes back but its mode changed from 664 to 600 (row P144's sighting).",
-   "promise": "Setup keeps the mode a settings file had when it changes it. For a file an earlier setup made 600, uninstall puts the recorded mode back when the file's mode is still 600; when the person changed the mode since, it leaves it and the census says so. Not held: a folder set up by a version before 0.1.5 keeps, at uninstall, the mode that version's setup gave its settings file; no record holds the mode it had before.",
+   "promise": "Setup keeps the mode a settings file had when it changes it. For a file a setup of 0.1.3 or 0.1.4 made 600 (setup's record last written by one of them), uninstall puts the recorded mode back when the file's mode is still 600; when the person changed the mode since, it leaves it and the census says so. Where a later setup wrote the record last, nothing shows which setup made the file 600, and it stays 600 (P250). Not held: a folder set up by a version before 0.1.5 keeps, at uninstall, the mode that version's setup gave its settings file; no record holds the mode it had before.",
    "test": "test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_600",
    "proven": "Seen 2026-12-03 at 415af4b, in the sitting on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 899b8c0d2a3a9fed): the account's settings file through a link, mode 600 (parts 4aa and 4ar): the plan named the file the link leads to; setup and uninstall kept mode 600. A folder's settings file of mode 664 (part 4l): setup kept 664; the person moved it and linked it back, and uninstall for the folder put its first bytes and mode back through the link.",
    "issue": 147,
+   "promise_changed": "Part (b), the file at 600, changed on 2026-12-09 by the maintainer's ruling (row P250): uninstall puts the recorded mode back only where setup's record was last written by 0.1.3 or 0.1.4, which always wrote 600. Since 0.1.5 setup keeps the mode, and a record a later setup wrote last cannot show that Pit Board made the file 600.",
    "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03.",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: a file whose mode the person changed since setup made it 600, and the census saying so."
   },
@@ -3084,6 +3085,20 @@
    "proven": "",
    "issue": "397",
    "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS: A whitespace change loses nothing (the same keys, the same values) and runs nothing wrongly, and the census row says what is true; the words that said the file comes back as before setup are made true in 0.1.6. A better product, not for this tag."
+  },
+  {
+   "id": "P250",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-09, read in the code while the Windows test laptop's sitting was read: where the settings file's mode was neither the mode it had before setup nor 600, uninstall said \"its mode (X) is neither the Y it had before setup nor the 600 setup gave it\". Since 0.1.5 setup keeps the mode a settings file had, so no setup of 0.1.5 or later gave it 600, and on Windows a mode reads only 666 or 444. A record a later setup wrote last over one of 0.1.3 or 0.1.4 cannot show which setup made a file 600, so the widening back to the earlier mode rested on nothing there. The same day on the Windows test laptop (Windows 11, Python 3.14.2, Pit Board at dbd8aa4): with the settings file made read-only after setup, `uninstall --apply` ended 11 with \"could not be written (PermissionError)\". The file was left whole, but a temporary file of uninstall's (settings.json.<number>.tmp) stayed beside it, and no line said the file was read-only or how to clear that.",
+   "promise": "Where the person's settings file has a mode other than the one it had before setup, uninstall leaves it and says so in words that name no mode setup did not give: \"its mode (X) is not the Y it had before setup: it was changed since setup, left as it is\". It puts a file at 600 back to its mode from before setup only where setup's record was last written by 0.1.3 or 0.1.4, which always wrote 600; elsewhere the file stays 600 and the census says nothing shows that Pit Board made it 600. A write uninstall cannot finish leaves no file of its own beside the settings file. On Windows, where the file's read-only mark is set, uninstall says the file is read-only and hands the one line that clears the mark (attrib -r) in each shell's own form, then the same uninstall again; elsewhere a refusal keeps its words and names the error.",
+   "proof_needed": "CI read by test name on every leg, each test seen red first: the words where the mode changed since setup (Linux and macOS); a file at 600 put back only under a record of 0.1.3 or 0.1.4; no file of uninstall's left after a refused write (every leg); on the Windows legs, a read-only settings file: the words, the attrib line run as printed in PowerShell, Command Prompt and Git Bash, then the same uninstall ending 0. Then on the Windows test laptop at the head to tag: the settings file left at 666, and read-only with the printed attrib line typed in each shell and the same uninstall again, each ending as promised.",
+   "test": "test_G18_1_P250_a_mode_changed_since_setup_never_names_a_600_setup_did_not_give",
+   "test_on": {"win32": "test_G18_1_P250_on_windows_a_read_only_settings_file_is_named_and_its_line_clears_it"},
+   "proven": "",
+   "issue": "398"
   }
  ],
  "declined": [
