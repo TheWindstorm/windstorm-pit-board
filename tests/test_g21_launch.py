@@ -246,6 +246,12 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # maintainer's word, 2026-12-09: 600 to 630. On the pilot machine (Python 3.12.3, one core, 60 alternating
     # compiles each, under load): 594 lines 2.32 ms, 627 lines 2.57 ms median, about 5% of the 50 ms. The Windows
     # legs' before and after: read from CI on the push (test below).
+    # P252 (2026-12-09, the skill's owner's condition): the launcher's import check moved into load(), which version's
+    # last line calls in a Python of its own; _copy_cmd moved to leave.py to keep the line: 625 to 629, the 630 not
+    # spent. On the pilot machine (Python 3.12.3, one core, before and after alternating, two runs, under load):
+    # compile 2.44 and 2.46 ms before, 2.42 and 2.43 ms after (CPU, median of 60); one status line call by the home's
+    # launcher copy 58.5 and 60.7 ms before, 59.3 and 59.6 ms after (wall, median of 30). The Windows legs' before
+    # and after: read from CI (this test's neighbour below, and the P252 test that says the status line's time).
     assert len(src.splitlines()) < 630
 
 

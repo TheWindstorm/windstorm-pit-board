@@ -963,11 +963,11 @@ def _unread(out, why):
     (`version` names what and where), never nothing and never kept for the wrapper. `status --json` says ok false,
     and null for the asks and their ids, never an empty list. The exit stays 0: the wrapper shows what was printed."""
     head = f"Pit Board could not read its asks ({why})"
+    from . import leave
     if os.name == "nt":                                       # P200: the status line's step by ruling B
-        from . import leave
         out.message = leave.launcher_step(head, "version", store.home())
     else:
-        out.message = head + launch._copy_cmd("version")
+        out.message = head + leave._copy_cmd(launch._home(), "version")
     out.ids, out.asks, out.ok, out.data = None, None, False, {"could_not_read": why}
     return out
 
@@ -1604,9 +1604,44 @@ def _open_lines(home):
     return lines + own + ([f"  to close them: {copy}{STEP}"] if own else [])
 
 
+RUNS_CAP = 2        # P252: seconds the child below may take, then the third answer; under stablecopy.CHECK_SECONDS
+_RUNS = """import json, os, sys
+sys.dont_write_bytecode = True
+import importlib.util
+class Older(Exception):
+    pass
+said = {}
+try:
+    spec = importlib.util.spec_from_file_location("_pitboard_home_launch_copy", sys.argv[1])
+    copy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(copy)
+    copy.keep_named()
+    if not hasattr(copy, "load"):
+        raise Older()
+    root, said["step"] = copy.choose(home=sys.argv[2], own_root=sys.argv[2])
+    said["unread"] = list(copy.UNREAD)
+    if root is not None:
+        name = os.path.basename(root)
+        said["v"] = name if copy._vkey(name) else None
+        try:
+            cli = copy.load(root)
+        except Exception as e:
+            said["raised"] = type(e).__name__
+        else:
+            said["unread"] = list(copy.UNREAD)
+            said["v"] = getattr(sys.modules.get("pitboard"), "__version__", None) if cli else said["v"]
+            said["ran"] = bool(cli)
+except BaseException as e:
+    said = {"error": "older" if isinstance(e, Older) else type(e).__name__}
+sys.stdout.write(json.dumps(said))
+"""
+
+
 def _status_line(home):
-    """P15 (plan 1.25): what the status line runs. It calls the home's launcher copy, which writes no log line, so
-    this asks that copy's own choose() which folder it picks now and by which G21.4 step. Never fails `version`."""
+    """P15 (plan 1.25), P252: what the status line runs. It calls the home's launcher copy, which writes no log line,
+    so this asks that copy's own choose() which folder it picks now and by which G21.4 step, then loads that folder's
+    code by the copy's own load(), as the launcher does, in a Python of its own started as the launcher is (this
+    Python, -I), under RUNS_CAP. Three answers: runs <v>; runs nothing, and why; not known. Never fails `version`."""
     path = os.path.join(home, "pitboard", "launch.py")
     try:
         os.stat(path)
@@ -1616,24 +1651,34 @@ def _status_line(home):
         return f"status line runs: not known: the launcher copy could not be looked at ({type(e).__name__})"
     if not os.path.isfile(path):
         return "status line runs: no launcher copy in this home"
+    if not sys.executable:                                   # never a python looked up on the PATH
+        return "status line runs: not known: this Python's own path is not known"
+    from . import winline
+    code, out = winline.capped([sys.executable, "-I", "-c", _RUNS, path, home], b"", RUNS_CAP)
+    if code == 124:
+        return f"status line runs: not known: the launcher copy gave no answer in {RUNS_CAP} s"
     try:
-        spec = importlib.util.spec_from_file_location("_pitboard_home_launch_copy", path)
-        copy = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(copy)
-        root, step = copy.choose(home=home, own_root=home)
-    except (Exception, SystemExit) as e:  # noqa: BLE001 - an old or broken copy
-        return f"status line runs: unknown ({type(e).__name__})"
-    if root is None:
-        unread = getattr(copy, "UNREAD", None)               # P23: the reads the copy's own choice could not make (P19)
-        if unread:
-            return _unread_row(home, *unread[0])
-        return "status line runs nothing: the launcher copy finds no installed version"
-    try:
-        with open(os.path.join(root, "pitboard", "__init__.py"), encoding="utf-8") as f:
-            m = re.search(r'^__version__ = "([^"]*)"$', f.read(), re.M)
-    except OSError:
-        m = None
-    return f"status line runs {m.group(1) if m else '?'} (step {step})"
+        said = json.loads(out.decode("utf-8"))
+        ok = isinstance(said, dict) and ("error" in said or "step" in said)
+    except ValueError:
+        ok = False
+    if not ok:                                               # 127: this Python could not be started again
+        return f"status line runs: not known: no answer from the launcher copy (exit {code})"
+    if said.get("error") == "older":
+        return "status line runs: not known: the launcher copy is older than this version"
+    if "error" in said:                                      # a broken copy
+        return f"status line runs: unknown ({said['error']})"
+    unread, v = said.get("unread") or [], said.get("v") or "Pit Board"
+    if "raised" in said:                                     # the launcher raises there, and runs nothing (P234)
+        row = f"status line runs nothing: the code of {v} stops at its import"
+        return row + f" ({said['raised']})" if len(row) + len(said["raised"]) + 3 <= WIDTH else row
+    if said.get("ran"):
+        return f"status line runs {v} (step {said['step']})"
+    if "ran" in said:                                        # P252: picked, and its code could not be read
+        return _unread_row(home, f"the code of {v}", unread[-1][1] if unread else "?")
+    if unread:                                               # P23: the reads the copy's own choice could not make (P19)
+        return _unread_row(home, *unread[0])
+    return "status line runs nothing: the launcher copy finds no installed version"
 
 
 def _read3(path):

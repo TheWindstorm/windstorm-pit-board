@@ -3186,11 +3186,19 @@ def _nowhere_log(L, hook, what):
         pass
 
 
+def _copy_cmd(home, sub):
+    """P96: " · run <the home's copy> <sub>", the copy as one shell word, only while the copy is there. Moved here from
+    launch.py (P252, the launcher's line), so this file asks no launcher for it: every launcher has _home()."""
+    p, u = os.path.join(home, "bin", "pitboard"), os.path.expanduser("~") + os.sep
+    shown = ("~/" + p[len(u):] if p.startswith(u) else p) if re.fullmatch(r"[\w/.-]+", p) else "'" + p.replace("'", "'\\''") + "'"
+    return " · run {} {}".format(shown, sub) if os.path.isfile(p) else ""
+
+
 def _nowhere_step(L, head, sub, said=None):
     """P96, P200: head, then the step to the home's own copy only while it is there; on Windows by the builder, else
     the README's pointer; never nothing, nor a line in another form."""
     try:
-        line = launcher_step(head, sub, L._home(), said) if os.name == "nt" else head + L._copy_cmd(sub)
+        line = launcher_step(head, sub, L._home(), said) if os.name == "nt" else head + _copy_cmd(L._home(), sub)
     except Exception:  # noqa: BLE001 - never nothing, nor a line in another form
         line = None
     return line or head + POINTER.format(sub)

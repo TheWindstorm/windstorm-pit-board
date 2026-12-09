@@ -198,17 +198,17 @@ def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(
         (other / "bin").mkdir(parents=True)
         (other / "bin" / "pitboard").write_text("")
         monkeypatch.setenv("PITBOARD_HOME", str(other))
-        hint = launch._copy_cmd("version")
+        hint = L._copy_cmd(launch._home(), "version")
         assert hint.startswith(" · run "), hint
         assert words(hint[len(" · run "):], home) == [str(other / "bin" / "pitboard"), "version"], hint
         assert words(L._shell(str(other / "bin")), home) == [str(other / "bin")], L._shell(str(other / "bin"))
     assert not marks(tmp)
-    assert launch._copy_cmd("version") == f" · run {tmp}/plain/bin/pitboard version"      # no quoting where none is needed
+    assert L._copy_cmd(launch._home(), "version") == f" · run {tmp}/plain/bin/pitboard version"      # no quoting where none is needed
     monkeypatch.setenv("HOME", str(tmp / "plain"))
     monkeypatch.setenv("PITBOARD_HOME", str(tmp / "plain" / ".pitboard"))
     (tmp / "plain" / ".pitboard" / "bin").mkdir(parents=True)
     (tmp / "plain" / ".pitboard" / "bin" / "pitboard").write_text("")
-    assert launch._copy_cmd("version") == " · run ~/.pitboard/bin/pitboard version"
+    assert L._copy_cmd(launch._home(), "version") == " · run ~/.pitboard/bin/pitboard version"
 
 
 def test_G18_3_P96_setup_for_one_folder_refuses_a_plugin_name_of_another_shape_before_anything_changes(world):

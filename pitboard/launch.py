@@ -446,12 +446,6 @@ def left_words(home):
             "them is yours (no asks, no log), so you can delete the folder:\n{}\n".format(head, rec, _delete_lines(home)))
 
 
-def _copy_cmd(sub):
-    p, u = os.path.join(_home(), "bin", "pitboard"), os.path.expanduser("~") + os.sep    # P96: one shell word, always
-    shown = ("~/" + p[len(u):] if p.startswith(u) else p) if re.fullmatch(r"[\w/.-]+", p) else "'" + p.replace("'", "'\\''") + "'"
-    return " · run {} {}".format(shown, sub) if os.path.isfile(p) else ""   # the command only while its copy is there
-
-
 def _seat(own, argv):
     """P134: a home's own copy acts for the home it sits in when PITBOARD_HOME is not set. A home's copy has
     `copied-from` beside it (setup and the refresh write it); the plugin's own folder and a clone have none, and go on
@@ -574,6 +568,21 @@ def end_with(code):
     return code
 
 
+def load(root):
+    """P234, P252: the code of the folder choose() picked, imported as the launcher runs it: its cli module, or None
+    (noted in UNREAD) when a file of that folder could not be read at its import. Any other fault goes up."""
+    sys.path.insert(0, root)
+    for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
+        del sys.modules[name]
+    try:
+        from pitboard import cli
+        return cli
+    except OSError as e:
+        if not os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, ''))):
+            raise
+        UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     os.umask(os.umask(0) | 0o022)                      # rule 28: no group or other write in a mode it makes
@@ -598,18 +607,13 @@ def main(argv=None):
             return 0
         raise
     if root is not None:                               # its code imported before anything is said of it
-        sys.path.insert(0, root)
-        for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
-            del sys.modules[name]
         try:
-            from pitboard import cli
-        except Exception as e:  # noqa: BLE001
-            if not (isinstance(e, OSError) and os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, '')))):
-                if is_hook:
-                    return 0
-                raise                                  # P234: its code could not be read at its import: P19's words
-            UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
-            root = None
+            cli = load(root)                           # P252: version's last line asks this same function
+        except Exception:  # noqa: BLE001
+            if is_hook:
+                return 0
+            raise                                      # P234: its code could not be read at its import: P19's words
+        root = root if cli else None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:                                   # P232: its words load only now, from nowhere.py
         return _nowhere(argv, unread, is_hook)
