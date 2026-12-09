@@ -2897,7 +2897,7 @@
    "proof_needed": "CI read by test name on the Windows legs, in each shell CI has (PowerShell, Command Prompt, Git Bash): with claude.exe at .local\\bin and a versions entry beside it, the line names claude.exe and runs as printed; with the versions entry alone, the step handed runs as printed; each test seen red first. Then the line pasted as printed on the Windows test laptop. The road a person takes is typed, not piped: CI pipes the lines (seen with piped lines in Command Prompt and Git Bash; PowerShell reads piped input ahead, so its cases are not run piped), and the typed road is proven by the test account at an interactive prompt on the laptop, in PowerShell, pwsh and Git Bash, before the tag. Seen 12-08 with keys sent through ssh's terminal on that laptop by a program (steered), not a person: cmd, the line, exit and a mark worked in all three.",
    "test": "test_G18_3_P235_the_uninstall_with_claude_off_the_path_hands_a_step_each_shell_it_names_can_run",
    "test_on": {"win32": "test_G18_3_P235_on_windows_the_uninstalls_step_runs_as_printed_in_each_shell"},
-   "proven": "",
+   "proven": "2026-12-09, a Windows 11 laptop (Python 3.9.13) at 186f7de: at an interactive Windows PowerShell 5.1 prompt and a PowerShell 7 prompt, the printed step was followed key by key (cmd, the line, exit). The plugin was removed and uninstall said nothing of Pit Board is left. Steered: the keys were sent by a program through an ssh terminal (ConPTY), not typed by a person at a desktop window.",
    "issue": 364
   },
   {
