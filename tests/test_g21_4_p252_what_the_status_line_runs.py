@@ -154,3 +154,25 @@ def test_G21_4_P252_the_status_lines_run_time_is_said_on_each_leg(world):
         assert r.returncode == 0, r.stderr[-400:]
     ms = statistics.median(took)
     warnings.warn(f"status line run: {ms:.1f} ms wall, median of 9 (Python {sys.version.split()[0]}, {sys.platform})")
+
+
+def test_G21_4_P252_the_new_versions_commands_run_beside_a_home_leave_py_still_at_0_1_5(world):
+    """_copy_cmd moved from launch.py to leave.py. P222's world: the version is new while the home's leave.py is
+    still 0.1.5's (the release's kept copy), before the first session start refreshes the copy. The running cli takes
+    leave from its own version folder (from . import leave), never from the home's copy, so the status line's step
+    to the home's copy is said as before. Seen failing with that 0.1.5 leave.py put in the version's own folder."""
+    import winform as W
+    home, pb, ver = world
+    kept = os.path.join(ROOT, "tests", "fixtures", "releases", "0.1.5", "leave.py")
+    shutil.copyfile(kept, pb / "pitboard" / "leave.py")
+    with open(pb / "pitboard" / "leave.py", encoding="utf-8") as f:
+        assert "def _copy_cmd(" not in f.read()                               # the 0.1.5 copy lacks the name
+    (pb / "lanes.json").write_text("{not json")
+    env = scratch_env({"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1",
+                       "CLAUDE_CODE_SESSION_ID": "s-p252"})
+    r = subprocess.run([sys.executable, "-I", str(pb / "pitboard" / "launch.py"), "status"], input="{}",
+                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    head = "Pit Board could not read its asks (lane map: not JSON)"
+    want = (W.status_line(head, str(pb), "version") if os.name == "nt"
+            else head + " · run ~/.pitboard/bin/pitboard version")
+    assert (r.returncode, r.stdout, r.stderr) == (0, want, ""), (r.returncode, r.stdout, r.stderr[-400:])
