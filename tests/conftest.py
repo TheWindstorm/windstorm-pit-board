@@ -27,8 +27,9 @@ tests/test_g20_3_p116_umask.py.
 The width and the temp path. A test runs with no COLUMNS of the runner's: a CI step or a terminal that sets it never
 widens a test's output (a test that wants a width sets its own). The run's temporary folders sit under a short base
 of the suite's own (the temp folder when its path is short, else /tmp, else the temp folder), so a line a test holds
-to a width is not cut by a long temp path. A run given --basetemp keeps it; when a test fails and the base is longer
-than SHORT_BASE characters, its report says so, since a width-bound line may then be cut by the path alone.
+to a width is not cut by a long temp path. A run given --basetemp keeps it, and that base is one of the run's own temp areas for the watch (a stand-in a test
+makes in its own folder there is the test's own); when a test fails and the base is longer than SHORT_BASE characters,
+its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
 import re
@@ -299,9 +300,17 @@ def _libraries():
 # Left out of the watch: this checkout, the run's own folder and Python's own libraries. A place left out is never the
 # home itself or a folder above it, nor one that holds the home's .pitboard, .claude, .config or Library/LaunchAgents.
 _KEPT = [os.path.join(REAL_HOME, x) for x in (".pitboard", ".claude", ".config", os.path.join("Library", "LaunchAgents"))]
+
+
+def _may_leave_out(r):
+    return (r != REAL_HOME and not REAL_HOME.startswith(r + os.sep)
+            and not any(k == r or k.startswith(r + os.sep) for k in _KEPT))
+
+
 _ALLOWED = sorted({r for r in map(os.path.realpath, [ROOT, _SESSION_TMP] + [p for p in _libraries() if p])
-                   if r != REAL_HOME and not REAL_HOME.startswith(r + os.sep)
-                   and not any(k == r or k.startswith(r + os.sep) for k in _KEPT)})
+                   if _may_leave_out(r)})
+# The run's own temp areas, where a test's stand-in for one of _SYSTEM may sit. A run given --basetemp adds that base
+# (pytest_configure below): its tests' folders, and the stand-ins they make, are there.
 _TEMP = sorted({os.path.realpath(tempfile.gettempdir()), "/tmp", os.path.realpath("/tmp"), _SESSION_TMP})
 _seen = {"test": None, "hits": [], "umask": None}
 
@@ -373,6 +382,9 @@ def pytest_configure(config):
     keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there the base
     goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
     if config.option.basetemp:
+        base = os.path.realpath(config.option.basetemp)
+        if _may_leave_out(base):
+            _TEMP.append(base)
         return
     if _under(tempfile.gettempdir(), [REAL_HOME]):
         config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")
