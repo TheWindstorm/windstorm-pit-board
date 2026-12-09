@@ -252,6 +252,23 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # compile 2.44 and 2.46 ms before, 2.42 and 2.43 ms after (CPU, median of 60); one status line call by the home's
     # launcher copy 58.5 and 60.7 ms before, 59.3 and 59.6 ms after (wall, median of 30). The Windows legs' before
     # and after: read from CI (this test's neighbour below, and the P252 test that says the status line's time).
+    # CI's read of P252 (2026-12-09, 7e962f9 before, d9a7516 after; GitHub's shared runners, one run per leg). The
+    # status line's time is one status line call by the home's launcher copy: a new `python -I launch.py status`
+    # process, stdin {}, wall time from start to exit, median of 9, Python's own start-up within it. The compile is
+    # launch.py's, CPU, as this test's neighbour below measures it. Before / after, ms:
+    #   leg             status line      compile
+    #   linux 3.9        86.2 /  69.6    3.54 / 2.79
+    #   linux 3.10      101.1 /  72.0    4.40 / 2.86
+    #   linux 3.13       93.6 /  80.1    4.78 / 3.96
+    #   macos 3.9       137.0 / 151.7    5.39 / 4.70
+    #   macos 3.10       94.0 / 117.5    2.84 / 3.48
+    #   macos 3.13       98.2 / 113.2    3.14 / 3.77
+    #   windows 3.9      75.6 / 134.1    2.19 / 3.75
+    #   windows 3.13    121.2 / 113.9    4.38 / 4.53
+    # The status line's road starts no child: launch.py runs no subprocess, and the child P252 adds starts only in
+    # cli.py's version (_status_line). So these moves are the runners' noise, not P252's cost: they go both ways (the
+    # three Linux legs lower, the three macOS legs higher, Windows 3.13 lower while 3.9 higher), each one median of 9
+    # on a shared machine. They are a range per system, not a slowdown or a speed-up.
     assert len(src.splitlines()) < 630
 
 
