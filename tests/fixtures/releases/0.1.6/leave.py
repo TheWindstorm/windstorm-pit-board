@@ -2728,10 +2728,10 @@ def _person_path(path):
     it. On Windows the full path in each shell's own quoting, labelled as _win_steps labels a step: never a line that
     runs it (a lone quoted word in PowerShell is not started, and no & is put before it)."""
     if os.name != "nt":
-        return _shell(path)
+        return kept(_shell(path))                                             # P254: whole
     w = _one_form(os.path.abspath(path))
     if _PLAIN_ARG.match(w):
-        return _shown(w)
+        return kept(_shown(w))
     ps = "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in w) + "'"
     cmd, bash = f'"{w}"', "'" + w.replace("'", "'\\''") + "'"
     out = ["In PowerShell:", ps]
@@ -2741,7 +2741,7 @@ def _person_path(path):
         out += ["In Command Prompt:", cmd, "In Git Bash:", bash]
     else:
         out += ["In Command Prompt or Git Bash:", cmd]
-    return _shown("\n".join(out))
+    return kept(_shown("\n".join(out)))
 
 
 NO_CMD_PATH = "Command Prompt gets no line here: it would change the % in this path. Use the PowerShell one, above."
@@ -2752,13 +2752,31 @@ def indented(text, pad):
     return "\n".join(pad + line for line in str(text).split("\n"))
 
 
+KEPT = set()   # P254: the lines handed to type in this command, which the CLI's printer never cuts (cli.fit)
+_LABELS = ("In PowerShell:", "In Command Prompt:", "In Git Bash:", "In Command Prompt or Git Bash:")
+
+
+def kept(text):
+    """P254: every line of a step handed to type is printed whole, however long its paths: each of its lines (not
+    a shell's label, nor the sentence said where Command Prompt gets no line) is kept here, and the printer every
+    command's message goes through leaves a line that is one of them as it is (the terminal wraps it). The text is
+    returned as it came. cli.main empties KEPT before each command."""
+    for line in str(text).split("\n"):
+        s = line.strip()
+        if s and s not in _LABELS and s not in (NO_CMD_LINE, NO_CMD_PATH):
+            KEPT.add(s)
+    return text
+
+
 class Steps(str):
     """P216: a person's step on Windows: its text is what _win_steps gives for its commands, which it keeps (cmds),
-    so a step that has more to do after it is said again whole (then), never with words added to its last line."""
+    so a step that has more to do after it is said again whole (then), never with words added to its last line.
+    P254: its lines are kept whole by the printer."""
     def __new__(cls, cmds, clear=None):
         cmds = [[str(w) for w in c] for c in cmds]
         made = str.__new__(cls, _win_steps(cmds, clear))
         made.cmds, made.clear = cmds, clear
+        kept(made)
         return made
 
     def then(self, *more):
@@ -2769,7 +2787,7 @@ def person_step(posix, cmds, clear=None):
     """P216: the one builder of a line a person runs in their own terminal: on Linux and macOS the line as it was
     (posix), on Windows the commands (argument lists) in each shell's own form (Steps). P169: clear, a variable the
     step runs without (on Linux and macOS posix says it with env -u)."""
-    return Steps(cmds, clear) if os.name == "nt" else posix
+    return Steps(cmds, clear) if os.name == "nt" else kept(posix)           # P254: whole
 
 
 def unconfigured(posix_cmd):
@@ -2815,7 +2833,7 @@ def launcher_step(head, sub, home, said=None):
 def own_step(posix, home, *words):
     """P200: where a line names Pit Board's command: on Linux and macOS the line as it was (posix); on Windows the
     home's own copy with these words, by the builder (a Windows terminal has no bare `pitboard`)."""
-    return home_steps(home, *words) if os.name == "nt" else posix
+    return home_steps(home, *words) if os.name == "nt" else kept(posix)     # P254: whole
 
 
 def copy_line(home, *words):
@@ -2823,10 +2841,10 @@ def copy_line(home, *words):
     copy where it is there (it acts for its home, P134), else the running copy with the home named before it."""
     copy = os.path.join(home, "bin", "pitboard")
     if os.path.isfile(copy):
-        return " ".join([_shell(copy), *words])
+        return kept(" ".join([_shell(copy), *words]))                     # P254: whole
     own = ("" if os.path.realpath(home) == os.path.realpath(default_home())
            else f"PITBOARD_HOME={shlex.quote(os.path.abspath(home))} ")
-    return own + " ".join([str(_running_copy()), *words])
+    return kept(own + " ".join([str(_running_copy()), *words]))
 
 
 def home_steps(home, *words):

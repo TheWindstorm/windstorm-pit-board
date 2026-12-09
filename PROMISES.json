@@ -3151,7 +3151,7 @@
    "seen": "2026-12-09, on the Windows test laptop of ours at 63623aa (Windows 11 Pro, Python 3.14.2, Claude Code 2.1.340 not signed in; STEERED: the catalog entry naming the release branch), in a real setup --minimal, the plan and --apply: the step setup hands for the page's address when the count is not a link, in the PowerShell form and in the Command Prompt or Git Bash form, was cut at the width (100) with the mark, the path of the plugin's launch.py under the account's home being longer than the line. As printed, neither form can be typed. New in 0.1.6: at 0.1.5 the step was the bare `pitboard page`; P200 gave it the full-path Windows forms, and the CLI cuts every line of its message at the width (log sha256 503df8aa0ccbf1d4).",
    "promise": "Every line Pit Board hands a person to type is printed whole, on every system: never cut at the width and never ended with the cut mark, however long its paths; the terminal wraps it. Other display lines may still be cut with the mark (G6.8). P157 keeps its wider promise for lines that show a command inside a plan's words (due 0.1.7).",
    "proof_needed": "CI read by test name on every leg, the test seen red first: with a home and a plugin folder whose paths make each handed line longer than the width, every line setup, uninstall and the other commands hand to type (P200's and P216's steps, the page's address step among them) is read back whole from the output, with no cut mark in it, on Windows in each form and elsewhere in the POSIX form. Then the touched lines walked again on the Windows test laptop.",
-   "test": "",
+   "test": "test_G21_P254_every_builders_line_is_printed_whole_however_long_its_paths",
    "proven": "",
    "issue": "402"
   }

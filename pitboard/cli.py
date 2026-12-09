@@ -44,8 +44,10 @@ class Out:
 
 
 def fit(text, width=WIDTH):
-    """G6.8: every line fits in `width` columns; longer lines end with '…'."""
-    return "\n".join(ln if len(ln) <= width else ln[: width - 1] + contract.CUT_MARK
+    """G6.8: every line fits in `width` columns; longer lines end with '…'. P254: never a line handed to type (one
+    the step builders kept in leave.KEPT, set in or not): it is printed whole, and the terminal wraps it."""
+    kept = getattr(sys.modules.get(__package__ + ".leave"), "KEPT", ())
+    return "\n".join(ln if len(ln) <= width or ln.strip() in kept else ln[: width - 1] + contract.CUT_MARK
                      for ln in text.split("\n"))
 
 
@@ -1247,7 +1249,7 @@ def _own_line(*words):
     from . import leave
     if os.name == "nt":
         return str(leave.home_steps(store.home(), *words))
-    return " ".join((_own_word(),) + words)
+    return leave.kept(" ".join((_own_word(),) + words))                  # P254: printed whole
 
 
 def cmd_page(args):
@@ -1840,6 +1842,7 @@ def _utf8_streams():
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
+    getattr(sys.modules.get(__package__ + ".leave"), "KEPT", set()).clear()   # P254: this command's steps only
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
     refusal = launch.floor_refusal(argv)               # G21.15: also first here, for a launcher copy before 0.1.3
