@@ -252,10 +252,11 @@ def _line_for(block, shell):
     shell, else the line under that shell's own label."""
     labels = {W.PS_LABEL: ("powershell", "pwsh"), W.BOTH_LABEL: ("cmd", "bash"), W.CMD_LABEL: ("cmd",),
               W.BASH_LABEL: ("bash",)}
-    if not any(b in labels for b in block):
+    names = [b.strip() for b in block]  # labels matched stripped (the census sets a step deeper than _block takes off)
+    if not any(b in labels for b in names):
         assert len(block) == 1, block
         return block[0]
-    for i, b in enumerate(block):
+    for i, b in enumerate(names):
         if b in labels and shell in labels[b]:
-            return block[i + 1]
+            return block[i + 1]                                  # typed as printed, its leading spaces with it
     raise AssertionError(f"no line for {shell}: {block}")
