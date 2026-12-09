@@ -90,10 +90,7 @@ def _claude_dir():
 
 UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not make, as (path, error name)
 REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed folder is gone"    # GONE: P231 (P64)
-NOT_HERE = ("pitboard: setup: nothing run: Claude Code has no installed version of Pit Board ({}). Nothing changed.\n"
-            "  to install it:\n    claude plugin marketplace add TheWindstorm/windstorm-pit-stop\n"       # P63: the
-            "    claude plugin install windstorm-pit-board@thewindstorm\n"                # README's two lines
-            "  then, in a new Claude Code session: pitboard setup --minimal\n")
+
 
 
 def _lines(path):
@@ -274,20 +271,16 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     return None, 7
 
 
-def _log(hook, what):
-    """One line in logs/pitboard.log when no folder runs to write it (P19). Best effort: never fails a hook."""
-    try:
-        with open(os.path.join(_home(), "logs", "pitboard.log"), "a", encoding="utf-8") as f:
-            f.write("{} {} - {}\n".format(time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()), hook, what))
-    except OSError:
-        pass
+def _leave_path():
+    """leave.py beside this file, or the home's when this folder is orphaned (G18.3 point 9)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(_home(), "pitboard", "leave.py") if _orphaned(os.path.dirname(here)) else \
+        os.path.join(here, "leave.py")
 
 
 def _leave(argv, name="main"):
     """G18.3 point 9: run leave.py beside this file (the home's, if this folder is orphaned); None if there is none."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(_home(), "pitboard", "leave.py") if _orphaned(os.path.dirname(here)) else \
-        os.path.join(here, "leave.py")
+    path = _leave_path()
     try:
         with open(path, encoding="utf-8") as f:
             code = compile(f.read(), path, "exec")
@@ -298,13 +291,48 @@ def _leave(argv, name="main"):
     return ns["main"](list(argv[1:])) if name == "main" else ns[name](*argv)    # P200: another, with argv as its arguments
 
 
-def _step(head, sub, said=None):
-    own = os.path.isfile(os.path.join(_home(), "pitboard", "launch.py"))    # P96, P200: head, then the step to the home's
-    try:                    # own copy only while it is there; on Windows by leave.py's builder, else the README's pointer
-        line = (_leave((head, sub, _home(), said), "launcher_step") if own else head) if os.name == "nt" else head + _copy_cmd(sub)
-    except Exception:  # noqa: BLE001 - never nothing, nor a line in another form
-        line = None
-    return line or head + " · Pit Board's {} step: see its README, Windows".format(sub)
+def _nowhere(argv, unread, is_hook):
+    """P232: no folder runs. Each cause's words are in leave.py, loaded only on rare roads; where it cannot be loaded,
+    one fixed line with the true step for its place, the home's copy or a plugin folder: never a crash, never nothing."""
+    path = _leave_path()
+    try:
+        with open(path, encoding="utf-8") as f:
+            code = compile(f.read(), path, "exec")
+        ns = {"__name__": "pitboard_leave", "__file__": path}
+        exec(code, ns)
+        words = ns["nowhere"]                          # KeyError: an older leave.py, without the words
+    except (OSError, ValueError, SyntaxError, KeyError) as e:
+        folder = os.path.dirname(os.path.dirname(path))
+        own = os.path.realpath(folder) == os.path.realpath(_home())
+        if own and isinstance(e, FileNotFoundError) and not os.path.isfile(os.path.join(folder, "pitboard", "launch.py")):
+            reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")   # no copy in the home at all: the
+            removed = os.path.isfile(reg) and _registry(_claude_dir(), True) == []   # bare line, never "not whole"
+            if is_hook:
+                return 0
+            if argv[:1] == ["status"] and removed:
+                sys.stdout.write(REMOVED)
+                return 0
+            sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + "\n" if removed else ""))
+            return 1
+        first = ("take away {}, then ".format(path) if isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
+                 else "") if own else "take away the folder {} (that folder only), then ".format(folder)
+        said = "Pit Board's {} {} is not whole ({} could not be loaded: {}); nothing run · to put it back, {}run: claude " \
+               "plugin list{}".format("copy in" if own else "folder", folder, path, type(e).__name__, first, (
+                   ", then start a new Claude Code session: its hooks write the copy again") if own else "")
+        if is_hook:                                    # a hook ends 0; its log line, best effort (never nothing)
+            try:
+                with open(os.path.join(_home(), "logs", "pitboard.log"), "a", encoding="utf-8") as f:
+                    f.write("{} {} - {}\n".format(time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
+                                                   argv[1] if len(argv) > 1 else "hook", said))
+            except OSError:
+                pass
+            return 0
+        if argv[:1] == ["status"]:
+            sys.stdout.write(said)
+            return 0
+        sys.stderr.write("pitboard: " + said + "\n")
+        return 1
+    return words(sys.modules[__name__], argv, unread, is_hook)
 
 
 def _copy_cmd(sub):
@@ -472,36 +500,8 @@ def main(argv=None):
             UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
             root = None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
-    if root is None:
-        if unread:                                     # P19: nothing run, and say which read failed
-            if is_hook:
-                _log(argv[1] if len(argv) > 1 else "hook", "launcher could not read " + unread + "; nothing run")
-                return 0
-            if argv[:1] == ["status"]:                 # plan 1.31: an error is never shown as nothing (rule 6)
-                sys.stdout.write(_step("Pit Board cannot read its files", "version"))
-                return 0
-            sys.stderr.write("pitboard: could not read {}; nothing run\n".format(unread))
-            return 1
-        reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")
-        rows = _registry(_claude_dir(), True)
-        removed = os.path.isfile(reg) and rows == []       # read, no key for Pit Board: Claude Code's uninstall
-        if is_hook:
-            if removed:
-                _log(argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
-            return 0
-        if argv[:1] == ["status"] and (removed or gone(rows)):     # P231 (G10.4): a cause it can name, never the mark
-            sys.stdout.write(_step(REMOVED, "uninstall") if removed else _step(GONE, "version"))   # version: P64's step
-            return 0
-        if gone(rows):                                     # P64: said as that, with the one next step
-            sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
-                             "  to put it back, {}\n".format(*gone(rows)))
-            return 1
-        if argv[:1] == ["setup"] and not rows:             # P63: what was found, and the one way in
-            sys.stderr.write(NOT_HERE.format("its plugin list has no Pit Board in it" if removed else "it has no plugin list"))
-            return 1
-        sys.stderr.write("pitboard: no installed version found\n" + (_step(REMOVED, "uninstall", "; what it left is shown by:")
-                                                                     + "\n" if removed else ""))
-        return 1
+    if root is None:                                   # P232: its words load only now, from nowhere.py
+        return _nowhere(argv, unread, is_hook)
     os.environ["PITBOARD_LAUNCH_STEP"] = str(step)     # P15: each hook log line names the step that picked it
     os.environ.update(PITBOARD_LAUNCH_UNREAD=unread) if unread else os.environ.pop("PITBOARD_LAUNCH_UNREAD", None)  # P19, never stale
     sys.argv = [sys.argv[0]] + list(argv)

@@ -25,6 +25,7 @@ def test_G21_4_P108_a_cache_folder_that_cannot_be_read_is_said_never_no_installe
     stable.mkdir()
     launch = str(stable / "launch.py")
     shutil.copy(LAUNCH, launch)
+    shutil.copy(os.path.join(os.path.dirname(LAUNCH), "leave.py"), str(stable / "leave.py"))   # as setup leaves it (P232)
     (world.pb / "bin").mkdir()
     (world.pb / "bin" / "pitboard").write_text("#!/bin/sh\n")
     (world.pb / "logs").mkdir()

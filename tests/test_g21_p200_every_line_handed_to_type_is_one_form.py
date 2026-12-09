@@ -151,11 +151,13 @@ def test_G21_P200_on_windows_the_status_lines_step_is_powershells_whole_line_or_
 
 
 @pytest.mark.parametrize("road", sorted(STATUS_ROADS))
-def test_G21_P200_on_windows_where_the_builder_cannot_be_read_the_status_line_gives_the_pointer(
+def test_G21_P200_on_windows_where_leave_py_cannot_be_read_the_status_line_is_the_fixed_line_with_its_step(
         stable, monkeypatch, capsys, road):
-    """Ruled 2026-12-06 by the skill's owner: the launcher reads the one builder from the leave.py beside it; where
-    that cannot be read, the status line still says where the step is (the pointer), never nothing and never a line in
-    another form. At width 200, where the whole line would fit."""
+    """Ruled 2026-12-06 by the skill's owner: where the builder in the leave.py beside the launcher cannot be read, the
+    status line still says where the step is, never nothing and never a line in another form. Since P232 (the owner's
+    word of 2026-12-08) leave.py holds the words of every road where no version runs, so where it cannot be read no
+    road's head can be said: the status line is the one fixed line for the home's copy, with its step, the same on
+    every road. At width 200."""
     make, head, sub = STATUS_ROADS[road]
     make(stable)
     beside = stable.pb / "pitboard" / "leave.py"
@@ -165,8 +167,11 @@ def test_G21_P200_on_windows_where_the_builder_cannot_be_read_the_status_line_gi
     with _nt(monkeypatch):
         code = launch.main(["status"])
     out, err = capsys.readouterr()
+    want = (f"Pit Board's copy in {stable.pb} is not whole ({beside} could not be loaded: "
+            f"{'PermissionError' if os.name == 'nt' else 'IsADirectoryError'}); nothing run · to put it back, take away "
+            f"{beside}, then run: claude plugin list, then start a new Claude Code session: its hooks write the copy again")
     assert code == 0 and err == "", (code, err)
-    assert out == head + POINTER[sub], f"the status line is {out!r}, not {head + POINTER[sub]!r}"
+    assert out == want, f"the status line is {out!r}, not {want!r}"
 
 
 @pytest.mark.parametrize("width", [200, 80])

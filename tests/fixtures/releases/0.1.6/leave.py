@@ -3002,6 +3002,109 @@ def _say(stdout, as_json, text, census, apply, extra=None):
     return census.code
 
 
+# ---------------------------------------------------------------- P232: the launcher's words when no version runs
+# launch.py loads this file only then (and on its other rare roads), so the code of a road that is seldom taken is not
+# compiled on every call of the status line and the hooks. The launcher imports nothing of Pit Board: it hands itself
+# in as L. The roads, in order: a read that failed (P19); Claude Code's own uninstall took Pit Board off its list; the
+# listed version's folder is gone (P64); its folder is there and not whole, or whole and held back by
+# update/bad-versions (P232); setup with no Pit Board on the list (P63); and the bare line, for the rest. These words
+# live in leave.py, a name every release knows in the home, never in a file of their own: an older copy takes a name
+# it does not know for the person's, and its setup refuses such a home (P120).
+NOWHERE_NOT_HERE = (
+    "pitboard: setup: nothing run: Claude Code has no installed version of Pit Board ({}). Nothing changed.\n"
+    "  to install it:\n    claude plugin marketplace add TheWindstorm/windstorm-pit-stop\n"       # P63: the README's
+    "    claude plugin install windstorm-pit-board@thewindstorm\n"                                # two lines
+    "  then, in a new Claude Code session: pitboard setup --minimal\n")
+NOT_WHOLE, HELD = "Pit Board's installed folder is not whole", "Pit Board's installed version is held back"
+SEEN = "Claude Code fetches it again at its next plugin list (seen on Claude Code 2.1.339)"
+
+
+def _nowhere_log(L, hook, what):
+    """One line in logs/pitboard.log when no folder runs to write it (P19). Best effort: never fails a hook."""
+    try:
+        with open(os.path.join(L._home(), "logs", "pitboard.log"), "a", encoding="utf-8") as f:
+            f.write("{} {} - {}\n".format(time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()), hook, what))
+    except OSError:
+        pass
+
+
+def _nowhere_step(L, head, sub, said=None):
+    """P96, P200: head, then the step to the home's own copy only while it is there; on Windows by the builder, else
+    the README's pointer; never nothing, nor a line in another form."""
+    try:
+        line = launcher_step(head, sub, L._home(), said) if os.name == "nt" else head + L._copy_cmd(sub)
+    except Exception:  # noqa: BLE001 - never nothing, nor a line in another form
+        line = None
+    return line or head + POINTER.format(sub)
+
+
+def held(L, rows):
+    """P232: for the newest version the list's full rows name whose folder is there (of equal versions, the user row,
+    as P64's gone() takes it): (NOT_WHOLE, version, its folder, where) when the folder does not hold Pit Board's code;
+    (HELD, version, update/bad-versions, where) when it does and that file holds the version; else None."""
+    named = [r for r in rows or [] if L._vkey(r[1]) and os.path.isdir(r[0])]
+    if not named:
+        return None
+    top = max(named, key=lambda r: L._vkey(r[1]))
+    where = " in " + top[3] if top[2] in ("local", "project") and isinstance(top[3], str) else ""
+    if not L._runnable(top[0]):
+        return NOT_WHOLE, top[1], os.path.normpath(top[0]), where
+    bad = os.path.join(L._home(), "update", "bad-versions")
+    if top[1] in (L._read(bad) or []):
+        return HELD, top[1], bad, where
+    return None
+
+
+def held_said(why, v, path, where):
+    """P232: the words of held(), with the one next step, each path printed whole."""
+    if why == NOT_WHOLE:
+        return ("pitboard: Claude Code's plugin list names {0} and its folder is not whole: {1} has no "
+                "pitboard{2}cli.py; nothing run\n  to put it back, take away the folder {1} (that folder only), "
+                "then run{3}:\n    claude plugin list\n  {4}\n".format(v, path, os.sep, where, SEEN))
+    return ("pitboard: Claude Code's plugin list names {0}, and {1} marks it bad, so it is held back; nothing run\n"
+            "  nothing of Pit Board writes that file: whoever put {0} there can take it off, and with the line {0} "
+            "taken off {1}, {0} runs again\n".format(v, path))
+
+
+def nowhere(L, argv, unread, is_hook):
+    """The launcher's answer when no folder runs: the exit code, its words written here."""
+    if unread:                                     # P19: nothing run, and say which read failed
+        if is_hook:
+            _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "launcher could not read " + unread + "; nothing run")
+            return 0
+        if argv[:1] == ["status"]:                 # plan 1.31: an error is never shown as nothing
+            sys.stdout.write(_nowhere_step(L, "Pit Board cannot read its files", "version"))
+            return 0
+        sys.stderr.write("pitboard: could not read {}; nothing run\n".format(unread))
+        return 1
+    reg = os.path.join(L._claude_dir(), "plugins", "installed_plugins.json")
+    rows = L._registry(L._claude_dir(), True)
+    removed = os.path.isfile(reg) and rows == []       # read, no key for Pit Board: Claude Code's uninstall
+    if is_hook:
+        if removed:
+            _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
+        return 0
+    lost, kept = L.gone(rows), held(L, rows)
+    if argv[:1] == ["status"] and (removed or lost or kept):     # P231 (G10.4): a cause it can name, never the mark
+        head = L.REMOVED if removed else L.GONE if lost else kept[0]
+        sys.stdout.write(_nowhere_step(L, head, "uninstall" if removed else "version"))   # version: P64's step
+        return 0
+    if lost:                                           # P64: said as that, with the one next step
+        sys.stderr.write("pitboard: Claude Code's plugin list names {} and its folder is gone; nothing run\n"
+                         "  to put it back, {}\n".format(*lost))
+        return 1
+    if kept:                                           # P232: there and not whole, or held back, said as which
+        sys.stderr.write(held_said(*kept))
+        return 1
+    if argv[:1] == ["setup"] and not rows:             # P63: what was found, and the one way in
+        sys.stderr.write(NOWHERE_NOT_HERE.format("its plugin list has no Pit Board in it" if removed
+                                                 else "it has no plugin list"))
+        return 1
+    sys.stderr.write("pitboard: no installed version found\n" + (
+        _nowhere_step(L, L.REMOVED, "uninstall", "; what it left is shown by:") + "\n" if removed else ""))
+    return 1
+
+
 if __name__ == "__main__":
     quiet_streams()         # P206: a line into a reader that stopped still ends with its own code
     sys.exit(end_with(main()))

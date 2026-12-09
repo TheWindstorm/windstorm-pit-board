@@ -18,6 +18,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 READS = ["good-versions", "bad-versions", "pin", "registry"]
 
 
+def beside(pb):
+    """The stable copy as setup leaves it: leave.py beside launch.py. It holds the launcher's words for a road where
+    no version runs (P232), so a copy without it says only that it is not whole."""
+    (pb / "pitboard").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "leave.py"), str(pb / "pitboard" / "leave.py"))
+
+
 def _break(w, which):
     """Make one read fail: a folder where the file should be cannot be read as one."""
     path = (w.claude / "plugins" / "installed_plugins.json") if which == "registry" else (w.pb / "update" / which)
@@ -78,6 +85,7 @@ def test_G21_4_what_each_entry_point_says_when_a_read_fails(world, which, capsys
     world.install(a, "0.1.0")
     path = _break(world, which)
     monkeypatch.setattr(L, "__file__", str(world.pb / "pitboard" / "launch.py"))     # run as the stable copy
+    beside(world.pb)
     (world.pb / "logs").mkdir()
     assert L.main(["hook", "session-start"]) == 0
     assert capsys.readouterr() == ("", "")
@@ -105,6 +113,7 @@ def test_G21_4_the_status_line_names_a_failed_read_never_nothing(world, which, c
     world.install(world.version("0.1.0"), "0.1.0")
     _break(world, which)
     monkeypatch.setattr(L, "__file__", str(world.pb / "pitboard" / "launch.py"))     # run as the stable copy
+    beside(world.pb)
     (world.pb / "bin").mkdir(exist_ok=True)
     (world.pb / "bin" / "pitboard").write_text("#!/bin/sh\n")
     head = "Pit Board cannot read its files"

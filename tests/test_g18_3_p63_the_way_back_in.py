@@ -159,10 +159,12 @@ def plugin_list(home, plugins):
 
 
 def home_copy(home):
-    """Pit Board's home as a cut leave or a clone's setup leaves it: the launcher copy alone."""
+    """Pit Board's home as a cut leave or a clone's setup leaves it: the launcher copy and the leave.py beside it (the
+    files a later run needs go last, P122; leave.py holds the launcher's words when no version runs, P232)."""
     pb = home / ".pitboard"
     (pb / "pitboard").mkdir(parents=True)
-    shutil.copy(os.path.join(ROOT, "pitboard", "launch.py"), pb / "pitboard" / "launch.py")
+    for name in ("launch.py", "leave.py"):
+        shutil.copy(os.path.join(ROOT, "pitboard", name), pb / "pitboard" / name)
     return pb / "pitboard" / "launch.py"
 
 

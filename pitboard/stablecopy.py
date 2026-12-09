@@ -22,7 +22,10 @@ import time
 from . import __version__, launch
 
 LAUNCHER = ((os.path.join("bin", "pitboard"), 0o755), (os.path.join("pitboard", "launch.py"), 0o644))
-FILES = LAUNCHER + ((os.path.join("pitboard", "leave.py"), 0o644),)   # leave.py: uninstall with no plugin (G18.3)
+# leave.py: uninstall with no plugin (G18.3), and the launcher's words when no version runs (P232). It is written
+# before the launcher that loads it: a copy cut between two files never leaves a launcher beside an older leave.py
+# without those words (an older launcher reads a newer leave.py as it did its own).
+FILES = LAUNCHER[:1] + ((os.path.join("pitboard", "leave.py"), 0o644),) + LAUNCHER[1:]
 MARKER = os.path.join("pitboard", "copied-from")
 CHECK_SECONDS = 3
 VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+ \(installed ")

@@ -1460,6 +1460,9 @@ AGAIN = {
     ("leave.py", "make Pit Board's home again"): "no stop",                 # P236: what its sessions' hooks do
     ("hooks.py", "ask them to type it again"): "wait",
     ("setup.py", "then start Claude Code again"): "change first",
+    ("leave.py", "fetches it again at its next plugin list"): "no stop",       # P232: what Claude Code does, as seen
+    ("leave.py", "taken off {1}, {0} runs again"): "change first",          # P232: the line off update/bad-versions first
+    ("launch.py", "its hooks write the copy again"): "change first",        # P232: claude plugin list, a new session
 }
 
 

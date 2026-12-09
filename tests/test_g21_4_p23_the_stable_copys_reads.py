@@ -287,6 +287,8 @@ def typed(w, *argv):
 def test_G21_4_P23_a_version_folder_that_cannot_be_looked_into_never_starts_another_version(world):
     w, faults = world, []
     pb, old = w.fresh(), two_versions(w)
+    shutil.copyfile(w.ver / "pitboard" / "leave.py", pb / "pitboard" / "leave.py")   # beside the launcher, as the copy
+    #                                                    that brought it left it: the words for no version (P232)
 
     def pick(own):
         return launch.choose(home=str(pb), claude_dir=str(w.claude), own_root=str(own))

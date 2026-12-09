@@ -13,6 +13,7 @@ from pitboard import launch as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAUNCH = os.path.join(ROOT, "pitboard", "launch.py")
+LEAVE = os.path.join(ROOT, "pitboard", "leave.py")
 
 
 @pytest.fixture
@@ -184,6 +185,7 @@ def test_G21_4_step7_message_and_hooks_exit_0(world):
     stable = world.pb / "pitboard"
     stable.mkdir()
     shutil.copy(LAUNCH, stable / "launch.py")
+    shutil.copy(LEAVE, stable / "leave.py")                 # as setup leaves it: the words for no version are in it (P232)
     r = _run(world, str(stable / "launch.py"), "board")
     assert r.returncode == 1 and r.stderr == "pitboard: no installed version found\n" and r.stdout == ""
     r = _run(world, str(stable / "launch.py"), "hook", "stop")
@@ -224,7 +226,9 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # 2.97 ms (Python 3.9.13), 3.28 to 4.38 ms (3.13.17). CI's machines are shared, so one run's number moves more
     # than four lines cost (Linux, same runs: 3.10 went 2.84 to 2.36 ms, 3.13 went 3.18 to 4.90 ms); the pilot's
     # alternating runs are the measure, CI's the size per system. The highest, 4.90 ms, is under 10% of the 50 ms.
-    # P232 makes its own room by moving code that loads only when needed; the 515 is not spent on it.
+    # P232 (2026-12-08, the skill's owner's word): the words of every road where no version runs moved into leave.py,
+    # loaded only on that road; the launcher keeps one fixed line for a leave.py it cannot load, and the bare line
+    # P234 named for a home with no copy at all (after uninstall). 514 lines before and after; the 515 is not spent.
     # Why 510 is the line (fixed 2026-12-06 by the skill's owner): the stable copy keeps no bytecode (P37), so every
     # hook call and every status line redraw compiles this file anew. On the pilot machine, a desktop Linux machine
     # with Python 3.12, that compile took about 7 microseconds of CPU per line (CPU time, median of 300: 3.44 ms at 499

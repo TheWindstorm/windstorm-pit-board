@@ -122,10 +122,14 @@ CASES = {
     "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
-    "launch.py main return 4": READ,
-    "launch.py main return 5": "agent: P64's line to put the plugin back, a claude command",
-    "launch.py main return 6": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
-    "launch.py main return 7": "none: no installed version found; said",
+    # leave.py nowhere: launch.py's words when no version runs, loaded only then (P232); its returns moved from main
+    "leave.py nowhere return 1": READ,
+    "leave.py nowhere return 2": "agent: P64's line to put the plugin back, a claude command",
+    "leave.py nowhere return 3": "agent: P232's step, the not-whole folder taken away then a claude command, or the version taken off update/bad-versions",
+    "leave.py nowhere return 4": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
+    "leave.py nowhere return 5": "none: no installed version found; said",
+    "launch.py _nowhere return 1": "none: no copy in the home at all and no version: no installed version found; said",
+    "launch.py _nowhere return 2": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
     "launch.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- leave.py (uninstall)
     "leave.py read_bytes raise Unread 1": READ + " (uninstall's census keeps it; its step is in the block below)",
@@ -182,6 +186,11 @@ CASES = {
 }
 
 
+# The functions whose return is the program's exit code: each file's main, and the launcher's answer when no version
+# runs (launch.py's _nowhere, and leave.py's nowhere that it loads, P232).
+MAINS = ("main", "_nowhere", "nowhere")
+
+
 def sites(root):
     """Every stop site under root/pitboard, as its key."""
     keys = []
@@ -209,7 +218,7 @@ def sites(root):
             def visit_Return(self, n):
                 v = n.value
                 called = getattr(v.func, "id", getattr(v.func, "attr", "")) if isinstance(v, ast.Call) else None
-                if stack and stack[-1] == "main" and v is not None and not (
+                if stack and stack[-1] in MAINS and v is not None and not (
                         isinstance(v, ast.Constant) and v.value in (0, None)) and called in (None,) + tuple(STOP_CALLS):
                     found.append((n.lineno, "return"))
                 self.generic_visit(n)
