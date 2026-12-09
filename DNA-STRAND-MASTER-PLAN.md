@@ -592,6 +592,8 @@ If it does not, end your turn now without saying anything more.
 
 **G10.6** `pitboard status` records `session_name` from its input into `lanes.json` (`lane_name` only, G3.2, G3.4), at most once a minute per session, tracked in `state/statusline-seen.json`.
 
+**G10.7 Code that raises at its import.** When the code of the version the launcher picks can be read but raises at its import, every command that is not a hook says in one line that the installed code stops at its import, names the error class, and names the one next step (reinstall or update the plugin); never a traceback. A hook ends 0 and says nothing (INV6); the status line keeps G10.4's mark; `version`'s last line keeps P252's form. (P253, filed.)
+
 ### G11 Board view
 
 **G11.1 Open view** (`pitboard board`), sorted by `severity` (G5.4):

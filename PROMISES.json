@@ -3127,6 +3127,20 @@
    "test": "test_G21_4_P252_version_never_says_the_status_line_runs_a_version_whose_code_cannot_be_read",
    "proven": "",
    "issue": "400"
+  },
+  {
+   "id": "P253",
+   "codon": "G10.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "2026-12-09, by reading the code and the walk's log; the commands themselves were not run under the planting. On a stock Linux machine of ours at d9a7516 (an Ubuntu 24.04 cloud image, Python 3.12.3, Claude Code 2.1.340 not signed in; STEERED: Claude Code's catalog entry for Pit Board a file URL to a local copy of the head), in P252's part of the walk: PLANTED, the installed version's pitboard/render.py raising ImportError at its import. The launcher copy's own `status` ended 1 with Python's traceback on stderr (\"Traceback (most recent call last):\", from launch.py line 629), stdout empty (log sha256 723ecaa2feb61ecd). The status line wrapper drops stderr and shows P231's mark there, by the code (setup.py's `status 2>/dev/null) || pb=` and winline.py's stderr DEVNULL); that road was not run either. Cause in the code: launch.py's load() names only a read that failed (OSError, P234); any other fault goes up, and main() raises it again for every command that is not a hook, so Python prints its traceback and the run ends 1. P252's test says the same in its docstring (\"the status line and every command end with the error\"). P231's own README step, \"if the line keeps showing the mark, run pitboard board to see why\", leads the person there: nothing is lost, nothing runs, nothing said is untrue, but what they get is a raw traceback with no line of ours and no next step.",
+   "promise": "When the code of the version the launcher picks can be read but raises at its import, every command that is not a hook says in one line that the installed code stops at its import, names the error class, and names the one next step (reinstall or update the plugin). Never a traceback. A hook still ends 0 and says nothing (INV6); the status line keeps P231's mark; version's last line keeps P252's form (\"status line runs nothing: the code of <v> stops at its import (<error>)\"). Not the same promise as P234 (code that cannot be read, P19's words) or P232 (a listed folder that is not whole).",
+   "proof_needed": "CI read by test name on every leg, the test seen red first: with the installed version's render.py raising ImportError at its import, pitboard board, list and version run from the launcher copy each end non-zero with the one line (stops at its import, the error class, the step) and no \"Traceback\" on stdout or stderr; a hook ends 0; the status line shows P231's mark. Then the same on a real Mac or the stock Linux machine.",
+   "test": "",
+   "proven": "",
+   "issue": "401",
+   "filed": "By the maintainer's word, 2026-12-09: a MISS, due in no version (it does not hold 0.1.6). Nothing is lost, nothing runs, and nothing said is untrue; what is missing is a line of ours and its step where Python's traceback stands."
   }
  ],
  "declined": [
