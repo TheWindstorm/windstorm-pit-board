@@ -1203,7 +1203,8 @@
    "test": "",
    "proven": "",
    "issue": 175,
-   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Filed on 2026-12-09 by the maintainer's word: not built, and its design is not decided; a filed row is due in no version.",
+   "filed": "By the maintainer's word, 2026-12-09: waits for its design. A MISS: not built; how the options are kept, numbered and answered is not decided, and nothing a person has today is lost, run wrongly or said falsely without it."
   },
   {
    "id": "P92",
@@ -2677,7 +2678,9 @@
    "test_on": {"win32": "test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_so_in_every_shell"},
    "proven": "",
    "proof_owed": "Before 0.1.6's tag, in real Claude Code on Windows, signed in: the status line drawn, and its one line with no Python at a redraw; on a laptop of ours (written as such) or a stock Windows VM if the owner says yes.",
-   "issue": "295"
+   "issue": "295",
+   "moved_why": "Filed on 2026-12-09 by the maintainer's word: the README and setup's own words on Windows now say that the status line has not yet been seen in Claude Code there; a filed row is due in no version.",
+   "filed": "By the maintainer's word, 2026-12-09: waits for the status line seen in a signed-in Claude Code session on Windows. A MISS: what is owed is a sighting, and both the README and setup on Windows say plainly that it has not been had, so nothing is said falsely; the line's code is tested with Windows stood in and on both Windows legs of CI."
   },
   {
    "id": "P218",

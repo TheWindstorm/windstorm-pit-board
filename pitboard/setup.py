@@ -301,6 +301,8 @@ def odd_said(path):
 # Windows stood in for on another system has no cmd.exe: there the line stays `<python> -I "<home>/statusline.py"`.
 CMD_RUNS = os.name == "nt"
 CMD_NO_PYTHON = "Pit Board could not start: no Python to run its status line"
+WINDOWS_NOT_SEEN = ("On Windows, Pit Board's status line has not yet been seen in Claude Code;\n"   # P217: two lines,
+                    "tell us what it shows (issue #295).")                     # neither cut at the width
 
 
 def speaker_path(home):
@@ -1228,6 +1230,8 @@ def describe(items, applied=None):
         path = leave._short(it.path) if sys.platform == "win32" else it.path   # P189: one form there, from ~
         lines.append(f"{n}. {it.name}: {path}")
         lines.extend(f"   {ln}" for ln in it.action.split("\n"))
+    if sys.platform == "win32":                               # P217: what is not there yet, said by the tool itself
+        lines.append(WINDOWS_NOT_SEEN)
     if applied is None:
         lines.append("Nothing changed. Run again with --apply to do it.")
     else:
