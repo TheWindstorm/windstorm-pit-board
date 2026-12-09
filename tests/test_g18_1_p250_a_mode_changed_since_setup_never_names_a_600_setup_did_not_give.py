@@ -243,6 +243,31 @@ def test_G18_1_P250_a_folder_at_the_temporary_files_name_is_never_changed(tmp_pa
     assert mode(folder) == was and folder.is_dir() and target.read_text() == "theirs\n"
 
 
+@pytest.mark.parametrize("unread", [FileNotFoundError, PermissionError], ids=["gone", "unreadable"])
+def test_G18_1_P250_a_refused_delete_whose_name_cannot_be_read_changes_nothing(tmp_path, monkeypatch, unread):
+    """Where the delete is refused and what stands at the name cannot be read (gone between the two calls, or a folder
+    that cannot be read), the first refusal is raised, the same error, and nothing is changed: no write bit is set."""
+    tmp = tmp_path / "settings.json.1.tmp"
+    tmp.write_text("x")
+    refused = PermissionError(1, "Operation not permitted (planted)", str(tmp))
+    chmods = []
+
+    def no_delete(p, *a, **k):
+        raise refused
+
+    def no_read(p, *a, **k):
+        raise unread(2, "cannot be read (planted)", str(p))
+
+    monkeypatch.setattr(os, "unlink", no_delete)
+    monkeypatch.setattr(os, "lstat", no_read)
+    monkeypatch.setattr(os, "chmod", lambda *a, **k: chmods.append(a))
+    with pytest.raises(OSError) as e:
+        L._unlink_ours(str(tmp))
+    monkeypatch.undo()
+    assert e.value is refused and chmods == []
+    assert tmp.read_text() == "x"
+
+
 def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path):
     """Every system reads the words and the line the census gives where Windows' read-only mark is read as set (the
     mark stood in, each shell's form built as on Windows), and that a refusal with no mark keeps today's words."""

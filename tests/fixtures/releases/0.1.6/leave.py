@@ -241,12 +241,18 @@ def _unlink_ours(tmp):
     with the read-only mark (mode 444) cannot be deleted: where the delete is refused, the file's own write bit is set
     (it is ours) and it is deleted once more. Elsewhere only the folder refuses a delete, and the second try is refused
     as the first. Only a plain file of that name is changed: a folder or a link there (macOS and Windows refuse to
-    delete a folder with PermissionError too) is left exactly as it is, and the refusal is raised."""
+    delete a folder with PermissionError too) is left exactly as it is, and the refusal is raised. Where what stands
+    at the name cannot be read (gone between the two calls, or unreadable), nothing is changed and the same refusal is
+    raised."""
     try:
         os.unlink(tmp)
     except PermissionError:
-        if not stat.S_ISREG(os.lstat(tmp).st_mode):
-            raise
+        try:
+            plain = stat.S_ISREG(os.lstat(tmp).st_mode)
+        except OSError:
+            plain = False
+        if not plain:
+            raise                                        # the first refusal: the inner handler has ended
         os.chmod(tmp, stat.S_IREAD | stat.S_IWRITE)
         os.unlink(tmp)
 
