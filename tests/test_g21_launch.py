@@ -241,7 +241,10 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # +80 for the uninstall words where no leave.py loads (P247), by the maintainer's word, 2026-12-09: 515 to 600.
     # On the pilot machine (Python 3.12.3, one core, 60 alternating compiles each): 2.07 to 2.38 ms median, about 5%
     # of the 50 ms. The words run only where no version runs and no leave.py loads; never on the status line's road.
-    # The Windows legs' before and after: read from CI on the push (test below).
+    # CI before (1203936, 514 lines) and after (594), runs 48205973676 and 48225592615, ms: Windows 3.13 2.50 to 4.84
+    # (5.00 on the run before: it holds), 3.9 1.88 to 2.81; Linux 3.13 3.31 to 5.28, 3.10 2.36 to 2.64, 3.9 3.07 to
+    # 4.06; Mac 3.13 3.13 to 4.10, 3.10 2.39 to 2.77, 3.9 3.01 to 3.58. Python 3.13 pays the most per line on every
+    # system; the highest, 5.28 ms, is about 11% of the 50 ms.
     # +30 for setup's record on the road where no leave.py loads (P247, the false that called it the person's), by the
     # maintainer's word, 2026-12-09: 600 to 630. On the pilot machine (Python 3.12.3, one core, 60 alternating
     # compiles each, under load): 594 lines 2.32 ms, 627 lines 2.57 ms median, about 5% of the 50 ms. The Windows
