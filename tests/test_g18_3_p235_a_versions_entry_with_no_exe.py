@@ -98,17 +98,14 @@ def test_G18_3_P235_the_uninstall_with_claude_off_the_path_hands_a_step_each_she
         text, code = L.no_claude(L.Census(), [str(home / ".pitboard")],
                                  f"claude plugin uninstall {NAME} --scope {scope}", str(folder) if folder else None)
     assert code == L.INCOMPLETE, text
-    want = ([["pushd", str(folder)]] if folder else []) + [
-        [place, "plugin", "uninstall", NAME, "--scope", scope],
-        [sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), "uninstall", "--apply"]]
-    if program == "claude.exe":
-        assert text.endswith("stays until this is run:\n" + W.said(want)), text
-        return
-    head, line = text.rsplit("\n", 1)
-    assert line == " && ".join(W.cmd(c) for c in want), text                # Command Prompt's own form, once
-    assert "a file with no .exe, which PowerShell does not start and Command Prompt does" in head, text
-    assert "type cmd and press Enter first" in head and "type exit to go back to your shell" in head, text
-    assert W.PS_LABEL not in text and W.BASH_LABEL not in text, text         # no line handed to a shell that fails
+    # P247 (ruled 2026-12-09): one command, Pit Board's own, told which claude, for both programs. PowerShell starts
+    # the launcher (Python by its full path), and the launcher starts the program by its full path, as Command Prompt
+    # does, so a versions entry with no .exe needs no Command Prompt line any more; no pushd (the uninstall runs that
+    # claude in the folder the install is for).
+    want = [[sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), "uninstall", "--apply",
+             "--claude", place]]
+    assert text.endswith("stays until this is run:\n" + W.said(want)), text
+    assert "a file with no .exe" not in text and "type cmd" not in text and "pushd" not in text, text
 
 
 # ------------------------------------------------------------------ each shell of Windows (the Windows leg)
@@ -223,29 +220,42 @@ MARKS = {"cmd": "echo P235-back-^in-shell", "bash": 'echo "P235-back-""in-shell"
 @pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
 @pytest.mark.parametrize("world", ["claude.exe and the versions entry", "the versions entry alone"])
 def test_G18_3_P235_on_windows_the_uninstalls_step_runs_as_printed_in_each_shell(tmp_path, monkeypatch, world, shell):
+    """P247 (ruled 2026-12-09): the step is one command, Pit Board's own, told which claude, in each shell's own form,
+    typed as printed in that shell alone (no cmd first, no exit after). The launcher runs that program by its full
+    path, in the folder the install is for (the home folder for the account's install), where the copy of Python that
+    stands for it finds its `plugin` file."""
     exe = _shells()[shell]
     assert exe, f"{shell} is not on this Windows"
-    if shell in ("powershell", "pwsh") and not world.startswith("claude.exe"):
-        pytest.skip(PIPED_PS)
     home, entry, claude_exe, code, said = _printed(tmp_path, monkeypatch, world.startswith("claude.exe"))
     flat = " ".join(said.split())
     assert code == L.INCOMPLETE and "Claude Code was not found on this account" not in flat, said
+    named = claude_exe or entry
+    assert f"it is at {named}" in flat and "a file with no .exe" not in flat and "type cmd" not in flat, said
     block = _block(said)
-    if claude_exe:                                                      # (a): claude.exe is named, never the entry
-        assert f"it is at {claude_exe}" in flat and str(entry) not in flat, said
-        return                                                          # its line in each shell: P58's, P216's tests
-    assert f"it is at {entry}, a file with no .exe" in flat, said
-    assert len(block) == 1, said
-    cwd = tmp_path / "typed-here"
-    cwd.mkdir()
-    (cwd / "plugin").write_text(PLUGIN_SCRIPT)
+    line = _line_for(block, shell)
+    assert "--claude" in line and "&&" not in line and "if ($?)" not in line, said
+    (home / "plugin").write_text(PLUGIN_SCRIPT)                         # what the stand-in runs, in the home folder
     log = tmp_path / "calls.log"
     log.write_text("")
-    mark = MARKS[shell]
-    lines = block if shell == "cmd" else ["cmd"] + block                # as the words say: cmd first, then the line
-    typed = _typed(shell, exe, lines + ([] if shell == "cmd" else ["exit"]) + [mark], _env(home, log), str(cwd))
+    cwd = tmp_path / "typed-here"
+    cwd.mkdir()
+    typed = _typed(shell, exe, [line, MARKS[shell]], _env(home, log), str(cwd))
     calls = log.read_text()
     assert calls.count(f"plugin uninstall {NAME} --scope user") == 1, f"{typed}\n{calls}"
     reg = json.loads((home / ".claude" / "plugins" / "installed_plugins.json").read_text())
     assert NAME not in reg["plugins"], typed
-    assert MARK in typed, f"the shell it started in did not come back after exit\n{typed}"
+    assert MARK in typed, f"the shell did not go on after the line\n{typed}"
+
+
+def _line_for(block, shell):
+    """The line a shell takes, from the step as Pit Board prints it: the one line where it is the same in every
+    shell, else the line under that shell's own label."""
+    labels = {W.PS_LABEL: ("powershell", "pwsh"), W.BOTH_LABEL: ("cmd", "bash"), W.CMD_LABEL: ("cmd",),
+              W.BASH_LABEL: ("bash",)}
+    if not any(b in labels for b in block):
+        assert len(block) == 1, block
+        return block[0]
+    for i, b in enumerate(block):
+        if b in labels and shell in labels[b]:
+            return block[i + 1]
+    raise AssertionError(f"no line for {shell}: {block}")

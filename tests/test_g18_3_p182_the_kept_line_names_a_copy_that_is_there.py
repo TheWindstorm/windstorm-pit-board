@@ -59,11 +59,11 @@ def test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_ther
             f"so that {said} uninstall can run again)") in text.splitlines()
     if place[0] is None:
         assert f"run {said} uninstall --apply again" in text
-    elif os.name != "nt":
-        assert f"{place[0]} plugin uninstall {KEY} --scope user && {copy} uninstall --apply" in text
-    else:                                            # P184: one command a line, nothing joined
-        steps = {f"{place[0]} plugin uninstall {KEY} --scope user", f"{line} uninstall --apply"}
-        assert steps <= {ln.strip() for ln in text.splitlines()}, text   # the census says a step's lines indented
+    elif os.name != "nt":                            # P247: one command, told which claude (the census sets it in)
+        assert f"{copy} uninstall --apply --claude {place[0]}" in {ln.strip() for ln in text.splitlines()}, text
+        assert "&&" not in text, text
+    else:                                            # P184, P247: one command, told which claude
+        assert f"{line} uninstall --apply --claude {place[0]}" in {ln.strip() for ln in text.splitlines()}, text
         assert "&&" not in text, text
     assert " pitboard uninstall" not in text, text   # a bare name leans on a PATH that may not hold it (Windows: never)
     named = re.findall(r"(\S*bin[/\\]pitboard)\b", text)

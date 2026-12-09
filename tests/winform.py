@@ -121,5 +121,10 @@ def removed_stderr(home, python=None):
     """P200: what a command says on Windows after Claude Code's own uninstall: the sentence, then the home's own step
     whole, each of its lines two spaces in."""
     step = said([own_argv(home, "uninstall", python=python)])
-    return ("pitboard: no installed version found\nPit Board was removed by Claude Code; what it left is shown by:\n"
+    return ("pitboard: no installed version found\n" + still_in(home) + "; what it left is shown by:\n"   # P247
             + "\n".join("  " + s for s in step.split("\n")) + "\n")
+
+
+def still_in(home):
+    """P247 (ruled 2026-12-09): never "Pit Board was removed by Claude Code" while its home folder is there."""
+    return "Claude Code's plugin list has no Pit Board, and Pit Board's files are still in " + os.path.abspath(str(home))

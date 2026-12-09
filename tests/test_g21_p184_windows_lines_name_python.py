@@ -132,12 +132,13 @@ def test_G21_P184_with_claude_off_the_path_on_windows_the_step_is_one_chained_li
                                  "claude plugin uninstall windstorm-pit-board@thewindstorm --scope user")
     assert code == L.INCOMPLETE and "stays until this is run:" in text
     steps = text.split("stays until this is run:\n", 1)[1]
-    want = [[place, "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope", "user"],
-            [sys.executable, "-I", str(h / "pitboard" / "launch.py"), "uninstall", "--apply"]]
+    # P247 (ruled 2026-12-09): one command, Pit Board's own, told which claude; its own step first, then that claude,
+    # so there is nothing left to chain (a chain's second half ran nothing once Claude Code orphaned the folder)
+    want = [[sys.executable, "-I", str(h / "pitboard" / "launch.py"), "uninstall", "--apply", "--claude", place]]
     assert steps == _said(want)
     ps, cmd = _two_shells(steps)                              # every program is named by its full path: always two
-    assert cmd == [" && ".join(_cmd(c) for c in want)]
-    assert ps == [f"{_ps(want[0])}; if ($?) {{ {_ps(want[1])} }}"] and ps[0].startswith("& ")
+    assert cmd == [_cmd(want[0])]
+    assert ps == [_ps(want[0])] and ps[0].startswith("& ")
     for c in steps.split("\n"):
         assert "||" not in c and "~" not in c and "PITBOARD_HOME=" not in c
 
@@ -163,6 +164,7 @@ def test_G21_P184_the_step_for_a_folder_changes_the_drive_too(win, monkeypatch):
                               "claude plugin uninstall windstorm-pit-board@thewindstorm --scope local", str(folder))
     steps = text.split("stays until this is run:\n", 1)[1]
     ps, cmd = _two_shells(steps)
-    assert ps[0].startswith(_ps(["pushd", str(folder)]) + "; if ($?) { "), ps
-    assert cmd[0].startswith(_cmd(["pushd", str(folder)]) + " && "), cmd
+    # P247: no pushd and no cd at all: the uninstall runs that claude in the folder the install is for, so the
+    # drive is never the line's to change
+    assert "pushd" not in steps and "Push-Location" not in steps and "--claude" in ps[0] and "--claude" in cmd[0], steps
     assert not any(s == "cd" or s.startswith("cd ") for s in steps.split("\n"))

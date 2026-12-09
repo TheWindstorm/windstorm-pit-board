@@ -238,11 +238,15 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # either moves something out of the launcher into code that loads only when it is needed (cli, leave), or comes
     # with the skill's owner's word to raise the line, with the new compile time, measured the same way, and its new
     # share of the 50 ms in the same commit. The line never moves to follow the file.
-    assert len(src.splitlines()) < 515
+    # +80 for the uninstall words where no leave.py loads (P247), by the maintainer's word, 2026-12-09: 515 to 600.
+    # On the pilot machine (Python 3.12.3, one core, 60 alternating compiles each): 2.07 to 2.38 ms median, about 5%
+    # of the 50 ms. The words run only where no version runs and no leave.py loads; never on the status line's road.
+    # The Windows legs' before and after: read from CI on the push (test below).
+    assert len(src.splitlines()) < 600
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
-    """P232, P234: the launcher's line (515) is a compile cost, so each leg says what compiling the launcher costs
+    """P232, P234, P247: the launcher's line (600) is a compile cost, so each leg says what compiling the launcher costs
     there, as a warning in the run's log (the Windows legs among them: owed before 0.1.6's tag). The measure: CPU time
     of 100 compiles in a row, divided by 100, the median of 3 such runs. A run of 100 and not one compile at a time,
     because Windows' CPU clock moves in steps of about 15.6 ms, more than one compile takes."""

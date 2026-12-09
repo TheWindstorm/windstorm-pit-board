@@ -543,7 +543,7 @@ def test_G18_3_after_claude_codes_own_uninstall_status_hook_and_commands(world):
     home, pb, st = world
     ver = _orphan(home)
     line = "Pit Board was removed by Claude Code · run ~/.pitboard/bin/pitboard uninstall"
-    said = "pitboard: no installed version found\n" + line + "\n"
+    said = "pitboard: no installed version found\n" + W.still_in(pb) + " · run ~/.pitboard/bin/pitboard uninstall\n"  # P247
     if os.name == "nt":                         # P200: the status line by ruling B (no COLUMNS here), the board's word
         line = W.status_line("Pit Board was removed by Claude Code", pb, "uninstall", cols=100)    # with the whole step
         said = W.removed_stderr(pb)
@@ -680,7 +680,9 @@ def test_G18_3_an_orphaned_folders_own_launcher_never_runs_its_leave(world):
     assert r.returncode == 0 and st.read_text() == MINE_TEXT and not (home / "ORPHAN-RAN").exists(), r.stderr
     r = _launch(home, ver / "pitboard" / "launch.py", "uninstall")                    # no home copy left: none runs
     assert r.returncode == 1 and not (home / "ORPHAN-RAN").exists()
-    assert r.stderr == "pitboard: no installed version found\nPit Board was removed by Claude Code\n"   # no copy to name
+    assert r.stderr == ("pitboard: no installed version found\n" + W.still_in(pb) + ", with what is not Pit Board's "
+                        "own: lanes, logs. Nothing of Pit Board is left to take its own files off, and Pit Board "
+                        "deletes nothing there: look inside, and keep or delete what is yours.\n"), r.stderr   # P247
 
 
 def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):

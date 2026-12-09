@@ -13,7 +13,7 @@ import pytest
 
 from pitboard import leave as L
 import winform as W
-from conftest import claude_code_shell, with_python
+from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
 from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixture)
 
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
@@ -92,7 +92,8 @@ def test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and
 
 
 def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_install_place(world, monkeypatch, tmp_path):
-    """P58's own line, with the path claude was found at, is the one step; the folder is never said to be off."""
+    """P58's own line, with the path claude was found at, is the one step; the folder is never said to be off.
+    P247 (2026-12-09): the step is one command, Pit Board's own, told which claude; typed as printed it finishes."""
     home, pb, lane = world
     set_up(lane)
     not_on_the_path(world, monkeypatch, tmp_path)
@@ -101,8 +102,14 @@ def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_inst
     assert rc == L.INCOMPLETE and f"Pit Board is off in {lane}." not in said, said
     assert "tell the person 1 of 1: Pit Board's uninstall for" in said and said.count("One next step") == 1, said
     step = (out + err).rstrip().splitlines()[-1]
-    assert f"/claude plugin uninstall {PLUGIN} --scope local && " in step and step.endswith("uninstall --apply"), step
-    assert step.startswith("    cd ") and step.count("uninstall --apply") == 1, step
+    assert step.endswith(" uninstall --apply --claude ~/.local/bin/claude") and "&&" not in step, step
+    assert not step.strip().startswith("cd ") and step.count("uninstall --apply") == 1, step
+    (tmp_path / "calls.log").write_text("")
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)               # a person's terminal: the system's tools, no claude on it
+    r = typed(step, home, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"plugin uninstall {PLUGIN} --scope local" in (tmp_path / "calls.log").read_text(), r.stdout + r.stderr
+    assert not (pb / "bin" / "pitboard").exists(), "Pit Board's own files are gone"
 
 
 def typed(step, home, tmp_path):

@@ -284,8 +284,8 @@ def _leave(argv, name="main"):
     try:
         with open(path, encoding="utf-8") as f:
             code = compile(f.read(), path, "exec")
-    except FileNotFoundError:
-        return None
+    except OSError:                                    # P247: not there, or not read: _nowhere says which, never
+        return None                                    # a traceback
     ns = {"__name__": "pitboard_leave", "__file__": path}
     exec(code, ns)
     return ns["main"](list(argv[1:])) if name == "main" else ns[name](*argv)    # P200: another, with argv as its arguments
@@ -304,7 +304,7 @@ def _nowhere(argv, unread, is_hook):
     except (OSError, ValueError, SyntaxError, KeyError) as e:
         folder = os.path.dirname(os.path.dirname(path))
         own = os.path.realpath(folder) == os.path.realpath(_home())
-        if own and isinstance(e, FileNotFoundError) and not os.path.isfile(os.path.join(folder, "pitboard", "launch.py")):
+        if own and isinstance(e, OSError) and not os.path.isfile(os.path.join(folder, "pitboard", "launch.py")):
             reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")   # no copy in the home at all: the
             removed = os.path.isfile(reg) and _registry(_claude_dir(), True) == []   # bare line, never "not whole"
             if is_hook:
@@ -312,6 +312,9 @@ def _nowhere(argv, unread, is_hook):
             if argv[:1] == ["status"] and removed:
                 sys.stdout.write(REMOVED)
                 return 0
+            if removed and os.path.lexists(folder):   # P247: never "removed" while the folder is there
+                sys.stderr.write(left_words(folder))
+                return 1
             sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + "\n" if removed else ""))
             return 1
         first = ("take away {}, then ".format(path) if isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
@@ -333,6 +336,83 @@ def _nowhere(argv, unread, is_hook):
         sys.stderr.write("pitboard: " + said + "\n")
         return 1
     return words(sys.modules[__name__], argv, unread, is_hook)
+
+
+# P247 (G18.3): what Pit Board writes in its home that is its own to go: leave.py's TOOL names (and its temporary
+# .refresh-*), one level into its folders by leave.py's OWN_NAMES, and a page only where it begins with PAGE_MARK.
+# Copied here because this road runs where no leave.py can be loaded; change one, change both (a test holds them the
+# same). The person's (lanes, lanes.json, logs, the setup record), a link and any other name are never Pit Board's.
+_S = r"(\.prev|\.bak-[0-9-]+|\.tmp|\.[0-9]+\.tmp)?"
+OWN_TOP = re.compile(r"(bin|pitboard|state|update|views|statusline\.(sh|py|cmd)|config\.json)" + _S + r"|\.refresh-.+")
+OWN_IN = {
+    "bin": re.compile(r"pitboard" + _S),
+    "pitboard": re.compile(r"(launch\.py|leave\.py|copied-from|__pycache__)" + _S),
+    "state": re.compile(r"[a-z0-9][a-z0-9-]*\.(json|activity|wake|page-told|reminded|seg)" + _S + r"|permission-open"),
+    "update": re.compile(r"(last-check\.json|good-versions|bad-versions|pin|minute|last-seen-version|generation-shown)"
+                         + _S),
+    "pitboard/__pycache__": re.compile(r"[A-Za-z0-9_.-]+\.pyc"),
+    "update/generation-shown": re.compile(r"[A-Za-z0-9_.-]+"),
+    "views": re.compile(r"[A-Za-z0-9_.-]+"),
+}
+PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
+
+
+def _all_own(path, rel):
+    """P247: every entry of this folder of the home is one Pit Board writes, read one by one (OSError: not read)."""
+    for n in sorted(os.listdir(path)):
+        q, r = os.path.join(path, n), rel + "/" + n
+        if rel not in OWN_IN or not OWN_IN[rel].fullmatch(n) or os.path.islink(q):
+            return False
+        if os.path.isdir(q):
+            if r not in OWN_IN or not _all_own(q, r):
+                return False
+        elif rel == "views":
+            with open(q, "rb") as f:
+                if f.read(len(PAGE_MARK.encode("utf-8"))) != PAGE_MARK.encode("utf-8"):
+                    return False
+    return True
+
+
+def _not_own(home):
+    """P247: the names at the top of the home that are not Pit Board's own to go (empty: all are). OSError: unread."""
+    out = []
+    for n in sorted(os.listdir(home)):
+        p = os.path.join(home, n)
+        if not OWN_TOP.fullmatch(n) or os.path.islink(p) or (os.path.isdir(p) and not _all_own(p, n)):
+            out.append(n)
+    return out
+
+
+def _delete_lines(home):
+    """P247: the person's own line to delete the folder, its absolute path quoted, in each shell's form."""
+    if os.name != "nt":
+        return "    rm -r -- '{}'".format(home.replace("'", "'\\''"))
+    ps = "    Remove-Item -LiteralPath '{}' -Recurse -Force".format(home.replace("'", "''"))
+    bash = "    rm -r -- '{}'".format(home.replace("\\", "/").replace("'", "'\\''"))
+    if "%" in home:                                    # Command Prompt would change it: no line for it, said
+        return "In PowerShell:\n{}\nIn Git Bash:\n{}\n(no Command Prompt line: the path holds a %, which Command " \
+               "Prompt would change)".format(ps, bash)
+    return "In PowerShell:\n{}\nIn Command Prompt:\n    rmdir /s /q \"{}\"\nIn Git Bash:\n{}".format(ps, home, bash)
+
+
+def left_words(home):
+    """P247: Claude Code's list has no Pit Board, no copy of Pit Board can run, and its home folder is still there.
+    Never said as removed. Three answers: all of it Pit Board's own (the person's line to delete it: Pit Board never
+    deletes it itself); some of it the person's or not known (named, and no line); not read (said, and no line)."""
+    home = os.path.abspath(home)
+    head = ("pitboard: no installed version found\nClaude Code's plugin list has no Pit Board, and Pit Board's files "
+            "are still in {}".format(home))
+    try:
+        other = _not_own(home)
+    except OSError as e:
+        return ("{}, which could not be read ({}): what it holds is not known, so no line to delete it is handed. "
+                "Nothing of Pit Board is left to take its files off.\n".format(head, type(e).__name__))
+    if other:
+        return ("{}, with what is not Pit Board's own: {}. Nothing of Pit Board is left to take its own files off, "
+                "and Pit Board deletes nothing there: look inside, and keep or delete what is yours.\n"
+                .format(head, ", ".join(other)))
+    return ("{}. Nothing of Pit Board is left to take them off, and Pit Board does not delete them itself. None of "
+            "them is yours (no asks, no log), so you can delete the folder:\n{}\n".format(head, _delete_lines(home)))
 
 
 def _copy_cmd(sub):

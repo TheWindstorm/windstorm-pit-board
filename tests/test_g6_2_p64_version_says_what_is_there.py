@@ -435,7 +435,8 @@ def test_P64_control_a_list_read_with_no_key_for_pit_board_is_still_said_as_remo
     shutil.rmtree(ver)                                      # nothing left that could run by the cache alone
     r = by_copy(home, "board")
     want = (W.removed_stderr(home / ".pitboard") if os.name == "nt" else          # P200: the builder's whole step
-            "pitboard: no installed version found\n" f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall\n")
+            "pitboard: no installed version found\n"                   # P247: never "removed" while the folder is there
+            f"{W.still_in(home / '.pitboard')} · run ~/.pitboard/bin/pitboard uninstall\n")
     assert (r.returncode, r.stderr) == (1, want), r
     r = by_copy(home, "status", stdin="{}")
     want = (W.status_line(REMOVED, home / ".pitboard", "uninstall", cols=100) if os.name == "nt"

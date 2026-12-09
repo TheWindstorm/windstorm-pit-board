@@ -2900,8 +2900,9 @@
    "proof_needed": "CI read by test name on the Windows legs, in each shell CI has (PowerShell, Command Prompt, Git Bash): with claude.exe at .local\\bin and a versions entry beside it, the line names claude.exe and runs as printed; with the versions entry alone, the step handed runs as printed; each test seen red first. Then the line pasted as printed on the Windows test laptop. The road a person takes is typed, not piped: CI pipes the lines (seen with piped lines in Command Prompt and Git Bash; PowerShell reads piped input ahead, so its cases are not run piped), and the typed road is proven by the test account at an interactive prompt on the laptop, in PowerShell, pwsh and Git Bash, before the tag. Seen 12-08 with keys sent through ssh's terminal on that laptop by a program (steered), not a person: cmd, the line, exit and a mark worked in all three.",
    "test": "test_G18_3_P235_the_uninstall_with_claude_off_the_path_hands_a_step_each_shell_it_names_can_run",
    "test_on": {"win32": "test_G18_3_P235_on_windows_the_uninstalls_step_runs_as_printed_in_each_shell"},
-   "proven": "2026-12-09, a Windows 11 laptop (Python 3.9.13) at 186f7de: at an interactive Windows PowerShell 5.1 prompt and a PowerShell 7 prompt, the printed step was followed key by key (cmd, the line, exit). The plugin was removed and uninstall said nothing of Pit Board is left. Steered: the keys were sent by a program through an ssh terminal (ConPTY), not typed by a person at a desktop window.",
-   "issue": 364
+   "proven": "",
+   "issue": 364,
+   "proof_owed": "Reopened 2026-12-09 by the maintainer's word, with row P247: the proof of the same day (2026-12-09, a Windows 11 laptop (Python 3.9.13) at 186f7de: at an interactive Windows PowerShell 5.1 prompt and a PowerShell 7 prompt, the printed step was followed key by key (cmd, the line, exit). The plugin was removed and uninstall said nothing of Pit Board is left. Steered: the keys were sent by a program through an ssh terminal (ConPTY), not typed by a person at a desktop window) was of a step of two commands (Command Prompt, then the line), and on a stock Linux machine the same day the handed line of two commands did not finish where Claude Code 2.1.340 marks its cache folder orphaned (P247). The step is now one command, Pit Board's own, told which Claude Code to run; its proof comes again: CI on the Windows legs, then typed as printed on the Windows test laptop in PowerShell 5.1, Command Prompt and Git Bash, before the tag."
   },
   {
    "id": "P236",
@@ -3043,6 +3044,19 @@
    "test": "test_G21_14_P246_a_nested_run_started_beside_an_entry_it_cannot_read_still_reaches_its_test",
    "proven": "",
    "issue": 391
+  },
+  {
+   "id": "P247",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-09, on a stock Linux machine of ours (an Ubuntu 24.04.5 cloud image, Python 3.12.3, Claude Code 2.1.340 by its installer and not on the PATH, no credentials), Pit Board 0.1.6 at release-0-1-6 1203936: setup stopped at a step and left config.json in ~/.pitboard; the step it printed, `uninstall --apply` by the copy in Claude Code's plugin cache, ended 11 and handed one line, Claude Code's own plugin uninstall joined by && to the same copy's uninstall --apply. Typed as printed in a plain terminal: Claude Code took the plugin off its list and marked that cache version folder as orphaned, so the second command, the copy in that folder, found no installed version, said \"Pit Board was removed by Claude Code\" and ended 1, while ~/.pitboard and its config.json were still there. FALSE (said removed while Pit Board's files were there) and a handed step that does not finish. Read in the code the same day: the launcher's road where no installed version is found says that line whatever is left; and a launcher whose home's uninstall code cannot be read stopped with a traceback.",
+   "promise": "When Claude Code's program is not on the PATH, uninstall hands one command, Pit Board's own, told which Claude Code to run: `pitboard uninstall --apply --claude PATH`. Pit Board's own step runs first, then the named Claude Code takes the plugin off its list. Three answers: if the named program fails or cannot be run, it says Pit Board's own files are gone, the entry is still listed, and gives the one step that finishes, never \"removed\"; if Pit Board's own step does not finish, the named program is never run. The launcher's road with no installed version never says \"removed\" while ~/.pitboard is there: it names the folder and the one next step. Where nothing can run uninstall any more, the folder is named with a line that deletes it only when every entry in it is a name Pit Board itself writes, read one by one; anything else is named as the person's, with no delete line; a folder that cannot be read is said so, and where, with no delete line, never empty or gone. The line names the absolute path, quoted, never ~, $HOME or %USERPROFILE%, in each shell's own form on Windows (PowerShell, Command Prompt, Git Bash). Pit Board itself never deletes that folder. A home whose code cannot be read is said, never a traceback. The status line's road does not run these words. A stand-in Claude Code that takes the entry off and orphans the folder, as 2.1.340 does, sees the old line fail; each seen red first.",
+   "proof_needed": "CI read by test name on every leg, the Windows compile time of the launcher read from CI before and after; then, before the tag, on the stock Linux machine: the stop at a step, the handed command typed as printed ending 0, config.json gone, the settings file as before setup, and the delete line typed in bash; then on the Windows test laptop the command and each delete line form typed in PowerShell 5.1, Command Prompt and Git Bash.",
+   "test": "test_G18_3_P247_the_handed_line_typed_as_printed_finishes_where_claude_code_orphans_the_folder",
+   "proven": "",
+   "issue": 395
   }
  ],
  "declined": [

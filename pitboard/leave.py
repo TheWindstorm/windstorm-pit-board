@@ -434,10 +434,14 @@ def person_env():
 
 NO_CLAUDE = "the claude command is not on the PATH"
 _FOUND = {}     # P56: the claude found on a PATH, once in a run
+_NAMED = []     # P247: the claude this run was named with (uninstall --claude PATH), by its full path; empty for none
 
 
 def claude_path():
-    """P56: Claude Code's own `claude`, by its full path, found once on the person's PATH; None when it is not there."""
+    """P56: Claude Code's own `claude`, by its full path, found once on the person's PATH; None when it is not there.
+    P247: the one this run was named with (--claude) stands in place of the PATH's."""
+    if _NAMED:
+        return _NAMED[0]
     path = (person_env() or os.environ).get("PATH") or os.defpath
     if path not in _FOUND:
         found = shutil.which("claude", path=path)
@@ -790,8 +794,9 @@ def _staying(census, apply):
 def _install_off_step(name, scope, project):
     """P236: Claude Code's own line that takes one install off, as P216 builds a person's line; it stands on a line of
     its own below its row, on every system, so it is run as printed."""
-    cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope)}"
-    argv = ["claude", "plugin", "uninstall", name, "--scope", scope]
+    prog = _NAMED[0] if _NAMED else "claude"                  # P247: the claude this run was named with, by its path
+    cmd = f"{_shell(prog) if _NAMED else prog} plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope)}"
+    argv = [prog, "plugin", "uninstall", name, "--scope", scope]
     if scope in ("local", "project") and project:
         step = person_step(f"cd {_shell(project)} && {cmd}", [["pushd", os.path.abspath(project)], argv])
     else:
@@ -2345,70 +2350,85 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                     census.kept(f"{_n(len(others), 'file')} named {_short(p)}.bak-*",
                                 "setup kept no list of its backups then, so Pit Board cannot tell which are its own; "
                                 "yours to keep or delete")
-    for name, scope, project in rows or []:                   # then the plugin installs
-        if scope == "local" and os.path.realpath(project) in seen_folders:
-            continue
-        if census.unread:                                     # P128: nothing is taken off in a run that stops at
-            census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: this run stops at the line "
-                        "above that could not be read, before anything changes")      # a record or a wrapper
-            continue
-        if unusual(name, scope or "user"):                    # P96: no line is built from it, and no call made
-            census.kept(f"an entry for Pit Board in Claude Code's plugin list, "
-                        f"{_short(os.path.join(claude_dir(), 'plugins', 'installed_plugins.json'))}",
-                        f"it has {unusual(name, scope or 'user')} {UNUSUAL} (the name it holds: {json.dumps(name)}; "
-                        f"the scope: {json.dumps(scope or 'user')})", INCOMPLETE)
-            continue
-        if scope == "local" and project and os.path.realpath(project) in unseen:      # P23
-            census.kept(f"plugin {name} in {project} (local scope)", "not taken off: whether setup --folder set "
-                        "that folder up could not be seen, as a line above says", INCOMPLETE)
-            continue
-        where = project if scope in ("local", "project") and project else _home_dir()
-        cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"
-        if scope == "project":
-            step = person_step(f" cd {_shell(project)} && {cmd}",                  # P216
-                               [["pushd", os.path.abspath(project)], ["claude", "plugin", "uninstall", name, "--scope", scope]])
-            census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
-                        f"settings; to take it off there:{step if os.name != 'nt' else chr(10) + step}")
-            continue
-        named = other_config()                                # P56: claude is not run; said as that
-        if named:                                             # P169: the line works in the shell that set it
-            step = person_step(unconfigured(cmd), [["claude", "plugin", "uninstall", name, "--scope", scope or "user"]],
-                               clear="CLAUDE_CONFIG_DIR")
-            census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run it yourself:"
-                        f"\n{step}", INCOMPLETE)
-            continue
-        if not apply:
-            exe = claude_path()                               # P56: the claude it runs, named
-            if exe is None and claude_place() == (None, None):                        # P58: as --apply says it
+    late = bool(apply and _NAMED)                             # P247: named by --claude, Pit Board's own step goes
+                                                              # first, then that claude: its uninstall marks the
+                                                              # cache folder orphaned, after which no copy runs
+
+    def take_plugins():
+        for name, scope, project in rows or []:                   # then the plugin installs
+            if scope == "local" and os.path.realpath(project) in seen_folders:
+                continue
+            if census.unread:                                     # P128: nothing is taken off in a run that stops at
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: this run stops at the line "
+                            "above that could not be read, before anything changes")      # a record or a wrapper
+                continue
+            if unusual(name, scope or "user"):                    # P96: no line is built from it, and no call made
+                census.kept(f"an entry for Pit Board in Claude Code's plugin list, "
+                            f"{_short(os.path.join(claude_dir(), 'plugins', 'installed_plugins.json'))}",
+                            f"it has {unusual(name, scope or 'user')} {UNUSUAL} (the name it holds: {json.dumps(name)}; "
+                            f"the scope: {json.dumps(scope or 'user')})", INCOMPLETE)
+                continue
+            if scope == "local" and project and os.path.realpath(project) in unseen:      # P23
+                census.kept(f"plugin {name} in {project} (local scope)", "not taken off: whether setup --folder set "
+                            "that folder up could not be seen, as a line above says", INCOMPLETE)
+                continue
+            where = project if scope in ("local", "project") and project else _home_dir()
+            cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"
+            if scope == "project":
+                step = person_step(f" cd {_shell(project)} && {cmd}",                  # P216
+                                   [["pushd", os.path.abspath(project)], ["claude", "plugin", "uninstall", name, "--scope", scope]])
+                census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
+                            f"settings; to take it off there:{step if os.name != 'nt' else chr(10) + step}")
+                continue
+            named = other_config()                                # P56: claude is not run; said as that
+            if named:                                             # P169: the line works in the shell that set it
+                step = person_step(unconfigured(cmd), [["claude", "plugin", "uninstall", name, "--scope", scope or "user"]],
+                                   clear="CLAUDE_CONFIG_DIR")
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run it yourself:"
+                            f"\n{step}", INCOMPLETE)
+                continue
+            if not apply:
+                exe = claude_path()                               # P56: the claude it runs, named
+                if exe is None and claude_place() == (None, None):                        # P58: as --apply says it
+                    census.kept(f"plugin {name} ({scope or 'user'} scope)",
+                                *no_claude(census, homes, cmd, where if where != _home_dir() else None))
+                    continue
+                census.gone(f"plugin {name} ({scope or 'user'} scope)", f"{_shell(exe)}{cmd[len('claude'):]}" if exe
+                            else cmd)                     # a line to type as it is (P96); the apply says what is not found
+                continue
+            said = []
+            ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)
+            if ok and not gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
+                                     scope or "user", project):
+                continue
+            if ok:
+                user_settings = f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}"
+                census.rows = [(st, w, y + "; then Claude Code's own uninstall changed its entries in that file")
+                               if w == user_settings and st == "gone" and scope in ("", "user") else (st, w, y)
+                               for st, w, y in census.rows]       # P17 ruling: byte for byte only where it is true
+                census.gone(f"plugin {name} ({scope or 'user'} scope)")
+                went.append(name)
+            elif late:                                            # P247: Pit Board's own files went; said as that
+                why = "could not be run" if missing else f"ended with an error:\n{tail}"
+                out.append(f"plugin {name} ({scope or 'user'} scope): {_shell(_NAMED[0])} {why}")
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", named_left(cmd, where), INCOMPLETE)
+            elif missing:                                         # P58's first half (0.1.3): a step the person can take
+                out.append(f"plugin {name} ({scope or 'user'} scope): the claude command is not on the PATH")
                 census.kept(f"plugin {name} ({scope or 'user'} scope)",
                             *no_claude(census, homes, cmd, where if where != _home_dir() else None))
-                continue
-            census.gone(f"plugin {name} ({scope or 'user'} scope)", f"{_shell(exe)}{cmd[len('claude'):]}" if exe
-                        else cmd)                     # a line to type as it is (P96); the apply says what is not found
-            continue
-        said = []
-        ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)
-        if ok and not gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
-                                 scope or "user", project):
-            continue
-        if ok:
-            user_settings = f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}"
-            census.rows = [(st, w, y + "; then Claude Code's own uninstall changed its entries in that file")
-                           if w == user_settings and st == "gone" and scope in ("", "user") else (st, w, y)
-                           for st, w, y in census.rows]       # P17 ruling: byte for byte only where it is true
-            census.gone(f"plugin {name} ({scope or 'user'} scope)")
-            went.append(name)
-        elif missing:                                         # P58's first half (0.1.3): a step the person can take
-            out.append(f"plugin {name} ({scope or 'user'} scope): the claude command is not on the PATH")
-            census.kept(f"plugin {name} ({scope or 'user'} scope)",
-                        *no_claude(census, homes, cmd, where if where != _home_dir() else None))
-        else:
-            out.append(f"plugin {name} ({scope or 'user'} scope): uninstall said:\n{tail}")
-            census.kept(f"plugin {name} ({scope or 'user'} scope)", f"run yourself: {cmd}", INCOMPLETE)
-    if went:
-        claude_left(census, went, before)
-    cache_left(census, {n.partition("@")[2] for n in went}, apply)       # P236: on every road, the person's too
+            else:
+                out.append(f"plugin {name} ({scope or 'user'} scope): uninstall said:\n{tail}")
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", f"run yourself: {cmd}", INCOMPLETE)
+
+    def after_plugins():
+        if went:
+            claude_left(census, went, before)
+        cache_left(census, {n.partition("@")[2] for n in went}, apply)       # P236: on every road, the person's too
+    if not late:
+        take_plugins()
+        after_plugins()
     unfinished = census.code != 0                             # a read failed or a step failed above
+    code_before = census.code
     for h in homes:                                           # last, each home: the running launcher copy goes last
         blocked = ("this run stops at the line above that could not be read" if census.unread
                    else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
@@ -2420,6 +2440,16 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             break
         if line:
             kept_lines.append(line)
+    if late:                                                  # P247: then the named claude, only when Pit Board's own
+        if census.code == code_before and not census.stopped:     # step finished: never one without the other's word
+            take_plugins()
+        else:
+            for name, scope, project in rows or []:
+                if scope == "local" and os.path.realpath(project) in seen_folders:
+                    continue
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: Pit Board's own step above "
+                            f"did not finish, so {_shell(_NAMED[0])} was not run", INCOMPLETE)
+        after_plugins()
     if census.in_use and not census.stopped and not any(l.startswith(IN_USE) for l in kept_lines):
         kept_lines.append(IN_USE.rstrip() if apply else IN_USE_PLAN)   # P236: said even where the home went whole
     return out, kept_lines, census, homes
@@ -2439,6 +2469,25 @@ def _pass(apply, folder, run):
         return [], [], census, homes
 
 
+def named_left(cmd, where=None):
+    """P247: the named claude did not take the plugin off, after Pit Board's own files went. Said as that, never as
+    removed, with the one step that finishes: that claude's own line, by its full path (on Windows, in each shell;
+    for an installer's versions entry, Command Prompt's line, as P235 has it)."""
+    place = _NAMED[0]
+    head = ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the plugin is "
+            "still listed. This takes it off")
+    if os.name == "nt":
+        steps = ([["pushd", os.path.abspath(where)]] if where and where != _home_dir() else []) + [
+            [place] + shlex.split(cmd)[1:]]
+        if os.path.splitext(place)[1].lower() not in STARTED:
+            rest = _cmd_only(place, steps).split("; ", 1)[1]      # "it is at X, a file with no .exe, ..."
+            return ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the "
+                    "plugin is still listed. Claude Code's program " + rest[len("it "):])
+        return f"{head}:\n{_win_steps(steps)}"
+    cd = f"cd {_shell(where)} && " if where and where != _home_dir() else ""
+    return f"{head}:\n{cd}{_shell(place)}{cmd[len('claude'):]}"
+
+
 def no_claude(census, homes, cmd, where=None):
     """P58: `claude` did not run. (why, code) of the plugin's kept row, in one of three answers. It is at a place of its
     own: that path and the one line. It is nowhere: Claude Code is not on the account, so nothing is unfinished; what
@@ -2452,15 +2501,18 @@ def no_claude(census, homes, cmd, where=None):
         on_path = []
     cd = f"cd {_shell(where)} && " if where else ""
     if place and os.path.dirname(place) not in [d.rstrip(os.sep) or os.sep for d in on_path]:
-        if os.name == "nt":                                   # P184: no ~, pushd (cd keeps cmd's drive); P216:
-            steps = ([["pushd", os.path.abspath(where)]] if where else []) + [   # one chained line in each shell
-                [place] + shlex.split(cmd)[1:], _again_argv(homes) + ["uninstall", "--apply"]]
-            if os.path.splitext(place)[1].lower() not in STARTED:            # P235: the installer's versions entry
-                return _cmd_only(place, steps), INCOMPLETE
+        # P247 (seen 2026-12-09 in a stock machine): never "claude plugin uninstall ... && pitboard uninstall": Claude
+        # Code's own uninstall marks the cache folder orphaned, and a copy run from it after that runs nothing, so
+        # the second half ended 1 with Pit Board's files still there. One command, Pit Board's own, told which claude
+        # to run: its own step first, then that claude, in the folder each install is for. No && and no pushd, so
+        # the line is one in each shell (P235: PowerShell starts the launcher, and the launcher starts the program,
+        # with no .exe too: Python starts a program by its full path, as Command Prompt does).
+        if os.name == "nt":                                   # P184: no ~; P216: said in each shell's quoting
+            steps = [_again_argv(homes) + ["uninstall", "--apply", "--claude", place]]
             return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until this is "
                     f"run:\n{_win_steps(steps)}", INCOMPLETE)
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
-                f"run:\n{cd}{_shell(place)}{cmd[len('claude'):]} && {again} uninstall --apply", INCOMPLETE)
+                f"run:\n{again} uninstall --apply --claude {_shell(place)}", INCOMPLETE)
     if place or why:
         if why and not place:
             why = f". {why}, so Pit Board does not take Claude Code for gone"
@@ -2774,14 +2826,16 @@ def _no_claude_line(census, homes):
             f"its claude command on the PATH and run {again} uninstall --apply again. If Claude Code is gone, nothing of Pit "
             "Board runs any more")
 
-USAGE_LINE = "usage: pitboard uninstall [--folder DIR] [--apply] [--delete-asks-and-log] [--lane KEY] [--json]\n"
+USAGE_LINE = ("usage: pitboard uninstall [--folder DIR] [--apply] [--claude PATH] [--delete-asks-and-log] [--lane KEY] "
+              "[--json]\n")
 
 
 def _args(argv):
-    """(apply, delete, folder, as_json) or None on bad usage. `--lane` is taken and not needed: uninstall is for
-    the whole computer (G6.2: every command accepts it)."""
+    """(apply, delete, folder, as_json, claude) or None on bad usage. `--lane` is taken and not needed: uninstall is
+    for the whole computer (G6.2: every command accepts it). P247: `--claude PATH` names Claude Code's program, for a
+    run where it is not on the PATH (the step no_claude hands)."""
     apply = delete = as_json = False
-    folder, i = None, 0
+    folder, named, i = None, None, 0
     while i < len(argv):
         a = argv[i]
         if a == "--apply":
@@ -2790,13 +2844,14 @@ def _args(argv):
             delete = True
         elif a == "--json":
             as_json = True
-        elif a in ("--folder", "--lane") and i + 1 < len(argv):
+        elif a in ("--folder", "--lane", "--claude") and i + 1 < len(argv):
             folder = argv[i + 1] if a == "--folder" else folder
+            named = argv[i + 1] if a == "--claude" else named
             i += 1
         else:
             return None
         i += 1
-    return apply, delete, folder, as_json
+    return apply, delete, folder, as_json, named
 
 
 # P195: the same rule as cli._utf8_streams, written here too because this file runs before cli (and leave.py,
@@ -2905,7 +2960,19 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     if parsed is None:
         stderr.write(USAGE_LINE)
         return USAGE
-    apply, delete, folder, as_json = parsed
+    apply, delete, folder, as_json, named = parsed
+    if named is not None and not (os.path.isabs(named) and os.path.isfile(named)):      # P247: the program itself
+        stderr.write(_shown(f"pitboard: --claude names Claude Code's program by its full path, and {named} is not a "
+                            "file by a full path.\nNothing changed.\n"))
+        return USAGE
+    _NAMED[:] = [os.path.abspath(named)] if named else []
+    try:
+        return _main(apply, delete, folder, as_json, stdin, stdout, stderr, run)
+    finally:
+        _NAMED[:] = []                                        # never carried into another call in this process
+
+
+def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
         line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.7
                 else copy_line(os.environ.get("PITBOARD_HOME") or default_home(), "uninstall", "--apply"))   # P171
@@ -3100,8 +3167,12 @@ def nowhere(L, argv, unread, is_hook):
         sys.stderr.write(NOWHERE_NOT_HERE.format("its plugin list has no Pit Board in it" if removed
                                                  else "it has no plugin list"))
         return 1
+    head = L.REMOVED                                   # P247: never "removed" while Pit Board's folder is there
+    if os.path.lexists(L._home()):
+        head = ("Claude Code's plugin list has no Pit Board, and Pit Board's files are still in "
+                + os.path.abspath(L._home()))
     sys.stderr.write("pitboard: no installed version found\n" + (
-        _nowhere_step(L, L.REMOVED, "uninstall", "; what it left is shown by:") + "\n" if removed else ""))
+        _nowhere_step(L, head, "uninstall", "; what it left is shown by:") + "\n" if removed else ""))
     return 1
 
 

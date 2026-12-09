@@ -91,17 +91,14 @@ def at_a_place(home, exe, scope="user", where=None):
     """P58's second answer for Claude Code at a place of its own, as this system shows it: (the sentence's words, the
     step to type). Linux and macOS: the place under ~, one line. Windows (P184, P216): the full path, no ~, and the
     step in each shell's own form, its commands built from the rulings' words (winform), never from the code."""
+    # P247 (ruled 2026-12-09): one command, Pit Board's own, told which claude to run; no &&, no cd or pushd (the
+    # uninstall runs that claude in the folder each install is for). The same for a versions entry with no .exe:
+    # PowerShell starts the launcher, and the launcher starts the program by its full path.
     if not WINDOWS:
         shown = str(exe).replace(str(home), "~")
-        cd = f"cd {str(where).replace(str(home), '~')} && " if where else ""
-        return f"it is at {shown}", (f"{cd}{shown} plugin uninstall {NAME} --scope {scope} && "
-                                     "~/.pitboard/bin/pitboard uninstall --apply")
+        return f"it is at {shown}", f"~/.pitboard/bin/pitboard uninstall --apply --claude {shown}"
     again = [sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), "uninstall", "--apply"]
-    steps = ([["pushd", str(where)]] if where else []) + [
-        [str(exe), "plugin", "uninstall", NAME, "--scope", scope], again]
-    if os.path.splitext(str(exe))[1].lower() not in (".exe", ".com", ".cmd", ".bat"):   # P235 (ruled 2026-12-08): the
-        return f"it is at {exe}, a file with no .exe", " && ".join(winform.cmd(c) for c in steps)  # versions entry, cmd's
-    return f"it is at {exe}", winform.said(steps)
+    return f"it is at {exe}", winform.said([again + ["--claude", str(exe)]])
 
 
 def rows_of(text):

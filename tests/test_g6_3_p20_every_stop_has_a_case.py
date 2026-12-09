@@ -128,8 +128,10 @@ CASES = {
     "leave.py nowhere return 3": "agent: P232's step, the not-whole folder taken away then a claude command, or the version taken off update/bad-versions",
     "leave.py nowhere return 4": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
     "leave.py nowhere return 5": "none: no installed version found; said",
-    "launch.py _nowhere return 1": "none: no copy in the home at all and no version: no installed version found; said",
-    "launch.py _nowhere return 2": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
+    "launch.py _nowhere return 1": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
+                                    "test_G18_3_P247_no_copy_can_run_and_the_folder_is_pit_boards_alone_the_persons_line_deletes_it"),
+    "launch.py _nowhere return 2": "none: no copy in the home at all and no version: no installed version found; said",
+    "launch.py _nowhere return 3": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
     "launch.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- leave.py (uninstall)
     "leave.py read_bytes raise Unread 1": READ + " (uninstall's census keeps it; its step is in the block below)",
@@ -158,11 +160,14 @@ CASES = {
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
     "leave.py main return 1": ARGS,
-    "leave.py main return 2": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
-    "leave.py main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
-    "leave.py main return 4": READ,
-    "leave.py main return 5": "none: the person's own no at their terminal; nothing changed",
-    "leave.py main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
+    "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
+                               "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
+    # leave.py _main: main's body, moved so that the claude named by --claude is held only for this call (P247)
+    "leave.py _main return 1": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
+    "leave.py _main return 2": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
+    "leave.py _main return 3": READ,
+    "leave.py _main return 4": "none: the person's own no at their terminal; nothing changed",
+    "leave.py _main return 5": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
     "leave.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- setup.py
     "setup.py ask_first raise Stop 1": BEFORE,
@@ -186,9 +191,9 @@ CASES = {
 }
 
 
-# The functions whose return is the program's exit code: each file's main, and the launcher's answer when no version
+# The functions whose return is the program's exit code: each file's main (leave.py's body is its _main), and the launcher's answer when no version
 # runs (launch.py's _nowhere, and leave.py's nowhere that it loads, P232).
-MAINS = ("main", "_nowhere", "nowhere")
+MAINS = ("main", "_main", "_nowhere", "nowhere")                 # _main: leave.py main's body (P247)
 
 
 def sites(root):
