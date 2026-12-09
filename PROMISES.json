@@ -1977,7 +1977,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.7",
-   "seen": "Seen 2026-12-01, in a made home with a stand-in for Claude Code's command: two printed lines that show a command a person could type are cut at a fixed width with the mark when a path is long, the line of setup's plan that installs the plugin and the step `pitboard version` prints to finish setup. Nothing is lost, nothing runs that was not meant and nothing printed is false, but a person with a long home folder cannot read the command in that line whole.",
+   "seen": "Seen 2026-12-01, in a made home with a stand-in for Claude Code's command: two printed lines that show a command a person could type are cut at a fixed width with the mark when a path is long, the line of setup's plan that installs the plugin and the step `pitboard version` prints to finish setup. Nothing is lost, nothing runs that was not meant and nothing printed is false, but a person with a long home folder cannot read the command in that line whole. Seen again 2026-12-09 on the Windows test laptop of ours at 63623aa: the step setup hands for the page's address, in both Windows forms, cut at the width with the mark (a line handed to type, new in 0.1.6; held by P254, due 0.1.6).",
    "promise": "A line that shows a command a person could type is never cut: it is shown whole, or wrapped, as the plan's delete line already is. Other display lines may be cut with the mark. With the build, every other printed line that shows a command is read once, and the test runs at the edge itself and where the launcher's copy finds no installed version, seen red first.",
    "test": "",
    "proven": "",
@@ -3141,6 +3141,19 @@
    "proven": "",
    "issue": "401",
    "filed": "By the maintainer's word, 2026-12-09: a MISS, due in no version (it does not hold 0.1.6). Nothing is lost, nothing runs, and nothing said is untrue; what is missing is a line of ours and its step where Python's traceback stands."
+  },
+  {
+   "id": "P254",
+   "codon": "G21",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "2026-12-09, on the Windows test laptop of ours at 63623aa (Windows 11 Pro, Python 3.14.2, Claude Code 2.1.340 not signed in; STEERED: the catalog entry naming the release branch), in a real setup --minimal, the plan and --apply: the step setup hands for the page's address when the count is not a link, in the PowerShell form and in the Command Prompt or Git Bash form, was cut at the width (100) with the mark, the path of the plugin's launch.py under the account's home being longer than the line. As printed, neither form can be typed. New in 0.1.6: at 0.1.5 the step was the bare `pitboard page`; P200 gave it the full-path Windows forms, and the CLI cuts every line of its message at the width (log sha256 503df8aa0ccbf1d4).",
+   "promise": "Every line Pit Board hands a person to type is printed whole, on every system: never cut at the width and never ended with the cut mark, however long its paths; the terminal wraps it. Other display lines may still be cut with the mark (G6.8). P157 keeps its wider promise for lines that show a command inside a plan's words (due 0.1.7).",
+   "proof_needed": "CI read by test name on every leg, the test seen red first: with a home and a plugin folder whose paths make each handed line longer than the width, every line setup, uninstall and the other commands hand to type (P200's and P216's steps, the page's address step among them) is read back whole from the output, with no cut mark in it, on Windows in each form and elsewhere in the POSIX form. Then the touched lines walked again on the Windows test laptop.",
+   "test": "",
+   "proven": "",
+   "issue": "402"
   }
  ],
  "declined": [
