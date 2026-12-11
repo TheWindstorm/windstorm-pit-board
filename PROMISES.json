@@ -191,7 +191,7 @@
    "test": "test_G7_7_an_ask_sent_to_another_agent_or_a_board_is_recorded_too",
    "proven": "",
    "proof_needed": "P4's proof (ruled by the skill's owner, 2026-11-23): a wording row is not proven by a test of its words. Proven when P4 is: two calendar days, each with a real ask recorded unprompted in a pilot lane, with all three lanes on 0.1.2.",
-   "issue": "",
+   "issue": "404",
    "moved_why": "Moved from 0.1.2 to 0.1.4 on 2026-11-25 by the skill's owner: its words shipped and were kept where a lane had no other list, and not where it had one. Seen in part is not proof (the family's rule 32). No wording change in 0.1.3: what was seen is P81, due 0.1.4. Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. P81, named above as due 0.1.4, is renumbered 0.1.5 the same way.",
    "proven_after_release": "The maintainer's ruling (2026-12-01): its proof is a lane's own asks to another agent or a shared board, recorded by the agent on real days, the same kind of proof as P4's; that can exist only once 0.1.5 runs in real lanes. No record of it stands: P4's proven line (2026-11-25, 0.1.2) says that it does not show this row.",
    "filed": "By the maintainer's word, 2026-12-09: waits for a real report. Its proof is a lane's own asks to another agent or a shared board, recorded by the agent on real days; the count of 2026-12-09 (its seen) found 3 of 4 recorded and 1 kept on a coordinator's own list, so it is not that proof."
@@ -1159,13 +1159,13 @@
    "codon": "G10.2",
    "owner": "maintainer",
    "first_ship_in": "0.1.4",
-   "ship_in": "0.1.5",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine, the first time they used the board: the red count of open asks showed in Claude Code's status line, they clicked it, and nothing opened. Nothing on the screen said how to open the asks. Typing `pb` into the session does show the board without taking a turn from the agent, but it types into the session, and nothing said it was there. Read the same day: Claude Code's status line passes OSC 8 links (Ctrl+click, or Cmd+click on macOS) when the terminal supports them. Its documentation names iTerm2, Kitty and WezTerm, says Terminal.app does not, and gives `FORCE_HYPERLINK=1` for a terminal it does not detect. A terminal multiplexer may strip the link: tmux 3.4 passes one only when `hyperlinks` is in its terminal features, and the default list there does not hold it.",
    "promise": "(a) The count is a door. In a terminal that passes links, the count is an OSC 8 link to a page Pit Board keeps in its own home: every lane's open asks on this machine, each one whole (P89, P90). Opening it is one action that types nothing into a session and takes no turn from an agent. The page is rebuilt on every write, and uninstall removes it. (b) Where no link can pass, the way to open the asks is said beside the count or one step away, as the command for another terminal. (c) Setup's plan says whether this terminal and multiplexer will pass the link, and the one line that turns it on. Setup never changes the terminal's or the multiplexer's own settings by itself (as G12.2). (d) The page is one file of mode 600 (asks can hold sensitive words), with no script and no outside address; a page that could not be rebuilt says how old it is (an error is never an absence). (e) Which door is built, and where, follows P95's read of the owner's own views. (f) Every value an agent or another program wrote (a title, a step, a why, a lane's name) goes onto the page and into any link only as text: escaped for the page, and encoded in a link, so the browser shows it and runs none of it (the family's rule 31 (v)). A test reads the status output for the link and its target, opens the page from it, plants markup and a script in a title and a step and reads them shown as text, and is seen red first. The row is proven only when the skill's owner opens the asks from the count on their own machine, and it moves only by their word.",
    "test": "test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text",
    "proven": "",
    "issue": 171,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day. Moved from 0.1.5 to 0.1.7 on 2026-12-11 by the maintainer: its proof waits on the owner's A8, which is not about Windows, so it does not hold 0.1.6, the Windows release.",
    "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
@@ -1173,13 +1173,13 @@
    "codon": "G6.8",
    "owner": "maintainer",
    "first_ship_in": "0.1.4",
-   "ship_in": "0.1.5",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine: an ask's title, its steps and its why end in \"…\" at about 100 columns, in `pitboard board` and in `pitboard show A1` alike, and `show` has no way to print a field whole. An ask whose steps are cut cannot be acted on. The cause is the plan's own rule G6.8: all text fits 100 columns, and longer text is cut with \"…\".",
    "promise": "(a) `pitboard show ID` prints every word of the ask, every field, wrapped at the width and never cut, in a terminal and in a pipe alike. G6.8 is amended to say so. (b) The board, the list and the SessionStart reminder may stay short. Any line they cut ends with the way to read that ask whole (`pitboard show ID`). A test plants an ask with a 600-character title, steps and why, reads it whole at widths 40 and 100 and through a pipe, and is seen red first. The row is proven only when the skill's owner reads an ask whole on their own machine, and it moves only by their word.",
    "test": "test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_the_way_to_read_it_whole",
    "proven": "",
    "issue": 172,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day. Moved from 0.1.5 to 0.1.7 on 2026-12-11 by the maintainer: its proof waits on the owner's A9, which is not about Windows, so it does not hold 0.1.6, the Windows release.",
    "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
@@ -1187,13 +1187,13 @@
    "codon": "G11.1",
    "owner": "maintainer",
    "first_ship_in": "0.1.4",
-   "ship_in": "0.1.5",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine: they work across many lanes, but `pitboard board` and `pitboard list` show one lane, the session's own when no `--lane` is given. No view shows every lane's open asks, and one coordinator keeps a second list by hand for that.",
    "promise": "One view of every lane's open asks on a machine, with the lane and the ask's ID on each line. P84's list is that view: it is built once, and P84's test covers its order and its times. This row adds the person's side. The view is what the count's door opens (P88), each ask in it can be read whole (P89), and it is proven only when the skill's owner reads every lane's asks in it on their own machine. It moves only by their word.",
    "test": "test_G11_1_P90_the_page_and_the_list_hold_the_same_asks_of_every_lane_each_with_its_lane_and_id",
    "proven": "",
    "issue": 173,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day.",
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. The owner is told the same day. Moved from 0.1.5 to 0.1.7 on 2026-12-11 by the maintainer: its proof waits on the owner's A10, which is not about Windows, so it does not hold 0.1.6, the Windows release.",
    "proven_after_release": "The maintainer's ruling (2026-12-01): the row says it is proven only when the skill's owner does it on their own machine (the page, each ask whole, every lane's list), which can be only after the release; it moves only by the owner's word. The sitting at 415af4b saw the page in a real browser on a stock guest (2026-12-03); that is not this proof."
   },
   {
@@ -1208,7 +1208,7 @@
    "proven": "",
    "issue": 175,
    "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Filed on 2026-12-09 by the maintainer's word: not built, and its design is not decided; a filed row is due in no version.",
-   "filed": "By the maintainer's word, 2026-12-09: waits for its design. A MISS: not built; how the options are kept, numbered and answered is not decided, and nothing a person has today is lost, run wrongly or said falsely without it."
+   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS; its design is not settled: how the options are kept, numbered and answered is not decided, and nothing a person has today is lost, run wrongly or said falsely without it."
   },
   {
    "id": "P92",
@@ -1259,13 +1259,14 @@
    "codon": "G12.4",
    "owner": "maintainer",
    "first_ship_in": "0.1.5",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine: \"I have a little red dot in the bottom of my terminal. It'd be great if I could just click on that.\" The tab app they use \"we can customize ... or soft fork\", and: \"you want it to work with ... anybody's harness, so if pb is a better way to make it harness blind that's fine, I don't want to remove that\". They also read lanes from a phone app and from another computer, where a link to a file on this machine opens nothing.",
-   "promise": "(a) `pb` stays the door that works in every harness. (b) Beside it, one click or one key in the owner's own view opens every lane's open asks (P90) and types nothing into a session. What the tab app already offers is read first (its key bindings, panes, notifications, integrations and API); P88's link is built only where that read shows no better door, and P88's page is the one this opens. (c) It says, for each of the owner's views (the terminal on this machine, the tab app, the phone app, another computer), whether the door opens there. (d) This skill forks no tab app, starts no server, and changes no setting of a terminal, tmux or the tab app. It prints the one line, and the person or the machine's keeper sets it. Seen first: a link carried end to end through a tmux server of the maintainer's own, with the one line that lets it through. It moves only by the owner's word.",
+   "promise": "(a) `pb` stays the door that works in every harness. (b) Beside it, one click or one key in the owner's own view opens every lane's open asks (P90) and types nothing into a session. What the tab app already offers is read first (its key bindings, panes, notifications, integrations and API); P88's link is built only where that read shows no better door, and P88's page is the one this opens. (c) It says, for each of the owner's views (the terminal on this machine, the tab app, the phone app, another computer), whether the door opens there. (d) This skill forks no tab app and changes no setting of a terminal, tmux or the tab app. It starts no server, except on the one computer the person picks as the hub of the all-machines page, in setup: there one server runs as the person's own background service, listening on their private network only, with a token for each computer. Where no private-network address can be found or read, the hub starts no server and says so with its one next step; it never falls back to listening on every address. The tokens are kept in a file only the person can read and are never printed. Every other computer starts no server, only a timer that sends its asks to the hub. Where a hub is set, the count opens the hub's page; without one, it opens this computer's page (P88). It prints the one line, and the person or the machine's keeper sets it. Seen first: a link carried end to end through a tmux server of the maintainer's own, with the one line that lets it through. It moves only by the owner's word.",
+   "promise_changed": "Part (d) changed on 2026-12-11 by the owner's word ('ok A30', typed in the skill owner's terminal): a server runs only on the hub computer the person picks, on their private network, with a token for each computer; every other computer starts none.",
    "test": "",
    "proven": "",
    "issue": 174,
-   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day."
+   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Moved from 0.1.6 to 0.1.7 on 2026-12-11 by the maintainer: it waits on the owner's word on A7, which is not about Windows, so it does not hold 0.1.6, the Windows release."
   },
   {
    "id": "P96",
@@ -1921,7 +1922,7 @@
    "promise": "The CSV export quotes every cell, on every Python Pit Board runs on, and each line ends in a line feed, so a cell holding a carriage return, a line feed or a quote reads back whole. This changes the export's bytes: a cell that had no quotes has them; a program that reads CSV reads the same values. A test builds the expected lines by hand and fails if the writer ever stops quoting every cell, seen red first.",
    "test": "test_G6_2_P152_every_cell_of_the_csv_is_quoted_and_each_line_ends_in_a_line_feed",
    "proven": "",
-   "issue": "",
+   "issue": "405",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
@@ -1997,7 +1998,7 @@
    "promise": "An uninstall of one folder that ends with exit code 11, on any of its roads, never says that Pit Board is off in that folder and prints no line to restart or resume. It says in one numbered line for the person what was done, what failed, what that may leave and one next step, the line that takes the plugin off Claude Code's list. The roads: Claude Code's own uninstall failed; it ended and its list still names the plugin or could not be read; claude was not found on the PATH; Claude Code uses another config folder. On the whole account's uninstall that line ends with the uninstall again, run only when the first half ended well, and where no copy that runs is left it says to run the uninstall once more. Where claude may still be on the account but is not on the PATH, the line is the step the kept row names. With more than one folder left, each has its own numbered line, and --json's next is the last printed. Pit Board never moves, replaces or rewrites a person's linked settings file to get there. An uninstall that did all its work still says off. Not held: what a new session in that folder does while Claude Code's list keeps its row. Not held in 0.1.5: the line is for a terminal where Claude Code uses its usual config folder; typed in a shell that points Claude Code at another config folder, Claude Code says the plugin is not found there and nothing changes (row P169).",
    "test": "test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and_never_off",
    "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts CU and CL, and in the sitting (log sha256 899b8c0d2a3a9fed), part 4l: an uninstall of one folder that ended 11, on three roads (claude not on the PATH; Claude Code's own uninstall refused to write through a link, for the folder alone and for the whole account), never said Pit Board is off, printed no line to restart or resume, and said in one numbered line what was done, what failed, what that may leave and one next step; each step, typed as printed, ended 0. On the account's uninstall the line ended with the uninstall again, and both halves ran.",
-   "issue": "",
+   "issue": "406",
    "proof_needed": "Before 0.1.5's tag, on a stock guest with real Claude Code: the line the block prints for a linked settings file, typed as printed, ends without an error and the row is gone. The other roads' lines are typed on no real machine; their tests use a stand-in.",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the road where Claude Code's list, read after its own uninstall ended, still names the plugin or could not be read."
   },
@@ -2011,7 +2012,7 @@
    "promise": "A line printed for a person to type at a terminal names the copy in Pit Board's own home, where that copy is there: the line that takes back what a setup that stopped part way left, and the line after a page of open asks that could not be written. The README's line for a terminal of one's own names that copy too, and its uninstall lines say where they are typed. Not held: where a setup stops before the copy is written, the line is still the bare word.",
    "test": "test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to_take_it_back",
    "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), parts ES and EP: the line that takes back what a setup that stopped part way left (setup stopped at step 7 of 8, exit 6) named the copy in Pit Board's own home, ~/.pitboard/bin/pitboard uninstall --apply, and typed as printed it ended 0; a page of open asks that could not be written (exit 1) said to move the person's file, and after the move the line ~/.pitboard/bin/pitboard page, typed, wrote the page and left the person's file whole.",
-   "issue": "",
+   "issue": "407",
    "proof_needed": "On the final head, on a stock guest: both lines, typed as printed at a terminal that is no Claude Code session, do what they say.",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; not yet seen by us on a real machine: the README's lines that name that copy and say where they are typed, typed from the README."
   },
@@ -2126,7 +2127,7 @@
    "promise": "The README's install section opens with a step for an agent, before the first line to run: where its person reaches it through a gateway or a chat app and not by typing into Claude Code itself, it installs nothing, sets up nothing, changes nothing and tells its person one exact sentence; taking Pit Board off, switching it off and reading what is there stay open to it. 'Built for' names Claude Code and says that Pit Board with any other agent has not been seen by us. A test reads the step before the first line to run, the sentence once, and that no sentence says another kind of agent works, seen red first.",
    "test": "test_G21_2_P168_an_agent_of_another_kind_is_told_before_it_installs",
    "proven": "",
-   "issue": "",
+   "issue": "408",
    "filed": "By the maintainer's word, 2026-12-02: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
@@ -2178,7 +2179,7 @@
    "promise": "On Windows, a file Pit Board writes whole is opened new and written on every Python from 3.9: the step that sets a POSIX mode is taken only where there are POSIX modes, and on Linux and macOS a new file still gets exactly its mode. pitboard add records the ask and exits 0. A write that fails leaves nothing behind. Tests stand in for a Windows machine on an older Python on every system (os.name nt, no os.fchmod, a new file that reads back 666) and hold pitboard add's exit and record, a new file, a whole-file replace, the page and a stored ask, seen red first; the suite's Windows job runs them on Python 3.9.",
    "test": "test_G2_P177_pitboard_add_records_the_ask_and_exits_0_where_python_has_no_fchmod",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: pitboard add exited 0 and recorded the ask once, its title whole; the row's tests pass there.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2191,7 +2192,8 @@
    "promise": "Pit Board's words are UTF-8 on every system: before anything is read or written, a command sets its own stdout and stderr to UTF-8 (a character that still cannot be written is replaced, never a stop) and stdin to UTF-8, so the hooks' and the status line's input is read as Claude Code sends it. Tests on every Python run each command through cp1252 pipes and read the bytes back as UTF-8: add with a title in several scripts, the board, the status line, pb typed in a session and the session-start reminder each print the open ask with its red mark and exit 0, seen red first.",
    "test": "test_G6_P178_the_board_and_the_status_line_show_an_open_ask_through_a_cp1252_pipe",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: add, list, board, board --plain, the status line's segment, pb typed (the prompt hook) and the session-start reminder each exited 0, their bytes UTF-8, the title whole and the red mark there; the row's tests pass there.",
-   "proof_owed": "the status line inside a real Claude Code session on Windows, after A6; a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
+   "proven_after_release": "Owed: the signed-in part, which waits on the lab laptops' Claude sign-in. The cure is released, in 0.1.5; only the signed-in sighting is owed: the status line inside a real Claude Code session on Windows.",
    "issue": ""
   },
   {
@@ -2204,7 +2206,7 @@
    "promise": "A command that has recorded something never reports a bare failure afterwards. Whatever fails after the write (the lane's state worked out or written, a later step of the command, or printing its own line) is said on stderr with what was recorded: \"A1 recorded in lane api; then writing the lane's state file failed: AttributeError. It is on the board: do not record it a second time.\" The run exits 0, so the ask is never recorded twice. A failure before anything is written is still an unexpected error, exit 1. Tests plant each failure after the write for add and for an answer, and read the line, the exit and that the log holds the ask once.",
    "test": "test_G6_3_P179_a_state_file_that_cannot_be_written_after_the_ask_is_said_with_the_ask",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: with the lane's state file made read-only, add said on stderr that the ask was recorded and that writing the state file then failed (PermissionError), exited 0, and the log held the ask once; the row's tests pass there.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2217,7 +2219,7 @@
    "promise": "On Windows, setup in every form (the plan, --apply, --minimal and --folder) says in its own words, before it reads anything, that the status line segment is not built for Windows yet and that pitboard add, board and answer work without it and the hooks are not yet seen in a Claude Code session on Windows; it changes nothing and exits 6. The README's list of what this version does not do yet says so. A test on every system, with sys.platform win32 and no os.getuid, reads the words and the exit for each form and that the home's files are byte for byte as they were, seen red first.",
    "test": "test_G18_1_P180_setup_on_windows_says_it_is_not_built_there_and_changes_nothing",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: setup, --apply, --minimal, --minimal --apply, --folder and --folder --apply each said it in its own words and exited 6, and the profile and the folder were byte for byte as before; the row's tests pass there.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": "",
    "replaced": "Replaced in 0.1.6 by P191 (setup is built for Windows); this row held for 0.1.5."
   },
@@ -2231,7 +2233,7 @@
    "promise": "A .gitattributes at the repository's root checks out every text file with LF line ends on every system (* text=auto eol=lf) and names each binary kind as binary. A test reads that line, that every file of the repository that holds a NUL byte has its kind named as binary, and, where git is there, that git reads eol=lf for bin/pitboard and hooks/hooks.json, seen red first.",
    "test": "test_G21_4_P181_every_text_file_is_checked_out_with_lf_and_every_binary_kind_is_named",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2: with core.autocrlf true, git read eol=lf for bin/pitboard and hooks/hooks.json and neither held a CR, and bin/pitboard ran under Git Bash, exit 0; the row's tests pass there.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2244,7 +2246,7 @@
    "promise": "When a step of uninstall is not finished and Pit Board's files stay, the kept line names the copy to run that the plugin's own line names: one that is there, of the home this run acted for first, else of another, else the plain pitboard command; never a copy that is not there. A test plants an account with the plugin installed, one ask and no stable copy, with claude found nowhere on the PATH, and reads both lines of uninstall --apply (the plugin's line and the kept line): neither names a copy that is not there; seen red first.",
    "test": "test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_there",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: with the plugin installed, setup never run and claude not found, uninstall --apply in a session exited 11, and both kept lines named Python by its full path on the clone's launch.py, both there, with no bare pitboard and nothing under .pitboard\\bin; the row's tests pass there with this commit's fix to them, which reads each path of the running copy (it had read the whole Windows line as one path), seen red first on the laptop on planted copies.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2257,7 +2259,7 @@
    "promise": "On Windows, uninstall, the plan and --apply, never asks for os.geteuid: the check that a settings file is another account's is taken only off Windows, which has no POSIX owner, and the write's own answer stands there. A test on every system, with sys.platform win32, os.name nt and no os.geteuid, in a home with Claude Code's settings file, one ask and Pit Board's log, with and without the plugin's entry, reads that the plan changes nothing and exits 0, that --apply takes Pit Board's own files off and exits 0, and that the asks, the log and the settings file stay as they were; seen red first. Off Windows, another account's settings file is still never written.",
    "test": "test_G18_3_P183_uninstall_on_windows_takes_pit_board_off_and_keeps_the_asks",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: the plan exited 0 and changed nothing; --apply exited 0 with no geteuid error, Pit Board's state and views went, and the asks, the lane map, the log and Claude Code's settings file were byte for byte as before; the row's tests pass there with this commit's fix to them, which expects the census line in the system's own separator (it had expected a forward slash), seen red first on the laptop on planted copies.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2270,7 +2272,7 @@
    "promise": "On Windows, a line Pit Board hands names python, never python3, and sets no variable by a VAR=value prefix (it joined nothing with && or || until P216's ruling of 2026-12-06: a step of more commands is one chained line in each shell, A && B in Command Prompt and Git Bash, A; if ($?) { B } in PowerShell, so a part runs only when the one before ended well): the floor words name python, and the uninstall step is Python by its full path on the home's launch.py (or its leave.py), with a home that is neither the default nor the one set said in words; with claude off the PATH, the step names each program by its full path, and for a folder begins with pushd and the folder by its full path, never a bare cd (pushd changes the drive in Command Prompt and is Push-Location in Windows PowerShell 5.1); where a program's path holds a space the lines are said twice, labelled In PowerShell: (with & in front) and In Command Prompt:, and inside a sentence such a line is said in words. The README says a real Python 3.9 or newer is needed and the Store's aliases alone are not one. Tests with Windows stood in for (sys.platform win32, os.name nt) read the floor words and the step for the default home and another, with and without a launcher; seen red first. Off Windows the step is as it was.",
    "test": "test_G21_P184_with_claude_off_the_path_on_windows_the_step_is_one_chained_line_in_each_shell",
    "proven": "Seen 2026-12-09 at 0985bf5 on the Windows test laptop (Windows 11, the test account), with Claude Code 2.1.340 installed by its own Windows installer, not signed in, at ~\\.local\\bin\\claude.exe and not on the PATH. In Windows PowerShell 5.1, Command Prompt and Git Bash, uninstall found that claude.exe and named it, never a bare claude and never the versions entry. The one command it handed, Pit Board's own told which Claude Code to run, was sent as printed in each shell and ended as promised: worlds 00, 06 and 14, 9 of 9 at 0 faults (log sha256 7e1c52e61670f8a3). The 30 planted cases in the same three shells under Python 3.9.13 and 3.14.2: 0 faults (logs sha256 3c6c1f85504d6a43, 40322d7cf8a9e53f). STEERED: the lines were sent as keys by a program through ssh's terminal (Windows' ConPTY), not typed by a person at a desktop window. On GitHub's runners at 0985bf5 (run 48266052701), test_on's test PASSED on the Windows legs (Python 3.9 and 3.13), and the row's test PASSED on every leg. On the stock Linux machine at the same head (log sha256 a06bbc16c284e016), the line naming claude by its place was typed as printed and ended 0. Seen 2026-12-09 at 5f01c85 on the Windows test laptop of ours, its test account, by ssh: Windows 11 Pro 10.0.26300, Python 3.14.2 (C:\\Python314, first on the PATH), Git Bash, Claude Code 2.1.340 from its own Windows installer at ~\\.local\\bin\\claude.exe, off the PATH and not signed in (no credentials). Pit Board installed by Claude Code (`claude plugin install`), the installed code the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog was a copy of the catalog file with Pit Board's entry naming GitHub's release-0-1-6 at the head, not a tag. Hooks: the hooks.json command line run by hand by Git Bash with the input Claude Code gives it, not a Claude Code session. Status line: the setting setup wrote, run by hand as a command line by Git Bash and by Command Prompt (cmd /d /s /c), not drawn by Claude Code. Setup's step for the page's address named Python by its full path (C:\\Python314\\python.exe -I and the plugin's launch.py by its full path), never python3 and with no VAR=value prefix, in a PowerShell form with & in front and a Command Prompt or Git Bash form; each, run as printed (powershell -EncodedCommand; cmd /d /s /c), ended 0. Log sha256 129c6fc386fd3262.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": ""
   },
   {
@@ -2405,7 +2407,8 @@
    "promise": "On every system, every program the launcher reaches (the launcher, cli, leave.py run by the launcher or alone) writes its own output in UTF-8, set on its own streams before it writes anything, with a character its stream cannot take replaced, never a stop; and every program Pit Board runs and reads as text (Claude Code's claude, the launcher's own version check, tmux, ps and lsof) is read as UTF-8 with a byte that is not UTF-8 replaced; and an answer of Claude Code's that could not be read at all (its reader failed) is said, \"Claude Code's answer could not be read\", never shown as an empty one or taken for no error. A test runs the launcher's uninstall as an agent does, its output a pipe, with a path holding a character outside cp1252 and a stand-in claude that prints \"✘\" and \"●\", and reads the command's whole output as UTF-8 with Claude Code's line in it whole; with every path plain, one more test reads the garbled mark alone at a console's streams and one the read stop alone; one hands leave.py an answer that was not read; another reads every subprocess call in pitboard/ for its encoding. Seen red first on CI's Windows leg, and the answer that was not read on Linux.",
    "test": "test_G21_4_P195_the_launchers_uninstall_through_a_pipe_writes_and_reads_utf8",
    "proven": "Seen on GitHub's Windows runner (a stock Windows image, Python's code page cp1252, a pipe): jobs 145697114457 and 145697114671, the 8 cases PASSED; Claude Code 2.1.337's bytes job 145668084844. A real console not seen; the console case is made in the test. On 0.1.5: 2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: uninstall's plan and --apply through a pipe, in a profile whose path holds characters outside cp1252, wrote UTF-8 with that path whole and no byte that is not UTF-8; the row's tests pass there.",
-   "proof_owed": "Claude Code's own output read as UTF-8 in a real Claude Code session on Windows, at the 0.1.6 release head (A6); a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
+   "proven_after_release": "Owed: the signed-in part, which waits on the lab laptops' Claude sign-in. The cure is released, in 0.1.5; only the signed-in sighting is owed: Claude Code's own output read as UTF-8 in a real Claude Code session on Windows.",
    "issue": 269
   },
   {
@@ -2418,7 +2421,7 @@
    "promise": "On every system, the stable copy's check starts the new launcher as that system can (on Windows, Python on its launch.py, as the uninstall's run-again line does), so a copy that is older or torn is replaced after its check, on Windows as on Linux and macOS.",
    "test": "test_G21_4_refresh_replaces_an_older_copy_after_its_check",
    "proven": "Seen 2026-12-09 at d9a7516 on a stock Linux machine of ours: an Ubuntu 24.04 cloud image, Python 3.12.3, Claude Code 2.1.340 from its own installer and not signed in (no credentials). The installed code was the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog entry for Pit Board pointed at a local copy of this head (a file URL), not at GitHub. After a real setup --minimal --apply. PLANTED: the home's launcher copy torn (its launch.py cut to half). STEERED: a session start was Pit Board's own SessionStart hook line run by hand with the input Claude Code gives it, not a Claude Code session. It ended 0, the torn copy was replaced with this version's launch.py, and its copied-from marker said 0.1.6. The same run, an older copy: PLANTED, the home's copy made older (its copied-from marker 0.1.5 and a launch.py one comment line apart); the first session start, the hook line run by hand again, replaced it and its marker after its check, and kept the older copy as launch.py.prev. Log sha256 723ecaa2feb61ecd. Seen 2026-12-09 at acd50d7 on a Mac of ours, a test account with no desktop session, by ssh: macOS 27.2.1 on arm64, Python 3.9.6 (/usr/bin/python3), Claude Code 2.1.340 from its own installer and not signed in (no credentials). The installed code was the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog entry for Pit Board pointed at a local copy of this head (a file URL), not at GitHub. After a real setup --minimal --apply. PLANTED: the home's launcher copy torn (its launch.py cut to half). STEERED: a session start was Pit Board's own SessionStart hook line run by hand with the input Claude Code gives it, not a Claude Code session. The torn copy was replaced with this version's launch.py, and its copied-from marker said 0.1.6. The same run, an older copy: PLANTED, the home's copy made older (its copied-from marker 0.1.5 and a launch.py one comment line apart); the first session start, the hook line run by hand again, replaced it and its marker after its check, and kept the older copy as launch.py.prev. The launcher copy's `version` then began \"0.1.6 (installed 0.1.6\", and the status line ran the new launcher. Log sha256 ab8e621804eebc5a. Seen 2026-12-09 at 5f01c85 on the Windows test laptop of ours, its test account, by ssh: Windows 11 Pro 10.0.26300, Python 3.14.2 (C:\\Python314, first on the PATH), Git Bash, Claude Code 2.1.340 from its own Windows installer at ~\\.local\\bin\\claude.exe, off the PATH and not signed in (no credentials). Pit Board installed by Claude Code (`claude plugin install`), the installed code the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog was a copy of the catalog file with Pit Board's entry naming GitHub's release-0-1-6 at the head, not a tag. Hooks: the hooks.json command line run by hand by Git Bash with the input Claude Code gives it, not a Claude Code session. Status line: the setting setup wrote, run by hand as a command line by Git Bash and by Command Prompt (cmd /d /s /c), not drawn by Claude Code. After a real setup --minimal --apply. PLANTED: the home's launcher copy torn (~\\.pitboard\\pitboard\\launch.py cut to half). A session start (the hook line by Git Bash) replaced it with this version's launch.py, and copied-from said 0.1.6. PLANTED: the copy made older (copied-from 0.1.5, launch.py one comment line apart); the first session start refreshed the copy and its marker and kept the older copy as launch.py.prev. The way back, Python on the copy's launch.py, ran `version` as \"0.1.6 (installed 0.1.6\"; the status line, by Git Bash and by Command Prompt, ran the new launcher. Log sha256 129c6fc386fd3262.",
-   "proof_owed": "a session start by Claude Code itself (a sign-in day, A6).",
+   "proof_owed": "a session start by Claude Code itself (a sign-in day, the lab laptops' Claude sign-in).",
    "issue": 273
   },
   {
@@ -2517,7 +2520,7 @@
    "promise": "On every system, an entry that the home's own read names as not Pit Board's is known as such by the uninstall's walk, whatever separator the system spells paths with: it is never removed, empty or not, it is named in a kept line, and the plan is what --apply does. Every place that compares the home read's names with a path the system spells compares them in one form. A test runs P121's cases with the system's separator a backslash, on every system; its own named test holds that a folder of the person's that is read-only or cannot be listed is kept by the plan and by --apply alike; and on the Windows leg this row's tests pass by name, in a home made as 0.1.5 makes one there (setup is not built for Windows in 0.1.5, so P121's own tests, which set up their home, pass by name on the Windows leg from the release that builds setup there).",
    "test": "test_G18_3_P204_the_persons_entries_are_known_whatever_separator_the_system_spells",
    "proven": "2026-12-08, on a test account on a Windows 11 laptop of ours, not a stock machine: 0.1.5's code at f698daa, whose product files the tag carries unchanged from a fresh clone, on Python 3.9.13 (no os.fchmod) and 3.14.2, each command in a made profile whose name holds characters outside cp1252, its output a cp1252 pipe: with an empty folder and a folder holding a file of the person's in ~\\.pitboard\\state, the plan named both kept and --apply kept both and named them, as the plan said; a folder denied listing was made, but the account's admin token listed it; the deny case rests on the test; the row's tests pass there.",
-   "proof_owed": "a stock Windows 11 machine (A24).",
+   "proof_owed": "a stock Windows seat on our lab laptops (a standard user with no Python and no Git), as it comes and after the README's own steps, on Windows 11 and Windows 10.",
    "issue": "282"
   },
   {
@@ -2624,7 +2627,8 @@
    "test": "test_G7_P33_no_line_is_lost_or_split_when_several_hooks_write_through_rotations",
    "proven": "",
    "issue": "291",
-   "proof_owed": "Before 0.1.6's tag, on the Windows laptop under A6, with real hooks: logs/pitboard.log rotated, read as file names and sizes only, no text."
+   "proof_owed": "In a stock Windows seat on our lab laptops, before 0.1.6's tag: logs/pitboard.log filled past 1 MB, then the session-start hook run as a program (its input on stdin); the log rotated, read as file names and sizes only.",
+   "proven_after_release": "Owed: seen rotated under real hooks after the lab laptops' Claude sign-in."
   },
   {
    "id": "P213",
@@ -2690,7 +2694,7 @@
    "proof_owed": "Before 0.1.6's tag, in real Claude Code on Windows, signed in: the status line drawn, and its one line with no Python at a redraw; on a laptop of ours (written as such) or a stock Windows VM if the owner says yes.",
    "issue": "295",
    "moved_why": "Filed on 2026-12-09 by the maintainer's word: the README and setup's own words on Windows now say that the status line has not yet been seen in Claude Code there; a filed row is due in no version.",
-   "filed": "By the maintainer's word, 2026-12-09: waits for the status line seen in a signed-in Claude Code session on Windows. A MISS: what is owed is a sighting, and both the README and setup on Windows say plainly that it has not been had, so nothing is said falsely; the line's code is tested with Windows stood in and on both Windows legs of CI."
+   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS; not seen in a signed-in Claude Code session on Windows: what is owed is a sighting, and both the README and setup on Windows say plainly that it has not been had, so nothing is said falsely; the line's code is tested with Windows stood in and on both Windows legs of CI."
   },
   {
    "id": "P218",
@@ -2715,7 +2719,7 @@
    "promise": "The lane-busy stop of a command that records says that nothing was recorded and gives the one next step: run the same command again. A test reads the stop whole, seen red first on the code before the change.",
    "test": "test_G2_3_P219_the_lane_busy_stop_says_nothing_was_recorded_and_the_one_next_step",
    "proven": "",
-   "issue": "",
+   "issue": "409",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. Read in the code only; nothing is written and no ID is printed, so nothing is lost; it holds nothing."
   },
   {
@@ -2740,7 +2744,7 @@
    "promise": "On Windows, as on Linux and macOS, after a newer version is installed its first session start refreshes the home's launcher copy, so the status line and the way back run the new version. The new copy is checked first by running it the way the system starts it (on Windows, Python on its launch.py); a copy that does not answer is kept as it is, as elsewhere.",
    "test": "test_G21_4_P222_after_an_update_the_status_lines_road_runs_the_new_launcher",
    "proven": "Seen 2026-12-09 at d9a7516 on a stock Linux machine of ours: an Ubuntu 24.04 cloud image, Python 3.12.3, Claude Code 2.1.340 from its own installer and not signed in (no credentials). The installed code was the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog entry for Pit Board pointed at a local copy of this head (a file URL), not at GitHub. After a real setup --minimal --apply. PLANTED: the home's copy made older (its copied-from marker 0.1.5 and a launch.py one comment line apart). STEERED: the session start was Pit Board's own SessionStart hook line run by hand with the input Claude Code gives it. The first session start refreshed the copy and its marker and kept the older copy as launch.py.prev; then ~/.pitboard/bin/pitboard version ended 0 with \"0.1.6 (installed 0.1.6, hooks gen 2)\" and \"status line runs 0.1.6 (step 6)\", and the status line as setup wrote it, run by hand by sh, printed Pit Board's segment (1 ask) before the person's line. A new copy that does not answer (part l1e): PLANTED, the home's copy made older as above, and this version's bin/pitboard made to sleep 6 s only when it runs from a refresh's new copy (.refresh-*). The session start (hook line by hand) ended 0 in 3.2 s; the copy and its marker were kept as they were, and Pit Board's log said \"this hook left the copy as it was (it read 0.1.5 when it started): the 0.1.6 launcher did not answer in 3 s\". With the planting taken back, the next session start refreshed the copy. The release-day road (part l1e222), reached on a real update but STEERED to a file URL for the head: a new user on the same machine, Claude Code 2.1.340, no credentials. Claude Code installed Pit Board 0.1.5 as published: the catalog entry {\"source\": \"url\", \"url\": \"https://github.com/TheWindstorm/windstorm-pit-board.git\", \"ref\": \"v0.1.5\", \"sha\": \"1a845a1d87be\"}, the installed code commit 1a845a1d87be's, 18 of 18 files byte for byte. 0.1.5's setup --minimal --apply over the person's own line (echo mine), 0.1.5's session-start hook line by hand, one ask (A1); the status line showed its segment. STEERED: the catalog entry then moved to a file URL of this machine's copy of the head (sha d9a7516). `claude plugin marketplace update thewindstorm` and `claude plugin update windstorm-pit-board@thewindstorm` each ended 0 (\"updated from 0.1.5 to 0.1.6\"); the list named 0.1.6 and its code was the head's, 19 of 19 files byte for byte. Before any session start of 0.1.6: the home's copy still said copied-from 0.1.5; version ran 0.1.6 with no traceback, its last line \"status line runs: not known: the launcher copy is older than this version\"; the status line showed Pit Board's segment then \"mine\"; pitboard list held A1. After 0.1.6's session-start hook line by hand: it ended 0, the copy said copied-from 0.1.6, the 0.1.5 launcher was kept as launch.py.prev, version's last line \"status line runs 0.1.6 (step 6)\", the status line the same segment then \"mine\", and A1 still in the list. Log sha256 723ecaa2feb61ecd. Seen 2026-12-09 at 5f01c85 on the Windows test laptop of ours, its test account, by ssh: Windows 11 Pro 10.0.26300, Python 3.14.2 (C:\\Python314, first on the PATH), Git Bash, Claude Code 2.1.340 from its own Windows installer at ~\\.local\\bin\\claude.exe, off the PATH and not signed in (no credentials). Pit Board installed by Claude Code (`claude plugin install`), the installed code the head's, 19 of 19 files compared byte for byte. STEERED: Claude Code's catalog was a copy of the catalog file with Pit Board's entry naming GitHub's release-0-1-6 at the head, not a tag. Hooks: the hooks.json command line run by hand by Git Bash with the input Claude Code gives it, not a Claude Code session. Status line: the setting setup wrote, run by hand as a command line by Git Bash and by Command Prompt (cmd /d /s /c), not drawn by Claude Code. After a real setup --minimal --apply. PLANTED: the home's launcher copy torn (~\\.pitboard\\pitboard\\launch.py cut to half). A session start (the hook line by Git Bash) replaced it with this version's launch.py, and copied-from said 0.1.6. PLANTED: the copy made older (copied-from 0.1.5, launch.py one comment line apart); the first session start refreshed the copy and its marker and kept the older copy as launch.py.prev. The way back, Python on the copy's launch.py, ran `version` as \"0.1.6 (installed 0.1.6\"; the status line, by Git Bash and by Command Prompt, ran the new launcher. Log sha256 129c6fc386fd3262.",
-   "proof_owed": "the release-day road from GitHub to a published 0.1.6 tag (there is none yet); a session start by Claude Code itself (a sign-in day, A6).",
+   "proof_owed": "the release-day road from GitHub to a published 0.1.6 tag (there is none yet); a session start by Claude Code itself (a sign-in day, the lab laptops' Claude sign-in).",
    "issue": "#304"
   },
   {
@@ -2765,7 +2769,7 @@
    "promise": "On Windows, as elsewhere, a place on the way to claude that could not be looked at (a link that leads nowhere or to itself) is never said as not on the PATH: the walk starts at the drive and its separator; P58's tests pass on the Windows leg by name.",
    "test": "test_G18_3_P58_a_place_that_could_not_be_read_is_never_taken_as_not_here",
    "proven": "",
-   "issue": "",
+   "issue": "410",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. Only a link on the PATH that leads nowhere or to itself meets it; a claude that is on the PATH is found before the walk; it holds nothing."
   },
   {
@@ -2778,7 +2782,7 @@
    "promise": "On Windows, as on Linux and macOS, every line Pit Board writes to a lane log, its own log and the page ends in LF alone; a test reads the bytes on the Windows leg by name.",
    "test": "test_G2_4_append_writes_lines_mode_600",
    "proven": "",
-   "issue": "",
+   "issue": "411",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. The file form only: nothing is lost, Pit Board's own reader reads such a log, and no road of a person's meets the CR; it holds nothing."
   },
   {
@@ -2791,7 +2795,7 @@
    "promise": "On Windows, a lane log that cannot be read because of its access list is said as could not be read, the same as elsewhere, in the prompt hook's ok and no, the board's and the page's lane scans; the check is a real read, not os.access.",
    "test": "test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every_approval_names_its_lane",
    "proven": "",
-   "issue": "",
+   "issue": "412",
    "filed": "By the maintainer's word, 2026-12-06: waits for a real report. Its world needs an access list set by hand on a lane log; the access-list sitting may give it a sighting; it holds nothing."
   },
   {
@@ -3122,7 +3126,7 @@
    "test": "",
    "proven": "",
    "issue": "399",
-   "filed": "By the maintainer's word, 2026-12-09: a MISS, due in no version (it does not hold 0.1.6). Every word printed on that road is true and its step finishes; what is missing is the numbered form, and the step is said twice."
+   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS, due in no version (it does not hold 0.1.6). Every word printed on that road is true and its step finishes; what is missing is the numbered form, and the step is said twice."
   },
   {
    "id": "P252",
@@ -3149,7 +3153,7 @@
    "test": "",
    "proven": "",
    "issue": "401",
-   "filed": "By the maintainer's word, 2026-12-09: a MISS, due in no version (it does not hold 0.1.6). Nothing is lost, nothing runs, and nothing said is untrue; what is missing is a line of ours and its step where Python's traceback stands."
+   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS, due in no version (it does not hold 0.1.6). Nothing is lost, nothing runs, and nothing said is untrue; what is missing is a line of ours and its step where Python's traceback stands."
   },
   {
    "id": "P254",
