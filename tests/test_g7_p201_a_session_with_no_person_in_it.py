@@ -161,3 +161,75 @@ def test_G7_P201_a_session_whose_process_is_gone_is_a_persons(tmp_path):
         time.sleep(0.01)
     r = s.hook("session-start", "SessionStart", source="startup")
     assert r.returncode == 0 and "Pit Board: you are lane" in r.stdout, r
+
+
+def _installed_with_an_older_copy(tmp):
+    """This code installed in the made account's plugin cache, and a Pit Board home whose launcher copy an earlier
+    release made (copied-from 0.1.5, its launch.py one comment line apart): what a person has after an update."""
+    import shutil
+    from pitboard import __version__, stablecopy
+    ver = tmp / "home" / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
+    shutil.copytree(os.path.join(ROOT, "pitboard"), str(ver / "pitboard"), ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(os.path.join(ROOT, "bin"), str(ver / "bin"))
+    (ver.parents[2] / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(ver), "version": __version__}]}}))
+    pb = tmp / "pb"
+    for rel, mode in stablecopy.FILES:
+        os.makedirs(str((pb / rel).parent), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, rel), str(pb / rel))
+        os.chmod(str(pb / rel), mode)
+    with open(str(pb / "pitboard" / "launch.py"), "ab") as f:
+        f.write(b"# a launcher from an earlier release\n")
+    (pb / stablecopy.MARKER).write_bytes(b"0.1.5\n")
+    return ver, {rel: (pb / rel).read_bytes() for rel, _ in stablecopy.FILES + ((stablecopy.MARKER, 0),)}
+
+
+def _copy_now(tmp):
+    from pitboard import stablecopy
+    pb = tmp / "pb"
+    return {rel: (pb / rel).read_bytes() for rel, _ in stablecopy.FILES + ((stablecopy.MARKER, 0),)}
+
+
+def _start(s, ver):
+    """The session-start hook as Claude Code runs it from the installed version's own folder."""
+    argv = ([sys.executable, "-I", str(ver / "pitboard" / "launch.py")] if os.name == "nt"
+            else [str(ver / "bin" / "pitboard")]) + ["hook", "session-start"]
+    inp = {"session_id": SID, "hook_event_name": "SessionStart", "source": "startup", "cwd": str(s.tmp),
+           "transcript_path": str(s.tmp / "none.jsonl")}
+    return subprocess.run(argv, input=json.dumps(inp), env=dict(s.env, CLAUDE_PLUGIN_ROOT=str(ver)), cwd=str(s.tmp),
+                          capture_output=True, text=True, encoding="utf-8", timeout=BOUND)
+
+
+def _refresh_lines(tmp):
+    with open(str(tmp / "pb" / "logs" / "pitboard.log"), encoding="utf-8") as f:
+        return [ln for ln in f.read().splitlines() if "stable launcher" in ln]
+
+
+@pytest.mark.parametrize("way", sorted(WAYS))
+def test_G7_7_P201_a_start_with_no_person_in_it_leaves_the_launcher_copy_as_it_was(tmp_path, way):
+    """P201's list names the launcher copy (the maintainer's ruling of 2026-12-11): a session start with no person in
+    it does not refresh it, so the copy an earlier release made stays byte for byte, with no backup beside it. The
+    refresh in such a start is row P256, due later. The same home in a person's session is refreshed (the control:
+    the start below is one the refresh would act on)."""
+    ver, before = _installed_with_an_older_copy(tmp_path)
+    s = Session(tmp_path, WAYS[way][0], GATEWAY)
+    try:
+        r = _start(s, ver)
+    finally:
+        s.end()
+    assert (r.returncode, r.stdout) == (0, ""), r
+    assert _copy_now(tmp_path) == before
+    assert not (tmp_path / "pb" / "pitboard" / "launch.py.prev").exists()
+    assert _refresh_lines(tmp_path) == []
+
+
+def test_G7_7_P201_the_same_older_copy_in_a_persons_start_is_refreshed(tmp_path):
+    ver, before = _installed_with_an_older_copy(tmp_path)
+    facts, argv = PERSONS["a terminal session"]
+    s = Session(tmp_path, argv, facts)
+    try:
+        r = _start(s, ver)
+    finally:
+        s.end()
+    assert r.returncode == 0 and "Pit Board: you are lane" in r.stdout, r
+    assert len(_refresh_lines(tmp_path)) == 1, _refresh_lines(tmp_path)   # refreshed, or left with its reason said
