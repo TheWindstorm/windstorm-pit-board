@@ -3245,6 +3245,30 @@
    "proven": "",
    "proof_owed": "Before 0.1.6's tag: a wiped Windows seat with only python.org's install manager and no runtime, the manager's runtime list read before and after one session start's hook line and one tool call's hook line run as hooks.json writes them: nothing installed.",
    "issue": "417"
+  },
+  {
+   "id": "P261",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 in a Windows 11 Pro desktop logon (Remote Desktop) on a wiped test seat of ours, with python.org's 3.14.11 installer: Install Now with its defaults left \"Add python.exe to PATH\" unticked and put only py on the PATH; python and python3 were then the Microsoft Store's stand-in, which answered \"Python was not found\" with exit 9009. With that PATH, a SessionStart hook line as hooks.json writes it, and bin/pitboard, run by Git Bash's bash, exited 49 with the stand-in's line; what Claude Code shows of a hook that ends so is not seen. The README said Pit Board needs Python \"and nothing else\" and never said that the hooks need python3 or python on the PATH. The same installer run again showed Modify Setup, then Modify, Optional Features, Next and Advanced Options, where \"Add Python to environment variables\" was unticked; ticked, then Install, it ended with Modify was successful. python then resolved to the installed python.exe ahead of the Store's alias in WindowsApps (Get-Command -All and where.exe); python3 stayed the stand-in, as the installer gives no python3.exe, so the hooks' first try ended there and their fallback to python was reached: the SessionStart and PreToolUse hook lines exited 0. No terms, licence or consent screen on either road. Seat state not read clean: python.org's install manager 26.5 was registered for the seat's account, with no runtime and no alias of its own in WindowsApps; the stand-in's words, py -0p (only the installed 3.14) and the hook lines' exits show nothing of it. With the variable set, py -0p listed the installed python.exe by its full path. Kind: FALSE (the README said what is not so; nothing lost); it holds 0.1.6, by the maintainer's ruling of 2026-12-11.",
+   "promise": "On Windows the README's install paragraph says that Pit Board's hooks and `pitboard` start Python as `python3` or `python` on the PATH, never as `py`; names python.org's installer box \"Add python.exe to PATH\" and that Install Now leaves it off; quotes the Store stand-in's \"Python was not found\"; and, for a Python already installed without the box, gives the installer's own road in the words its screens show: the same installer again, Modify, Next, \"Add Python to environment variables\", Install. The lines for a terminal of the person's own say how to find the real python.exe's full path, `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -0p` in PowerShell, and no py -0p in the README runs without the variable set before it. A test reads them, seen red first on the release head as it stood.",
+   "test": "test_G21_4_P261_the_install_paragraph_says_python_must_answer_as_python_on_windows_and_names_the_box",
+   "proven": "Seen 2026-12-12 in a Windows 11 Pro desktop logon on a test seat of ours (seat state not read clean: python.org's install manager 26.5 was registered for the seat's account, with no runtime and no alias of its own in WindowsApps, and py was the classic launcher's): python.org 3.14.11's Install Now screens, its Modify road with \"Add Python to environment variables\", python resolving to the installed python.exe ahead of the WindowsApps alias, and Pit Board's hook lines, as hooks.json writes them, run by Git Bash: exit 49 with only py on the PATH, exit 0 after the Modify road. Install Now with \"Add python.exe to PATH\" ticked was seen the same night, once, by another skill of this family in a Windows 11 Pro desktop logon: python then ran as the user install. Taken as this row's proof by the maintainer's ruling of 2026-12-12.",
+   "issue": "418"
+  },
+  {
+   "id": "P262",
+   "codon": "G7.0",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read in the code 2026-12-12: the six hook commands in hooks/hooks.json and bin/pitboard try python3, then python, and never py. Seen 2026-12-12 in a Windows 11 Pro desktop logon with python.org 3.14.11 put in by Install Now with its defaults: py -0p listed the installed python.exe while the hook line, run by Git Bash, exited 49 with the Store stand-in's \"Python was not found\". As read in python.org's install manager source, tag 26.5, a py launch where only the manager is and no runtime is installed installs one and asks nothing, even for a script with a #! line; not seen. The row holds nothing, by the maintainer's ruling of 2026-12-11: the README names the installer's box (P261).",
+   "promise": "Where neither python3 nor python on the PATH runs a Python, each hook command and bin/pitboard try py -3 before they give up, with PYTHON_MANAGER_AUTOMATIC_INSTALL exported as 0 before py starts, as they do before python (P260), so py starts only a runtime already installed and never installs one. The hooks generation is raised with it. A test reads each command.",
+   "test": "",
+   "proven": "",
+   "issue": "419"
   }
  ],
  "declined": [
