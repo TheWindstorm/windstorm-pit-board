@@ -166,7 +166,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 
 ## Report a problem
 
-Open an issue at https://github.com/TheWindstorm/windstorm-pit-board/issues. Put in it what you ran, what it printed and its exit code, your system and its version, your Python version (`python3 --version`; `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` on Windows, in PowerShell), your Claude Code version (`claude --version`) and Pit Board's (`pitboard version`). Issues are public: leave out keys, paths to keys, and names you would not post.
+Open an issue at https://github.com/TheWindstorm/windstorm-pit-board/issues. Put in it what you ran, what it printed and its exit code, your system and its version, your Python version (`python3 --version` on Linux and macOS; `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` on Windows, in PowerShell), your Claude Code version (`claude --version`) and Pit Board's (`pitboard version`). Issues are public: leave out keys, paths to keys, and names you would not post.
 
 ## Built for
 
