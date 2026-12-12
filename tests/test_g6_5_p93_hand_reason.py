@@ -14,11 +14,11 @@ import io
 import json
 import os
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 
 import pytest
 
-from pitboard import cli, contract as c, page, render as R, store as s
+from conftest import display_zone
+from pitboard import cli, contract as c, page, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "api-server"
@@ -34,7 +34,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    display_zone(monkeypatch)                                # P185: named only where it is read
     monkeypatch.setenv("NO_COLOR", "1")
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE", "COLUMNS"):
         monkeypatch.delenv(k, raising=False)
@@ -166,7 +166,7 @@ def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_one_that_does_not_is_r
             faults.append(f"add {' '.join(argv)}: exit {code}: {err!r}")
     # the reminder counts the hand asks that do not say it
     asks = [x for x in s.all_asks(KEY).values() if x["status"] == "open"]
-    told = R.reminder_text(KEY, "API Server", "studio-1", asks, ZoneInfo("America/New_York"),
+    told = R.reminder_text(KEY, "API Server", "studio-1", asks, timefmt.zone("America/New_York"),
                            datetime.now(timezone.utc), cfg={"reminder_max_items": 30})
     unsaid = len(bare) - 2
     if f"{unsaid} of the hand asks do not say why only a person can do them. Say it for each: " \

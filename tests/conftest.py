@@ -157,6 +157,34 @@ def c0_cases(names):
             for n in names]
 
 
+def _zone_list():
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("America/New_York")
+        return True
+    except Exception:                                      # no zoneinfo, or no tzdata under it
+        return False
+
+
+# The Windows legs' Python was seen with no time zone list (no tzdata, run 48986988541), and CI does not add one.
+# There a zone named by TZ, PITBOARD_TZ or display_tz is not read: times are shown in Windows' own zone and the board says the name was not
+# read (P185). A test of how a named zone is shown is not run where this Python has no list, by name; P185's own tests
+# are the Windows road. A test that does not read times names its zone only where it is read (display_zone).
+ZONE_LIST = _zone_list()
+NO_ZONE_LIST = ("this Python has no time zone list (no tzdata), as seen on the Windows legs' Python (run 48986988541): "
+                "a zone named here is not read and times are shown in Windows' own zone (P185)")
+NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
+
+
+def display_zone(monkeypatch, name="America/New_York"):
+    """PITBOARD_TZ for a test that does not read times: the zone named where this Python reads it; else none, so the
+    board shows the machine's own zone and says nothing of a zone not read (P185)."""
+    if ZONE_LIST:
+        monkeypatch.setenv("PITBOARD_TZ", name)
+    else:
+        monkeypatch.delenv("PITBOARD_TZ", raising=False)
+
+
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
 
 

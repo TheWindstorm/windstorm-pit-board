@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import NEEDS_ZONE_LIST, NO_ZONE_LIST, ZONE_LIST
 from pitboard import contract as c
 from pitboard import timefmt as t
 
@@ -21,6 +22,7 @@ def test_G4_1_stored_form():
     ("2026-11-03T13:00:00.000Z", "Nov 3 8:00 AM ET"),     # more than 6 days
     ("2026-07-04T16:00:00.000Z", "Jul 4 12:00 PM ET"),    # EDT also shows ET
 ])
+@NEEDS_ZONE_LIST
 def test_G4_2_shown_times(stored, expect):
     assert t.show(stored, NY, now=NOW) == expect
 
@@ -29,6 +31,7 @@ def test_G4_2_shown_times(stored, expect):
     ("America/Chicago", "CT"), ("America/Denver", "MT"), ("America/Los_Angeles", "PT"),
     ("Europe/London", "GMT"),
 ])
+@NEEDS_ZONE_LIST
 def test_G4_2_zone_labels(zone_name, expect):
     dt = NOW.astimezone(t.zone(zone_name))
     assert t.label(dt) == expect
@@ -43,12 +46,15 @@ def test_G4_3_ages(ago, expect):
     assert t.age(c.ts_of(NOW - ago), now=NOW) == expect
 
 
+NAMED = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)        # a case read in the named zone
+
+
 @pytest.mark.parametrize("text,expect", [
     ("2026-11-20T17:00:00-05:00", "2026-11-20T22:00:00.000Z"),
     ("2026-11-20T22:00:00Z", "2026-11-20T22:00:00.000Z"),
-    ("2026-11-20 17:00", "2026-11-20T22:00:00.000Z"),
-    ("2026-11-20", "2026-11-20T22:00:00.000Z"),           # 5:00 PM that day
-    ("2026-07-04", "2026-07-04T21:00:00.000Z"),           # 5:00 PM EDT
+    pytest.param("2026-11-20 17:00", "2026-11-20T22:00:00.000Z", marks=NAMED),
+    pytest.param("2026-11-20", "2026-11-20T22:00:00.000Z", marks=NAMED),           # 5:00 PM that day
+    pytest.param("2026-07-04", "2026-07-04T21:00:00.000Z", marks=NAMED),           # 5:00 PM EDT
     ("+30m", "2026-11-17T20:00:00.000Z"),
     ("+2h", "2026-11-17T21:30:00.000Z"),
     ("+3d", "2026-11-20T19:30:00.000Z"),
@@ -72,6 +78,7 @@ def test_G4_5_missing_zone_falls_back_to_local_offset():
     assert lab == "UTC-5"
 
 
+@NEEDS_ZONE_LIST
 def test_G4_5_system_zone_by_name_from_TZ(monkeypatch):
     monkeypatch.setenv("TZ", "America/Chicago")
     assert t.label(NOW.astimezone(t.zone())) == "CT"
@@ -92,6 +99,7 @@ def test_G4_5_system_zone_by_name_from_localtime_link(monkeypatch, tmp_path):
     assert t.zone().utcoffset(None) is not None       # fixed offset, still works
 
 
+@NEEDS_ZONE_LIST
 def test_G4_5_bad_name_uses_the_system_zone(monkeypatch):
     monkeypatch.setenv("TZ", "America/Denver")
     assert t.label(NOW.astimezone(t.zone("No/Such_Zone"))) == "MT"
