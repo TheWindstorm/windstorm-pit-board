@@ -18,7 +18,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
 from scratch import scratch_env
 from claude_list import LIST, found_only
 import winform as W
@@ -647,6 +647,7 @@ def _by_hand_lines():
 
 
 @pytest.mark.parametrize("own", ["echo mine", None])
+@NOT_ON_WINDOWS_SH       # a home from before 0.1.3 is the sh wrapper's; the README's by-hand line takes off its setting
 def test_G18_3_the_readmes_by_hand_lines_for_a_home_from_before_0_1_3(world, own):
     home, pb, st = world
     if own is None:                                         # no status line of the person's own before setup
@@ -1331,7 +1332,7 @@ def test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_i
     left = sorted(os.listdir(pb))
     assert left == ["lanes", "lanes.json", "logs"]
     for text in (plan, out):
-        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith("in ~/.pitboard (yours)")]
+        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith(native("in ~/.pitboard (yours)"))]
         assert len(kept) == 1, census(text)
         for name in left:
             shown = name + "/" if (pb / name).is_dir() else name
@@ -1348,8 +1349,8 @@ def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_a
     (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "lane-started"}) + "\n")
     code, plan, _ = run()
     assert code == 0, plan
-    line = ("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
-            "(logs/) in ~/.pitboard (yours)")
+    line = native("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board "
+                  "did (logs/) in ~/.pitboard (yours)")
     assert line in census(plan)
     os.remove(pb / "lanes" / "api.jsonl")
     code, out, _ = run("--apply")

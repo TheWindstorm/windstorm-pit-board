@@ -139,9 +139,10 @@ NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # The sh wrapper (statusline.sh) and its setting are written on Linux and macOS only: on Windows setup writes
-# statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
-# run there (the Windows leg, 2026-12-06).
-SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+# statusline.py and statusline.cmd beside it, and the one-line setting names statusline.cmd; P191's tests hold them.
+# A case that opens or runs the sh wrapper is not run there (the Windows leg, 2026-12-06).
+SH_WRAPPER_ONLY = ("the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py and "
+                   "statusline.cmd, and the setting names statusline.cmd (P191)")
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
 # On Windows an account is its SID, not a POSIX number, and setup does not read an owner there yet (P268, due 0.1.7).
 # A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.

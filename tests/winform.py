@@ -69,6 +69,18 @@ def said(cmds, no_cmd_line=None):
     return "\n".join([PS_LABEL, p, BOTH_LABEL, c])
 
 
+def bash_line(step):
+    """The line Git Bash takes from a step said as above: the step itself where it is said once, unlabelled; else the
+    line under "In Command Prompt or Git Bash:" or under "In Git Bash:"."""
+    lines = step.split("\n")
+    if lines[0] not in LABELS:
+        return step
+    for label in (BOTH_LABEL, BASH_LABEL):
+        if label in lines:
+            return lines[lines.index(label) + 1]
+    raise AssertionError(f"no line for Git Bash in the step: {step!r}")
+
+
 def said_without(cmds, name):
     """P169 (ruled 2026-12-08): the step for these commands run without the variable `name`, the window keeping its
     own value: PowerShell keeps it, removes it for the chain and puts it back in a finally block; Command Prompt sets

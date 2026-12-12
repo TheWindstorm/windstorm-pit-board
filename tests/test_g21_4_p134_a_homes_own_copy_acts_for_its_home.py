@@ -24,10 +24,19 @@ import tempfile
 
 import pytest
 
+import winform as WF
 from claude_list import CLAUDE
 from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
 from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
+from told import told
+
+
+def windows_step_in(text, step):
+    """P216: on Windows a step is said in each shell's form, one line under each label; True when those lines stand in
+    the text in that order, each on a line of its own (set in or not)."""
+    lines, want = [ln.strip() for ln in text.splitlines()], step.split("\n")
+    return any(lines[i:i + len(want)] == want for i in range(len(lines)))
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
 from told import step_line
 import winform
@@ -137,6 +146,10 @@ def both_ways(tmp_path, monkeypatch, which, line_of, compare_words=False, **kw):
 @pytest.mark.parametrize("which", WORLDS)
 def test_G21_4_P134_setups_way_back_taken_as_printed_ends_as_it_does_with_the_variable(tmp_path, monkeypatch, which):
     def line_of(w):
+        if os.name == "nt":                     # P184, P216: Python by its full path on the home's own launch.py
+            step = WF.said([WF.own_argv(w.other, "uninstall", "--apply")])
+            assert told(w.said)[1] == step, w.said
+            return WF.bash_line(step)           # the line Git Bash takes, the shell Claude Code runs a line in
         line = w.said.rstrip().splitlines()[-1].strip()
         assert line == "~/other-pb/bin/pitboard uninstall --apply", w.said
         return line
@@ -162,6 +175,10 @@ def test_G21_4_P134_the_plans_line_for_deleting_the_asks_too_taken_as_printed_sa
     def line_of(w):
         assert run("add", "--title", "may I go on", "--suggested", "yes", "--why", "a trial")[0] == 0
         code, said = run("uninstall")
+        if os.name == "nt":                     # P184, P216: the home's own launch.py, in each shell's form
+            step = WF.said([WF.own_argv(w.other, "uninstall", "--apply", "--delete-asks-and-log")])
+            assert code == 0 and "at your own terminal:" in said and windows_step_in(said, step), said
+            return WF.bash_line(step)
         found = re.search(r"at your own terminal: (\S+ uninstall --apply --delete-asks-and-log)", " ".join(said.split()))
         assert code == 0 and found and found.group(1).startswith("~/other-pb/bin/pitboard "), said
         return found.group(1)

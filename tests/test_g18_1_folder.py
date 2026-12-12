@@ -240,7 +240,8 @@ def test_G18_1_folder_a_plugin_already_installed_here_is_not_installed_again(wor
     F.apply(str(lane), root=ROOT)
     calls = (tmp_path / "calls.log").read_text() if (tmp_path / "calls.log").exists() else ""
     assert "plugin install" not in calls
-    assert json.loads(ls_of(lane).read_text())["statusLine"]["command"] == S.wrapper_path(str(pb))
+    want = S.speaker_word(str(pb))[0] if os.name == "nt" else S.wrapper_path(str(pb))   # P191: statusline.cmd there
+    assert json.loads(ls_of(lane).read_text())["statusLine"]["command"] == want
 
 
 # P9: Claude Code's real output for a failed clone, recorded in test accounts with no GitHub key and run as setup runs

@@ -18,6 +18,7 @@ import subprocess
 
 import pytest
 
+import winform as W
 from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, with_python
 from pitboard import cli, leave as L
 from told import step_line
@@ -81,8 +82,27 @@ def step_of(text):
     return step_line(text)
 
 
+def own_step(pb, *words):
+    """The step that runs the home's own copy: ~/.pitboard/bin/pitboard on Linux and macOS; on Windows Python by its
+    full path on the home's launch.py, said in each shell's form (P184, P216; tests/winform.py)."""
+    if os.name == "nt":
+        return W.said([W.own_argv(pb, "uninstall", *words)])
+    return " ".join(["~/.pitboard/bin/pitboard", "uninstall", *words])
+
+
+def names_own(line, pb, *words):
+    """The step names the home's own copy with these words: on Linux and macOS it ends with them, as before; on Windows
+    it is that step, whole."""
+    if os.name == "nt":
+        return line == own_step(pb, *words)
+    return line.endswith(" ".join(["bin/pitboard", "uninstall", *words]))
+
+
 def take(line, home):
-    """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH."""
+    """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH. On Windows the
+    line Git Bash takes of the step, the shell Claude Code runs a line in (P216)."""
+    if os.name == "nt":
+        line = W.bash_line(line)
     r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
     return r.returncode, r.stdout + r.stderr
@@ -150,7 +170,7 @@ def removals(tmp_path_factory, monkeypatch):
     def note(name):
         def go(path, *a, **kw):
             if str(path).startswith(str(pb) + os.sep) or str(path) == str(pb):
-                seen.append((name, os.path.relpath(str(path), str(pb))))
+                seen.append((name, os.path.relpath(str(path), str(pb)).replace(os.sep, "/")))   # one form on every system
             return real[name](path, *a, **kw)
         return go
     with monkeypatch.context() as m:
@@ -184,11 +204,11 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
         if code == 0:
             faults.append(f"{case}: the exit is 0")
         for top in sorted(set(tops) - set(os.listdir(pb) if os.path.isdir(pb) else [])):
-            if f"  gone: ~/.pitboard/{top}" not in done:
+            if native(f"  gone: ~/.pitboard/{top}") not in done:
                 faults.append(f"{case}: the last lines do not say that {top} went: {done}")
-        if "  gone: status line setting in ~/.claude/settings.json" not in done:
+        if native("  gone: status line setting in ~/.claude/settings.json") not in done:
             faults.append(f"{case}: the last lines do not say that the status line setting was put back: {done}")
-        if rel not in done.replace("~/.pitboard/", "") and "~/.pitboard (" not in done:
+        if rel.replace("/", os.sep) not in done.replace(native("~/.pitboard/"), "") and native("~/.pitboard (") not in done:
             faults.append(f"{case}: the last lines do not name what stayed: {done}")
         line = step_of(done)
         launcher = all(os.path.isfile(pb / r) for r in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"))
@@ -198,7 +218,7 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
         if tool and not line:
             faults.append(f"{case}: a copy of Pit Board that can finish is still there, and the last two lines are not "
                           f"the step with its line to type: {done[-400:]!r}")
-        if line and launcher and "bin/pitboard uninstall --apply" not in line:
+        if line and launcher and not names_own(line, pb, "--apply") and "bin/pitboard uninstall --apply" not in line:
             faults.append(f"{case}: the launcher is whole and the step does not name it: {line}")
         if rel not in ("bin/pitboard", "bin", "pitboard/launch.py", "pitboard/leave.py", "pitboard", "setup-record.json") \
                 and not launcher:
@@ -236,7 +256,7 @@ def test_G18_3_P122_an_error_uninstall_does_not_know_stops_it_before_anything_ch
         assert c != 0 and "an error it does not know" in text and "RuntimeError" in text and "Traceback" not in text, (which, text)
         assert "Nothing changed." in text and step_of(text), (which, text)
     assert tree(home) == before
-    assert step_of(plan).endswith("bin/pitboard uninstall") and step_of(done).endswith("bin/pitboard uninstall --apply")
+    assert names_own(step_of(plan), pb) and names_own(step_of(done), pb, "--apply"), (step_of(plan), step_of(done))
     rc, said = take(step_of(done), home)
     assert rc == 0 and whole(home, pb)[0], said
 
@@ -261,7 +281,7 @@ def test_G18_3_P122_an_error_before_the_homes_are_known_still_names_the_copy_tha
             code, done = run("--apply")
         assert code != 0 and "Traceback" not in done and done.count("RuntimeError: a fault nobody planned for") == 2, done
         assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
-        assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply" and "that runs is left" not in done, done
+        assert step_of(done) == own_step(pb, "--apply") and "that runs is left" not in done, done
         assert tree(home) == before, done
     rc, said = take(step_of(done), home)
     assert rc == 0 and whole(home, pb)[0], said
@@ -287,7 +307,7 @@ def test_G18_3_P122_an_error_it_does_not_know_after_a_removal_says_what_went_and
     assert native("  gone: ~/.pitboard/config.json\n") in done and "  gone: status line setting in " in done, done
     assert native("  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know") in done, done
     assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
-    assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply", done
+    assert step_of(done) == own_step(pb, "--apply"), done
     rc, said = take(step_of(done), home)
     assert rc == 0 and whole(home, pb)[0], said
 
@@ -302,4 +322,4 @@ def test_G18_3_P122_the_json_form_carries_the_stop_and_the_step(tmp_path, monkey
         code, out = run("--apply", "--json")
     d = json.loads(out)
     assert code != 0 and d["ok"] is False and d["exit"] == code
-    assert "RuntimeError" in d["data"]["stopped"] and d["data"]["next"].endswith("bin/pitboard uninstall --apply"), d
+    assert "RuntimeError" in d["data"]["stopped"] and names_own(d["data"]["next"], pb, "--apply"), d

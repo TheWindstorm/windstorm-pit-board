@@ -34,20 +34,34 @@ def quiet(monkeypatch):
     monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)
 
 
+# The file the status line setting names in a home: the sh wrapper on Linux and macOS; on Windows statusline.cmd,
+# beside the Python wrapper (P191, P217).
+WRAPPER = L.WRAPPER_CMD if os.name == "nt" else L.WRAPPER
+
+
 def setting(w):
     """The account's status line setting as it stands, or None."""
     return json.loads((w.home / ".claude" / "settings.json").read_text()).get("statusLine")
 
 
+def names_home(home, command):
+    """The setting's command names a file in this home. On Linux and macOS the home's path in its text, as before; on
+    Windows the setting names statusline.cmd as one bare word in forward slashes (P191), so the paths are compared
+    after normcase and normpath."""
+    if os.name != "nt":
+        return str(home) in command
+    return os.path.normcase(os.path.normpath(str(home))) + os.sep in os.path.normcase(os.path.normpath(command))
+
+
 def runs_a_wrapper_that_is_gone(w):
     command = (setting(w) or {}).get("command", "")
-    return [str(h) for h in (w.default, w.other) if str(h) in command and not (h / L.WRAPPER).exists()]
+    return [str(h) for h in (w.default, w.other) if names_home(h, command) and not (h / WRAPPER).exists()]
 
 
 @pytest.mark.parametrize("variable", [True, False], ids=["with the variable as at setup", "without the variable"])
 def test_G18_3_P139_the_persons_own_status_line_is_put_back_across_two_homes(tmp_path, monkeypatch, variable):
     w = World(tmp_path, monkeypatch, WORLDS[1])
-    assert str(w.other) in setting(w)["command"] and (w.default / L.WRAPPER).is_file()        # the control: the world
+    assert names_home(w.other, setting(w)["command"]) and (w.default / WRAPPER).is_file()     # the control: the world
     rc, said = w.take(PLUGINS + " uninstall --apply", variable)
     faults = [what for what, wrong in [
         (f"exit {rc}, not 0", rc != 0),
@@ -136,7 +150,7 @@ def test_G18_3_P139_a_second_home_with_no_record_puts_back_the_first_homes_wrapp
         (f"the person's own status line is not back; the setting is {setting(w)!r}", setting(w) != MINE["statusLine"]),
         (f"the setting has {len(about(said))} lines, not one: {about(said)}", len(about(said)) != 1),
         ("the first home is still there", w.default.exists()),
-        ("the second home's wrapper is still there", (w.other / L.WRAPPER).exists()),
+        ("the second home's wrapper is still there", (w.other / WRAPPER).exists()),
     ] if wrong]
     assert not faults, "\n".join(faults) + "\n" + said
 
@@ -168,7 +182,7 @@ def test_G18_3_P139_where_the_persons_own_cannot_be_put_back_the_entry_goes_in_t
         ("no line says it could not be put back", NOT_BACK not in "".join(about(said))),
         ("the numbered block does not name each of the two backups", block.count(BAK) != 2 or len(baks) != 2),
         ("a backup of that file is called yours", f"yours: {BAK}" in said or "yours to keep or delete" in said),
-        ("a wrapper is still there", (w.default / L.WRAPPER).exists() or (w.other / L.WRAPPER).exists()),
+        ("a wrapper is still there", (w.default / WRAPPER).exists() or (w.other / WRAPPER).exists()),
     ] if wrong]
     assert not faults, "\n".join(faults) + "\n" + said
 
@@ -209,7 +223,7 @@ def test_G18_3_P139_a_settings_file_that_cannot_be_read_is_said_and_nothing_is_r
         rc, said = w.take(PLUGINS + " uninstall" + tail, True)
         assert rc == 11 and not [ln for ln in about(said) if not ln.startswith("kept:")] and BACK not in said, said
         assert "the file was not touched" in "".join(about(said)) and s.read_bytes() == was, said
-        assert (w.default / L.WRAPPER).is_file() and (w.other / L.WRAPPER).is_file(), said
+        assert (w.default / WRAPPER).is_file() and (w.other / WRAPPER).is_file(), said
     assert w.end()["the account's settings"] == before["the account's settings"]
 
 
@@ -222,7 +236,7 @@ def test_G18_3_P139_the_homes_set_up_in_the_other_order_end_the_same(tmp_path, m
     w = World(tmp_path, monkeypatch, WORLDS[0])
     monkeypatch.delenv("PITBOARD_HOME")
     assert run("setup", "--minimal", "--apply")[0] == 0
-    assert str(w.default) in setting(w)["command"]                               # the control: the default home is last
+    assert names_home(w.default, setting(w)["command"])                          # the control: the default home is last
     rc, said = w.take(PLUGINS + " uninstall --apply", True)
     assert rc == 0 and setting(w) == MINE["statusLine"] and not w.default.exists() and not w.other.exists(), said
     assert len(about(said)) == 1 and BACK in about(said)[0], said
