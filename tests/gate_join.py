@@ -17,6 +17,10 @@ reads PROMISES.json and the version from the checkout it runs in, and fails (exi
 every row that names a test has that test reported passed on at least one leg: by the name the row's test_on gives for
 that leg's system, else its own test. A row replaced by a later row from its version on is not asked for its own test
 (the later row is asked for its own). A cancelled leg, or one that wrote no report, is never a pass.
+
+P193: the join also fails for every test a Windows leg (win32) reports failed, but the two release gates, which are red
+on every leg until the head is a release head. A test that cannot run on Windows is skipped there by name, with its
+reason, so it is never failed; one that fails is named, each leg on its own line.
 """
 import json
 import os
@@ -27,6 +31,9 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAILED_LINES = 40                                               # P209: what a failed case carries
 REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
+RELEASE_GATES = ("test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built",     # G21.14: red by design
+                 "test_G21_14_the_version_after_needs_proof_on_a_real_machine")
+SHOWN = 20                                                      # P193: names a Windows leg's line gives, then a count
 
 
 def _v(s):
@@ -82,6 +89,13 @@ def leg_report(junit, out, platform=None):
         f.write("\n")
 
 
+def windows_failed(d):
+    """P193: the tests a Windows leg's report has failed, but the release gates, sorted; [] for another system."""
+    if d.get("platform") != "win32":
+        return []
+    return sorted(n for n, o in d["outcomes"].items() if o == "failed" and n not in RELEASE_GATES)
+
+
 def _load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -102,6 +116,12 @@ def join(paths, expect, root=ROOT):
             legs.append(d)
         except (OSError, ValueError) as e:
             said.append(f"{p}: not a leg report ({e.__class__.__name__}), so that leg is not a pass")
+            continue
+        bad = windows_failed(d)
+        if bad:
+            more = f", and {len(bad) - SHOWN} more" if len(bad) > SHOWN else ""
+            said.append(f"{p} (win32): {len(bad)} test{'' if len(bad) == 1 else 's'} failed on this Windows leg that "
+                        f"{'is' if len(bad) == 1 else 'are'} not skipped by name: {', '.join(bad[:SHOWN])}{more}")
     if len(paths) != expect or not paths:
         said.append(f"{_reports(len(paths))}, {expect} expected")
     w = {"doc": _load(os.path.join(root, "PROMISES.json")),

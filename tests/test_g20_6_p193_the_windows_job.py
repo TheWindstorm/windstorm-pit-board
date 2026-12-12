@@ -151,3 +151,57 @@ def test_G20_6_P193_the_whole_file_reader_finds_each_form():
     for want, extra in planted.items():
         found = whole_file_skips("planted.py", good + extra)
         assert len(found) == 1 and want.strip() in found[0], (want, found)
+
+
+# 52 (n), 2026-12-12: reading the workflow is not reading the outcome. On run 48961301633 (c1ed3ec) both Windows legs
+# failed the same 260 tests, 258 of them on Windows only, and the join still passed: it asks only that each row's test
+# passed on one leg. The join now also fails for every test a Windows leg reports failed, but the two release gates
+# (red on every leg until the head is a release head). A test that cannot run there is skipped by name, so it is never
+# failed. The two reports below are that run's own leg reports (artifacts leg-Windows-3.13 and leg-Linux-3.13), packed.
+LEGS_C1ED3EC = os.path.join(ROOT, "tests", "fixtures", "legs-c1ed3ec")
+LEG_SUMS = {"leg-Windows-3.13.json": "e46b166dccc0459007f7af72a3a016e89248c8149c754e29eb1061b0742b9c21",
+            "leg-Linux-3.13.json": "079e3f436edd38f0fc9a0642a3d7bfee87649c7aee0b22ba86f0b31efacd845a"}
+RELEASE_GATES = ("test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built",
+                 "test_G21_14_the_version_after_needs_proof_on_a_real_machine")
+
+
+def _real_legs(tmp_path):
+    import gzip
+    import hashlib
+    out = []
+    for name, want in sorted(LEG_SUMS.items()):
+        with open(os.path.join(LEGS_C1ED3EC, name + ".gz"), "rb") as f:
+            data = gzip.decompress(f.read())
+        assert hashlib.sha256(data).hexdigest() == want, f"{name} is not the run's own report"
+        (tmp_path / name).write_bytes(data)
+        out.append(str(tmp_path / name))
+    return out
+
+
+def _windows_lines(said):
+    return [x for x in said if "(win32)" in x and "not skipped by name" in x]
+
+
+def test_G20_6_P193_a_test_a_windows_leg_failed_and_did_not_skip_by_name_fails_the_join(tmp_path):
+    import importlib
+    import json
+    gj = importlib.import_module("gate_join")
+    code, said = gj.join(_real_legs(tmp_path), 2, ROOT)
+    win = _windows_lines(said)
+    assert code == 1 and len(win) == 1, said
+    assert ": 258 tests failed on this Windows leg that are not skipped by name:" in win[0], win
+    assert not any(g in win[0] for g in RELEASE_GATES), win
+    # planted: one failed Windows test is named; skipped by name it is not; the release gates and a Linux leg's
+    # failure are not this rule's
+    for case, outcomes, platform, named in (
+            ("a failed test", {"test_G1_1_a": "failed", "test_G1_1_b": "passed"}, "win32", ["test_G1_1_a"]),
+            ("skipped by name", {"test_G1_1_a": "skipped", "test_G1_1_b": "passed"}, "win32", []),
+            ("the release gates", dict({g: "failed" for g in RELEASE_GATES}, test_G1_1_b="passed"), "win32", []),
+            ("a linux leg", {"test_G1_1_a": "failed", "test_G1_1_b": "passed"}, "linux", [])):
+        leg = tmp_path / f"{case.replace(' ', '-')}.json"
+        leg.write_text(json.dumps({"platform": platform, "outcomes": outcomes}), encoding="utf-8")
+        win = _windows_lines(gj.join([str(leg)], 1, ROOT)[1])
+        if named:
+            assert len(win) == 1 and win[0].endswith(": " + ", ".join(named)) and ": 1 test failed" in win[0], (case, win)
+        else:
+            assert win == [], (case, win)
