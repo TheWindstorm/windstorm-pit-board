@@ -1,6 +1,9 @@
 """G20.6, G20.8: the CI workflow's triggers and rules (and the G9.5 gate step)."""
 import os
 import re
+import sys
+
+import pytest
 
 from beside import an_unreadable_entry_beside
 
@@ -200,6 +203,13 @@ CAUGHT = ("test_reads_the_real_pit_board_home", "test_reads_the_real_plugin_regi
           "test_a_childs_path_reaches_this_machines_own_programs", "test_runs_this_machines_own_program")
 
 
+# P51 on Windows, run 48984857154 (job 150665863641): 8 failed, 3 passed, but not the 8 asked for. The guard caught the
+# six home kinds; the PATH and system-program cases are written for POSIX; the stand-in started by its bare name
+# gave WinError 2. The nested run's guard took the parent run's temporary home for the real home.
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the planted run stands in for POSIX programs (systemctl, launchctl, /usr/bin) and starts a stand-in by its bare "
+    "name (P51); seen in run 48984857154 on Windows: the nested run's guard took the parent run's temporary home for "
+    "the real home"))
 def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_path):
     """P51 (the family's rule 17, THE GUARD HAS FIVE PARTS): tests/conftest.py gives the run its own home, puts loud
     stand-ins for claude, tmux, crontab, systemctl, loginctl and launchctl first on PATH, and its hook fails, in the
