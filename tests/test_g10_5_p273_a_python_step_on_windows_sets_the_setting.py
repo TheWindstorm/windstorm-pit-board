@@ -26,9 +26,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SETTING = "PYTHON_MANAGER_AUTOMATIC_INSTALL"
 COULD_NOT_TELL = ("could not tell", "python --version ended with exit 1 and no version")
 # The three lines, in order, and the shell each is for (the name it carries at its end).
-LINES = [("powershell", f"$env:{SETTING}='0'; python --version  # PowerShell"),
-         ("cmd", f'set "{SETTING}=0" && python --version & rem Command Prompt'),
-         ("bash", f"{SETTING}=0 python --version  # Git Bash")]
+LINES = [("bash", f"{SETTING}=0 python --version  # Git Bash"),
+         ("powershell", f"$env:{SETTING}='0'; python --version  # PowerShell"),
+         ("cmd", f'set "{SETTING}=0" && python --version & rem Command Prompt')]
 # The longest answers the probe can give, each kind (the system's own words in an error can be any length).
 LONGEST = [("could not tell", "python could not be started (" + "the system's own words, long " * 12 + ")"),
            ("could not tell", "python --version ended with exit -1073741515 and no version"),
@@ -59,6 +59,14 @@ def test_G10_5_P273_the_step_for_a_python_that_could_not_be_told_is_one_line_for
     sentence, lines = step_of()
     assert lines == [line for _, line in LINES], lines
     assert not COMMAND.search(sentence), sentence                  # the sentence hands no python command of its own
+
+
+def test_G10_5_P273_the_first_line_is_the_one_that_runs_python_bare_in_no_other_shell():
+    # The first line is the one a hurried reader copies. Pasted in another shell, the Git Bash line runs nothing
+    # (seen on Windows, the table below), so the first line is safe in every shell; the other two are not.
+    _, lines = step_of()
+    assert lines[0] == f"{SETTING}=0 python --version  # Git Bash", lines
+    assert not {own for own, _ in BARE_IN_ANOTHER_SHELL} & {"bash"}, BARE_IN_ANOTHER_SHELL
 
 
 @pytest.mark.parametrize("said", LONGEST, ids=["could not be started", "exit and no version", "did not answer"])

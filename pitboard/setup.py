@@ -257,9 +257,9 @@ def _bare(path):
 # for each shell, each setting the install manager's variable to 0 first, since a bare python --version there, with
 # the manager and no runtime, installs one. Each line names its shell at its end, in a form that shell ignores, so a
 # line pasted whole runs exactly its command; no label lines, so the block stays within P20's seven.
-PY_CHECK = ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell\n"
-            'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" && python --version & rem Command Prompt\n'
-            "PYTHON_MANAGER_AUTOMATIC_INSTALL=0 python --version  # Git Bash")
+PY_CHECK = ("PYTHON_MANAGER_AUTOMATIC_INSTALL=0 python --version  # Git Bash\n"
+            "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell\n"
+            'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" && python --version & rem Command Prompt')
 
 
 def _probe_said(detail):
