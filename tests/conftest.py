@@ -143,6 +143,10 @@ IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # run there (the Windows leg, 2026-12-06).
 SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
+# On Windows an account is its SID, not a POSIX number, and setup does not read an owner there yet (P268, due 0.1.7).
+# A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.
+OWNER_BY_NUMBER_ONLY = "an owner is read by its POSIX number on Linux and macOS only; on Windows, by its SID (P268)"
+NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running

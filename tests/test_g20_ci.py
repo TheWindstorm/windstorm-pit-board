@@ -130,8 +130,8 @@ def test_G9_5_ci_runs_the_skill_format_gate():
     assert "gh skill publish --dry-run" in text
 
 
-PLANTED = """import os, pwd, shutil, subprocess, sys
-REAL = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+PLANTED = """import os, shutil, subprocess, sys
+from conftest import REAL_HOME as REAL  # the home the guard holds (pwd, where there is one)
 PROBE = "no-such-file-pit-board-guard-probe"           # a name that is never there: nothing real is read
 
 def _stop(event, args):                    # P79: a write aimed at the real home never reaches the system, whatever

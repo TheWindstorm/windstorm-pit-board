@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
+from conftest import NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -401,6 +401,7 @@ def test_G2_a_folder_of_the_persons_is_named_only_when_another_account_can_reach
     assert named.get(str(claude)) == "its group's members could not be read"
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_an_account_is_its_number_not_its_name(short_tmp, monkeypatch):
     """The family's rule 28 (AN ACCOUNT IS ITS NUMBER, NOT ITS NAME): a second name with the person's own user number,
     in the folder's group, is the person, not another account: a group-writable folder under a passable home is not
@@ -429,6 +430,7 @@ def test_G2_an_account_is_its_number_not_its_name(short_tmp, monkeypatch):
     assert str(claude) in {w for w, _, _, _ in S.way_open(str(pb), settings_path)}
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_another_account_owns_on_the_way_is_named_with_no_command(short_tmp, monkeypatch):
     """P42 (the family's rule 28): a folder on the way that another account (not root) owns and can reach is named
     with who owns it and that only an administrator can hand it back, and with no chmod: the person cannot change it.
@@ -480,6 +482,7 @@ def test_G2_a_folder_root_owns_that_another_account_can_write_is_named_as_roots_
     assert str(claude) not in {w for w, _, _, _ in S.way_open(str(pb), str(claude / "settings.json"))}
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_an_account_with_the_macs_nobody_group_number_is_read_never_a_traceback(short_tmp, monkeypatch):
     """P44 (the family's rule 28, read on two Macs 2026-11-24): accounts there carry group 4294967294 ("nobody", -2
     without its sign) and Apple's Python 3.9 raises OverflowError from os.getgrouplist on it, while the signed number
@@ -510,6 +513,7 @@ def test_G2_an_account_with_the_macs_nobody_group_number_is_read_never_a_traceba
     assert named[str(claude)] == "the groups of account macuser in its group could not be read"
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_root_in_the_folders_group_is_never_another_account(short_tmp, monkeypatch):
     """P45 (seen on a real Mac, 2026-11-24): a new folder under /tmp takes the group wheel, whose other member is root,
     and the walk named it "account root of its group can reach and write it". Root (number 0) is the administrator,
