@@ -20,7 +20,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native
 from pitboard import cli
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000")
@@ -258,7 +258,7 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
                             (f"{kind}, --apply", ("setup", "--minimal", "--apply"))):
             code, out, err = run(*argv)
             faults += stop_faults(label, code, out, err, ("its own record of what it changed cannot be read",
-                                                          "~/.pitboard/setup-record.json", key,
+                                                          native("~/.pitboard/setup-record.json"), key,
                                                           "Setup makes no change it cannot record."))
             if record.read_text() != was:
                 faults.append(f"{label}: the record was written over: {' '.join(record.read_text().split())[:200]!r}")
