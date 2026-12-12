@@ -147,6 +147,14 @@ NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPE
 # A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.
 OWNER_BY_NUMBER_ONLY = "an owner is read by its POSIX number on Linux and macOS only; on Windows, by its SID (P268)"
 NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
+# that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
+C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"
+
+
+def c0_cases(names):
+    return [pytest.param(n, marks=pytest.mark.skipif(sys.platform == "win32" and n.startswith("C0"), reason=C0_IN_A_NAME))
+            for n in names]
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
