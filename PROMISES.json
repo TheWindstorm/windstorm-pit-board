@@ -3357,6 +3357,30 @@
    "test": "test_G18_3_P269_the_by_hand_line_for_a_home_from_before_0_1_3_says_it_is_for_linux_and_macos",
    "proven": "",
    "issue": 427
+  },
+  {
+   "id": "P270",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on reading pitboard/leave.py (next_step) at 53475a6 in the Windows triage of the suite: on Windows, where an uninstall stops and its step is for a home that is neither the default nor the one PITBOARD_HOME names, the person's block says \"set PITBOARD_HOME to <home> first, in the window you type the line in\" in words only. The lines under it (In PowerShell, In Command Prompt, Git Bash) carry no setting, and none gives it in its own shell's form ($env:PITBOARD_HOME in PowerShell, set in Command Prompt, export in Git Bash): a person in PowerShell cannot guess $env:. The Windows test of this step reads the words only; no test runs its Windows forms. As read in code (pitboard/launch.py, where the variable, when set, wins over the home a copy sits in): in a window with no PITBOARD_HOME the step finishes for that home, since a home's own copy acts for its home; in a window that holds another home's PITBOARD_HOME, the step as printed acts for that other home, not the one it names, so a person who follows it takes Pit Board off the wrong home. Kind: runs.",
+   "promise": "On Windows, where an uninstall's step is for a home that is neither the default nor the one PITBOARD_HOME names, every part of the step a person is given is a line in each shell's own form, under that shell's name (PowerShell, Command Prompt, Git Bash), so that pasted whole in that shell the step finishes for that home whatever PITBOARD_HOME the window holds; never a part said only in words. On the Windows leg each form the step prints is run in its own shell (PowerShell by PowerShell, Command Prompt by cmd.exe, Git Bash by Git Bash), in the order its words say, and that home is seen taken off. Off Windows the step is as it was. It narrows the earlier promise that such a home is said in words.",
+   "test": "",
+   "proven": "",
+   "issue": 428
+  },
+  {
+   "id": "P271",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-12 on reading pitboard/leave.py (setting_kind) at 53475a6 in the Windows triage of the suite: on Linux and macOS a statusLine.command that names the wrapper from ~/ counts, and a person's change of it is kept and named. On Windows the names it is compared with are the full paths of statusline.py and statusline.cmd only, so a person's own \"~/.pitboard/statusline.cmd --mine\" reads as not about Pit Board: uninstall says nothing of it, takes the wrapper away, and the setting is left naming a file that is gone. Setup never writes that form. Not yet seen: whether Claude Code on Windows runs a statusLine command that starts with ~/. Kind: says.",
+   "promise": "On Windows, uninstall reads a statusLine.command that names Pit Board's wrapper or statusline.cmd by a path from ~ (either separator, any case) as it reads the same form on Linux and macOS: the person's change is kept and named, never taken for something else, and the wrapper it runs is not taken away from under it. Before it is built, one sighting on a Windows seat says whether Claude Code there runs a statusLine command that starts with ~/; if it does not, the row closes as meant, with that sighting written in it.",
+   "test": "",
+   "proven": "",
+   "issue": 429
   }
  ],
  "declined": [
