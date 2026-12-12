@@ -13,6 +13,7 @@ Pit Board's launches that are not run by a Python already started:
   python.exe, never the bare python; setup refuses, in words, a Python whose path is an app execution alias
   (WindowsApps) and a path neither shell reads as one bare word, even in Windows' short form.
 """
+import hashlib
 import json
 import os
 import re
@@ -166,3 +167,22 @@ def test_G7_0_P260_a_path_of_its_own_python_no_shell_names_ends_with_one_block_a
     err = _own_stops_then_settles(world, monkeypatch, "C:\\pya&b\\python.exe")
     said = " ".join(err.split())
     assert "cannot be named in the status line setting" in said and "Add python.exe to PATH" in said, err
+
+
+def _blob(path):
+    """Git's id of a file's bytes, as `git rev-parse HEAD:<path>` says it (LF on every system, by .gitattributes)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def test_G7_0_P260_the_proven_line_names_the_hook_lines_hooks_json_holds_now():
+    """P260's proven line was seen with hooks.json at one blob: a change to the hook lines since is said here, so the
+    line never outlives the lines it was seen with (the maintainer's ruling of 2026-12-12)."""
+    with open(os.path.join(ROOT, "PROMISES.json"), encoding="utf-8") as f:
+        row = next(r for r in json.load(f)["rows"] if r["id"] == "P260")
+    named = re.findall(r"\bblob ([0-9a-f]{40})\b", row.get("proven") or "")
+    assert len(named) == 1, row.get("proven")
+    assert named[0] == _blob(os.path.join(ROOT, "hooks", "hooks.json")), (
+        "hooks/hooks.json changed since P260's proven line was seen: see it again on a manager-only seat, then write "
+        "the line again with the new blob")

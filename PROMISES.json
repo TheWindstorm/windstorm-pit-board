@@ -3242,8 +3242,7 @@
    "seen": "Read in the code 2026-12-11: each of the 6 commands in hooks/hooks.json, and bin/pitboard, launches a bare python3 -I -c pass with its output thrown away, then runs python3 or python on launch.py, which has no shebang line; on Windows statusline.cmd starts the python word setup found, and the fallback status line setting a bare python. Where python.org's install manager is the only Python and no runtime is installed, any launch command tries to install the requested version (python.org's Windows documentation). Seen by another skill of this family, in a wiped Windows 11 seat over ssh, 2026-12-11 (python3 -I -c pass installed 3.14.11 and asked nothing); not seen with Pit Board. Kind: RUNS (a Python runtime installed on a person's machine that nobody asked for); it holds 0.1.6, by the maintainer's ruling of 2026-12-11.",
    "promise": "No launch Pit Board makes that is not run by a Python already started lets python.org's install manager install a Python. Each hooks.json command and bin/pitboard export PYTHON_MANAGER_AUTOMATIC_INSTALL=0 before their first python word (sh, which Git Bash runs on Windows), and the Python they start gets it; statusline.cmd sets it on its second line (cmd, which runs it from either shell). The fallback status line setting, one line that Git Bash and PowerShell both run, names the Python setup ran under by its own path, a runtime's python.exe, never a bare python; setup refuses, in words and before any write, an app execution alias (WindowsApps) or a path neither shell reads as one bare word, even in Windows' short form; where that Python is moved or removed, setup's words for the fallback name the one next step: run setup again. Whether a runtime's folder moves only when its minor version changes was not read. The tests read each command, the launcher, the .cmd and the fallback, seen red first on the release head as it stood.",
    "test": "test_G7_0_P260_every_hook_command_and_the_launcher_set_the_variable_before_the_first_python_word",
-   "proven": "",
-   "proof_owed": "Before 0.1.6's tag: a wiped Windows seat with only python.org's install manager and no runtime, the manager's runtime list read before and after one session start's hook line and one tool call's hook line run as hooks.json writes them: nothing installed.",
+   "proven": "Seen 2026-12-12 on a lab Windows 11 Pro test seat of ours, over ssh (a network logon, a standard user), read clean before and after by the seat's BEFORE block, with python.org's install manager 26.5 alone (its MSIX, for that user) and no runtime: the manager's runtime list said \"No runtimes\". The 6 commands of hooks/hooks.json at commit 368e382 (hooks.json blob a53f98cdf4ad77f6a12bafd67186386f2c6831d5), each run as written by Git Bash's bash with its event's input on stdin and the variable not set in the shell that started it, each ended 6 in about 1 s with the manager's own line, \"No runtimes are installed. Try running \"py install default\" first.\", and installed nothing: the runtime list, the manager's folder and the PEP 514 keys were the same before and after. The control, the same road with no variable, `python3 -I -c pass`, installed Python 3.14.11 in 7 s and asked nothing. bin/pitboard and statusline.cmd were not run on that seat. test_G7_0_P260_the_proven_line_names_the_hook_lines_hooks_json_holds_now fails where hooks.json's blob differs from the one named here.",
    "issue": "417"
   },
   {
@@ -3281,6 +3280,18 @@
    "test": "test_G18_3_P263_an_uninstall_run_again_where_pit_board_is_already_off_says_so_and_ends_0",
    "proven": "",
    "issue": 420
+  },
+  {
+   "id": "P264",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-12 on a lab Windows 11 Pro test seat of ours, over ssh, read clean before and after, with python.org's install manager 26.5 alone and no runtime: each of the 6 commands of hooks/hooks.json at commit 368e382, run as written by Git Bash's bash, ended 6 in about 1 s with the manager's line \"[ERROR] No runtimes are installed. Try running \"py install default\" first.\" on stderr (the same walk as P260's proven line; nothing was installed). Claude Code's hooks documentation (read 2026-12-12) says a hook's exit other than 0 and 2 is a non-blocking error, shown as a \"hook failed\" notice with its stderr in the terminal transcript; not seen in a session. So on such a computer each session start, prompt, stop, folder change and session end, and each CronCreate or ScheduleWakeup call, ends in that line, and setup cannot run there to say why (it needs a runtime). A computer with no Python at all, and one whose python3 and python are only Windows' Store aliases (P145's seen line, exit 9009), take the same road. Kind: none of the four (the words are the manager's own and true; nothing is lost or run); due 0.1.7, holds nothing, by the maintainer's ruling of 2026-12-12.",
+   "promise": "On a computer where no Python runtime can run (no python3 or python on the PATH, only Windows' Store aliases, or python.org's install manager with no runtime), Pit Board's hooks do not fail at every session start, prompt and stop: the person hears what is missing once in each session, at its start, with the one next step; the hooks after that in the same session end 0 and say nothing, until a Python can run. A second session hears it again. Nothing is installed (P260). A test for each of the three worlds holds both sides (a second session hears it again; a second event in the same session is silent), read on every Python the workflow runs, seen red first; a Windows seat with the install manager alone is read before the tag.",
+   "test": "",
+   "proven": "",
+   "issue": 421
   }
  ],
  "declined": [
