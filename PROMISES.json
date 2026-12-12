@@ -3269,6 +3269,18 @@
    "test": "",
    "proven": "",
    "issue": "419"
+  },
+  {
+   "id": "P263",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on two stock Windows test seats of ours (Windows 11 Home and Windows 10 Pro, network logons, a standard user), Pit Board 0.1.5 from the catalog with Git and python.org's embeddable Python 3.13.17 on the user's PATH: a first `uninstall --apply` ended 0, took the plugin off Claude Code's list and kept only the person's lane map, lane log and Pit Board's log in ~\\.pitboard, naming them as the person's. The same command again, by `python -I` and the plugin cache's launch.py (0.1.5 makes no launcher copy on Windows), printed only \"pitboard: no installed version found\" and \"Pit Board was removed by Claude Code\" and ended 1. Run the same way on Linux at release-0-1-6 d576e59 in the uninstall test's own home: the words name what is left as the person's and give the one step (look inside, keep or delete), but the run still opens with \"no installed version found\", never says Pit Board is already off this computer, and ends 1. Kind: FALSE (exit 1 says failed when the person's aim is met, and an agent that reads failure may go after ~/.pitboard, which holds the asks; nothing lost); it holds 0.1.6, by the maintainer's ruling of 2026-12-12.",
+   "promise": "Where Claude Code's plugin list has no Pit Board and Pit Board's home holds none of Pit Board's own code and no setup record of Pit Board's, only what the person keeps (asks, the lane map, Pit Board's log), `pitboard uninstall --apply` run again says first that Pit Board is already off this computer, then names what is left there as the person's to keep or delete, and ends 0. It ends 1 only where something of Pit Board's own is left, and then it names that and gives the one step that finishes it. A test for each side, read on every Python the workflow runs; the Windows release walk reads it as typed.",
+   "test": "test_G18_3_P263_an_uninstall_run_again_where_pit_board_is_already_off_says_so_and_ends_0",
+   "proven": "",
+   "issue": 420
   }
  ],
  "declined": [
