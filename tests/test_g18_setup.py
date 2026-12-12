@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -12,7 +13,8 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
+from conftest import NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, as_agent, unreadable, \
+    claude_code_shell, with_python
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -140,6 +142,12 @@ def _install_fake_version(home):
             {"scope": "user", "installPath": str(v), "version": "0.1.0"}]}}))
 
 
+def status_line(pb):
+    """What Claude Code's status line setting runs: statusline.sh on Linux and macOS; on Windows statusline.cmd, which
+    runs statusline.py beside it (P191, P217), the same claims in Python."""
+    return [str(pb / ("statusline.cmd" if os.name == "nt" else "statusline.sh"))]
+
+
 @pytest.mark.parametrize("own", ["printf 'MINE'", "printf 'L1\\nL2'", None])
 def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     home, pb = world
@@ -149,10 +157,10 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     _install_fake_version(home)
     env = dict(os.environ, HOME=str(home), PITBOARD_LANE="api")
     env.pop("PITBOARD_HOME")                                     # the wrapper sets it itself
-    wrap = str(pb / "statusline.sh")
+    wrap = status_line(pb)
 
     def line():
-        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
+        return subprocess.run(wrap, input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
@@ -180,7 +188,19 @@ def _bare_path(tmp_path):
     return str(bare)
 
 
-@pytest.mark.parametrize("bare", [False, True])                  # with this machine's PATH, and with no timeout program
+NO_TIMEOUT_PROGRAM_IS_SH_ONLY = ("P52's world, a machine with no timeout program (macOS 13 as it comes), is the sh "
+                                 "wrapper's: on Windows the cap is Pit Board's own (winline.capped, a job object) and "
+                                 "needs no program on the PATH; P191's cap tests hold it there")
+# On Windows the planted Pit Board part is launch.py in Python (statusline.py starts it, P191): each fault as there.
+WINDOWS_FAULTS = {
+    "sleep 5; printf 'LATE'": "import sys, time\nsys.stdin.read()\ntime.sleep(5)\nsys.stdout.write('LATE')\n",
+    "printf 'HALF'; exit 1": "import sys\nsys.stdin.read()\nsys.stdout.write('HALF')\nsys.exit(1)\n",
+    "(sleep 5; echo LATER) &": "import subprocess, sys\nsys.stdin.read()\nsubprocess.Popen([sys.executable, '-c', "
+                               "'import time; time.sleep(5); print(\"LATER\")'], stdout=sys.stdout)\n"}
+
+
+@pytest.mark.parametrize("bare", [False, pytest.param(True, marks=pytest.mark.skipif(
+    sys.platform == "win32", reason=NO_TIMEOUT_PROGRAM_IS_SH_ONLY))])   # with this machine's PATH, and with no timeout program
 @pytest.mark.parametrize("fault", ["sleep 5; printf 'LATE'", "printf 'HALF'; exit 1", "(sleep 5; echo LATER) &"])
 def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp_path):
     """G10.5 and P52 (seen on a real Mac with neither timeout nor gtimeout: an 8 s hang held the status line 8.1 s):
@@ -189,12 +209,15 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "printf 'MINE'"}})
     run("setup", "--minimal", "--apply")
-    launcher = pb / "bin" / "pitboard"
-    launcher.write_text("#!/bin/sh\ncat >/dev/null\n" + fault + "\n")     # a hung or broken Pit Board
+    if os.name == "nt":
+        (pb / "pitboard" / "launch.py").write_text(WINDOWS_FAULTS[fault])  # a hung or broken Pit Board, as Windows runs it
+    else:
+        launcher = pb / "bin" / "pitboard"
+        launcher.write_text("#!/bin/sh\ncat >/dev/null\n" + fault + "\n")     # a hung or broken Pit Board
     env = dict(os.environ, HOME=str(home), **({"PATH": _bare_path(tmp_path)} if bare else {}))
     import time
     t = time.monotonic()
-    out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
+    out = subprocess.run(status_line(pb), input='{"session_id": "x"}', capture_output=True,
                          text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
     assert out == S.NOT_READ + " · MINE"                         # planted part is the cut; P231: the mark, then the
     assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # operator's line; the cap held (the slow one sleeps 5 s)
@@ -627,10 +650,12 @@ def test_G10_5_P53_the_wrapper_hands_on_the_same_bytes(world, tail):
     line command exactly the bytes Claude Code gave it, trailing newlines included."""
     home, pb = world
     count = "python3 -I -c 'import sys; print(len(sys.stdin.buffer.read()), end=\"\")'"
+    if os.name == "nt":                     # Git Bash runs the person's own command there; this run's Python by its path
+        count = shlex.quote(sys.executable.replace("\\", "/")) + count[len("python3"):]
     settings(home, {"statusLine": {"type": "command", "command": count}})
     run("setup", "--minimal", "--apply")
     given = json.dumps({"session_id": "s-bytes", "cwd": str(home), "model": {"display_name": "Opus"}}) + tail
-    out = subprocess.run([str(pb / "statusline.sh")], input=given.encode(), capture_output=True,
+    out = subprocess.run(status_line(pb), input=given.encode(), capture_output=True,
                          env=dict(os.environ, HOME=str(home)), timeout=30).stdout.decode()
     assert out.rsplit(" · ", 1)[-1] == str(len(given.encode())), (out, len(given.encode()))
 
@@ -663,7 +688,9 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=with_python(dict(env, **more)), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
+        argv, e = (as_agent(argv, dict(env, **more)) if argv[0] == pb             # the sh launcher: on Windows by Git Bash
+                   else (argv, with_python(dict(env, **more))))
+        r = subprocess.run(argv, env=e, cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)

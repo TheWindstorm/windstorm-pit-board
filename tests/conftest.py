@@ -306,6 +306,29 @@ def with_python(env):
     return env
 
 
+def as_agent(argv, env=None):
+    """(argv, env) for Pit Board's sh launcher (bin/pitboard, or a home's copy of it) run the way an agent runs it:
+    on Linux and macOS as a program, as before; on Windows, where Windows itself starts no #!/bin/sh file, by the Git
+    Bash Claude Code's Bash tool runs in (claude_code_shell), with the running Python on the PATH. Both SKILL.md files
+    hand an agent ~/.pitboard/bin/pitboard on every system. `env` None is this process's own environment."""
+    argv = [os.fspath(a) for a in argv]
+    if os.name != "nt":
+        return argv, env
+    return [claude_code_shell(None)] + argv, with_python(env)
+
+
+def as_person(home, args, env=None):
+    """(argv, env) for a home's own command as a person types it at a terminal of their own: on Linux and macOS the
+    home's sh launcher, <home>/bin/pitboard, as before; on Windows, where no shell of a person's runs that file, the
+    README's Windows line: Python on the home's own launch.py with PYTHON_MANAGER_AUTOMATIC_INSTALL set to 0 (the
+    running Python by its path, so the line never leans on which python the PATH finds first)."""
+    home, args = os.fspath(home), [os.fspath(a) for a in args]
+    if os.name != "nt":
+        return [os.path.join(home, "bin", "pitboard")] + args, env
+    env = dict(os.environ if env is None else env, PYTHON_MANAGER_AUTOMATIC_INSTALL="0")
+    return [sys.executable, "-I", os.path.join(home, "pitboard", "launch.py")] + args, env
+
+
 def stand_in_claude(folder, text):
     """A stand-in for Claude Code's `claude` in `folder`, found on the PATH as the real one is, and the path found.
     On Linux and macOS the file `claude`, mode 755, is `text` (a Python script). Windows finds a program on the PATH

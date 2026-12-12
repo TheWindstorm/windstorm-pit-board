@@ -11,6 +11,7 @@ Each world here ends an uninstall on one failed removal, takes away the fault an
 a shell that has no PITBOARD_HOME.
 """
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -20,7 +21,8 @@ import pytest
 from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import STAND_IN, ls_of, rec_of, run
-from told import step_line
+from told import step_line, told
+from winform import LABELS
 
 SHELLS = [s for s in ("sh", "bash", "dash") if shutil.which(s)]
 NOTHING = "nothing of Pit Board is here"
@@ -62,6 +64,11 @@ def made(tmp_path, monkeypatch, name, pb="other-pb", folder=False, at_uninstall=
 
 def stopped(monkeypatch, other):
     """`pitboard uninstall --apply` with one removal failing; the step it prints, from its last two lines."""
+    return stopped_with_text(monkeypatch, other)[0]
+
+
+def stopped_with_text(monkeypatch, other):
+    """As stopped, and all it printed: (the step, the text)."""
     target, real, fired = os.path.normcase(os.path.normpath(str(other / "state" / "api.json"))), os.remove, []
 
     def fail(path, *a, **kw):
@@ -77,7 +84,7 @@ def stopped(monkeypatch, other):
     line = step_line(text)                                    # P20: in the numbered block printed last
     assert code == L.INCOMPLETE and line, (code, text)
     assert other.exists() and (other / "pitboard" / "leave.py").is_file(), text
-    return line
+    return line, text
 
 
 def take(shell, line, home, path):
@@ -87,7 +94,55 @@ def take(shell, line, home, path):
     return r.returncode, r.stdout + r.stderr
 
 
+SET_IN_WORDS = re.compile(r"set PITBOARD_HOME to (.+?) first, in the window you type the line in")
+
+
+def on_windows(tmp_path, monkeypatch):
+    """The same worlds on Windows, where the step is a person's line in each shell's own form (P184, P216): every form
+    the step prints is run in its own shell (PowerShell's by Windows PowerShell and by pwsh, Command Prompt's by
+    cmd.exe, Git Bash's by Git Bash), each in a world of its own, doing what the printed words say in the order they
+    say it, and the step is seen to finish for that home. A part said only in words, with no line for it in that
+    shell, is a fault (P270, due 0.1.6): the test then does that part by hand, as the words say, so the line is still
+    run. The folder world is not here: setup --folder refuses on Windows (P191). The faults, every one."""
+    from test_g18_p216_every_line_runs_in_each_windows_shell import _form_for, _run_in, _shells, forms
+    faults, n = [], 0
+    worlds = [("set up for the account", dict()),
+              ("launch.py gone, so the step is leave.py's own line", dict()),   # on Windows the launcher is launch.py
+              ("a home whose name holds a space and a quote", dict(pb="other pb's")),
+              ("the default home (the control)", dict(pb=None))]
+    for label, kw in worlds:
+        for shell, exe in _shells().items():
+            if exe is None:
+                faults.append(f"{label}: no {shell} on this Windows")
+                continue
+            n += 1
+            home, other, a, path = made(tmp_path, monkeypatch, f"win{n}", **kw)
+            if label.startswith("launch.py gone"):
+                os.remove(other / "pitboard" / "launch.py")
+            line, text = stopped_with_text(monkeypatch, other)
+            form = _form_for(shell, forms(line)) if line.split("\n")[0] in LABELS else [line]
+            if not form:
+                faults.append(f"{label}: the step has no line for {shell}: {line!r}")
+                continue
+            env = {k: v for k, v in os.environ.items() if k != "PITBOARD_HOME"}    # the window holds no PITBOARD_HOME
+            words = SET_IN_WORDS.search(" ".join(told(text)[0]))
+            if words:
+                if not any("PITBOARD_HOME" in x for x in form):
+                    faults.append(f"{label}, {shell}: the step says \"set PITBOARD_HOME to {words.group(1)} first\" in "
+                                  f"words only, with no line for it in this shell (P270)")
+                env["PITBOARD_HOME"] = words.group(1)                 # done by hand, as the words say, first
+            said = _run_in(shell, exe, form, env, str(home))
+            if NOTHING in said or other.exists():
+                faults.append(f"{label}, {shell}: the step, taken as printed ({form!r}), did not take that home off: "
+                              f"{said[-300:]!r}")
+    return faults
+
+
 def test_G18_3_P122_the_step_of_a_home_that_is_not_the_default_names_it_and_finishes_as_printed(tmp_path, monkeypatch):
+    if os.name == "nt":
+        faults = on_windows(tmp_path, monkeypatch)
+        assert not faults, "\n".join(faults)
+        return
     faults = []
     worlds = [(f"set up for the account, the step taken by {s}", dict(), s) for s in SHELLS]
     worlds += [("set up for one folder, uninstall without the variable", dict(folder=True, at_uninstall=False), "sh"),

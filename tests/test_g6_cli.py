@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from conftest import as_agent
 from pitboard import cli, contract as c, lane as L, store as s
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,9 +48,9 @@ def add(*extra, title="Merge #651 now?", lane="api"):
 # ---------------------------------------------------------------- G6.1
 
 def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
-    env = dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home"))
-    r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
-                        "--suggested", "yes"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    argv, env = as_agent([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?", "--suggested",
+                          "yes"], dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home")))
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)   # on Windows by Git Bash
     assert r.returncode == 0 and r.stdout.startswith("A1 recorded"), r.stderr
     with open(os.path.join(ROOT, "bin", "pitboard"), encoding="utf-8") as f:
         src = f.read()

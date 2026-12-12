@@ -20,6 +20,8 @@ import subprocess
 
 import pytest
 
+import winform
+from conftest import claude_code_shell, with_python
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, ROOT, WORLDS, World, both_ways
 from told import told
@@ -37,12 +39,13 @@ def quiet(monkeypatch):
 
 
 def sh(w, line, variable=False):
-    """The line by a shell whose HOME is the made home, with no PITBOARD_HOME unless asked: (exit code, its words)."""
+    """The line by the shell an agent's line runs in (Git Bash on Windows, with Python on the PATH; sh elsewhere), whose
+    HOME is the made home, with no PITBOARD_HOME unless asked: (exit code, its words)."""
     env = {"HOME": str(w.home), "PATH": w.path, "LANG": "C.UTF-8"}
     if variable:
         env["PITBOARD_HOME"] = str(w.other)
-    r = subprocess.run(["sh", "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                       timeout=120, cwd=str(w.home))
+    r = subprocess.run([claude_code_shell("sh"), "-c", line], env=with_python(env), stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120, cwd=str(w.home))
     return r.returncode, r.stdout + r.stderr
 
 
@@ -61,14 +64,16 @@ def line_for(w, whose, tail):
 @pytest.mark.parametrize("which,whose", LINES)
 def test_G18_3_P133_a_home_whose_record_names_the_settings_file_is_undone_as_with_the_variable(
         tmp_path, monkeypatch, which, whose):
-    w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, lambda w: line_for(w, whose, " --apply"))
+    w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, lambda w: line_for(w, whose, " --apply"),
+                                    python=True)                       # an agent's line: its sh launcher starts Python
     assert rc == 0 and not w.other.exists() and "other-pb" not in w.end()["the account's settings"], said   # the control
     assert not faults, "\n".join(faults)
 
 
 @pytest.mark.parametrize("which,whose", LINES)
 def test_G18_3_P133_the_plan_names_that_home_as_it_does_with_the_variable(tmp_path, monkeypatch, which, whose):
-    w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, lambda w: line_for(w, whose, ""), compare_words=True)
+    w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, lambda w: line_for(w, whose, ""), compare_words=True,
+                                    python=True)                       # an agent's line: its sh launcher starts Python
     assert rc == 0 and "would go: ~/other-pb" in said and w.other.exists(), said                          # the control
     assert not faults, "\n".join(faults)
 
@@ -128,7 +133,15 @@ def test_G18_3_P133_in_every_other_case_the_home_is_named_with_the_one_line_and_
             ("it does not say that nothing changed", "Nothing changed." not in lines),
             ("something changed: " + ", ".join(k for k, v in w.end().items() if v != before[k]), w.end() != before),
         ] if wrong]
-    rc, said = sh(w, (step + " --apply").strip())             # the one line, as printed
+    if os.name == "nt":      # P184: the agent's own step is Python on that home's launch.py, in each shell's form; the
+        at = [i for i, ln in enumerate(lines) if ln.startswith("Next step: run this in place of the line you ran")]
+        printed = "\n".join(ln[2:] for ln in lines[at[-1] + 1:]) if at else ""   # agent's Bash tool takes Git Bash's
+        line = winform.bash_line(printed) if printed else ""
+        faults += [] if os.path.join(str(w.other), "pitboard", "launch.py") in line.replace("'", "") \
+            else [f"the step's Git Bash line does not run that home's own launch.py: {printed!r}"]
+    else:
+        line = (step + " --apply").strip()
+    rc, said = sh(w, line)                                    # the one line, as printed
     faults += [f"the one line, taken as printed: {what}" for what, wrong in [
         (f"exit {rc}, not 0: {said[-300:]!r}", rc != 0),
         ("the second home's wrapper is still there", (w.other / L.WRAPPER).exists()),

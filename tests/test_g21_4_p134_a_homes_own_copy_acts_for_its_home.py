@@ -26,7 +26,7 @@ import pytest
 
 import winform as WF
 from claude_list import CLAUDE
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude, with_python
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, as_agent, stand_in_claude, with_python
 from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from told import told
@@ -92,6 +92,20 @@ class World:
         return re.sub(r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?", ".bak-<time>", text.replace(str(self.top), "<top>")
                       .replace(str(self.top).replace("\\", "/"), "<top>"))     # P191: the setting's "/" form
 
+    def take_in_powershell(self, line, variable):
+        """A person's line on Windows, as printed, by Windows PowerShell 5.1 (what a stock Windows 11 opens), whose
+        $HOME is the made home (USERPROFILE), with Python on the PATH as the README needs: with PITBOARD_HOME as at
+        setup, or with none. The exit is the line's last program's (-Command alone gives only 0 or 1)."""
+        env = with_python({"HOME": str(self.home), "PATH": self.path, "LANG": "C.UTF-8",
+                           "SYSTEMROOT": os.environ["SYSTEMROOT"]})
+        if variable:
+            env["PITBOARD_HOME"] = str(self.other)
+        ps = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        r = subprocess.run([ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line + "\nexit $LASTEXITCODE"],
+                           env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+                           cwd=str(self.home))
+        return r.returncode, self.flat(r.stdout + r.stderr)
+
     def take(self, line, variable, python=False):
         """The printed line, as printed, by a shell whose HOME is the made home: with PITBOARD_HOME as at setup, or
         with no PITBOARD_HOME."""
@@ -120,14 +134,15 @@ class World:
                 "the folder": (rec_of(self.a).exists(), ls_of(self.a).exists()) if self.a else None}
 
 
-def both_ways(tmp_path, monkeypatch, which, line_of, compare_words=False, **kw):
+def both_ways(tmp_path, monkeypatch, which, line_of, compare_words=False, python=False, **kw):
     """The same printed line in twin worlds, taken with the variable as at setup and without it. Returns the control's
-    world, exit code and words, and the faults: where the two did not end the same."""
+    world, exit code and words, and the faults: where the two did not end the same. python: the shell's PATH holds
+    Python (take's python), as where the line runs Pit Board's sh launcher, which starts it."""
     got = []
     for variable in (True, False):
         w = World(tmp_path / ("w" if variable else "n"), monkeypatch, which, **kw)
         line = line_of(w)
-        rc, said = w.take(line, variable)
+        rc, said = w.take(line, variable, python=python)
         got.append((w, line, rc, said, w.end()))
     (w, line, rc, said, end), (w2, line2, rc2, said2, end2) = got
     assert w.flat(line) == w2.flat(line2), (line, line2)
@@ -228,9 +243,9 @@ def test_G21_4_P134_the_status_lines_word_after_claude_codes_own_uninstall_taken
         tmp_path, monkeypatch, which):
     def line_of(w):
         w.listed(rows=False)                                 # Claude Code's own uninstall: no row for Pit Board
-        r = subprocess.run([str(w.other / "bin" / "pitboard"), "status"], capture_output=True, text=True, timeout=60,
-                           stdin=subprocess.DEVNULL,
-                           env={"HOME": str(w.home), "PATH": w.path, "PITBOARD_HOME": str(w.other)})
+        argv, env = as_agent([w.other / "bin" / "pitboard", "status"],            # on Windows by Git Bash
+                             {"HOME": str(w.home), "PATH": w.path, "PITBOARD_HOME": str(w.other)})
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
         assert r.returncode == 0 and " · run ~/other-pb/bin/pitboard uninstall" in r.stdout, (r.stdout, r.stderr)
         return r.stdout.split(" · run ", 1)[1].strip()
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of, compare_words=True)
@@ -300,8 +315,8 @@ def test_G21_4_P134_versions_step_for_an_older_setups_line_taken_as_printed_ends
 # ------------------------------------------------------------------ what does not change, and the one stop
 
 def plan(w, launcher, **env):
-    r = subprocess.run([str(launcher), "uninstall"], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
-                       env=dict({"HOME": str(w.home), "PATH": w.path}, **env), cwd=str(w.home))
+    argv, env = as_agent([launcher, "uninstall"], dict({"HOME": str(w.home), "PATH": w.path}, **env))   # Git Bash on Windows
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env, cwd=str(w.home))
     return r.returncode, r.stdout + r.stderr
 
 
@@ -330,14 +345,13 @@ def test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_name
     mark = w.other / "pitboard" / "copied-from"
     os.remove(mark)
     os.symlink(mark, mark)                                   # there, and it cannot be looked at: a link to itself
-    env = {"HOME": str(w.home), "PATH": w.path}
-    copy = str(w.other / "bin" / "pitboard")
-    r = subprocess.run([copy, "uninstall", "--apply"], capture_output=True, text=True, timeout=60, env=env)
+    copy, env = as_agent([w.other / "bin" / "pitboard"], {"HOME": str(w.home), "PATH": w.path})   # Git Bash on Windows
+    r = subprocess.run(copy + ["uninstall", "--apply"], capture_output=True, text=True, timeout=60, env=env)
     assert r.returncode == 1 and r.stdout == "", (r.returncode, r.stdout, r.stderr)
     assert r.stderr == f"pitboard: could not read {mark} (OSError); nothing run\n", r.stderr
-    r = subprocess.run([copy, "status"], capture_output=True, text=True, timeout=60, env=env)
+    r = subprocess.run(copy + ["status"], capture_output=True, text=True, timeout=60, env=env)
     assert (r.returncode, r.stdout, r.stderr) == (0, "Pit Board cannot read its files", "")
-    r = subprocess.run([copy, "hook", "prompt"], capture_output=True, text=True, timeout=60, env=env, input="{}")
+    r = subprocess.run(copy + ["hook", "prompt"], capture_output=True, text=True, timeout=60, env=env, input="{}")
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
     os.remove(mark)
     mark.write_text(f"{__version__}\n")
@@ -349,10 +363,16 @@ def test_G21_4_P134_setups_refusal_by_a_homes_own_copy_speaks_of_no_variable_the
     """P132 beside it: the launcher names the home for the call; the person set no variable, so no word of it."""
     w = World(tmp_path, monkeypatch, WORLDS[0])
     (w.other / "notes-of-mine.txt").write_text("mine\n")
-    rc, said = w.take("~/other-pb/bin/pitboard setup --minimal", variable=False)
+    if os.name == "nt":      # a person's step: the README's Windows line on that home's copy, as printed, by PowerShell
+        line = ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I \"$HOME\\other-pb\\pitboard\\launch.py\" "
+                "setup --minimal")
+        take = w.take_in_powershell
+    else:
+        line, take = "~/other-pb/bin/pitboard setup --minimal", w.take
+    rc, said = take(line, variable=False)
     assert rc == 2 and "home: ~/other-pb" in said, (rc, said)
     assert "Move what is not Pit Board's out of that folder, then run setup once more." in " ".join(said.split()) \
         and "\nNothing changed.\n" in said, said                                    # P20: the step in the block
     assert "PITBOARD_HOME" not in said, said
-    rc, said = w.take("~/other-pb/bin/pitboard setup --minimal", variable=True)    # set by the person: its words are said
+    rc, said = take(line, variable=True)                                          # set by the person: its words are said
     assert rc == 2 and "Or unset PITBOARD_HOME, or set it to a new, empty folder" in said, said
