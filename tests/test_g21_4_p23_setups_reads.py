@@ -252,7 +252,7 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     mine = '{"mine": 1}\n'
     for kind, change, key in cases:
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)                # the person took the status line out: setup has a change to record
+        settings.write_bytes(mine.encode())      # the person took the status line out: setup has a change to record
         before, was = tree(home), record.read_text()
         for label, argv in ((f"{kind}, the plan", ("setup", "--minimal")),
                             (f"{kind}, --apply", ("setup", "--minimal", "--apply"))):
@@ -270,7 +270,7 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     for kind, change in (("as setup wrote it (a control)", {}), ("\"files\" is null (a control)", {"files": None}),
                          ("\"folders\" is a list of texts (a control)", {"folders": ["/a/lane"]})):
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)
+        settings.write_bytes(mine.encode())      # bytes: write_text gives CRLF on Windows, and setup keeps the bytes
         code, out, err = run("setup", "--minimal", "--apply")
         assert code == 0, (kind, out, err)
         now = json.loads(record.read_text())
