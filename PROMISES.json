@@ -3381,6 +3381,30 @@
    "test": "",
    "proven": "",
    "issue": 429
+  },
+  {
+   "id": "P272",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on reading README.md at 4f1791c: the paragraph on opening an issue asks for \"your Python version (`python3 --version`; `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` on Windows, in PowerShell)\". The Windows form sets the install manager's setting first; the `python3 --version` before it says in no words which systems it is for, and the README's check of python lines reads its code blocks only, so no test reads this line. Seen the same day on a Windows 11 Pro seat read clean first, with python.org's install manager 26.5, no Python installed and the setting unset: `python3 --version`, a launch with no script, installed Python 3.14.11 by itself. So a Windows reader who types the first form to fill in an issue gets a Python installed they did not ask for. Kind: runs.",
+   "promise": "Every python, python3 or py line the README or a SKILL.md file hands a reader, in a code block or in a sentence, sets PYTHON_MANAGER_AUTOMATIC_INSTALL to 0 first in its shell's own form or is said in its own words to be for Linux and macOS; the issue paragraph's `python3 --version` is said to be for Linux and macOS. A test reads every such line, in code blocks and in sentences.",
+   "test": "",
+   "proven": "",
+   "issue": 430
+  },
+  {
+   "id": "P273",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on reading pitboard/setup.py (python_word) at 4f1791c: on Windows, where setup could not tell whether the python on the PATH can run the status line, it stops and its one next step is \"Check that python --version answers in a terminal\": a bare python --version, with no setting of PYTHON_MANAGER_AUTOMATIC_INSTALL in any shell's form. The words are printed on Windows only. One way to that stop is a python that answered with no version, as python.org's install manager does with no runtime and the setting at 0 (the probe gets the setting from the launch that started setup). Seen the same day on a Windows 11 Pro seat read clean first, with the install manager 26.5, no runtime and the setting unset: python --version installed Python 3.14.11 by itself. So a person who does what the step says in a new window gets a Python installed they did not ask for. Kind: runs.",
+   "promise": "On Windows, every step setup or uninstall prints that has a person run python, python3 or py gives it as a line in each shell's own form that sets PYTHON_MANAGER_AUTOMATIC_INSTALL to 0 first (in PowerShell `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; ` before it, in Command Prompt a set line first), or names Python by its full path; never a bare python word in words only. The step for a python that could not be told is such a line. A test reads every such step on Windows.",
+   "test": "",
+   "proven": "",
+   "issue": 431
   }
  ],
  "declined": [
