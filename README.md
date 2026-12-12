@@ -34,7 +34,7 @@ Colours: blinking red (urgent), red (blocking you), blue (only you can do it: pa
 
 Pit Board is installed from The Windstorm's plugin catalog, which lives in the Windstorm Pit Stop repository.
 
-It needs Python 3.9 or newer (on a Mac, the `python3` that comes with Apple's developer tools is enough: 3.9.6 on macOS 13) and nothing else: no `pip install`. On an older Python it changes nothing and says what it found, in the status line and when you run `pitboard`.
+It needs Python 3.9 or newer (on a Mac, the `python3` that comes with Apple's developer tools is enough: 3.9.6 on macOS 13) and nothing else: no `pip install`. On Windows, Claude Code's catalog add (the first line below) also needs git: it clones the catalog with git, and where there is none it stops with `Command 'git' not found`. Install Git for Windows from https://git-scm.com yourself, then run the two lines again. If `claude` is not found after Claude Code's own installer, follow the step that installer prints for adding its folder to your PATH. On an older Python it changes nothing and says what it found, in the status line and when you run `pitboard`.
 
 **For every project** (your user settings):
 
@@ -164,7 +164,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 
 ## Report a problem
 
-Open an issue at https://github.com/TheWindstorm/windstorm-pit-board/issues. Put in it what you ran, what it printed and its exit code, your system and its version, your Python version (`python3 --version`; `python --version` on Windows), your Claude Code version (`claude --version`) and Pit Board's (`pitboard version`). Issues are public: leave out keys, paths to keys, and names you would not post.
+Open an issue at https://github.com/TheWindstorm/windstorm-pit-board/issues. Put in it what you ran, what it printed and its exit code, your system and its version, your Python version (`python3 --version`; `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` on Windows, in PowerShell), your Claude Code version (`claude --version`) and Pit Board's (`pitboard version`). Issues are public: leave out keys, paths to keys, and names you would not post.
 
 ## Built for
 

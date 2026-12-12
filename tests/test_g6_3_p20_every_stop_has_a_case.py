@@ -20,6 +20,7 @@ U = "test_g6_3_p20_one_block_uninstall.py::test_G6_3_P20_"
 FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
 P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
 W191 = "test_g10_5_p191_the_status_line_on_windows.py::test_G10_5_P191_"
+P260 = "test_g7_0_p260_no_hook_or_pitboard_line_lets_the_install_manager_install_python.py::test_G7_0_P260_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -178,6 +179,9 @@ CASES = {
                                         "set_up_for",
     "setup.py python_word raise Stop 1": W191 + "P20_a_python_that_could_not_be_told_ends_with_one_block_and_its_step_works",
     "setup.py python_word raise Stop 2": W191 + "P20_a_python_setup_cannot_name_ends_with_one_block_and_its_step_works",
+    "setup.py own_python_word raise Stop 1": P260 + "an_alias_setup_runs_under_ends_with_one_block_and_its_step_works",
+    "setup.py own_python_word raise Stop 2": P260 + "a_path_of_its_own_python_no_shell_names_ends_with_one_block_and_its_step_"
+                                             "works",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
     "setup.py plan_minimal raise Stop 2": "test_g21_4_p56_account_setup_under_another_config_folder.py::test_G21_4_P56_"
                                           "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"

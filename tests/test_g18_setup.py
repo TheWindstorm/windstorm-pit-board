@@ -703,4 +703,5 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
         assert must in read, (must, sorted(read))
     for event_hooks in json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"].values():
         for h in event_hooks[0]["hooks"]:                          # Claude Code names the folder at each run
-            assert h["command"].startswith('R="${CLAUDE_PLUGIN_ROOT}"; '), h["command"]
+            assert h["command"].startswith('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), \
+                h["command"]                                       # P260: the variable first, then the folder

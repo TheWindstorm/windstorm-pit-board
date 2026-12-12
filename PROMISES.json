@@ -3195,6 +3195,56 @@
    "test": "",
    "proven": "",
    "issue": "413"
+  },
+  {
+   "id": "P257",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read in the code 2026-12-11 (pitboard/winline.py, own_argv): where Claude Code finds no Git Bash, the status line's wrapper runs the person's own status line command in Windows PowerShell with -Command. Stock Microsoft Defender judges command lines by their content: on a stock Windows test seat of ours the same day it blocked powershell -c iex of base64-decoded text as Trojan:Win32/Commando.B!ml. A stand-in the same day, STEERED: on a wiped Windows 11 test seat over ssh (a network logon), with python.org's embeddable Python 3.13.17, the PowerShell road of the release head 07ead53 called directly (winline.run_own with no Git Bash), not inside a Claude Code session: the argv was the plain -Command line, and 5 of 5 runs gave the person's own line. On those laptops the road cannot come about by itself: Git for Windows is in its standard place on each, and the wrapper finds it first.",
+   "promise": "On Windows with no Git Bash, the status line's PowerShell road (the person's own status line command run as Claude Code runs it: powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command, with one exit-code line after it) is a plain command line. Pit Board adds nothing to that line that decodes text: no iex, no base64, no -EncodedCommand; the person's own text is passed as they wrote it, with only the placeholder rewrite. It runs in a stock-Defender seat with no Defender detection. A test reads the line Pit Board builds on every system, seen red first.",
+   "test": "test_G10_5_P257_the_status_lines_powershell_road_is_a_plain_command_line",
+   "proven": "",
+   "proof_owed": "Defender's own log for the stand-in's window (2026-12-12 00:31:30Z to 00:32:10Z, the seat's clock), read by the laptops' keeper: no detection. If not seen by Wed 2026-12-16 12:00 PM ET, the row moves to 0.1.7 by the maintainer's word; a detection seen is a RUNS hold of 0.1.6.",
+   "issue": "414"
+  },
+  {
+   "id": "P258",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "A stock Windows 11 seat over ssh, 2026-12-11: the catalog add failed with Git not found. On a wiped Windows 11 test seat of ours (no Python, no Git), over ssh (a network logon), with Claude Code 2.1.346 put in by its own installer, `claude plugin marketplace add TheWindstorm/windstorm-pit-stop` exited 1 with \"× Failed to add marketplace: Failed to clone marketplace repository: Command 'git' not found or is in an unsafe location (current directory)\", and `claude plugin install windstorm-pit-board@thewindstorm` then exited 1 (\"No marketplace by that name has been added\"), while the README said Pit Board needs Python \"and nothing else\". Claude Code's own installer exited 0 and left its folder off the PATH, printing the step to add it. With the laptop's own Git put on the seat's PATH (steered), the two lines exited 0. Kind: FALSE (the README said what is not so; nothing lost); it holds 0.1.6, by the maintainer's ruling of 2026-12-11.",
+   "promise": "On Windows the README's install paragraph says that Claude Code's catalog add needs git, quotes what it says where there is none (`Command 'git' not found`), and names the one next step: Git for Windows from https://git-scm.com, the person's own install, then the two lines again. One sentence says: if `claude` is not found after Claude Code's own installer, follow the step that installer prints for adding its folder to the PATH. The issue paragraph's Python line on Windows is `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version`, in PowerShell (P260). A test reads the three, seen red first on the release head as it stood.",
+   "test": "test_G21_4_P258_the_install_paragraph_names_git_on_windows_for_the_catalog_add",
+   "proven": "",
+   "issue": "415"
+  },
+  {
+   "id": "P259",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-11: the README's Windows lines for a terminal of the person's own (PowerShell and cmd: uninstall, version, page) and the lines uninstall prints for each shell start Pit Board's copy with a bare python. Where python.org's install manager is the only Python and no runtime is installed, a launch of python can install one and ask nothing. launch.py has no shebang line, so, as read in python.org's install manager source, tag 26.5, a launch of it with no runtime installs the default runtime rather than stopping (a script with #!/usr/bin/env python3 stops with NoInstallsError there); not seen. These lines run only where Pit Board was installed, so a runtime was there, and with no runtime they are not reached by ordinary use: the row holds nothing, by the maintainer's ruling of 2026-12-11.",
+   "promise": "The README's Windows lines for a terminal of the person's own, and the lines uninstall prints for PowerShell and cmd, set PYTHON_MANAGER_AUTOMATIC_INSTALL to 0 in each shell's own form before python starts: in PowerShell `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0';` before the launch; in cmd a set line before the launch, or `set \"PYTHON_MANAGER_AUTOMATIC_INSTALL=0\" & python ...` where P200's one form allows it. They stay one form with P200's test, which reads the README's lines against uninstall's.",
+   "test": "",
+   "proven": "",
+   "issue": "416"
+  },
+  {
+   "id": "P260",
+   "codon": "G7.0",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read in the code 2026-12-11: each of the 6 commands in hooks/hooks.json, and bin/pitboard, launches a bare python3 -I -c pass with its output thrown away, then runs python3 or python on launch.py, which has no shebang line; on Windows statusline.cmd starts the python word setup found, and the fallback status line setting a bare python. Where python.org's install manager is the only Python and no runtime is installed, any launch command tries to install the requested version (python.org's Windows documentation). Seen by another skill of this family, in a wiped Windows 11 seat over ssh, 2026-12-11 (python3 -I -c pass installed 3.14.11 and asked nothing); not seen with Pit Board. Kind: RUNS (a Python runtime installed on a person's machine that nobody asked for); it holds 0.1.6, by the maintainer's ruling of 2026-12-11.",
+   "promise": "No launch Pit Board makes that is not run by a Python already started lets python.org's install manager install a Python. Each hooks.json command and bin/pitboard export PYTHON_MANAGER_AUTOMATIC_INSTALL=0 before their first python word (sh, which Git Bash runs on Windows), and the Python they start gets it; statusline.cmd sets it on its second line (cmd, which runs it from either shell). The fallback status line setting, one line that Git Bash and PowerShell both run, names the Python setup ran under by its own path, a runtime's python.exe, never a bare python; setup refuses, in words and before any write, an app execution alias (WindowsApps) or a path neither shell reads as one bare word, even in Windows' short form; where that Python is moved or removed, setup's words for the fallback name the one next step: run setup again. Whether a runtime's folder moves only when its minor version changes was not read. The tests read each command, the launcher, the .cmd and the fallback, seen red first on the release head as it stood.",
+   "test": "test_G7_0_P260_every_hook_command_and_the_launcher_set_the_variable_before_the_first_python_word",
+   "proven": "",
+   "proof_owed": "Before 0.1.6's tag: a wiped Windows seat with only python.org's install manager and no runtime, the manager's runtime list read before and after one session start's hook line and one tool call's hook line run as hooks.json writes them: nothing installed.",
+   "issue": "417"
   }
  ],
  "declined": [

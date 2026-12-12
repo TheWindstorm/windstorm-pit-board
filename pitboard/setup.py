@@ -291,6 +291,31 @@ def python_word(probe=None, exe=None, short=None):
     return word
 
 
+def own_python_word(exe=None, short=None):
+    """P260: the fallback setting's first word, the Python setup runs under by its own path: a runtime's python.exe,
+    which can install nothing, never the bare python (where only python.org's install manager is, a launch of python
+    with no runtime installs one and asks nothing, and the fallback's one line, run by Git Bash or PowerShell, cannot
+    carry PYTHON_MANAGER_AUTOMATIC_INSTALL in a form both read). Bare, or Windows' short form when the path holds a
+    space; refused in words, before any write, for an app execution alias (WindowsApps) or a path neither form names."""
+    exe = exe or sys.executable
+    if winline._store_alias(exe):
+        raise Stop(f"setup cannot name its own Python for Pit Board's status line: {exe} is an app execution alias "
+                   "(WindowsApps), not a Python's own python.exe.\nNothing changed.",
+                   tell=["Pit Board's setup changed nothing: the Python it runs under is an app execution alias, not a "
+                         f"Python's own python.exe. {PY_FIX}"])
+    word, s = _bare(exe), None
+    if word is None:
+        s = (short or short_path)(exe)
+        word = _bare(s) if s else None
+    if word is None:
+        where = ", and Windows gives the path no short form" if s is None else ", even in Windows' short form of it"
+        raise Stop(f"setup cannot name its own Python for Pit Board's status line: the path of the Python it runs "
+                   f"under holds {odd_said(s or exe)}{where}.\n  python: {exe}\nNothing changed.",
+                   tell=[f"Pit Board's setup changed nothing: the Python it runs under cannot be named in the status "
+                         f"line setting. {PY_FIX}"])
+    return word
+
+
 def odd_said(path):
     """P217: the first character of a path that is not one bare word's, as a person reads it."""
     c = next((c for c in path.replace("\\", "/") if not leave._WIN_PY.fullmatch(c)), "?")
@@ -341,7 +366,8 @@ def no_python_line(odd):
     and the one next step."""
     return (f"With no Python at a redraw, the status line shows nothing in this folder:\nits path holds {odd}, which "
             "Windows shells do not read alike.\nNext step: set PITBOARD_HOME to a folder whose path holds only letters,"
-            "\ndigits and . _ -, then run setup once more.")    # short lines: the CLI's width cut never hides them
+            "\ndigits and . _ -, then run setup once more.\nThe setting names the Python setup ran under by its own path:"
+            "\nif that Python is moved or removed, run setup again.")    # short lines: the CLI's width cut never hides them
 
 
 def speaker_text(word):
@@ -350,6 +376,7 @@ def speaker_text(word):
     code is the wrapper's own and passes through. Python's own errors stay on stderr, Claude Code's debug log."""
     return "\r\n".join([
         "@echo off",
+        'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"',               # P260: no runtime installed by a launch
         "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this file.",
         "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never nothing.",
         f'{word} -I "%~dp0statusline.py"',
@@ -374,7 +401,9 @@ def windows_setting(home, word=None, seen=None):
                          f"line setting on Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
     word = word or python_word(probe=(lambda: seen) if seen else None)
     sw = speaker_word(home)[0] if CMD_RUNS else None
-    return sw or f'{word} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"', word
+    if sw:
+        return sw, word
+    return f'{own_python_word()} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"', word      # P260
 
 
 def windows_line(home, word=None):

@@ -78,6 +78,7 @@ def test_G10_5_P217_the_cmds_path_is_one_bare_word_long_or_short_never_one_holdi
 def test_G10_5_P217_the_cmd_says_so_only_when_no_python_starts_and_passes_every_other_code_through():
     text = S.speaker_text("C:/Python314/python.exe")
     assert text == ("@echo off\r\n"
+                    'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"\r\n'          # P260
                     "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this "
                     "file.\r\n"
                     "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never "
@@ -113,10 +114,12 @@ def test_G10_5_P217_setup_names_the_cmd_by_a_bare_path_or_writes_the_python_line
             assert "status line with no Python" not in plan and S.CMD_NO_PYTHON not in plan
         else:
             line = S.no_python_line('"\'"')
-            assert setting(home) == f'python -I "{str(w).replace(os.sep, "/")}"' and not cmd.exists()
+            assert setting(home) == f'{S.own_python_word()} -I "{str(w).replace(os.sep, "/")}"' and not cmd.exists()
             assert " ".join(line.split()) == ("With no Python at a redraw, the status line shows nothing in this folder: its path holds "
                             "\"'\", which Windows shells do not read alike. Next step: set PITBOARD_HOME to a folder "
-                            "whose path holds only letters, digits and . _ -, then run setup once more.")
+                            "whose path holds only letters, digits and . _ -, then run setup once more. The setting names "
+                            "the Python setup ran under by its own path: if that Python is moved or removed, run setup "
+                            "again.")                                   # P260
             assert " ".join(line.split()) in " ".join(plan.split()) and " ".join(line.split()) in " ".join(out.split())
         assert leave.reads_as(setting(home), str(w)) is True and leave.setting_kind(setting(home), str(w)) == "ours"
         rc, out, err = run("setup", "--minimal")                 # a second run keeps the setting it wrote
@@ -133,7 +136,7 @@ def test_G10_5_P217_an_older_setups_python_line_moves_to_the_cmd(tmp_path, monke
         as_windows(m)
         m.setattr(S, "CMD_RUNS", False)                         # 0.1.5's line, as a setup before this one wrote it
         assert run("setup", "--minimal", "--apply")[0] == 0
-        assert setting(home) == f'python -I "{str(w).replace(os.sep, "/")}"'
+        assert setting(home) == f'{S.own_python_word()} -I "{str(w).replace(os.sep, "/")}"'
         m.setattr(S, "CMD_RUNS", True)
         rc, plan, err = run("setup", "--minimal")
         assert rc == 0 and "an older setup's line shows nothing when no Python starts" in plan, plan + err
@@ -170,7 +173,7 @@ def test_G10_5_P217_a_home_not_made_yet_is_named_once_setup_makes_it_and_the_sam
             assert first == short + "/statusline.cmd" and (pb / "statusline.cmd").exists(), first
             assert line not in " ".join(out.split()), out
         else:
-            assert first == f'python -I "{str(pb / "statusline.py").replace(os.sep, "/")}"', first
+            assert first == f'{S.own_python_word()} -I "{str(pb / "statusline.py").replace(os.sep, "/")}"', first
             assert not (pb / "statusline.cmd").exists() and line in " ".join(out.split()), out
         rc, again, err = run("setup", "--minimal")
         assert rc == 0 and "keep (already points at the wrapper)" in again, again + err
