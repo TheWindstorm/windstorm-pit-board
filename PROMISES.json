@@ -3228,10 +3228,12 @@
    "codon": "G18.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
-   "seen": "Read 2026-12-11: the README's Windows lines for a terminal of the person's own (PowerShell and cmd: uninstall, version, page) and the lines uninstall prints for each shell start Pit Board's copy with a bare python. Where python.org's install manager is the only Python and no runtime is installed, a launch of python can install one and ask nothing. launch.py has no shebang line, so, as read in python.org's install manager source, tag 26.5, a launch of it with no runtime installs the default runtime rather than stopping (a script with #!/usr/bin/env python3 stops with NoInstallsError there); not seen. These lines run only where Pit Board was installed, so a runtime was there, and with no runtime they are not reached by ordinary use: the row holds nothing, by the maintainer's ruling of 2026-12-11.",
-   "promise": "The README's Windows lines for a terminal of the person's own, and the lines uninstall prints for PowerShell and cmd, set PYTHON_MANAGER_AUTOMATIC_INSTALL to 0 in each shell's own form before python starts: in PowerShell `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0';` before the launch; in cmd a set line before the launch, or `set \"PYTHON_MANAGER_AUTOMATIC_INSTALL=0\" & python ...` where P200's one form allows it. They stay one form with P200's test, which reads the README's lines against uninstall's.",
-   "test": "",
+   "ship_in": "0.1.6",
+   "moved_why": "Moved from 0.1.7 to 0.1.6 on 2026-12-12 by the skill's owner's word: the README's ten Windows lines start python on a launch.py that has no first line naming Python and that may be missing (a home elsewhere, or after an uninstall), and on a Windows 11 seat read clean first, whose only Python was python.org's install manager, a python3 line on a missing file installed a Python by itself (seen 2026-12-12). A known fault of kind runs does not wait for a later version.",
+   "seen": "Read 2026-12-11: the README's Windows lines for a terminal of the person's own (PowerShell and cmd: uninstall, version, page) and the lines uninstall prints for each shell start Pit Board's copy with a bare python. Where python.org's install manager is the only Python and no runtime is installed, a launch of python can install one and ask nothing. launch.py has no shebang line, so, as read in python.org's install manager source, tag 26.5, a launch of it with no runtime installs the default runtime rather than stopping (a script with #!/usr/bin/env python3 stops with NoInstallsError there); not seen. These lines run only where Pit Board was installed, so a runtime was there, and with no runtime they are not reached by ordinary use: the row holds nothing, by the maintainer's ruling of 2026-12-11. Corrected 2026-12-12 on reading the code: the lines uninstall prints for each shell name the running Python by its full path (leave.py, _python_argv: sys.executable) on a launch.py found to be there, not a bare python.",
+   "promise": "The README's Windows lines for a terminal of the person's own set PYTHON_MANAGER_AUTOMATIC_INSTALL to 0 in each shell's own form before python starts: in PowerShell `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; ` before each launch; in Command Prompt a `set PYTHON_MANAGER_AUTOMATIC_INSTALL=0` line first, run in the same window. Every python line in the README's code blocks either sets it so or is said in its own sentence to be for Linux and macOS.",
+   "promise_changed": "Part (a), the lines uninstall prints for PowerShell and cmd, changed on 2026-12-12 by the maintainer, on the skill's owner's word to split that part off or keep it: it left this row. As read in the code (leave.py, _python_argv), they name the running Python by its full path (sys.executable), a Python runtime and not the install manager's command, on a launch.py found to be there; where that Python is gone the shell finds nothing to run and nothing is installed. Not seen on a seat whose only Python is the install manager.",
+   "test": "test_G18_3_P259_every_python_line_in_the_readme_sets_the_install_managers_setting_or_names_linux_and_macos",
    "proven": "",
    "issue": "416"
   },
@@ -3343,6 +3345,18 @@
    "test": "",
    "proven": "",
    "issue": 425
+  },
+  {
+   "id": "P269",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on reading the README against what python.org's install manager (26.5) does on Windows 11 seats read clean first: the by-hand line for a home set up before 0.1.3, python3 -c with no script, sets no PYTHON_MANAGER_AUTOMATIC_INSTALL and does not say it is for Linux and macOS. On a Windows seat whose only Python is the install manager, a python3 launch with no script, or on a script file that is missing, installs a Python by itself (seen 2026-12-11 and 2026-12-12). Kind: runs.",
+   "promise": "The README says in its own sentence that the by-hand line for a home set up before 0.1.3 is for Linux and macOS, the only systems such a home is on (setup came to Windows in 0.1.6), and its Windows lines for a terminal of your own say that with python.org's install manager a python or python3 line can install a Python by itself, even where its file is missing or it names none.",
+   "test": "test_G18_3_P269_the_by_hand_line_for_a_home_from_before_0_1_3_says_it_is_for_linux_and_macos",
+   "proven": "",
+   "issue": 427
   }
  ],
  "declined": [

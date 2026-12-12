@@ -359,7 +359,7 @@ def test_G21_P200_on_windows_claude_codes_config_folder_line_is_the_builders(win
 README = os.path.join(ROOT, "README.md")
 README_WORDS = [["uninstall"], ["uninstall", "--apply"], ["uninstall", "--apply", "--delete-asks-and-log"],
                 ["version"], ["page"]]
-PS_OWN = 'python -I "$HOME\\.pitboard\\pitboard\\launch.py"'
+PS_OWN = '$env:PYTHON_MANAGER_AUTOMATIC_INSTALL=\'0\'; python -I "$HOME\\.pitboard\\pitboard\\launch.py"'   # P259
 CMD_OWN = 'python -I "%USERPROFILE%\\.pitboard\\pitboard\\launch.py"'
 
 

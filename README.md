@@ -111,21 +111,22 @@ To delete your asks and the log too, at your own terminal (it asks you to type t
 ~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log
 ```
 
-**On Windows, at a terminal of your own**, no shell runs `~/.pitboard/bin/pitboard`: Python runs Pit Board's own copy in its home. These are the lines above, and `version` and `page`, in the form each shell reads. `$HOME` and `%USERPROFILE%` are your own folder. With `PITBOARD_HOME` set, that folder stands in place of `.pitboard` there. Where Python is not `python` on your PATH, put its full path in place of `python`. If a line answers "Python was not found", that `python` is the Microsoft Store's stand-in for Python, not Python itself: put the full path of your real `python.exe` in place of `python`. To find that path, run `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -0p` in PowerShell: it lists each Python that `py` knows, with its full path.
+**On Windows, at a terminal of your own**, no shell runs `~/.pitboard/bin/pitboard`: Python runs Pit Board's own copy in its home. These are the lines above, and `version` and `page`, in the form each shell reads. Each sets `PYTHON_MANAGER_AUTOMATIC_INSTALL` to 0 before Python starts, in Command Prompt by the `set` line first, in the same window: with python.org's install manager and no Python installed yet, a `python` or `python3` line installs a Python by itself, even where its file is missing or it names none. `$HOME` and `%USERPROFILE%` are your own folder. With `PITBOARD_HOME` set, that folder stands in place of `.pitboard` there. Where Python is not `python` on your PATH, put its full path in place of `python`. If a line answers "Python was not found", that `python` is the Microsoft Store's stand-in for Python, not Python itself: put the full path of your real `python.exe` in place of `python`. To find that path, run `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -0p` in PowerShell: it lists each Python that `py` knows, with its full path.
 
 In PowerShell:
 
 ```
-python -I "$HOME\.pitboard\pitboard\launch.py" uninstall
-python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply
-python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply --delete-asks-and-log
-python -I "$HOME\.pitboard\pitboard\launch.py" version
-python -I "$HOME\.pitboard\pitboard\launch.py" page
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$HOME\.pitboard\pitboard\launch.py" uninstall
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$HOME\.pitboard\pitboard\launch.py" uninstall --apply --delete-asks-and-log
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$HOME\.pitboard\pitboard\launch.py" version
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$HOME\.pitboard\pitboard\launch.py" page
 ```
 
 In Command Prompt:
 
 ```
+set PYTHON_MANAGER_AUTOMATIC_INSTALL=0
 python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall
 python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall --apply
 python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" uninstall --apply --delete-asks-and-log
@@ -137,7 +138,7 @@ python -I "%USERPROFILE%\.pitboard\pitboard\launch.py" page
 
 Claude Code itself leaves two things of its own after its `plugin uninstall`: a folder of Pit Board's code in its plugin cache, which it marks `.orphaned_at`, and, with `plugin marketplace remove`, `enabledPlugins` and `extraKnownMarketplaces` as empty entries in your settings file (seen with Claude Code 2.1.336 on Windows, 2026-12-07). They are Claude Code's; Pit Board's uninstall does not change them.
 
-**A home set up before 0.1.3** has no uninstall of its own until a session on 0.1.3 or newer starts in it. If the plugin is already gone, this line puts back your own status line (the command the wrapper recorded) and keeps the value of every other setting and the file's mode. It writes the file anew, so the file's layout may change:
+**A home set up before 0.1.3** has no uninstall of its own until a session on 0.1.3 or newer starts in it. Such a home is on Linux and macOS only, since setup came to Windows in 0.1.6, and the line below is for them. If the plugin is already gone, this line puts back your own status line (the command the wrapper recorded) and keeps the value of every other setting and the file's mode. It writes the file anew, so the file's layout may change:
 
 ```
 python3 -c 'import json,os; h=os.environ.get("PITBOARD_HOME") or os.path.expanduser("~/.pitboard"); w=os.path.join(h,"statusline.sh"); p=os.path.expanduser("~/.claude/settings.json"); s=json.load(open(p)); m="# pitboard-original-command: "; c=[json.loads(l[len(m):]) for l in open(w) if l.startswith(m)] if (s.get("statusLine") or {}).get("command")==w else None; c is None or (s["statusLine"].update(command=c[0]) if c and c[0] else s.pop("statusLine")); c is None or json.dump(s,os.fdopen(os.open(p+".tmp",os.O_WRONLY|os.O_CREAT|os.O_EXCL,os.stat(p).st_mode&0o777),"w"),indent=2); c is None or (os.chmod(p+".tmp",os.stat(p).st_mode&0o777),os.replace(p+".tmp",p))'
