@@ -27,6 +27,9 @@ from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
+# The person's file is written and read as bytes: text mode on Windows writes \r\n and reads it back as \n, so a
+# check by text could never see a line ending that changed.
+MINE_BYTES = MINE.encode("utf-8")
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
 ''' + LIST + r'''home = os.path.expanduser("~")
@@ -77,7 +80,7 @@ def world(tmp_path, monkeypatch):
         d.mkdir(parents=True)
         if settings is not None:
             (d / ".claude").mkdir()
-            (d / ".claude" / "settings.local.json").write_text(settings)
+            (d / ".claude" / "settings.local.json").write_bytes(settings.encode("utf-8"))
         return d
     yield home, lane, close
     for path, mode in reversed(shut):
@@ -152,8 +155,8 @@ def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_fi
         if os.stat(ls_of(a)).st_mode & 0o777 != 0:
             faults.append(f"{label}: the file's mode was changed, or the file was replaced")
     os.chmod(ls_of(a), 0o600)
-    if ls_of(a).read_text() != MINE:
-        faults.append(f"the person's settings are not what they were: {ls_of(a).read_text()!r}")
+    if ls_of(a).read_bytes() != MINE_BYTES:
+        faults.append(f"the person's settings are not what they were: {ls_of(a).read_bytes()!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
 
@@ -219,7 +222,8 @@ def test_G21_4_P23_control_no_settings_file_and_an_empty_one_are_set_up_and_put_
         assert json.loads(ls_of(d).read_text())["statusLine"]["command"]
         code, said = run("uninstall", "--folder", str(d), "--apply")
         assert code == 0 and how in said, said
-        assert (ls_of(d).read_text() if ls_of(d).exists() else None) == before and not rec_of(d).exists()
+        assert (ls_of(d).read_bytes() if ls_of(d).exists() else None) == (before if before is None else before.encode("utf-8"))
+        assert not rec_of(d).exists()
     e = lane("e", MINE)                          # a record that is a link to nothing: no record, as it was before
     os.symlink(str(home / "elsewhere" / "record.json"), rec_of(e))
     code, plan = run("setup", "--folder", str(e))
@@ -273,7 +277,7 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         faults.append(f"the settings file is not what Claude Code's install left: {held!r}")
     monkeypatch.delenv("P23_STAND_IN")
     code, said = run("uninstall", "--folder", str(a), "--apply")       # the next step, once the file can be read
-    if code != 0 or ls_of(a).read_text() != MINE or rec_of(a).exists():
+    if code != 0 or ls_of(a).read_bytes() != MINE_BYTES or rec_of(a).exists():
         faults.append(f"the next step does not put the folder back byte for byte: exit {code}: {said[-400:]!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
@@ -284,7 +288,7 @@ def test_G21_4_P23_control_an_install_that_fails_is_undone_and_said_so(world, mo
     monkeypatch.setenv("P23_STAND_IN", "fail")
     code, text = run("setup", "--folder", str(a), "--apply")
     assert code == 6 and text.splitlines()[0] == "pitboard: setup --folder: claude plugin install failed; undone", text
-    assert ls_of(a).read_text() == MINE and not rec_of(a).exists()
+    assert ls_of(a).read_bytes() == MINE_BYTES and not rec_of(a).exists()
 
 
 def test_G21_4_P23_a_look_after_the_undo_that_fails_is_never_undone(world, monkeypatch):
@@ -389,7 +393,7 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
             faults.append(f"the home's files are planned as to create: {got[1]!r}")
     os.chmod(home / ".pitboard" / "bin", 0o700)
     if (home / ".pitboard" / "bin" / "pitboard").read_bytes() != held or rec_of(b).exists() \
-            or ls_of(b).read_text() != MINE or len(calls(home)) != n:
+            or ls_of(b).read_bytes() != MINE_BYTES or len(calls(home)) != n:
         faults.append("something was written or started")
     wrapper = home / ".pitboard" / "statusline.sh"   # the second of the two: a link into a folder that is shut
     (home / "shut").mkdir()
@@ -406,7 +410,7 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
             got = (2, f"pitboard: setup --folder refused:\n{e}")
         refused(faults, f"the wrapper out of reach, {label}", got, "~/.pitboard/statusline.sh",
                 'that is never taken for "no home yet"', "Permission denied")
-    if rec_of(b).exists() or ls_of(b).read_text() != MINE or len(calls(home)) != n or not os.path.islink(wrapper):
+    if rec_of(b).exists() or ls_of(b).read_bytes() != MINE_BYTES or len(calls(home)) != n or not os.path.islink(wrapper):
         faults.append("the wrapper out of reach: something was written or started")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 

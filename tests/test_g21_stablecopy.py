@@ -167,5 +167,6 @@ def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
     assert (pb / "pitboard" / "launch.py.prev").read_bytes() == OLD_LAUNCH and leftovers(pb) == []
     log = (pb / "logs" / "pitboard.log").read_text()
     assert log.count(f"stable launcher before-0.1.2 -> {V}, backup kept") >= 1   # a hook slowed past its check keeps the copy
-    r = subprocess.run([str(pb / "bin" / "pitboard"), "version"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    argv, _ = as_agent([pb / "bin" / "pitboard", "version"], env)        # on Windows by Git Bash (env has its Python)
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith(f"{V} (installed {V}")
