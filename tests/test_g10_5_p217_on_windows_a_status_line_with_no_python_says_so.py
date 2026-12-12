@@ -286,6 +286,12 @@ def test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_s
     else:                                                       # & ^ ' (and a space where 8.3 names are off)
         assert name != "pbplain" and " ".join(S.no_python_line(odd).split()) in " ".join(plan.split()), plan
     assert name not in ("pb a&echo CANARY", "pb b^&echo CANARY", "pb o'neil c") or word is None, word
+    if not word:                                    # P260: the Python setup named, moved or removed after setup ran:
+        first = S.own_python_word()                 # the same setting with a path where no python.exe is
+        assert setting(home).startswith(first + " -I "), setting(home)
+        gone = S._bare(os.path.join(os.path.dirname(py) + "gone", "python.exe"))
+        assert gone and not os.path.exists(gone), py
+        moved = gone + setting(home)[len(first):]
     faults = []
     for shell, argv in shells():
         times = []
@@ -303,10 +309,30 @@ def test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_s
             if code != 0 or "1 ask" not in out or not out.rstrip().endswith("mine") or canary(out):
                 faults.append(f"{shell}, with Python: exit {code}, out {out!r}, err {err[-300:]!r}; "
                               f"{cut_or_not(times)}")
-        code, out, err = redraw(argv(setting(home)), system_path(None), sample())
-        want = S.CMD_NO_PYTHON if word else ""                     # where setup said it cannot: nothing, as it said
-        if code != (0 if word else code) or out.strip() != want or canary(out):
-            faults.append(f"{shell}, no Python: exit {code}, out {out!r}, want {want!r}, err {err[-300:]!r}")
+        def bare(argv=argv):
+            return redraw(argv(setting(home)), system_path(None), sample())
+        if word:
+            code, out, err = bare()
+            bad = code != 0 or out.strip() != S.CMD_NO_PYTHON
+        else:                                       # P260: the setting names setup's own Python by its path, so
+            try:                                    # with no Python on the PATH the line is drawn whole all the same
+                code, out, err = again_while_cut(bare, lambda got: "1 ask" in got[1])
+            except AssertionError as e:
+                faults.append(f"{shell}, no Python on the PATH: {e}")
+                continue
+            bad = code != 0 or "1 ask" not in out or not out.rstrip().endswith("mine")
+        if bad or canary(out):
+            faults.append(f"{shell}, no Python on the PATH: exit {code}, out {out!r}, err {err[-300:]!r}")
+        if not word:                                # nothing drawn, as setup said: "run setup again"; never a hang
+            t = time.monotonic()
+            try:
+                code, out, err = redraw(argv(moved), system_path(None), sample())
+            except subprocess.TimeoutExpired:
+                faults.append(f"{shell}, its Python moved: no end within the redraw's time")
+                continue
+            if out.strip() or canary(out):
+                faults.append(f"{shell}, its Python moved: exit {code}, out {out!r}, err {err[-300:]!r}, "
+                              f"{time.monotonic() - t:.1f} s")
     assert not faults, "\n".join(faults)
 
 
