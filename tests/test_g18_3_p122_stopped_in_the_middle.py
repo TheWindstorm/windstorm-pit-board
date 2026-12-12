@@ -162,6 +162,11 @@ def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_
     assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
 
 
+def same(path):
+    """A path in one form for comparing: Windows takes "/" and "\\" alike, and its letters' case is not kept apart."""
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
 def removals(tmp_path_factory, monkeypatch):
     """Every removal a whole `--apply` makes in Pit Board's home, in order: [(function's name, path under the home)]."""
     home, pb = world(tmp_path_factory.mktemp("count"), monkeypatch)
@@ -189,8 +194,11 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
         home, pb = world(tmp_path_factory.mktemp(f"fail{i}"), monkeypatch)
         target, real, tops = str(pb / rel), getattr(os, name), os.listdir(pb)
 
-        def fail(path, *a, _real=real, _target=target, **kw):
-            if str(path) == _target:
+        fired = []
+
+        def fail(path, *a, _real=real, _target=same(target), _fired=fired, **kw):
+            if same(path) == _target:       # on Windows uninstall joins "state/api.json" to the home: one form
+                _fired.append(str(path))
                 raise PermissionError(13, "Permission denied", str(path))
             return _real(path, *a, **kw)
         case = f"{name} of {rel} failed (removal {i + 1} of {len(every)})"
@@ -201,6 +209,10 @@ def test_G18_3_P122_each_removal_failed_in_turn_ends_with_last_lines_and_a_step_
             except Exception as e:  # noqa: BLE001
                 faults.append(f"{case}: --apply ended in {type(e).__name__}: {e}, with none of its last lines")
                 continue
+        if not fired:
+            faults.append(f"{case}: the failure made for it never fired")
+            continue
+        print(f"{case}: fired on {fired[0]}")
         if code == 0:
             faults.append(f"{case}: the exit is 0")
         for top in sorted(set(tops) - set(os.listdir(pb) if os.path.isdir(pb) else [])):

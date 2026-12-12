@@ -62,15 +62,18 @@ def made(tmp_path, monkeypatch, name, pb="other-pb", folder=False, at_uninstall=
 
 def stopped(monkeypatch, other):
     """`pitboard uninstall --apply` with one removal failing; the step it prints, from its last two lines."""
-    target, real = str(other / "state" / "api.json"), os.remove
+    target, real, fired = os.path.normcase(os.path.normpath(str(other / "state" / "api.json"))), os.remove, []
 
     def fail(path, *a, **kw):
-        if str(path) == target:
+        if os.path.normcase(os.path.normpath(str(path))) == target:   # Windows: "state/api.json" joined to the home
+            fired.append(str(path))
             raise PermissionError(13, "Permission denied", str(path))
         return real(path, *a, **kw)
     with monkeypatch.context() as m:
         m.setattr(os, "remove", fail)
         code, text = run("uninstall", "--apply")
+    assert fired, f"the failure made for state/api.json never fired: {text}"
+    print(f"the failure made for state/api.json fired on {fired[0]}")
     line = step_line(text)                                    # P20: in the numbered block printed last
     assert code == L.INCOMPLETE and line, (code, text)
     assert other.exists() and (other / "pitboard" / "leave.py").is_file(), text

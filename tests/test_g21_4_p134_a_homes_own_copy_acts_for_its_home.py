@@ -26,7 +26,7 @@ import pytest
 
 import winform as WF
 from claude_list import CLAUDE
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude, with_python
 from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from told import told
@@ -89,12 +89,15 @@ class World:
 
     def flat(self, text):
         """The words without what differs between twin worlds: the made folder's name, the time in a backup's name."""
-        return re.sub(r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?", ".bak-<time>", text.replace(str(self.top), "<top>"))
+        return re.sub(r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?", ".bak-<time>", text.replace(str(self.top), "<top>")
+                      .replace(str(self.top).replace("\\", "/"), "<top>"))     # P191: the setting's "/" form
 
-    def take(self, line, variable):
+    def take(self, line, variable, python=False):
         """The printed line, as printed, by a shell whose HOME is the made home: with PITBOARD_HOME as at setup, or
         with no PITBOARD_HOME."""
         env = {"HOME": str(self.home), "PATH": self.path, "LANG": "C.UTF-8"}
+        if python:          # a person's PATH holds Python, as the README needs; the made one on Windows holds none
+            env = with_python(env)
         if variable:
             env["PITBOARD_HOME"] = str(self.other)
         sh = (W.git_bash() if os.name == "nt" else None) or "sh"   # a line printed for Git Bash, taken by it (P241)

@@ -62,7 +62,7 @@ def runs_a_wrapper_that_is_gone(w):
 def test_G18_3_P139_the_persons_own_status_line_is_put_back_across_two_homes(tmp_path, monkeypatch, variable):
     w = World(tmp_path, monkeypatch, WORLDS[1])
     assert names_home(w.other, setting(w)["command"]) and (w.default / WRAPPER).is_file()     # the control: the world
-    rc, said = w.take(PLUGINS + " uninstall --apply", variable)
+    rc, said = w.take(PLUGINS + " uninstall --apply", variable, python=True)
     faults = [what for what, wrong in [
         (f"exit {rc}, not 0", rc != 0),
         (f"the setting runs a wrapper this run removed: {runs_a_wrapper_that_is_gone(w)}", runs_a_wrapper_that_is_gone(w)),
@@ -72,7 +72,7 @@ def test_G18_3_P139_the_persons_own_status_line_is_put_back_across_two_homes(tmp
     ] if wrong]
     assert not faults, "\n".join(faults) + "\n" + said
     was = (w.home / ".claude" / "settings.json").read_text()
-    rc, said = w.take(PLUGINS + " uninstall --apply", variable)                   # a second run has nothing left to do
+    rc, said = w.take(PLUGINS + " uninstall --apply", variable, python=True)  # a second run has nothing left to do
     assert rc == 0 and NOTHING in said and (w.home / ".claude" / "settings.json").read_text() == was, said
 
 
@@ -81,7 +81,7 @@ def test_G18_3_P139_no_run_says_put_back_and_leaves_a_setting_that_runs_a_wrappe
     """Whatever the run could do, its words and the file agree: where a line says the setting was put back byte for
     byte, the setting does not run a wrapper that is gone."""
     w = World(tmp_path, monkeypatch, WORLDS[1])
-    rc, said = w.take(PLUGINS + " uninstall --apply", variable)
+    rc, said = w.take(PLUGINS + " uninstall --apply", variable, python=True)
     assert not (BACK in said and runs_a_wrapper_that_is_gone(w)), (runs_a_wrapper_that_is_gone(w), said)
     assert not (rc == 0 and runs_a_wrapper_that_is_gone(w)), (rc, runs_a_wrapper_that_is_gone(w), said)
 
@@ -108,11 +108,11 @@ def backups(w):
 def test_G18_3_P139_the_plan_says_of_the_setting_what_the_run_then_does_in_one_line(tmp_path, monkeypatch, variable):
     w = World(tmp_path, monkeypatch, WORLDS[1])
     before = w.end()
-    rc, plan = w.take(PLUGINS + " uninstall", variable)
+    rc, plan = w.take(PLUGINS + " uninstall", variable, python=True)
     assert rc == 0 and w.end() == before, plan                                   # a plan changes nothing
     assert about(plan) == [f"would go: {ACCT} ({BACK})"], plan
     assert plan.count(f"yours: {BAK}") == 2 == len(backups(w)), plan              # each of setup's two backups, named
-    rc, said = w.take(PLUGINS + " uninstall --apply", variable)
+    rc, said = w.take(PLUGINS + " uninstall --apply", variable, python=True)
     mine = about(said)
     assert rc == 0 and len(mine) == 1 and mine[0].startswith(f"gone: {ACCT} ({BACK}"), said
     assert setting(w) == MINE["statusLine"], setting(w)
@@ -141,9 +141,9 @@ def test_G18_3_P139_a_second_home_with_no_record_puts_back_the_first_homes_wrapp
     back by the second home's step; the first home's own step then answers for it in the same run."""
     w = World(tmp_path, monkeypatch, WORLDS[1])
     no_record(w.other)
-    rc, plan = w.take(PLUGINS + " uninstall", True)
+    rc, plan = w.take(PLUGINS + " uninstall", True, python=True)
     assert rc == 0 and len(about(plan)) == 1 and BACK in about(plan)[0], plan
-    rc, said = w.take(PLUGINS + " uninstall --apply", True)
+    rc, said = w.take(PLUGINS + " uninstall --apply", True, python=True)
     faults = [what for what, wrong in [
         (f"exit {rc}, not 0", rc != 0),
         (f"the setting runs a wrapper this run removed: {runs_a_wrapper_that_is_gone(w)}", runs_a_wrapper_that_is_gone(w)),
@@ -167,10 +167,10 @@ def test_G18_3_P139_where_the_persons_own_cannot_be_put_back_the_entry_goes_in_t
     if second == "with no record":
         no_record(w.other)
     baks, before = backups(w), w.end()
-    rc, plan = w.take(PLUGINS + " uninstall", True)          # the plan first: it says the same, and changes nothing
+    rc, plan = w.take(PLUGINS + " uninstall", True, python=True)  # the plan first: it says the same, changes nothing
     assert rc == 0 and w.end() == before and len(about(plan)) == 1, plan
     assert "cannot be put back" in about(plan)[0] and BACK not in plan and OWN_BACK not in plan, plan
-    rc, said = w.take(PLUGINS + " uninstall --apply", True)
+    rc, said = w.take(PLUGINS + " uninstall --apply", True, python=True)
     block = said[said.index("tell the person 1"):] if "tell the person 1" in said else ""
     faults = [what for what, wrong in [
         (f"exit {rc}, not 0", rc != 0),
@@ -220,7 +220,7 @@ def test_G18_3_P139_a_settings_file_that_cannot_be_read_is_said_and_nothing_is_r
     s.write_text(s.read_text()[:-2])                         # cut short: not an object any more
     before, was = w.end(), s.read_bytes()
     for tail in ("", " --apply"):
-        rc, said = w.take(PLUGINS + " uninstall" + tail, True)
+        rc, said = w.take(PLUGINS + " uninstall" + tail, True, python=True)
         assert rc == 11 and not [ln for ln in about(said) if not ln.startswith("kept:")] and BACK not in said, said
         assert "the file was not touched" in "".join(about(said)) and s.read_bytes() == was, said
         assert (w.default / WRAPPER).is_file() and (w.other / WRAPPER).is_file(), said
@@ -237,7 +237,7 @@ def test_G18_3_P139_the_homes_set_up_in_the_other_order_end_the_same(tmp_path, m
     monkeypatch.delenv("PITBOARD_HOME")
     assert run("setup", "--minimal", "--apply")[0] == 0
     assert names_home(w.default, setting(w)["command"])                          # the control: the default home is last
-    rc, said = w.take(PLUGINS + " uninstall --apply", True)
+    rc, said = w.take(PLUGINS + " uninstall --apply", True, python=True)
     assert rc == 0 and setting(w) == MINE["statusLine"] and not w.default.exists() and not w.other.exists(), said
     assert len(about(said)) == 1 and BACK in about(said)[0], said
 
@@ -255,7 +255,7 @@ def test_G18_3_P139_the_same_in_a_settings_file_the_records_name_that_is_not_the
         assert [e["path"] for e in d["files"]] == [str(acct)], d["files"]
         d["files"][0]["path"] = str(far)
         (h / L.SETUP_RECORD).write_text(json.dumps(d))
-    rc, said = w.take(PLUGINS + " uninstall --apply", True)
+    rc, said = w.take(PLUGINS + " uninstall --apply", True, python=True)
     now = json.loads(far.read_text()).get("statusLine")
     assert rc == 0 and now == MINE["statusLine"] and not w.default.exists() and not w.other.exists(), (now, said)
     assert about(said, "status line setting in ~/elsewhere/settings.json") == [
