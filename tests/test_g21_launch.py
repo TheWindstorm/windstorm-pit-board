@@ -272,7 +272,12 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # cli.py's version (_status_line). So these moves are the runners' noise, not P252's cost: they go both ways (the
     # three Linux legs lower, the three macOS legs higher, Windows 3.13 lower while 3.9 higher), each one median of 9
     # on a shared machine. They are a range per system, not a slowdown or a speed-up.
-    assert len(src.splitlines()) < 630
+    # +20 for P263 (2026-12-12, the skill's owner's word): `uninstall --apply` where Pit Board is already off says so
+    # and ends 0. The road is the one where no copy of Pit Board is left in the home, so no leave.py loads, and its
+    # words stay in the launcher, as P234's and P247's did: 630 to 650. On the pilot machine (Python 3.12.3, one core,
+    # 60 alternating compiles each, two runs, under load): 629 lines 2.41 and 2.39 ms, 647 lines 2.47 and 2.47 ms
+    # median, about 5% of the 50 ms. The Windows legs' before and after: read from CI on the push (test below).
+    assert len(src.splitlines()) < 650
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():

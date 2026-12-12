@@ -3284,6 +3284,8 @@ def nowhere(L, argv, unread, is_hook):
         sys.stderr.write(NOWHERE_NOT_HERE.format("its plugin list has no Pit Board in it" if removed
                                                  else "it has no plugin list"))
         return 1
+    if removed and argv[:1] == ["uninstall"] and "--apply" in argv and hasattr(L, "_off") and L._off(L._home()):
+        return 0
     head = L.REMOVED                                   # P247: never "removed" while Pit Board's folder is there
     if os.path.lexists(L._home()):
         head = ("Claude Code's plugin list has no Pit Board, and Pit Board's files are still in "

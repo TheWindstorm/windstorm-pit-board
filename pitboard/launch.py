@@ -312,6 +312,8 @@ def _nowhere(argv, unread, is_hook):
             if argv[:1] == ["status"] and removed:
                 sys.stdout.write(REMOVED)
                 return 0
+            if removed and argv[:1] == ["uninstall"] and "--apply" in argv and _off(folder):
+                return 0                               # P263: already off, said so
             if removed and os.path.lexists(folder):   # P247: never "removed" while the folder is there
                 sys.stderr.write(left_words(folder))
                 return 1
@@ -444,6 +446,22 @@ def left_words(home):
         return head + "." + rec + "\n"
     return ("{}.{} Nothing of Pit Board is left to take them off, and Pit Board does not delete them itself. None of "
             "them is yours (no asks, no log), so you can delete the folder:\n{}\n".format(head, rec, _delete_lines(home)))
+
+
+def _off(home):
+    """P263: Pit Board's home is not there, or holds only the person's names and no setup record: Pit Board is already
+    off, said first, then what is left, as the person's (True: exit 0). Anything of its own, or not read: False."""
+    try:
+        left = os.listdir(home) if os.path.lexists(home) else None
+        if left is not None and (not left or sorted(left) != _not_own(home) or "setup-record.json" in left):
+            return False
+    except OSError:
+        return False
+    say = ("What is left in {} is yours: {}. Pit Board deletes nothing there: look inside, and keep or delete what is "
+           "yours.\n" if left else "Pit Board's home folder {} is not there.\n")
+    sys.stdout.write("Pit Board is already off this computer.\n" + say.format(os.path.abspath(home),
+                                                                             ", ".join(sorted(left or []))))
+    return True
 
 
 def _seat(own, argv):
