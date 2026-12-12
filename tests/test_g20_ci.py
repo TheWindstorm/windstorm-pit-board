@@ -277,6 +277,42 @@ def test_G20_P51_the_guard_has_no_switch():
                      ("os.environ[]", "'TMUX_TMPDIR'")], reads
 
 
+PROBE = "no-such-file-pit-board-guard-probe"
+
+
+def test_G20_P51_the_guard_records_an_open_under_the_real_home_in_an_ordinary_test():
+    """P51 (the guard, live in this run): an ordinary test, in this run and not a nested one, gives conftest's own
+    audit hook an open under the home of the account running the suite, and the hook records it for this test; the
+    record is then taken back, so this test passes. Nothing is opened: the hook is called as Python calls it."""
+    import conftest
+    probe = os.path.join(conftest.REAL_HOME, ".pitboard", PROBE)
+    before = list(conftest._seen["hits"])
+    conftest._audit("open", (probe, "r", 0))
+    new = [h for h in conftest._seen["hits"] if h not in before]
+    conftest._seen["hits"][:] = before                                    # taken back: this test is not the guard's case
+    assert new == [f"open {probe}"], (conftest._seen["test"], new)
+
+
+def test_G20_P51_the_guard_leaves_out_an_open_in_the_runs_own_folder():
+    """P51: an open in this run's own session folder is not the guard's case and is not recorded (on Windows that folder
+    is inside the home, under AppData\\Local\\Temp, and the guard leaves it out)."""
+    import conftest
+    probe = os.path.join(conftest._SESSION_TMP, PROBE)
+    before = list(conftest._seen["hits"])
+    conftest._audit("open", (probe, "r", 0))
+    new = [h for h in conftest._seen["hits"] if h not in before]
+    conftest._seen["hits"][:] = before
+    assert new == [], new
+
+
+def test_G20_P51_the_real_home_the_guard_holds_is_not_this_runs_own_folder():
+    """P51: the home the guard holds is the account's own, never this run's session folder or anything in it (a run
+    started by a test on Windows was seen holding its parent run's temporary home, run 48984857154)."""
+    import conftest
+    real, own = (os.path.normcase(os.path.realpath(p)) for p in (conftest.REAL_HOME, conftest._SESSION_TMP))
+    assert real != own and not real.startswith(own + os.sep), f"the guard holds {real}, inside this run's {own}"
+
+
 def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
     """P67 (the family's gate recipe, ninth case): a test that ends pytest's process with os._exit(0) leaves pytest's
     exit 0, no summary and no report, so a CI step that runs pytest alone is green after one test of hundreds. Every
