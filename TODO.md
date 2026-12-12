@@ -163,6 +163,20 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-08 The suite's guard (tests/conftest.py, before 0.1.6's tag by the skill's owner's word): a run given --basetemp outside its temp folder and /tmp took a test's own stand-in claude in that base for this machine's own, so a P200 test failed with no cause in the code under test (seen 2026-12-08 in a quick run). The given base is now one of the run's own temp areas, unless it is the home, a folder above it, or holds what the watch keeps; test_G20_7_a_basetemp_outside_the_temp_folder_is_the_runs_own_temp_area, red first on d1c0c4e. Done when it lands on release-0-1-6.
 
 ## Waiting on
+- [ ] 2026-12-12 Filed, no row: waits for a real report. The could-not-tell stop's three python lines (P273), each pasted whole in another shell than the one it names at its end, as seen 2026-12-12 on a Windows 11 Pro test seat (Windows PowerShell 5.1, Command Prompt, Git Bash; no pwsh there), word for word from that run's log (only the seat's temp folder taken out of the two Git Bash errors):
+  - LINE 1 (for PowerShell): `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell`
+    - in powershell: python ran with the setting; exit 0
+    - in cmd: nothing run; exit 1; first error: The filename, directory name, or volume label syntax is incorrect.
+    - in bash: PYTHON RAN BARE; exit 0; first error: line 1: :PYTHON_MANAGER_AUTOMATIC_INSTALL=0: command not found
+  - LINE 2 (for Command Prompt): `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" && python --version & rem Command Prompt`
+    - in powershell: nothing run; exit 1; first error: #< CLIXML
+    - in cmd: python ran with the setting; exit 0
+    - in bash: PYTHON RAN BARE; exit 127; first error: line 1: rem: command not found
+  - LINE 3 (for Git Bash): `PYTHON_MANAGER_AUTOMATIC_INSTALL=0 python --version  # Git Bash`
+    - in powershell: nothing run; exit 1; first error: #< CLIXML
+    - in cmd: nothing run; exit 1; first error: 'PYTHON_MANAGER_AUTOMATIC_INSTALL' is not recognized as an internal or external command,
+    - in bash: python ran with the setting; exit 0
+  The two bare pastes need a reader to pick a line whose own end names another shell. The Git Bash line, which runs nothing in the other two, is the first line. test_G10_5_P273_on_windows_a_line_pasted_in_another_shell_runs_python_bare_only_where_named holds this table on the Windows leg (pwsh too) and fails by name on any other bare run. A real report makes it a row that same turn.
 - [ ] 2026-12-05 Filed, no row: waits for a real report. Where `claude` is a program that starts the real one (npm's claude.cmd, a version manager's shim) and the real one runs past Pit Board's limit: on Windows `pitboard uninstall` waits as long as the real claude lives, then says "timed out after 120 seconds", words that are not what happened; elsewhere it stops on time and leaves the real claude running. In 0.1.5 only leave.claude reaches it on Windows (setup, and with it folder._claude, is refused there). Red by name on 0.1.5's head: test_G21_3_a_claude_past_its_limit_is_stopped_whole_and_on_time[leave] and [folder], on Windows run 47531880509 (jobs 145710673514 and 145710673814) and on Linux and macOS run 47531880440; the test file is on the draft branch l3-red-ci at 2a24e85. Not seen: Claude Code's `claude plugin` running past 120 seconds. The cure, the day it wakes: run claude as winline.capped runs the status line (a Job Object on Windows, a new session and a group kill elsewhere), with its own "did not answer in N seconds" words. A real report makes it a row that same turn: kind RUNS, with FALSE in its words on Windows.
 - [ ] 2026-11-17 Plan 1.5: G7.5 ignores PermissionRequest for AskUserQuestion (C7 finding, docs/CONTRACTS.md); before G7.5 is built (M2).
 
