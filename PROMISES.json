@@ -3292,6 +3292,18 @@
    "test": "",
    "proven": "",
    "issue": 421
+  },
+  {
+   "id": "P265",
+   "codon": "G20.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-12 on a lab Windows 11 Pro test seat of ours, a standard account at a desktop logon: the tests of ten rows at v0.1.5, run by python.org's Python 3.9.13 and 3.13.17 with pytest's --basetemp inside the account's temporary folder (C:\\Users\\<account>\\AppData\\Local\\Temp, which Windows keeps inside the home), ended on both \"49 failed, 8 passed, 4 skipped, 11 errors\", every failure and error the suite's own guard on pytest's own folders (\"this test reached the home or the tools of the account running the suite: os.mkdir C:\\Users\\<account>\\AppData\\Local\\Temp\\...\"). At v0.1.5 the guard leaves out of its watch only the checkout, the run's own folder and Python's libraries (tests/conftest.py, _ALLOWED), and with no --basetemp its own short base is the temporary folder when no /tmp can be written, so inside the home as well; v0.1.5's workflow has no Windows job. On release-0-1-6, commit a33d5ea (2026-12-03, with no row) puts pytest's folders under the run's own folder when the temporary folder is inside the home; GitHub's Windows runner keeps its temporary folder inside its home too (run 48961301633, job 150590895086: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\pitboard-tests-*\\pytest), which is why its tests' folders pass the guard there. A --basetemp given inside the home is still watched as the home on release-0-1-6: commit e8f8a5a counts it among the run's temp areas for the tools a test may start (_TEMP), not for the file watch (_ALLOWED). Kind: none of the four (the suite's own guard; nothing of Pit Board's is said, lost or run); due 0.1.6, the next version.",
+   "promise": "On an account whose temporary folders are all inside its home, as Windows keeps them, the suite runs as it does elsewhere: its guard never stops a test for pytest's own folders, whether the run picks its base or is given one with --basetemp inside the home (never the home itself or a folder above it, nor one that holds the home's .pitboard, .claude or .config), and it still stops a test that reaches anything else in the home. A test plants a home whose only temporary folder is inside it and holds both sides, for a picked base and a given one; seen red first on the code before a33d5ea for the picked base and on today's release-0-1-6 for the given one.",
+   "test": "",
+   "proven": "",
+   "issue": 422
   }
  ],
  "declined": [
