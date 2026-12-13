@@ -1469,6 +1469,8 @@ AGAIN = {
     ("launch.py", "then run the same uninstall command again"): "change first",   # P247: Pit Board installed again first
     ("leave.py", "then run the same uninstall again"): "change first",      # P250: the read-only mark cleared first
     ("setup.py", "if that Python is moved or removed, run setup again"): "change first",   # P260: the fallback's Python
+    ("hooks.py", "the session's next message tries to save it again"): "no stop",   # P287: the lane goes on
+    ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
 }
 
 

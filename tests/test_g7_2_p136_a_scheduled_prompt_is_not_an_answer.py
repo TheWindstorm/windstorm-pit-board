@@ -172,7 +172,8 @@ def test_G7_2_P136_the_plugins_own_hook_list_runs_it_for_the_two_tools_and_no_ot
     assert [e.get("matcher") for e in listed["PreToolUse"]] == ["CronCreate|ScheduleWakeup"]
     (entry,) = listed["PreToolUse"][0]["hooks"]
     other = listed["UserPromptSubmit"][0]["hooks"][0]         # the same line and the same time limit as the prompt hook's
-    assert entry == dict(other, command=other["command"].replace("hook user-prompt-submit", "hook pre-tool-use"))
+    assert entry == dict(other, command=other["command"].replace("hook user-prompt-submit", "hook pre-tool-use"),
+                         onFailure="continue")          # P278: a failing hook before a tool call lets the call go ahead
     assert entry["command"] != other["command"]
 
 

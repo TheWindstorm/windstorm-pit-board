@@ -199,7 +199,8 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
 # hooks/generation.json and adding its hash here (G21.6).
 GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
                2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d",        # P31: SessionEnd; P136: PreToolUse
-               3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f"}        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
+               3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f",        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
+               4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc"}        # P278: onFailure continue on PreToolUse
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():

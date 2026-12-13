@@ -102,3 +102,21 @@ def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_pat
     shutil.copy(os.path.join(ROOT, "tests", "conftest.py"), conf)
     out = go()                                                     # the guard in place
     assert "1 failed" in out and "os.rename" in out and "-guard-probe-dir" in out, out[-2000:]
+
+
+def test_G20_3_P79_a_file_walk_that_changes_modes_skips_every_link_and_never_follows_one(tmp_path):
+    """modes.chmod_files (P287's home that cannot be written): every plain file in the tree, and nothing a link points
+    to, inside the tree or outside it."""
+    home, outside = tmp_path / "home", tmp_path / "outside"
+    for d in (home / "a" / "b", outside):
+        d.mkdir(parents=True)
+    for f in (home / "top", home / "a" / "b" / "deep", outside / "file"):
+        f.write_text("x")
+        os.chmod(f, 0o600)
+    os.symlink(outside / "file", home / "a" / "link-to-a-file")
+    os.symlink(outside, home / "link-to-a-folder")
+    changed = modes.chmod_files(home, 0o400)
+    assert sorted(changed) == sorted(str(p) for p in (home / "top", home / "a" / "b" / "deep"))
+    assert [mode(p) for p in (home / "top", home / "a" / "b" / "deep")] == [0o400, 0o400]
+    assert mode(outside / "file") == 0o600
+    modes.chmod_files(home, 0o600)

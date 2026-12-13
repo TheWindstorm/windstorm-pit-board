@@ -4,6 +4,7 @@ Lane logs are append-only (INV1) and the only truth (INV2); the state cache
 is rebuilt from the log after every write and whenever it looks stale.
 Standard library only.
 """
+import errno
 import json
 import os
 import re
@@ -71,6 +72,16 @@ class Recorded(Exception):
     def __init__(self, written, state, what, cause):
         super().__init__(f"recorded; then {what} failed: {type(cause).__name__}")
         self.written, self.state, self.what, self.cause = written, state, what, cause
+
+
+class NotKnown(OSError):
+    """P289: a write to a lane's log failed and the log could not be cut back to the length it had, so a part of the
+    lines may be in it. Said as not known whether it was recorded, never as not recorded. An OSError, so no caller
+    that does not know it takes it for a success."""
+
+    def __init__(self, path, cause, cut):
+        super().__init__(f"{type(cause).__name__}, then {type(cut).__name__} cutting it back")
+        self.path, self.cause, self.cut = path, cause, cut
 
 
 class LaneBusy(RuntimeError):
@@ -538,11 +549,36 @@ def all_asks(key):
 # ---------------------------------------------------------------- writing (G2.3 to G2.5, G2.11)
 
 def _write_lines(key, lines):
-    fd = os.open(log_path(key), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    """P289: the lines go into the lane's log whole or not at all (called under the lane's lock). A write may put
+    down a part of what it was given and say so only by the number it returns (a disk that fills inside a line): the
+    lines are one piece, written in a loop that reads each answer. On any error of a write or of fsync the log is cut
+    back to the length it had and the error is raised, with the log's path; a log that cannot be cut back raises
+    NotKnown. A log whose last byte is not a line feed (a half line an earlier version left) gets one first, so the
+    half line never takes the new one with it."""
+    path = log_path(key)
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
     try:
-        for raw in lines:
-            os.write(fd, raw)
-        os.fsync(fd)
+        size = os.fstat(fd).st_size
+        torn = False
+        if size:
+            os.lseek(fd, size - 1, os.SEEK_SET)
+            torn = os.read(fd, 1) != b"\n"
+        left = memoryview((b"\n" if torn else b"") + b"".join(lines))
+        try:
+            while left:
+                n = os.write(fd, left)
+                if n <= 0:                                  # never a loop that does not move
+                    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+                left = left[n:]
+            os.fsync(fd)
+        except OSError as e:
+            try:
+                os.ftruncate(fd, size)
+            except OSError as cut:
+                raise NotKnown(path, e, cut) from e
+            if e.filename is None and e.errno:              # said with the log's path, as every other refusal
+                raise OSError(e.errno, e.strerror, path) from e
+            raise
     finally:
         os.close(fd)
 

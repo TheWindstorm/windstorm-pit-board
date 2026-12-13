@@ -99,6 +99,16 @@ class MapUnread(Exception):
         self.why = why
 
 
+class MapNotSaved(OSError):
+    """P287: the lane map could not be written (any OSError of the write: refused, disk full). `row` is the session's
+    row as this call would have written it, so its lane is known and a hook goes on with it; `had_row`: the map
+    already held the session's row, so only what this call changed in it (last seen, a new name) is lost."""
+
+    def __init__(self, cause, row, had_row):
+        super().__init__(f"the lane map could not be saved ({type(cause).__name__}): {_short(map_path())}")
+        self.cause, self.row, self.had_row = cause, row, had_row
+
+
 def _load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -140,30 +150,49 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     store.ensure_home()
     now = contract.now_ts()
     mark = _config_mark()
-    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+    lock = store.LaneLock(None, timeout=lock_timeout, path=map_lock_path())
+    try:
+        lock.__enter__()
+    except OSError as e:          # P287: the map's lock cannot be made or opened (a home that cannot be written):
+        row, first = _seen(read_map(), session_id, name, reminded, now, mark)  # the lane, from the map as it reads
+        raise MapNotSaved(e, dict(row), not first) from e
+    try:
         m = read_map()
-        row = m.get(session_id)
-        first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
-        if not first:
-            row["last_seen"] = now
-            if name:
-                row["lane_name"] = name
-            if reminded:
-                row["reminded"] = True
-            row.pop("ended", None)
-            if mark:
-                row["claude_config"] = mark
-            else:
-                row.pop("claude_config", None)
-        else:
-            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
-                   "reminded": bool(reminded)}
-            if mark:
-                row["claude_config"] = mark
+        row, first = _seen(m, session_id, name, reminded, now, mark)
+        if first:
             sweep(m)                                      # before the new row is in the map: never judged
         m[session_id] = row
-        store.write_json_atomic(map_path(), m)
+        try:
+            store.write_json_atomic(map_path(), m)
+        except OSError as e:                              # P287: the lane is known; the caller goes on with it
+            raise MapNotSaved(e, dict(row), not first) from e
+    finally:
+        lock.__exit__(None, None, None)
     return dict(row)
+
+
+def _seen(m, session_id, name, reminded, now, mark):
+    """(the session's row as resolve writes it, whether this is its first sight). The map's own row is changed in
+    place; a first sight's row is new."""
+    row = m.get(session_id)
+    first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
+    if not first:
+        row["last_seen"] = now
+        if name:
+            row["lane_name"] = name
+        if reminded:
+            row["reminded"] = True
+        row.pop("ended", None)
+        if mark:
+            row["claude_config"] = mark
+        else:
+            row.pop("claude_config", None)
+    else:
+        row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
+               "reminded": bool(reminded)}
+        if mark:
+            row["claude_config"] = mark
+    return row, first
 
 
 # ---------------------------------------------------------------- P80: an ended session's row does not stay

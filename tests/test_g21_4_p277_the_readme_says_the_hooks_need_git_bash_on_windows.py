@@ -3,7 +3,9 @@
 as written, ends in a parse error, exit 1. Read the same day in Claude Code's hooks documentation, not seen in a
 session: a hook line with no shell set runs in Git Bash on Windows, or in PowerShell when Git Bash isn't installed; and
 there a failing hook before a tool call can stop that call (P278). The README named Python for the hooks and said
-nothing of Git Bash.
+nothing of Git Bash. Seen 2026-12-13 on a stock Windows 11 virtual machine with no Git for Windows (Claude Code 2.1.346,
+a stand-in for the model): every hook line of Pit Board 0.1.5 failed there, and the one before CronCreate stopped that
+call; so the README says it as seen, no longer by the documentation alone.
 
 This test reads the README's install paragraph: on Windows the hooks need Git Bash, which comes with Git for Windows;
 what happens without it, what was seen kept apart from what Claude Code's documentation says; and the one next step.
@@ -37,8 +39,8 @@ def test_G21_4_P277_the_readme_says_the_hooks_need_git_bash_on_windows_and_what_
         faults.append("no one sentence begins 'Without Git Bash'")
     else:
         s = without[0]
-        for words in ("PowerShell (by its documentation)", "(seen in Windows PowerShell 5.1)", "CronCreate",
-                      "ScheduleWakeup", "by the same documentation"):
+        for words in ("PowerShell", "(seen on Windows 11 with Claude Code 2.1.346)", "CronCreate", "ScheduleWakeup",
+                      "records no answer"):
             if words not in s:
                 faults.append(f"the sentence without Git Bash does not say {words!r}: {s!r}")
     step = [s for s in sentences(p) if "https://git-scm.com" in s and "new Claude Code session" in s]

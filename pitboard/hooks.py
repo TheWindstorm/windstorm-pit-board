@@ -296,9 +296,36 @@ def _map_busy(event, more):
                      f"it ran out. {more}"])
 
 
+def _not_saved_line(e, key):
+    """P287: said to the model where a session's row was not in the lane map and could not be put there."""
+    return (f"Pit Board: {e}. This session's lane is {key} all the same, and its asks are kept as always; only "
+            "which session is which lane is not kept yet, and the session's next message tries to save it again.")
+
+
+def _unwritten(e):
+    """P287: why an answer was not recorded when the lane's own files could not be written (a home that cannot be
+    written, a full disk), and its next step."""
+    path = getattr(e, "filename", None)
+    return (f"Pit Board could not write this lane's files ({type(e).__name__}"
+            + (f": {lane._short(path)}" if path else "") + "). Tell the operator so, and that it can be typed again "
+            "once Pit Board's home can be written.")
+
+
+def _not_known(e):
+    """P289: a write to the lane's log failed and the log could not be cut back: the answer may or may not be in it.
+    Never said as not recorded."""
+    return (f"Pit Board could not tell whether it was recorded: a write to this lane's log failed and the log could "
+            f"not be cut back ({e}: {lane._short(e.path)}). Tell the operator so: `pitboard board` shows whether "
+            "it still waits, and if it does it can be typed again once Pit Board's home can be written.")
+
+
 def session_start(inp, cfg):
+    unsaved = None
     try:
         key, name = _lane(inp, refresh=True, reminded=True)
+    except lane.MapNotSaved as e:                         # P287: the lane is known: the reminder all the same
+        unsaved = e
+        key, name = e.row["lane"], e.row.get("lane_name") or e.row["lane"]
     except lane.MapUnread as e:
         return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
                            "lane and shows no reminder. Tell the operator this once, in your next message. "
@@ -312,14 +339,17 @@ def session_start(inp, cfg):
     env = add_env_line(key)
     text, n_open = _reminder(key, name, cfg)
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
-    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}")
+    nosave = "" if unsaved is None else f" map-not-saved {type(unsaved.cause).__name__}" + (
+        " (row kept, last seen not)" if unsaved.had_row else "")
+    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
         what = stablecopy.refresh(store.home(), cfg)
     except Exception as e:  # noqa: BLE001
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
-    return _context("SessionStart", [text])
+    return _context("SessionStart", [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row
+                                              else []))
 
 
 # ---------------------------------------------------------------- G7.2 UserPromptSubmit
@@ -479,6 +509,11 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
                 return lines + [PB_FORMS], "pb refused " + ",".join(logged)
         text = str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".")
         return [f"{said}{text}. {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
+    except store.NotKnown as e:                                             # P289: never "nothing was recorded"
+        return [f'{where}: it is not known whether the operator\'s "{typed}" was recorded: {_not_known(e)}'], \
+            "pb not-known"
+    except OSError as e:                                                    # P287: said, never dropped
+        return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
 
     ok = [a for verb, a in done if verb == "ok"]
     no = [a for verb, a in done if verb == "no"]
@@ -564,9 +599,11 @@ def _not_typed(tag, ids):
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+    unsaved = None
     try:
         row = _row(inp)
-        key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
+    except lane.MapNotSaved as e:                         # P287: the lane is known: an answer is recorded all the same
+        unsaved, row = e, e.row
     except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
         if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
                 or prompt.strip().lower() in BOARD_PROMPTS):
@@ -579,6 +616,7 @@ def user_prompt_submit(inp, cfg):
             raise
         return _map_busy("user-prompt-submit", "So the operator's message was not recorded by Pit Board, and no "
                          "board was shown. Tell the operator so, and ask them to type it again.")
+    key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
     if key is None:
         log("user-prompt-submit", None, "no session id")
         return None
@@ -601,6 +639,9 @@ def user_prompt_submit(inp, cfg):
 
     ctx = _ctx(key, name, sid, cfg)
     lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
+    if unsaved is not None:                 # P287: the map had no row for this session and could not be given one
+        lines.append(_not_saved_line(unsaved, key))
+        did.append(f"map-not-saved {type(unsaved.cause).__name__}")
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         text, n_open = _reminder(key, name, cfg)
         lines.append(text)                  # said in this prompt's one log line
@@ -618,6 +659,7 @@ def user_prompt_submit(inp, cfg):
         lines += pb_lines
         did.append(pb_did)
     unrecorded = ""                         # a typed ok or no that met a busy lane: said, never dropped
+    unwritten = False                       # P287: one whose lane could not be written: said, and no command offered
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
@@ -639,6 +681,14 @@ def user_prompt_submit(inp, cfg):
                 elif e.code == 5 and ids != ["all"]:       # P119: so is one that cannot take the answer
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
+            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
+                lines.append(f"{where}: it is not known whether the operator's ok was recorded: {_not_known(e)}")
+                did.append("not-known ok")
+                picked, state, unwritten = [], None, True
+            except OSError as e:                           # P287: the lane's files could not be written: said
+                lines.append(f"{where}: the operator's ok was not recorded: {_unwritten(e)}")
+                did.append(f"not-recorded ok {type(e).__name__}")
+                picked, state, unwritten = [], None, True
             if picked:                                     # P75: each approved ask by its uid, with its own answer
                 said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
                 lines.append(f"{where}: the operator approved {said}. Carry them out now. "
@@ -668,6 +718,14 @@ def user_prompt_submit(inp, cfg):
                 elif e.code == 5:                          # P119
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
+            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
+                lines.append(f"{where}: it is not known whether the operator's no was recorded: {_not_known(e)}")
+                did.append("not-known no")
+                done_ids, unwritten = [], True
+            except OSError as e:                           # P287: the lane's files could not be written: said
+                lines.append(f"{where}: the operator's no was not recorded: {_unwritten(e)}")
+                did.append(f"not-recorded no {type(e).__name__}")
+                done_ids, unwritten = [], True
             if done_ids:
                 said = ", ".join(cli._label(a, state) for a in asks)
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
@@ -680,8 +738,8 @@ def user_prompt_submit(inp, cfg):
         if not_here or refused:                           # P82, P119: the whole message was refused and said so;
             did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
             open_ids = set()                              # no hint leads to recording a part of it
-        if pb:                                            # P98: the pb line's own note says what to do with it
-            open_ids = set()
+        if pb or unwritten:                               # P98: the pb line's own note says what to do with it;
+            open_ids = set()                              # P287: a command would meet the same unwritable lane
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)
