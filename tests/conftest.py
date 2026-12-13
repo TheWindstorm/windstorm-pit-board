@@ -156,6 +156,91 @@ NO_POSIX_MODES = sys.platform == "win32"
 FOLDER_AS_FILE = "PermissionError" if sys.platform == "win32" else "IsADirectoryError"
 
 
+BACKUP_PRIVILEGES = ("SeBackupPrivilege", "SeRestorePrivilege")
+
+
+def _token_api():
+    """advapi32 and kernel32 by ctypes, typed for a 64-bit handle (Windows only)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class LUID(ctypes.Structure):
+        _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+    class LUID_AND_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Luid", LUID), ("Attributes", wintypes.DWORD)]
+
+    class ONE_PRIVILEGE(ctypes.Structure):
+        _fields_ = [("PrivilegeCount", wintypes.DWORD), ("Privileges", LUID_AND_ATTRIBUTES * 1)]
+
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(LUID)]
+    adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                        ctypes.POINTER(wintypes.DWORD)]
+    adv.AdjustTokenPrivileges.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.c_void_p, wintypes.DWORD,
+                                          ctypes.c_void_p, ctypes.c_void_p]
+    return ctypes, wintypes, adv, k32, LUID, LUID_AND_ATTRIBUTES, ONE_PRIVILEGE
+
+
+def _own_token(access):
+    ctypes, wintypes, adv, k32 = _token_api()[:4]
+    h = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), access, ctypes.byref(h)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return h
+
+
+def _luid(name):
+    ctypes, _, adv, _, LUID = _token_api()[:5]
+    luid = LUID()
+    if not adv.LookupPrivilegeValueW(None, name, ctypes.byref(luid)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return luid.LowPart, luid.HighPart
+
+
+def token_privileges(names=BACKUP_PRIVILEGES):
+    """This process's own token, read in this process (GetTokenInformation, TokenPrivileges): for each name True
+    (present and enabled), False (present, disabled) or None (not in the token). OSError when it cannot be read."""
+    ctypes, wintypes, adv, k32, _, LUID_AND_ATTRIBUTES, _ = _token_api()
+    h = _own_token(0x0008)                                # TOKEN_QUERY
+    try:
+        need = wintypes.DWORD()
+        adv.GetTokenInformation(h, 3, None, 0, ctypes.byref(need))       # 3: TokenPrivileges; the size first
+        buf = ctypes.create_string_buffer(need.value)
+        if not adv.GetTokenInformation(h, 3, buf, need, ctypes.byref(need)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        count = ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0]
+        rows = ctypes.cast(ctypes.addressof(buf) + ctypes.sizeof(wintypes.DWORD), ctypes.POINTER(LUID_AND_ATTRIBUTES))
+        held = {(rows[i].Luid.LowPart, rows[i].Luid.HighPart): bool(rows[i].Attributes & 0x2)   # SE_PRIVILEGE_ENABLED
+                for i in range(count)}
+    finally:
+        k32.CloseHandle(h)
+    return {name: held.get(_luid(name)) for name in names}
+
+
+def set_token_privilege(name, enabled):
+    """One privilege of this process's own token turned on or off (AdjustTokenPrivileges). OSError when the call
+    fails, and when it returns true but did not assign it (ERROR_NOT_ALL_ASSIGNED, 1300)."""
+    ctypes, _, adv, k32, LUID, LUID_AND_ATTRIBUTES, ONE_PRIVILEGE = _token_api()
+    lo, hi = _luid(name)
+    one = ONE_PRIVILEGE(1, (LUID_AND_ATTRIBUTES * 1)(LUID_AND_ATTRIBUTES(LUID(lo, hi), 0x2 if enabled else 0)))
+    h = _own_token(0x0020 | 0x0008)                       # TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
+    try:
+        ctypes.set_last_error(0)
+        ok = adv.AdjustTokenPrivileges(h, False, ctypes.byref(one), 0, None, None)
+        err = ctypes.get_last_error()
+    finally:
+        k32.CloseHandle(h)
+    if not ok:
+        raise ctypes.WinError(err)
+    if err == 1300:
+        raise OSError(f"{name}: AdjustTokenPrivileges did not assign it (ERROR_NOT_ALL_ASSIGNED)")
+
+
 class WinWorld:
     """Windows' own failures of a read, for the worlds a test makes on Linux and macOS by chmod (measured on a Windows 11
     seat, 2026-12-13). Each is an access-list entry that denies the running account (as whoami names it) one right, on a
@@ -167,6 +252,7 @@ class WinWorld:
         self.top = os.path.realpath(top)
         self.who = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
         self.back = []                                    # what to undo, the last made first
+        self.backup_was = None                            # the backup privileges as read before without_backup
         self.before = {}                                  # each denied path's access list before its first deny
 
     def _path(self, path):
@@ -226,15 +312,75 @@ class WinWorld:
             lines.append(f"drive {drive}: file system {fs.value if ok else 'not read'}")
         except Exception as e:  # noqa: BLE001 - the read is said whatever part of it fails
             lines.append(f"drive {drive}: file system not read ({type(e).__name__})")
+        try:
+            lines.append(f"this process's token, read in it: {token_privileges()}")
+        except OSError as e:
+            lines.append(f"this process's token could not be read ({e})")
         r = subprocess.run(["whoami", "/priv"], capture_output=True, text=True)
         lines.append(f"whoami /priv (exit {r.returncode}):\n{(r.stdout + r.stderr).strip()}")
         return "\n".join(lines)
 
+    def without_backup(self):
+        """While this test's worlds stand, SeBackupPrivilege and SeRestorePrivilege are off in this process's own
+        token, where a read in this process finds one enabled; elsewhere nothing changes. Nothing else is touched: no
+        other privilege, no account, nothing machine-wide.
+        Why: an open with backup semantics passes any access list while the backup privilege is enabled, and os.lstat
+        and a folder's listing open that way (read on GitHub's Windows runner, 2026-12-13: both enabled there, the
+        deny entries in place, and the world not made). An elevated administrator's token has these privileges
+        present but disabled by default, and a UAC-filtered or standard token has none (a Windows 11 seat's standard
+        account, the same day: none, and every world made). With them off, the runner has what a person's own account
+        has. The worlds themselves are the same either way.
+        Each change is read back in this process; a state that cannot be read is a world not made. The take-back
+        sets each privilege to the state it was read to have before, and reads it again; a privilege that cannot be
+        put back stops this process's run (every later test in it would be suspect)."""
+        if self.backup_was is not None:
+            return                                        # already off for this test
+        try:
+            was = token_privileges()
+        except OSError as e:
+            pytest.fail(f"world not made: this process's privileges could not be read ({e})")
+        on = [name for name, state in was.items() if state]
+        if not on:
+            return
+        self.backup_was = was
+        self.back.append(self._backup_back)               # taken back last: after the worlds made under it
+        for name in on:
+            try:
+                set_token_privilege(name, False)
+            except OSError as e:
+                pytest.fail(f"world not made: {name} could not be turned off in this process ({e})")
+        try:
+            now = token_privileges()
+        except OSError as e:
+            pytest.fail(f"world not made: this process's privileges could not be read again ({e})")
+        if any(now[name] for name in on):
+            pytest.fail(f"world not made: the backup privileges are still on in this process: {now}")
+
+    def _backup_back(self):
+        was, self.backup_was = self.backup_was, None
+        bad = []
+        for name, state in was.items():
+            if state is not None:
+                try:
+                    set_token_privilege(name, state)
+                except OSError as e:
+                    bad.append(f"{name}: {e}")
+        try:
+            now = token_privileges()
+            bad += [f"{name}: {now[name]} now, {was[name]} before" for name in was if now[name] != was[name]]
+        except OSError as e:
+            bad.append(f"the token could not be read again ({e})")
+        if bad:
+            pytest.exit("a privilege of this process could not be put back as it was; every later test in this "
+                        "process is suspect: " + "; ".join(bad), returncode=3)
+
     def shut_folder(self, path):
         """POSIX: a folder with no read bit (chmod 300, or 000 where only its listing is read). Windows: a deny of RD
         (list folder) on it. It stops os.listdir and os.scandir there, and nothing else: Windows lets every account
-        pass through a folder, so a file in it is still read by name (for that, shut_file or hide_file)."""
+        pass through a folder, so a file in it is still read by name (for that, shut_file or hide_file). Made
+        without_backup: a listing passes any access list while the backup privilege is on."""
         path = self._path(path)
+        self.without_backup()
         self._deny(path, "RD")
         self.back.append(lambda: self._take_back([path], lambda: os.listdir(path)))
         self._made("a folder that cannot be listed", path, lambda: os.listdir(path))
@@ -251,9 +397,11 @@ class WinWorld:
     def hide_file(self, path):
         """POSIX: a file in a folder at mode 000 or 600, looked at by name (os.stat, os.lstat). Windows: a deny of RA
         (read attributes) on the file and of RD on its folder; stat and lstat raise PermissionError, exists() says
-        False. One take-back: the folder first, then the file (the other order is refused while the folder denies)."""
+        False. One take-back: the folder first, then the file (the other order is refused while the folder denies).
+        Made without_backup: os.lstat opens with backup semantics, which pass any access list while that is on."""
         path = self._path(path)
         folder = os.path.dirname(path)
+        self.without_backup()
         self._deny(path, "RA")
         self.back.append(lambda: self._take_back([path], lambda: os.lstat(path)))
         self._deny(folder, "RD")
@@ -301,6 +449,8 @@ class WinWorld:
         while self.back:
             try:
                 self.back.pop()()
+            except pytest.exit.Exception:                 # a privilege not put back: this process's run stops
+                raise
             except Exception as e:  # noqa: BLE001 - every take-back is tried; each failure is named below
                 errors.append(f"{type(e).__name__}: {e}")
         if errors:
