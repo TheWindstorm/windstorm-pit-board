@@ -60,7 +60,7 @@ def test_G2_3_lock_waits_then_lane_busy():
     assert s.LOCK_WAIT_COMMAND == 3.0 and s.LOCK_WAIT_HOOK == 1.0
 
 
-def test_G2_4_append_writes_lines_mode_600():
+def test_G2_4_append_writes_the_lines_byte_for_byte():
     """The lines, byte for byte. Their file's mode is its own test (P267)."""
     written, _ = s.append("api", asked_builder())
     raw = open(s.log_path("api"), "rb").read()
@@ -68,7 +68,7 @@ def test_G2_4_append_writes_lines_mode_600():
 
 
 @NOT_ON_WINDOWS_MODE
-def test_G2_4_append_writes_lines_mode_600_mode():
+def test_G2_4_append_writes_lines_mode_600():
     s.append("api", asked_builder())
     assert stat.S_IMODE(os.stat(s.log_path("api")).st_mode) == 0o600
 
