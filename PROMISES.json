@@ -3572,6 +3572,30 @@
    "test": "test_G18_3_P286_a_plan_never_says_a_thing_is_done",
    "proven": "",
    "issue": 445
+  },
+  {
+   "id": "P287",
+   "codon": "G3.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-13 on a Windows 11 laptop of ours (Python 3.13), on the release head's code, in a made home: while a second program read lanes.json in a loop (a plain open and read), 51 of 200 session starts of new sessions wrote no row in lanes.json and gave no reminder; the hook's output was empty, and only Pit Board's log said \"error PermissionError\". Tried 2026-12-13 on Linux on the release head and on 0.1.5, with a stand-in that refuses the move of lanes.json into place, and again with a stand-in that says the disk is full (not seen on a person's machine): (a) a session start by compaction or by resume, where the lane map already holds the session's row, gives nothing, and the next prompt gives no reminder either, because the row says the reminder was given; after a compaction the open asks are gone from the agent's view, and only a save of when the session was last seen had failed; (b) a new session of a lane with an open ask, the map refused at its start and at its first prompt: the operator's typed \"ok A1\" gives nothing, and A1 stays open, neither recorded nor said. Read in the code: the session start catches only a map that could not be read and a busy map; any other error is caught by the hook's last catch, logged, and the hook says nothing. LOSES: an operator's answer is lost in silence.",
+   "promise": "Whatever the error, and on every system: a session start whose lane is known, or can be worked out, still gives its reminder when the lane map could not be saved; where the session's row is already in the map, only the time it was last seen is lost, and the hook goes on. An operator's typed ok, no or pb line is either recorded, or said not recorded with its next step. Nothing is silent. Tests, each seen red first, each with the move refused and with a full disk: a session start by compaction and by resume with the row in the map; a new session's start; and a new session of a lane with an open ask whose map is refused at its start and at its first prompt, where the operator types ok.",
+   "test": "test_G3_4_P287_a_lane_map_that_could_not_be_saved_is_never_silent",
+   "proven": "",
+   "issue": 446
+  },
+  {
+   "id": "P288",
+   "codon": "G2.6",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-13 on a Windows 11 laptop of ours (Python 3.13), on the release head's code, in a made home, while a second program read the files in a loop (a plain open and read): 67 of 200 `pitboard add` runs recorded the ask, then said \"writing the lane's state file failed: PermissionError\" (every ask was in the lane's log and on the list, none twice); 15 of 30 `pitboard uninstall --apply` runs kept the status line setting and said it \"could not be written (PermissionError)\". With `pitboard status` as the reader in place of the plain read (682 runs), 0 of 400 session starts and adds failed. Windows refuses a move onto a file another program holds open (Access is denied). Read in the code: every whole-or-nothing write moves into place once, with no second try: leave.py:325 (write_atomic), cli.py:875 (the kept status line segment), page.py:162 (the asks page), stablecopy.py:75 and the loop at stablecopy.py:200 (the stable copy). The log's turn-over renames at hooks.py:140-141 meet the same refusal. Said, nothing lost.",
+   "promise": "On Windows only, a move into place that Windows refuses with error 5 (access denied) or 32 (file in use) is tried again, and no other error is: for well under a second in a hook or the status line, and up to 5 seconds in a command a person typed. A retry made while one of Pit Board's locks is held lasts less than the time a hook waits for that lock (1 second), so that a hook is never kept from the lock by it. After the last try the words say the file could not be saved, never that another program holds it. A file with the read-only mark keeps its own words. Each place named in seen is covered. On Windows, a test holds a file open for less than the limit and sees the write land, then for longer than the limit and reads the words; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 447
   }
  ],
  "declined": [
