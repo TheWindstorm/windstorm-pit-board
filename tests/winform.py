@@ -69,15 +69,29 @@ def said(cmds, no_cmd_line=None):
     return "\n".join([PS_LABEL, p, BOTH_LABEL, c])
 
 
-def said_without(cmds, name):
+# P270's cure (ruled 2026-12-13): a step said through a child cmd (cmd /c "set ...") has quotes inside its outer pair,
+# so the window's own Command Prompt reads each quoted word and the home bare: an & there cuts the line, a ^ is taken
+# out. Where a word or the home holds one, Command Prompt gets no line, as for % or ". A plain line keeps them whole.
+CHILD_CUTS = "&^"
+
+
+def _child_has_no_line(quoted):
+    return any(ch in w for w in quoted for ch in '%"' + CHILD_CUTS)
+
+
+def said_without(cmds, name, no_cmd_line=None):
     """P169 (ruled 2026-12-08): the step for these commands run without the variable `name`, the window keeping its
     own value: PowerShell keeps it, removes it for the chain and puts it back in a finally block; Command Prompt sets
-    it to nothing in a child cmd; Git Bash runs each command but pushd or cd under env -u. Each shell on its own line."""
+    it to nothing in a child cmd; Git Bash runs each command but pushd or cd under env -u. Each shell on its own line;
+    Command Prompt none where a word holds %, ", & or ^ (P270's cure)."""
     cmds = [[str(w) for w in c] for c in cmds]
     p = (f"$pitboardKept = $env:{name}; try {{ Remove-Item Env:{name}; {ps_chained([ps(c) for c in cmds])} }} "
          f"finally {{ $env:{name} = $pitboardKept }}")
     c = f'cmd /c "set {name}=& ' + " && ".join(cmd(x) for x in cmds) + '"'
     b = " && ".join(bash(x) if x[0] in ("pushd", "cd") else bash(["env", "-u", name] + x) for x in cmds)
+    if _child_has_no_line([w for x in cmds for i, w in enumerate(x) if not bare(i, w)]):
+        assert no_cmd_line, "a word holds a character the child cmd cannot carry: hand the sentence said instead"
+        return "\n".join([PS_LABEL, p, BASH_LABEL, b, no_cmd_line])
     return "\n".join([PS_LABEL, p, CMD_LABEL, c, BASH_LABEL, b])
 
 
@@ -86,7 +100,7 @@ def said_for_home(cmds, home, no_cmd_line=None):
     window holds, the window keeping its own value: PowerShell keeps it, sets it for the chain and puts it back in a
     finally block; Command Prompt sets it in a child cmd (set "NAME=value" quoted whole); Git Bash gives it to each
     command but pushd or cd by env NAME=value. Each shell on its own line; Command Prompt none where a word or the home
-    holds % or "."""
+    holds %, ", & or ^ (P270's cure)."""
     cmds = [[str(w) for w in c] for c in cmds]
     value = "'" + re.sub("(['‘’‚‛])", r"\1\1", home) + "'"
     p = (f"$pitboardHomeKept = $env:PITBOARD_HOME; try {{ $env:PITBOARD_HOME = {value}; "
@@ -94,8 +108,8 @@ def said_for_home(cmds, home, no_cmd_line=None):
     c = f'cmd /c "set "PITBOARD_HOME={home}"&& ' + " && ".join(cmd(x) for x in cmds) + '"'
     b = " && ".join(bash(x) if x[0] in ("pushd", "cd") else bash(["env", f"PITBOARD_HOME={home}"] + x) for x in cmds)
     quoted = [w for x in cmds for i, w in enumerate(x) if not bare(i, w)] + [home]
-    if any("%" in w or '"' in w for w in quoted):
-        assert no_cmd_line, "a word holds % or \": hand the sentence Command Prompt gets instead of a line"
+    if _child_has_no_line(quoted):
+        assert no_cmd_line, "a word holds a character the child cmd cannot carry: hand the sentence said instead"
         return "\n".join([PS_LABEL, p, BASH_LABEL, b, no_cmd_line])
     return "\n".join([PS_LABEL, p, CMD_LABEL, c, BASH_LABEL, b])
 

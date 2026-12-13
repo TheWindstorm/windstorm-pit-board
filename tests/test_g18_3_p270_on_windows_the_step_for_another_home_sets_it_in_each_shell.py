@@ -59,6 +59,46 @@ def test_G18_3_P270_the_step_for_another_home_sets_pitboard_home_in_each_shells_
             assert said.endswith(line), said                                             # the block hands the line
 
 
+# P270's cure (ruled 2026-12-13, after a real cmd.exe cut "D:\R&D\pb" at the & and read "D:\R^D\pb" as
+# "D:\RD\pb"): the sentence said where a child form cannot carry a character, naming that character.
+NO_CMD = {"&": "Command Prompt gets no line here: it would cut the line at the & in this path. Run it in PowerShell, "
+               "as above.",
+          "^": "Command Prompt gets no line here: it would take out the ^ in this path. Run it in PowerShell, as above.",
+          "&^": "Command Prompt gets no line here: it would cut the line at the & and take out the ^ in this path. Run "
+                "it in PowerShell, as above."}
+
+
+@pytest.mark.parametrize("chars", list(NO_CMD), ids=["ampersand", "caret", "both"])
+def test_G18_3_P270_a_home_holding_an_ampersand_or_a_caret_gets_no_command_prompt_line_and_the_words_name_it(
+        win, monkeypatch, chars):
+    """The step for another home whose folder holds & or ^: PowerShell and Git Bash as before, Command Prompt no
+    line (its child form would be cut or changed by the window's own cmd), and the sentence names the character."""
+    monkeypatch.setenv("PITBOARD_HOME", str(win / "a-third-home"))
+    h = _home(win / f"R{chars}D" / "pb", True)
+    with _nt(monkeypatch):
+        lines, tell, line = _step(h)
+    cmds = [[sys.executable, "-I", str(h / "pitboard" / "launch.py"), "uninstall", "--apply"]]
+    assert line == W.said_for_home(cmds, str(h), NO_CMD[chars]), line
+    assert list(forms(line)) == [W.PS_LABEL, W.BASH_LABEL] and "cmd /c" not in line, line
+    assert line.split("\n")[-1] == NO_CMD[chars] and "\n".join(tell).endswith(line), tell
+
+
+@pytest.mark.parametrize("chars", list(NO_CMD), ids=["ampersand", "caret", "both"])
+def test_G18_3_P270_a_step_run_without_a_variable_whose_word_holds_an_ampersand_or_a_caret_gets_no_command_prompt_line(
+        chars):
+    """P169's child form (cmd /c "set NAME=& ...") has the same quotes inside quotes: a folder holding & or ^ gets
+    no Command Prompt line there either. The same words in a plain line (no child) keep their Command Prompt line:
+    inside one pair of quotes the window's cmd takes & and ^ as they are."""
+    folder = f"C:\\Users\\x\\R{chars}D"
+    cmds = [["pushd", folder], ["C:\\Users\\x\\.local\\bin\\claude.exe", "plugin", "uninstall",
+                                 "windstorm-pit-board@thewindstorm", "--scope", "project"]]
+    got = L.Steps(cmds, clear="CLAUDE_CONFIG_DIR")
+    assert got == W.said_without(cmds, "CLAUDE_CONFIG_DIR", NO_CMD[chars]), got
+    assert "cmd /c" not in got and got.split("\n")[-1] == NO_CMD[chars], got
+    plain = L.Steps(cmds)
+    assert plain == W.said(cmds) and (W.CMD_LABEL in plain or W.BOTH_LABEL in plain), plain
+
+
 @pytest.mark.skipif(os.name == "nt", reason="off Windows only: on Windows the step is the one the tests here read")
 def test_G18_3_P270_off_windows_the_step_is_as_it_was(tmp_path, monkeypatch):
     home = tmp_path / "home"
@@ -72,19 +112,22 @@ def test_G18_3_P270_off_windows_the_step_is_as_it_was(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the forms are read on "
                     "every system above")
+@pytest.mark.parametrize("folder", ["home A", "R&D A"], ids=["plain", "ampersand"])
 @pytest.mark.parametrize("shell", ["powershell", "cmd", "bash"])
-def test_G18_3_P270_on_windows_each_form_run_in_its_own_shell_takes_off_the_home_it_names(tmp_path, monkeypatch, shell):
+def test_G18_3_P270_on_windows_each_form_run_in_its_own_shell_takes_off_the_home_it_names(tmp_path, monkeypatch, shell,
+                                                                                         folder):
     """Two homes set up for real, each on an account of its own (two homes on one account are one status line chain,
     and uninstall follows a wrapper into the home it leads to: P133). The step is made for home A while this process
     names neither; its form for the shell is run in that shell, in a window of A's account whose PITBOARD_HOME is
     home B. A is taken off, B is still there, and the window's PITBOARD_HOME is B again after the line (PowerShell's
-    finally; Command Prompt's child; Git Bash's env)."""
+    finally; Command Prompt's child; Git Bash's env). Once more with home A in a folder holding &: PowerShell and Git
+    Bash take it off as before; Command Prompt gets the sentence and no line, so nothing is run in it (P270's cure)."""
     exe = _shells()[shell]
     assert exe, f"{shell} is not on this Windows; the promise names it, so this line was not run in it"
     user, user_b = tmp_path / "user", tmp_path / "user B"
     user.mkdir()
     user_b.mkdir()
-    a, b = tmp_path / "home A" / "pb", tmp_path / "home B" / "pb"
+    a, b = tmp_path / folder / "pb", tmp_path / "home B" / "pb"
     for pb, u in ((a, user), (b, user_b)):
         r = subprocess.run([sys.executable, "-I", LAUNCH, "setup", "--minimal", "--apply"], env=_env(u, pb),
                            cwd=str(tmp_path), capture_output=True, timeout=120)
@@ -94,6 +137,10 @@ def test_G18_3_P270_on_windows_each_form_run_in_its_own_shell_takes_off_the_home
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "a third home"))      # this process names neither A nor B
     lines, tell, line = _step(a)
     assert WORDS not in "\n".join(tell), tell
+    if "&" in folder and shell == "cmd":
+        got = forms(line)
+        assert W.CMD_LABEL not in got and W.BOTH_LABEL not in got and line.split("\n")[-1] == NO_CMD["&"], line
+        return
     form = _form_for(shell, forms(line))
     assert form and len(form) == 1, line
     show = {"powershell": "echo \"window: $env:PITBOARD_HOME\"", "cmd": "echo window: %PITBOARD_HOME%",

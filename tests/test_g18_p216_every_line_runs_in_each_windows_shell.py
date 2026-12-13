@@ -216,7 +216,7 @@ def _form_for(shell, got):
     if shell == "cmd":
         return got.get(BOTH_LABEL) or got.get(CMD_LABEL)
     lines = got.get(BOTH_LABEL) or got.get(BASH_LABEL)
-    return [x for x in lines if x != L.NO_CMD_LINE] if lines else lines
+    return [x for x in lines if not x.startswith(L.NO_CMD_HEAD)] if lines else lines
 
 
 def _run_in(shell, exe, lines, env, cwd):
