@@ -1042,18 +1042,48 @@ def cmd_status(args, stdin=None):
     return out
 
 
+def _home_unread(h, theirs, unread, named, setup_mod):
+    """P283: setup's stop where the read of its home could not read a folder there. That folder is never said to be
+    not Pit Board's and nothing is to be moved out of it; the one next step fits the cause, and a path this system
+    cannot hold gets W-SEGMENT's words, which name the character."""
+    from . import leave
+    first, e = unread[0]
+    where = h if first == "." else os.path.join(h, *first.split("/"))
+    odd = setup_mod.windows_odd(h) if sys.platform == "win32" else None
+    if odd is not None:
+        raise Fail(6, f"pitboard: setup: {setup_mod.odd_words(h, odd)}")
+    if first == "." and isinstance(e, NotADirectoryError):
+        cause = "it is a file, not a folder"
+        step = ("Set PITBOARD_HOME to a new, empty folder" if named
+                else "Rename that file, so that setup can make its folder there")
+    elif isinstance(e, PermissionError):
+        cause, step = setup_mod.why(e), "Make that folder readable by this user"
+    else:
+        cause, step = setup_mod.why(e), "Put that right"
+    if theirs:
+        step += ", and move what is not Pit Board's out of that home"
+    raise Fail(6, "pitboard: setup: stopped: Pit Board could not read its home.\n"
+                  f"  could not read: {leave.unread_text(h, unread)}\n"
+                  + (f"  not Pit Board's: {leave.foreign_text(theirs)}\n" if theirs else "")
+                  + f"  home: {leave._short(h)}\nNothing changed.",
+               tell=[setup_mod.told(f"changed nothing: it could not read {leave.path_in(where)} ({cause})", step)])
+
+
 def cmd_setup(args):
     """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only. On Windows the status
     line wrapper is statusline.py, run by one line both of Windows' shells read alike (W-SEGMENT; P180's stop lifted)."""
     from . import leave, setup as setup_mod
     if not (args.folder and args.undo):                       # P40: a home for Pit Board alone, before any write
         h = store.home()
+        named = (bool(os.environ.get("PITBOARD_HOME"))        # P132: the next step fits the home that was refused,
+                 and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
+        # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
+        theirs, unread = ([], []) if leave.is_home_folder(h) else leave.home_read(h)
+        if unread:                                            # P283: what could not be read is never "not ours"
+            _home_unread(h, theirs, unread, named, setup_mod)
         why = "it is your home folder" if leave.is_home_folder(h) else (
-            "it holds things that are not Pit Board's: " + leave.foreign_text(leave.foreign(h)) if leave.foreign(h) else "")
+            "it holds things that are not Pit Board's: " + leave.foreign_text(theirs) if theirs else "")
         if why:                                               # short lines: the reason is never cut off
-            named = (bool(os.environ.get("PITBOARD_HOME"))    # P132: the next step fits the home that was refused,
-                     and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
-            # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
             said = (f"Pit Board's setup changed nothing: its home, {leave.path_in(h)}, "
                     "is not a folder for Pit Board alone")
             if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
@@ -1074,7 +1104,7 @@ def cmd_setup(args):
                           f"  where: {leave._short(rec)}\n  why: {fault}\n"   # short lines: none is cut
                           "Setup makes no change it cannot record. Nothing changed.",
                       tell=[setup_mod.told(f"changed nothing: its own record of what it changed, {leave.path_in(rec)}, "
-                                           "cannot be read", "Move that file out of Pit Board's home (do not delete it)")])
+                                           "cannot be read", leave.record_step(store.home()))])     # P283
     if args.folder:
         return _setup_folder(args)
     if args.undo:
@@ -1267,9 +1297,9 @@ def cmd_page(args):
                                             + ["  " + e.where, "Pit Board writes nothing there."])),
                   data=dict(data, written=False), code=1)
         out.raw = True
-        out.tell = [contract.shown(f"Pit Board's page of every lane's open asks was not written: {e.what} "
-                                   f"({leave.path_in(e.where)}), and Pit Board writes nothing there. Move it "
-                                   f"somewhere else, then run:\n{_own_line('page')}")]    # P20
+        out.tell = [f"Pit Board's page of every lane's open asks was not written: {contract.shown(e.what)} "   # P284:
+                    f"({leave.path_in(e.where)}), and Pit Board writes nothing there. Move it "  # what came from outside
+                    f"somewhere else, then run:\n{_own_line('page')}"]    # P20  # is shown before the marks go in
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()

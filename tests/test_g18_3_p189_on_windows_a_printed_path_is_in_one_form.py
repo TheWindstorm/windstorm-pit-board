@@ -72,6 +72,23 @@ def test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_f
     assert "Pit Board's home here: ~\\pb015-home (set by PITBOARD_HOME)" in said, said
 
 
+def test_G18_3_P189_a_name_inside_one_of_pit_boards_folders_is_said_in_the_one_form(windows):
+    """Read 2026-12-13 in the code, beside GitHub's Windows runners' P121 test: the kept line names its folder
+    ~\\...\\state and the person's entry in it as state/persons-own. The names the home's read gives keep "/" (other code compares them); the
+    separator is turned where the line is said."""
+    rc, said = run("setup", "--minimal", "--apply")
+    assert rc == 0, said
+    pb = windows / "pb015-home"
+    (pb / "state").mkdir(exist_ok=True)
+    (pb / "state" / "persons-own").write_text("mine\n")
+    assert leave.foreign(str(pb)) == ["state/persons-own"]
+    assert leave.foreign_text(leave.foreign(str(pb))) == "state\\persons-own"
+    rc, said = run("uninstall")
+    named = [ln for ln in said.splitlines() if "persons-own" in ln]
+    assert named and [ln for ln in named if "/" in ln] == [], said
+    assert any("state\\persons-own" in ln for ln in named), named
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="a home given with forward slashes on Windows itself: the Windows leg")
 def test_G18_3_P189_on_windows_itself_a_home_given_with_forward_slashes_is_shown_in_one_form(tmp_path, monkeypatch):
     home = tmp_path / "home"

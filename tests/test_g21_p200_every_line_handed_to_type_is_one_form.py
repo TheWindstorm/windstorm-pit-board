@@ -306,6 +306,7 @@ def test_G21_P200_on_windows_setups_word_after_a_setting_it_could_not_read_back_
     monkeypatch.setattr(cli, "_make_home", lambda s: None)
     monkeypatch.setattr(cli, "_own_eyes", lambda *a: False)
     monkeypatch.setattr(L, "foreign", lambda h: [])
+    monkeypatch.setattr(L, "home_read", lambda h: ([], []))         # P283: setup reads its home here
     args = types.SimpleNamespace(folder=None, undo=False, minimal=True, apply=True)
     with _nt(monkeypatch):
         with pytest.raises(cli.Fail) as e:

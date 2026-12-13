@@ -408,16 +408,27 @@ def speaker_text(word):
         ""])
 
 
+def windows_odd(path):
+    """W-SEGMENT: the first character of `path` that neither of Windows' shells passes whole inside double quotes, or
+    None. P283: a double quote is also one that no Windows name can hold."""
+    return next((c for c in path if c in '"$`' or ord(c) < 32), None)
+
+
+def odd_words(home, odd):
+    """W-SEGMENT's refusal of such a home, in one place (P283: setup's read of its home says the same)."""
+    return (f"the path of Pit Board's home holds a character this version cannot write in the status line setting on "
+            f"Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+
+
 def windows_setting(home, word=None, seen=None):
     """W-SEGMENT: (the status line setting on Windows, the python word). P217: the .cmd's path as one bare word where
     cmd.exe runs and the path can be named so; else `<python> -I "<home>/statusline.py"`, refused before any write
     when the wrapper's path holds a character neither shell passes whole inside double quotes. seen: python_on_path's
     answer when the caller has it already (P210: asked once per plan)."""
     wpath = wrapper_path(home)
-    odd = next((c for c in wpath if c in '"$`' or ord(c) < 32), None)
+    odd = windows_odd(wpath)
     if odd is not None:
-        raise ValueError(f"the path of Pit Board's home holds a character this version cannot write in the status "
-                         f"line setting on Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+        raise ValueError(odd_words(home, odd))
     word = word or python_word(probe=(lambda: seen) if seen else None)
     sw = speaker_word(home)[0] if CMD_RUNS else None
     if sw:

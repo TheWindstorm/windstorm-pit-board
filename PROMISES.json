@@ -3532,7 +3532,8 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-13 on Linux, in a made home, `setup --minimal`: with Pit Board's home there and closed to the person (mode 000, as a home made by an earlier run as root would look), setup refused with \"it holds things that are not Pit Board's: . (could not be read: PermissionError)\", told the person to move what is not Pit Board's out of that folder, and to set PITBOARD_HOME to a new, empty folder. With only its state folder closed, the same words named \"state (could not be read: PermissionError)\"; a person who follows them moves Pit Board's own state out of its home. Seen 2026-12-13 on GitHub's Windows runners (run 49119682035, Python 3.9 and 3.13): a home whose path holds a double quote, which a Windows name cannot hold, got the same refusal with \". (could not be read: OSError)\", and the refusal that names that character was never reached. Read 2026-12-13 in the code: the home's read puts a path it could not read in the same list as a path that is not Pit Board's, and setup reads the whole list as not Pit Board's; the same lines are in 0.1.5. Read, not tried: uninstall's words about deleting the asks (\"it holds ..., which Pit Board did not make\", \"... is there too, and is not Pit Board's\") come from the same list, and where setup's record cannot be read, for any reason, setup and uninstall tell the person to move that file out of Pit Board's home, a folder they may not be able to open. FALSE: a path that could not be read is said to be not Pit Board's, and the step moves Pit Board's own files.",
    "promise": "Where setup cannot read Pit Board's home or a folder in it, it says which path could not be read and why, never that something in it is not Pit Board's, and never to move anything out. Its one next step fits the cause: for a closed folder, that it must be readable by this user; for a path this system cannot hold, the character, in the words of the refusal that names it. A path that is truly not Pit Board's is still named as such beside it, each for what it is. Uninstall's lines read from the same list are held to the same, and so is the step for a setup record that could not be read: neither tells the person to move a file out of a folder they cannot open. A path that could not be read still keeps everything in it: nothing there is deleted. Tests, each seen red first: the whole home closed; one of Pit Board's own folders closed; one closed with a file that is truly not Pit Board's beside it; a home path that is a file; and, on the Windows legs, a home whose path holds a double quote.",
-   "test": "",
+   "test": "test_G18_1_P283_a_home_closed_to_this_user_is_said_as_could_not_be_read_and_its_step_works",
+   "test_on": {"win32": "test_G18_1_P283_on_windows_a_home_whose_path_holds_a_double_quote_names_the_character"},
    "proven": "",
    "issue": 442
   },
@@ -3544,7 +3545,7 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-13 on Linux, in a made home with one ask and a folder standing at views/asks.html: `pitboard page` refused, and the line for the person read \"(U+FFFD ~/.pitboard/views/asks.html U+FFFD)\", a replacement character on each side of the path. Seen the same day on GitHub's Windows runners (run 49119682035) in that refusal's test. Read 2026-12-13 in the code: the refusal passes its finished line, with the marks that keep a path whole already in it, through the showing of control characters, and those marks are control characters. Read by a script over the code, not tried: no other line a person is told is made that way; the other roads take the marks out first. No kind by itself: P28 promises that path whole, and this line breaks it.",
    "promise": "In `pitboard page`'s refusal, as in every line Pit Board tells a person, a path is printed whole and with nothing added around it. The parts of such a line that come from outside (a reason, a name read from the system) are made safe before the marks that keep a path whole go in; a finished line that holds those marks is never passed through the showing of control characters, and that showing never lets the mark's own character through, so that a person's own text cannot carry it. Tests, each seen red first: this refusal on every system, and one over every place that makes a line for the person: none passes a finished line holding path marks through that showing.",
-   "test": "",
+   "test": "test_G6_3_P284_the_pages_refusal_says_its_path_whole_with_nothing_around_it",
    "proven": "",
    "issue": 443
   },
@@ -3559,6 +3560,18 @@
    "test": "",
    "proven": "",
    "issue": 444
+  },
+  {
+   "id": "P286",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-13 on Linux, in a made home with a file in Pit Board's home that is not Pit Board's: `pitboard uninstall` without --apply printed its plan, its rows saying \"would go\" or \"kept\", and closed with \"Pit Board is off this computer. What it left in ~/.pitboard, and why, is named above; it is yours, to keep or delete after you look at it.\" above \"Nothing changed. Run again with --apply to do it.\" With an install Claude Code still lists beside that file, the plan closed with \"Pit Board's own files are removed from this account's home, ...\" in the same place. Read 2026-12-13 in the code: that sentence is chosen by what is left, never by --apply; the same lines are in 0.1.3, 0.1.4 and 0.1.5. A person or an agent that stops reading at it believes Pit Board is gone. FALSE: a plan says a thing is done.",
+   "promise": "`pitboard uninstall` without --apply is a plan, and no line of it says a thing is done. Its closing sentence says what --apply will do (\"With --apply, Pit Board goes off this computer. What it leaves in ..., and why, is named above\"), and where an install Claude Code still lists loads Pit Board, the plan's words for that begin \"With --apply\" and are said once. With --apply the sentence stays as it is. A test reads each plan whole, in a home of Pit Board's alone, with a file that is not Pit Board's, with an install Claude Code still lists, and with both, for words that say done; seen red first.",
+   "test": "test_G18_3_P286_a_plan_never_says_a_thing_is_done",
+   "proven": "",
+   "issue": 445
   }
  ],
  "declined": [

@@ -103,9 +103,9 @@ def is_home_folder(home):
         return True                                           # cannot tell: treat it as the person's
 
 
-def foreign(home):
-    """P40: the paths in `home`, relative to it, that Pit Board does not make, read one level into its own folders.
-    A folder that cannot be listed is named as could not be read: never taken for empty."""
+def _home_walk(home):
+    """P40's read of `home`, in its order: (name, None) for a path Pit Board does not make, (name, the error) for a
+    folder that could not be listed. Names are relative to the home, with "/" whatever the system (P204)."""
     out = []
 
     def walk(rel):
@@ -115,23 +115,72 @@ def foreign(home):
         except FileNotFoundError:
             return
         except OSError as e:
-            out.append(f"{rel or '.'} (could not be read: {type(e).__name__})")
+            out.append((rel or ".", e))
             return
         pat = OWN_NAMES.get(rel)
         for n in names:
             sub = f"{rel}/{n}" if rel else n
             full = os.path.join(here, n)
             if pat is None or not pat.fullmatch(n) or os.path.islink(full):
-                out.append(sub)
+                out.append((sub, None))
             elif rel == VIEWS and not page_file(full):        # a folder there, or a file without the page's line
-                out.append(sub + ("/" if os.path.isdir(full) else ""))
+                out.append((sub + ("/" if os.path.isdir(full) else ""), None))
             elif os.path.isdir(full):
                 if sub in OWN_NAMES:
                     walk(sub)
                 elif not sub.startswith(".refresh-"):
-                    out.append(sub + "/")
+                    out.append((sub + "/", None))
     walk("")
     return out
+
+
+def foreign(home):
+    """P40: the paths in `home`, relative to it, that Pit Board does not make, read one level into its own folders.
+    A folder that cannot be listed is named as could not be read: never taken for empty, so nothing there is deleted
+    (P283 keeps this list whole for every road that deletes)."""
+    return [n if e is None else f"{n} (could not be read: {type(e).__name__})" for n, e in _home_walk(home)]
+
+
+def home_read(home):
+    """P283: the home's read in two parts, for the words said to the person: (the paths that are not Pit Board's, the
+    folders that could not be read, as [(name, error)]). A path that could not be read is never said to be not Pit
+    Board's."""
+    walked = _home_walk(home)
+    return [n for n, e in walked if e is None], [(n, e) for n, e in walked if e is not None]
+
+
+def not_deleted_why(home):
+    """P40: why a home's asks and log were not offered for deleting, or "" when nothing stands in the way. P283: a
+    folder that could not be read is said as such, never as not Pit Board's, and its step is to make it readable."""
+    if is_home_folder(home):
+        why = "it is your home folder"
+        unread = []
+    else:
+        theirs, unread = home_read(home)
+        why = "; and ".join(([f"it holds {foreign_text(theirs)}, which Pit Board did not make"] if theirs else [])
+                            + ([f"Pit Board could not read {unread_text(home, unread)} there"] if unread else []))
+    if not why:
+        return ""
+    return (f"you asked to delete them, but {why}; so nothing there was deleted. Yours to delete "
+            + ("after you make that folder readable by this user and look inside" if unread else "after you look inside"))
+
+
+def record_step(home):
+    """P283: the one next step for a setup record that could not be read, fit to the cause: a home this user cannot
+    open is made readable (nobody can move a file out of a folder they cannot open); else the file is moved out."""
+    if not os.access(home, os.R_OK | os.X_OK):
+        return f"Make {_short(home)} readable by this user (do not delete anything in it)"
+    return "Move that file out of Pit Board's home (do not delete it)"
+
+
+def unread_text(home, unread, most=3):
+    """P283: the folders the home's read could not read, each by its path as _short says it and the system's words."""
+    def why(n, e):                                            # a home that is a file is said so, in plain words
+        if n == "." and isinstance(e, NotADirectoryError):
+            return "it is a file, not a folder"
+        return getattr(e, "strerror", None) or type(e).__name__
+    said = [f"{_short(home if n == '.' else os.path.join(home, *n.split('/')))} ({why(n, e)})" for n, e in unread]
+    return ", ".join(said[:most]) + (f" and {len(said) - most} more" if len(said) > most else "")
 
 
 MARKS = {"bin/pitboard": "# Windstorm Pit Board", "pitboard/launch.py": '"""Pit Board launcher',
@@ -172,8 +221,10 @@ def recorded(home, rel):
 
 
 def foreign_text(found, most=5):
+    """The names foreign() gives, as said to the person: P189, in Windows' own separator there (the names themselves
+    keep "/", since other code compares them)."""
     more = f" and {len(found) - most} more" if len(found) > most else ""
-    return ", ".join(found[:most]) + more
+    return ", ".join(_one_form(f) for f in found[:most]) + more
 
 
 # ------------------------------------------------------------------ three answers
@@ -1995,7 +2046,8 @@ def home_off(home, census, apply, blocked="", homes=None):
     top_foreign = [f for f in found if "/" not in f.rstrip("/")]
     shared = {f.split("/", 1)[0] for f in found if "/" in f.rstrip("/")}   # Pit Board's folders holding another's
     alone = not yours_folder and not top_foreign              # the home itself is Pit Board's alone
-    why_top = "your home folder" if yours_folder else ", ".join(top_foreign[:3]) + (" and more" if len(top_foreign) > 3 else "")
+    why_top = "your home folder" if yours_folder else ", ".join(_one_form(f) for f in top_foreign[:3]) + (
+        " and more" if len(top_foreign) > 3 else "")                                     # P189: said in one form
     left = False
     going = set()
     theirs = {f.rstrip("/") for f in found}                  # P121: by path, as foreign() names them
@@ -2077,13 +2129,14 @@ def home_off(home, census, apply, blocked="", homes=None):
                 inside = [f for f in found if f.startswith(name + "/")]
                 if name == VIEWS and inside:                  # P88: said as it is known, never as the person's: an
                     census.kept(_short(path), "Pit Board's, left because " + ", ".join(   # empty file may be ours
-                        f"{f} ({entry_word(os.path.join(home, f.rstrip('/')))})" for f in inside[:3])
+                        f"{_one_form(f)} ({entry_word(os.path.join(home, f.rstrip('/')))})" for f in inside[:3])
                         + (" and more" if len(inside) > 3 else "") + " in it is not known as Pit Board's own (a file "
                         "of yours, or a page write that was cut); look inside, then move what is yours somewhere else")
                     left = True
                     continue
                 census.kept(_short(path), "Pit Board's, left because " + (
-                    f"{', '.join(inside[:3])} in it is not" if inside else "it is in your home folder")
+                    f"{', '.join(_one_form(f) for f in inside[:3])} in it is not" if inside      # P189
+                    else "it is in your home folder")
                     + "; yours to delete after looking inside")
                 left = True
             continue
@@ -2136,9 +2189,12 @@ def home_off(home, census, apply, blocked="", homes=None):
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone
-        return ((IN_USE if census.in_use else "Pit Board is off this computer. ")
-                + f"What it left in {_short(home)}, and why, is named above; it is yours, to keep or delete after you "
-                "look at it.")
+        if apply:                                             # P286: the plan says what --apply will do, never done
+            lead = IN_USE if census.in_use else "Pit Board is off this computer. "
+        else:
+            lead = IN_USE_PLAN + " " if census.in_use else "With --apply, Pit Board goes off this computer. "
+        return (lead + f"What it {'left' if apply else 'leaves'} in {_short(home)}, and why, is named above; it is "
+                "yours, to keep or delete after you look at it.")
     back = ("A setup after this leave takes up what is kept here as it is"                # P63: the way back in
             + (": the same lanes, the same open asks.\n" if asks else ".\n"))
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
@@ -2191,9 +2247,14 @@ def delete_kept(home, expected, census):
     if now != expected:
         census.kept(mine, f"there are {now} asks now, not the {expected} you typed; nothing deleted")
         return
-    found = ["your home folder"] if is_home_folder(home) else foreign(home)
-    if found:                                                 # P40: checked again at the moment of deleting
-        census.kept(mine, f"{foreign_text(found)} is there too, and is not Pit Board's; nothing deleted")
+    if is_home_folder(home):                                  # P40: checked again at the moment of deleting
+        census.kept(mine, "your home folder is there too, and is not Pit Board's; nothing deleted")
+        return
+    theirs, unread = home_read(home)                          # P283: what could not be read is said as such
+    if theirs or unread:
+        census.kept(mine, "; ".join(([f"{foreign_text(theirs)} is there too, and is not Pit Board's"] if theirs else [])
+                                    + ([f"{unread_text(home, unread)} could not be read"] if unread else []))
+                    + "; nothing deleted")
         return
     for n in PERSON:
         p = os.path.join(home, n)
@@ -2333,7 +2394,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             records[h] = None
             census.unread = census.failed = True               # P128: a stop that names its step
             census.kept(f"the setup record in {_short(h)}", f"{e}; without it uninstall cannot tell what setup "
-                        "changed. Move that file out of Pit Board's home (do not delete it)", INCOMPLETE)
+                        f"changed. {record_step(h)}", INCOMPLETE)
     for h in list(homes):
         record_of(h)
     folders = []
@@ -2532,7 +2593,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             kept_lines.append(f"Pit Board's files stay in {' and '.join(_short(h) for h in held)} until Claude Code's "
                               f"own entry for the plugin is taken off. This one line takes both off:\n"
                               f"{census.claude_line}")
-    elif census.in_use and not census.stopped and not any(l.startswith(IN_USE) for l in kept_lines):
+    elif census.in_use and not census.stopped and not any(l.startswith((IN_USE, IN_USE_PLAN)) for l in kept_lines):
         kept_lines.append(IN_USE.rstrip() if apply else IN_USE_PLAN)   # P236: said even where the home went whole
     return out, kept_lines, census, homes
 
@@ -3158,12 +3219,9 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         for h in homes:
             if h in (counted or {}) or not any(os.path.exists(os.path.join(h, n)) for n in PERSON):
                 continue
-            why = "it is your home folder" if is_home_folder(h) else (
-                "it holds " + foreign_text(foreign(h)) + ", which Pit Board did not make" if foreign(h) else "")
+            why = not_deleted_why(h)
             if why:
-                census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}",
-                            f"you asked to delete them, but {why}; so nothing there was deleted. Yours to delete "
-                            "after you look inside")
+                census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}", why)
     while LEFT_TMP:                                           # P250: a temporary file of ours it could not take away
         left, why = LEFT_TMP.pop(0)
         census.kept(_shown(left), "Pit Board's own temporary file, a copy of what it was writing to the settings file "

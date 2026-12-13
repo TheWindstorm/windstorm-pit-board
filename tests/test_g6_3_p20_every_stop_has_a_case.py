@@ -49,6 +49,11 @@ CASES = {
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
     "cli.py cmd_board raise Fail 1": ARGS,
+    "cli.py _home_unread raise Fail 1": "none: on Windows, the words setup's plan says for a character this "
+                                        "version cannot write in the status line setting, naming it (P283)",
+    "cli.py _home_unread raise Fail 2": "test_g18_1_p283_a_home_that_could_not_be_read_is_never_not_pit_boards.py::"
+                                        "test_G18_1_P283_a_home_closed_to_this_user_is_said_as_could_not_be_read_"
+                                        "and_its_step_works",
     "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
     "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 3": ARGS,

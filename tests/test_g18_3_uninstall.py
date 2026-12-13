@@ -869,6 +869,7 @@ def test_G18_3_pit_board_in_your_home_folder_takes_only_what_carries_its_mark_or
     monkeypatch.setenv("PITBOARD_HOME", str(home))
     monkeypatch.setattr(L, "is_home_folder", lambda h: False)
     monkeypatch.setattr(L, "foreign", lambda h: [])
+    monkeypatch.setattr(L, "home_read", lambda h: ([], []))         # P283: setup reads its home here
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     (home / "lanes").mkdir(exist_ok=True)
     (home / "lanes" / "api.jsonl").write_text('{"type": "asked", "uid": "u1"}\n')
