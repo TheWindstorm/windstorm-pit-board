@@ -1923,13 +1923,14 @@ def next_step(census, homes, apply):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
         if os.name == "nt":                                   # P184: lines cmd and PowerShell run: Python by its
-            if _there(launch_py) and _there(leave_py):        # full path, no VAR= prefix
-                line = _python_on(launch_py, "uninstall", *tail.split())
-            elif _there(leave_py):
-                line = _python_on(leave_py, *tail.split())
             set_ = {os.path.realpath(p) for p in (default_home(), os.environ.get("PITBOARD_HOME")) if p}
-            if line and os.path.realpath(h) not in set_:      # a home that is not the default, nor the one already
-                what += f"; set PITBOARD_HOME to {os.path.abspath(h)} first, in the window you type the line in"
+            own = os.path.abspath(h) if os.path.realpath(h) not in set_ else None    # P270: a home that is not the
+            # default, nor the one already named: each shell's line sets PITBOARD_HOME to it for itself, whatever the
+            # window holds (a set PITBOARD_HOME wins over the home a copy sits in), never in words only
+            if _there(launch_py) and _there(leave_py):        # full path, no VAR= prefix
+                line = Steps([_python_argv(launch_py) + ["uninstall", *tail.split()]], home=own)
+            elif _there(leave_py):
+                line = Steps([_python_argv(leave_py) + tail.split()], home=own)
         else:
             own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
                    else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
@@ -2690,7 +2691,7 @@ def _ps_chain(lines):
     return out
 
 
-def _win_steps(cmds, clear=None):
+def _win_steps(cmds, clear=None, home=None):
     """P184, P216: a step on Windows, each program by its full path, no VAR= prefix. A step of more than one command
     is ONE line in each shell, each command after the first run only when the one before ended well (a paste of the
     whole never takes the home off after the plugin's uninstall failed, nor runs claude after a failed pushd):
@@ -2703,22 +2704,32 @@ def _win_steps(cmds, clear=None):
     PowerShell keeps it, takes it out and puts it back in a finally (so a stop part-way still puts it back); Command
     Prompt runs the step in a child
     (cmd /c), whose change ends with it; Git Bash runs each program but pushd under env -u. Each shell is then said
-    under its own name."""
+    under its own name.
+    P270: home names a Pit Board home the step runs for, whatever PITBOARD_HOME the window holds, and the window keeps
+    its own value: PowerShell sets it and puts the window's back in a finally; Command Prompt sets it in a child
+    (cmd /c); Git Bash gives it to each program (env NAME=value). Each shell is then said under its own name."""
     cmds = [[str(w) for w in c] for c in cmds]
     ps, cmd = ([f(c) for c in cmds] for f in (_ps_line, _cmd_line))
-    bash = [_bash_line((["env", "-u", clear] if clear and c[0] not in ("pushd", "cd") else []) + c) for c in cmds]
+    bash = [_bash_line((["env", "-u", clear] if clear and c[0] not in ("pushd", "cd") else [])
+                       + (["env", f"PITBOARD_HOME={home}"] if home and c[0] not in ("pushd", "cd") else []) + c)
+            for c in cmds]
     ps, cmd, bash = [_ps_chain(ps)], [" && ".join(cmd)], [" && ".join(bash)]
     if clear:
         ps = [f"$pitboardKept = $env:{clear}; try {{ Remove-Item Env:{clear}; {ps[0]} }} "
               f"finally {{ $env:{clear} = $pitboardKept }}"]
         cmd = [f'cmd /c "set {clear}=& {cmd[0]}"']
+    if home:
+        value = "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in home) + "'"
+        ps = [f"$pitboardHomeKept = $env:PITBOARD_HOME; try {{ $env:PITBOARD_HOME = {value}; {ps[0]} }} "
+              f"finally {{ $env:PITBOARD_HOME = $pitboardHomeKept }}"]
+        cmd = [f'cmd /c "set "PITBOARD_HOME={home}"&& {cmd[0]}"']
     if ps == cmd == bash:
         return "\n".join(ps)
-    quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)]
+    quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)] + ([home] if home else [])
     out = ["In PowerShell:"] + ps
     if any("%" in w or '"' in w for w in quoted):
         return "\n".join(out + ["In Git Bash:"] + bash + [NO_CMD_LINE])
-    if clear or any(_BASH_OWN.search(w) for w in quoted):
+    if clear or home or any(_BASH_OWN.search(w) for w in quoted):
         return "\n".join(out + ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash)
     return "\n".join(out + ["In Command Prompt or Git Bash:"] + cmd)
 
@@ -2772,15 +2783,15 @@ class Steps(str):
     """P216: a person's step on Windows: its text is what _win_steps gives for its commands, which it keeps (cmds),
     so a step that has more to do after it is said again whole (then), never with words added to its last line.
     P254: its lines are kept whole by the printer."""
-    def __new__(cls, cmds, clear=None):
+    def __new__(cls, cmds, clear=None, home=None):
         cmds = [[str(w) for w in c] for c in cmds]
-        made = str.__new__(cls, _win_steps(cmds, clear))
-        made.cmds, made.clear = cmds, clear
+        made = str.__new__(cls, _win_steps(cmds, clear, home))
+        made.cmds, made.clear, made.home = cmds, clear, home
         kept(made)
         return made
 
     def then(self, *more):
-        return Steps(self.cmds + [list(c) for c in more], self.clear)
+        return Steps(self.cmds + [list(c) for c in more], self.clear, self.home)
 
 
 def person_step(posix, cmds, clear=None):

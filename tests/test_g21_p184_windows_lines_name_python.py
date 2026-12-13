@@ -74,13 +74,15 @@ def test_G21_P184_on_windows_the_uninstall_step_is_python_by_full_path_with_no_p
         with _nt(monkeypatch):
             lines, tell, line = _step(h)
         target = h / "pitboard" / ("launch.py" if launcher else "leave.py")
-        assert line == _said([[sys.executable, "-I", str(target)] + (["uninstall", "--apply"] if launcher else ["--apply"])])
-        assert "python3" not in line.replace(sys.executable, "") and "PITBOARD_HOME=" not in line and "&&" not in line and "||" not in line
+        cmds = [[sys.executable, "-I", str(target)] + (["uninstall", "--apply"] if launcher else ["--apply"])]
+        assert "python3" not in line.replace(sys.executable, "")
         said = "\n".join(tell)
-        if h.name == "other-pb":                              # a home that is not the default is said in words
-            assert f"set PITBOARD_HOME to {h} first" in said
+        if h.name == "other-pb":            # P270: a home that is not the default is set in each shell's own form,
+            assert line == W.said_for_home(cmds, str(h), L.NO_CMD_LINE)      # never said in words only
+            assert "set PITBOARD_HOME to" not in said
         else:
-            assert "PITBOARD_HOME" not in said
+            assert line == _said(cmds)
+            assert "PITBOARD_HOME" not in line and "&&" not in line and "||" not in line and "PITBOARD_HOME" not in said
 
 
 @pytest.mark.skipif(os.name == "nt", reason="off Windows only: on Windows the step is the one the tests above read")

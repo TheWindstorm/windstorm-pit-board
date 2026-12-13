@@ -81,6 +81,25 @@ def said_without(cmds, name):
     return "\n".join([PS_LABEL, p, CMD_LABEL, c, BASH_LABEL, b])
 
 
+def said_for_home(cmds, home, no_cmd_line=None):
+    """P270 (its row, 2026-12-12): the step for these commands run for the Pit Board home `home`, whatever PITBOARD_HOME the
+    window holds, the window keeping its own value: PowerShell keeps it, sets it for the chain and puts it back in a
+    finally block; Command Prompt sets it in a child cmd (set "NAME=value" quoted whole); Git Bash gives it to each
+    command but pushd or cd by env NAME=value. Each shell on its own line; Command Prompt none where a word or the home
+    holds % or "."""
+    cmds = [[str(w) for w in c] for c in cmds]
+    value = "'" + re.sub("(['‘’‚‛])", r"\1\1", home) + "'"
+    p = (f"$pitboardHomeKept = $env:PITBOARD_HOME; try {{ $env:PITBOARD_HOME = {value}; "
+         f"{ps_chained([ps(c) for c in cmds])} }} finally {{ $env:PITBOARD_HOME = $pitboardHomeKept }}")
+    c = f'cmd /c "set "PITBOARD_HOME={home}"&& ' + " && ".join(cmd(x) for x in cmds) + '"'
+    b = " && ".join(bash(x) if x[0] in ("pushd", "cd") else bash(["env", f"PITBOARD_HOME={home}"] + x) for x in cmds)
+    quoted = [w for x in cmds for i, w in enumerate(x) if not bare(i, w)] + [home]
+    if any("%" in w or '"' in w for w in quoted):
+        assert no_cmd_line, "a word holds % or \": hand the sentence Command Prompt gets instead of a line"
+        return "\n".join([PS_LABEL, p, BASH_LABEL, b, no_cmd_line])
+    return "\n".join([PS_LABEL, p, CMD_LABEL, c, BASH_LABEL, b])
+
+
 def ends_with_step(text, step, pad="    "):
     """The text ends with the step's lines, each set in by pad, and the line before them is no line of the step."""
     want = [pad + s for s in step.split("\n")]
