@@ -3596,6 +3596,18 @@
    "test": "",
    "proven": "",
    "issue": 447
+  },
+  {
+   "id": "P289",
+   "codon": "G2.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-13 on Linux on a real full disk (a small private tmpfs, a made home, the hook run as Claude Code runs it), with 0.1.5 and with the release head: the operator typed \"ok A1\"; the write of the answer's line put down a part of it and said no error, and the hook said \"the operator approved A1\". The log held 149 bytes of the line with no line feed, and A1 stayed open. When the disk had room again, `pitboard add` said \"A38 recorded\": its line was joined to the half one, and A38 was in no list and on no board. The next add was whole. With the cure, in the same world (steered: the disk was filled on purpose): 0 bytes were added, the answer was said not recorded, and the next add was on the board. Read in the code: the write of a lane's log does not read how much each write put down. Where the line fits and only the state file fails, all is right (P179). LOSES: an operator's answer and the next ask are lost, and the answer is said recorded.",
+   "promise": "An event is in the lane's log whole or not at all, and what could not be written whole is said not recorded, with its next step; where the log could not be cut back to the length it had, it is said not known whether it was recorded, never not recorded. A half line that is there already never takes the next one with it. Tests, each seen red first, each reading what is said, what the log holds byte for byte and the next add: a short write; no room at the first byte; the second of two lines refused; fsync refused; a log that already ends in half a line, then an add; the cutting back refused; and on Linux and macOS the kernel's own short write, by a limit on the size of the files a child writes.",
+   "test": "test_G2_4_P289_an_answer_that_could_not_be_written_whole_is_said_not_recorded_and_is_not_there",
+   "proven": "",
+   "issue": 448
   }
  ],
  "declined": [
