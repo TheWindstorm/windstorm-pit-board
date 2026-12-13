@@ -39,6 +39,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import warnings
 
 import pytest
 
@@ -284,6 +285,26 @@ class WinWorld:
         again()
 
     @staticmethod
+    def _probe(folder, kind):
+        """One try at making a file ("xb") or a folder in `folder`: "refused" (PermissionError), "made" (and removed
+        again, read gone), or "could not be tried (...)" for any other error, which deletes nothing."""
+        probe = os.path.join(folder, "pb-world-probe" + (".tmp" if kind == "file" else ".d"))
+        try:
+            if kind == "file":
+                open(probe, "xb").close()
+            else:
+                os.mkdir(probe)
+        except PermissionError:
+            return "refused"
+        except OSError as e:
+            return f"could not be tried ({type(e).__name__}: {e}); nothing deleted"
+        try:
+            os.remove(probe) if kind == "file" else os.rmdir(probe)
+        except OSError as e:
+            return f"made, and not removed ({type(e).__name__}: {e})"
+        return "made" if not os.path.lexists(probe) else "made, and still there after its removal"
+
+    @staticmethod
     def _refused(probe):
         try:
             probe()
@@ -412,16 +433,31 @@ class WinWorld:
         """POSIX: a folder at mode 555, whose files are read and written but where nothing new is made. Windows: a deny
         of WD (create files) and AD (create folders) on it. It stops making a file in it (open: Errno 13) and a folder
         (mkdir, makedirs: WinError 5), and a rename in place there, as 555 does; a listing, a read and a write of a file
-        already there still work, and os.access(path, W_OK) still says True (seen on a Windows 11 seat, 2026-12-13)."""
+        already there still work, and os.access(path, W_OK) still says True (seen on a Windows 11 seat, 2026-12-13).
+        Made without_backup. Both are tried twice, before and after it, and the four reads are said (a warning, also when
+        the world is made): it counts only when the file and the folder are both refused after. A probe that was made
+        is removed and read gone; one that could not be tried deletes nothing and says so."""
         path = self._path(path)
-        probe = os.path.join(path, "pb-world-probe.tmp")
-
-        def made():
-            open(probe, "xb").close()
-            os.remove(probe)
         self._deny(path, "WD,AD")
-        self.back.append(lambda: self._take_back([path], made))
-        self._made("a folder where nothing new can be made", path, made)
+
+        def made_again():                                 # after the take-back: a file and a folder are made again
+            got = {kind: self._probe(path, kind) for kind in ("file", "folder")}
+            if got != {"file": "made", "folder": "made"}:
+                raise AssertionError(f"after the take-back at {path}: {got}")
+        self.back.append(lambda: self._take_back([path], made_again))
+        mine = len(self.back) - 1
+        reads = {f"{kind} {when}": None for when in ("before", "after") for kind in ("file", "folder")}
+        for kind in ("file", "folder"):
+            reads[f"{kind} before"] = self._probe(path, kind)
+        self.without_backup()
+        if len(self.back) > mine + 1:                     # the privileges' take-back comes after this deny's
+            self.back.append(self.back.pop(mine))
+        for kind in ("file", "folder"):
+            reads[f"{kind} after"] = self._probe(path, kind)
+        said = "; ".join(f"{k}: {v}" for k, v in reads.items())
+        warnings.warn(f"deny_create at {path}: {said}")
+        if not (reads["file after"] == "refused" and reads["folder after"] == "refused"):
+            pytest.fail(f"world not made: a folder where nothing new can be made at {path}\n{said}\n" + self._read_of(path))
 
     def hold_open(self, path):
         """POSIX: a file in a folder at mode 500, seen and read but not removed. Windows: the file held open as
