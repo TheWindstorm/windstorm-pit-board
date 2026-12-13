@@ -167,6 +167,7 @@ class WinWorld:
         self.top = os.path.realpath(top)
         self.who = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
         self.back = []                                    # what to undo, the last made first
+        self.before = {}                                  # each denied path's access list before its first deny
 
     def _path(self, path):
         path = os.path.realpath(os.fspath(path))
@@ -180,6 +181,7 @@ class WinWorld:
         return r.returncode, (r.stdout + r.stderr).strip()
 
     def _deny(self, path, right):
+        self.before.setdefault(path, self._icacls(path)[1])
         code, said = self._icacls(path, "/deny", f"{self.who}:({right})")
         if code != 0:
             pytest.fail(f"icacls /deny {right} on {path}: exit {code}: {said}")
@@ -205,7 +207,28 @@ class WinWorld:
 
     def _made(self, what, path, probe):
         if not self._refused(probe):
-            pytest.fail(f"world not made: {what} at {path}")
+            pytest.fail(f"world not made: {what} at {path}\n" + self._read_of(path))
+
+    def _read_of(self, path):
+        """What a world not made is read with, said in its failure so that the machine's own answer is in its log: the
+        access list of the path and of its folder, before the deny and now; the drive and its file system; and the
+        account's privileges with their state (whoami /priv names no account)."""
+        lines = []
+        for p in (path, os.path.dirname(path)):
+            if p in self.before:
+                lines.append(f"icacls before the deny: {self.before[p]}")
+            lines.append(f"icacls now: {self._icacls(p)[1]}")
+        drive = os.path.splitdrive(path)[0]
+        try:
+            import ctypes
+            fs = ctypes.create_unicode_buffer(64)
+            ok = ctypes.windll.kernel32.GetVolumeInformationW(drive + "\\", None, 0, None, None, None, fs, 64)
+            lines.append(f"drive {drive}: file system {fs.value if ok else 'not read'}")
+        except Exception as e:  # noqa: BLE001 - the read is said whatever part of it fails
+            lines.append(f"drive {drive}: file system not read ({type(e).__name__})")
+        r = subprocess.run(["whoami", "/priv"], capture_output=True, text=True)
+        lines.append(f"whoami /priv (exit {r.returncode}):\n{(r.stdout + r.stderr).strip()}")
+        return "\n".join(lines)
 
     def shut_folder(self, path):
         """POSIX: a folder with no read bit (chmod 300, or 000 where only its listing is read). Windows: a deny of RD
