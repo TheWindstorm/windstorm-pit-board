@@ -3454,7 +3454,7 @@
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-13 on a Windows 11 test machine in Windows PowerShell 5.1: each of the six hook lines of Pit Board 0.1.5's hooks/hooks.json, given to PowerShell as written, ends in a parse error, exit 1. Read 2026-12-13 in Claude Code's hooks documentation (https://code.claude.com/docs/en/hooks.md, read at 05:59:05Z, sha256 3613bb776d16289125699c39a1b14dd82db3195d391432aa186bd0fcebf06928), not seen in a session: a hook line with no shell set is passed to \"`sh -c` on macOS and Linux, Git Bash on Windows, or PowerShell when Git Bash isn't installed\". The README names Python for the hooks and says nothing of Git Bash. Kind: REPORT (the README does not say what the hooks need on Windows, or what happens without it).",
    "promise": "On Windows the README says that Pit Board's hooks are written for a POSIX shell and run in Git Bash, which comes with Git for Windows (https://git-scm.com, the person's own install); that without Git Bash, Claude Code runs them in PowerShell (by its documentation), where each line fails (seen in Windows PowerShell 5.1), and by the same documentation the one before CronCreate and ScheduleWakeup can stop those tool calls (P278); and the one next step: install Git for Windows, then start a new session. A test reads those words, seen red first on the release head as it stood.",
-   "test": "",
+   "test": "test_G21_4_P277_the_readme_says_the_hooks_need_git_bash_on_windows_and_what_happens_without_it",
    "proven": "",
    "issue": 435
   },
