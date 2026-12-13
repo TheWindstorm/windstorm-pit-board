@@ -292,14 +292,40 @@ class WinWorld:
             raise AssertionError("taking a Windows world back failed: " + " | ".join(errors))
 
 
-@pytest.fixture
-def win_world(request, tmp_path):
-    """A WinWorld for this test (Windows only); whatever happens, every world is taken back at the test's end."""
+def win_world_in(request, top):
+    """A WinWorld under `top`, a temp folder this test made its own (its tmp_path, or a short folder a fixture made
+    for it); Windows only. Whatever happens, every world is taken back at the test's end."""
     if sys.platform != "win32":
         pytest.fail("win_world makes Windows' own failures; on Linux and macOS a test shuts a path by chmod")
-    w = WinWorld(str(tmp_path))
+    w = WinWorld(str(top))
     request.addfinalizer(w.reopen)
     return w
+
+
+@pytest.fixture
+def win_world(request, tmp_path):
+    """A WinWorld for this test's tmp_path (Windows only); every world is taken back at the test's end."""
+    return win_world_in(request, tmp_path)
+
+
+@pytest.fixture
+def win(request):
+    """This test's WinWorld on Windows; None on Linux and macOS, where a test shuts a path by chmod."""
+    return request.getfixturevalue("win_world") if NO_POSIX_MODES else None
+
+
+def after_install(monkeypatch, then):
+    """`then()` once `setup --folder`'s run of Claude Code's install (a test's stand-in) has returned. For Windows,
+    where a stand-in cannot make the world a test's WinWorld makes (on Linux and macOS it changes a mode itself)."""
+    from pitboard import folder
+    real = folder._claude
+
+    def claude(args, where, run=None):
+        got = real(args, where, run)
+        if args[1:2] == ["install"]:
+            then()
+        return got
+    monkeypatch.setattr(folder, "_claude", claude)
 # Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
 # that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
 C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"

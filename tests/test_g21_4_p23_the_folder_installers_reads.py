@@ -10,6 +10,8 @@ was taken for "not there":
   - Pit Board's home with a bin that could not be searched was "no home yet": the plan said "create";
   - the git ignore file in a folder that could not be searched was "was not there before", and uninstall said so.
 Each test fails one read and asks: nothing written, nothing made, and the third answer said as that, with the file.
+Windows gives a file no POSIX mode: there a read is failed by Windows' own failure (conftest WinWorld), chosen by the
+call the product makes, and taken back where the stand-in would open it again (when its install returns).
 
 `claude` is a stand-in: it sets and removes the plugin's key in the folder's settings file, as Claude Code does.
 What Claude Code's own install does with a settings file it cannot open is not seen; the stand-in is told what to do.
@@ -20,7 +22,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, after_install, stand_in_claude, native
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
@@ -37,8 +39,8 @@ open(os.path.join(home, "claude-calls.log"), "a").write(" ".join(sys.argv[1:]) +
 how = os.environ.get("P23_STAND_IN", "")
 if sys.argv[2] == "install" and how in ("idle", "fail"):     # it touches nothing: ends 0, or ends 1
     sys.exit(how == "fail")
-if sys.argv[2] == "install" and how == "opens":              # the git folder can be searched once the install is done
-    os.chmod(os.path.join(home, ".config", "git"), 0o700)
+if sys.argv[2] == "install" and how == "opens" and os.name != "nt":     # the git folder can be searched once the
+    os.chmod(os.path.join(home, ".config", "git"), 0o700)                # install is done (Windows: the test opens it)
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
@@ -51,7 +53,8 @@ os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"))
 as_claude_code_does()                     # P56: and its plugin list, as Claude Code does
 if sys.argv[2] == "install" and how.startswith("shut"):      # the file cannot be opened once the install is done
-    os.chmod(ls, 0)
+    if os.name != "nt":                                      # (Windows: the test shuts it when the install returns)
+        os.chmod(ls, 0)
     sys.exit(int(how[4:]))
 '''
 
@@ -87,6 +90,19 @@ def world(tmp_path, monkeypatch):
         try:
             os.chmod(path, mode)
         except OSError:
+            pass
+
+
+def shut(faults, label, path, win):
+    """The file is still the one shut: mode 000 on Linux and macOS; on Windows still refused to open (not replaced)."""
+    if win is None:
+        if os.stat(path).st_mode & 0o777 != 0:
+            faults.append(f"{label}: the file's mode was changed, or the file was replaced")
+    else:
+        try:
+            open(path, "rb").close()
+            faults.append(f"{label}: the file opens: its deny was taken off, or the file was replaced")
+        except PermissionError:
             pass
 
 
@@ -135,12 +151,13 @@ def refused(faults, label, got, where, never, why=None, code=2):
 # ---------------------------------------------------------------- the folder's settings file
 
 @NOT_ROOT
-def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_file(world, monkeypatch):
+def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_file(world, monkeypatch, win):
+    """The file at mode 000; on Windows a deny of reading its data (WinWorld.shut_file: the product opens it)."""
     home, lane, close = world
     faults = []
     monkeypatch.setenv("P23_STAND_IN", "idle")       # an install that ends 0 and leaves the file as it is
     a = lane("a", MINE)
-    close(ls_of(a))
+    close(ls_of(a)) if win is None else win.shut_file(ls_of(a))
     where = "~/work/a/.claude/settings.local.json"
     for more in ((), ("--apply",)):
         label = f"setup --folder {' '.join(more)}".strip()
@@ -152,9 +169,8 @@ def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_fi
             faults.append(f"{label}: Pit Board's home was made")
         if calls(home):
             faults.append(f"{label}: claude was started: {calls(home)!r}")
-        if os.stat(ls_of(a)).st_mode & 0o777 != 0:
-            faults.append(f"{label}: the file's mode was changed, or the file was replaced")
-    os.chmod(ls_of(a), 0o600)
+        shut(faults, label, ls_of(a), win)
+    os.chmod(ls_of(a), 0o600) if win is None else win.reopen()
     if ls_of(a).read_bytes() != MINE_BYTES:
         faults.append(f"the person's settings are not what they were: {ls_of(a).read_bytes()!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -234,13 +250,16 @@ def test_G21_4_P23_control_no_settings_file_and_an_empty_one_are_set_up_and_put_
 
 @NOT_ROOT
 @pytest.mark.parametrize("ends", [0, 1])
-def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monkeypatch, ends):
-    """The settings file cannot be opened once Claude Code's install has run (the stand-in shuts it). Setup writes
-    nothing over it; its undo stops at the same file, the record stays, and the line never says "undone" for that."""
+def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monkeypatch, win, ends):
+    """The settings file cannot be opened once Claude Code's install has run (the stand-in shuts it; on Windows the
+    test, by WinWorld.shut_file, when the install returns). Setup writes nothing over it; its undo stops at the same
+    file, the record stays, and the line never says "undone" for that."""
     home, lane, close = world
     faults = []
     a = lane("a", MINE)
     monkeypatch.setenv("P23_STAND_IN", f"shut{ends}")
+    if win is not None:
+        after_install(monkeypatch, lambda: win.shut_file(ls_of(a)))
     code, text = run("setup", "--folder", str(a), "--apply")
     lines = text.splitlines()
     first = "the folder's settings could not be read after the install" if ends == 0 else "claude plugin install failed"
@@ -269,9 +288,8 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         rec = None
     if rec is None or rec.get("settings_local_before") != MINE:
         faults.append(f"the record does not stay with the person's settings in it: {rec!r}")
-    if os.stat(ls_of(a)).st_mode & 0o777 != 0:
-        faults.append("the settings file was replaced: its mode is not the one the install left")
-    os.chmod(ls_of(a), 0o600)
+    shut(faults, "after setup", ls_of(a), win)
+    os.chmod(ls_of(a), 0o600) if win is None else win.reopen()
     held = json.loads(ls_of(a).read_text())
     if "statusLine" in held or held.get("mine") != "kept for years":
         faults.append(f"the settings file is not what Claude Code's install left: {held!r}")
@@ -418,18 +436,25 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
 # ---------------------------------------------------------------- the git ignore file in the person's home
 
 @NOT_ROOT
-def test_G21_4_P23_a_git_ignore_file_that_could_not_be_seen_is_never_was_not_there(world, monkeypatch):
+def test_G21_4_P23_a_git_ignore_file_that_could_not_be_seen_is_never_was_not_there(world, monkeypatch, win):
+    """Its folder at mode 000; on Windows the file hidden (WinWorld.hide_file: the product looks at it by lstat),
+    taken back when the install returns, where the stand-in opens the folder."""
     home, lane, close = world
     faults = []
     git = home / ".config" / "git"
     git.mkdir(parents=True)
     (git / "ignore").write_text("*.swp\n")
     a = lane("a", MINE)
-    close(git)
+    if win is None:
+        close(git)
+    else:
+        win.hide_file(git / "ignore")
+        after_install(monkeypatch, win.reopen)
     monkeypatch.setenv("P23_STAND_IN", "opens")  # the file can be seen again once Claude Code's install has run
     code, said = run("setup", "--folder", str(a), "--apply")
     monkeypatch.delenv("P23_STAND_IN")
-    if code != 0 or os.stat(git).st_mode & 0o777 != 0o700:
+    opened = os.stat(git).st_mode & 0o777 == 0o700 if win is None else os.path.lexists(git / "ignore")
+    if code != 0 or not opened:
         faults.append(f"setup --folder --apply: exit {code}, or the stand-in did not open the folder: {said!r}")
     note = json.loads(rec_of(a).read_text()).get("git_ignore") if rec_of(a).exists() else "no record"
     if note != {"path": str(git / "ignore"), "was_there": None}:

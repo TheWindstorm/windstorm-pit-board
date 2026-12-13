@@ -16,7 +16,9 @@ What holds now:
 - The board, `lanes` and `list --all-lanes` say what could not be read, in their own line, never "no lane yet".
 - `version` names what the status line could not read, so the segment's one command says why.
 
-A test that needs a file its own account cannot read is skipped for root.
+A test that needs a file its own account cannot read is skipped for root. Windows gives a file no POSIX mode: there
+the same read is failed by Windows' own failure (conftest WinWorld), chosen by the call the product makes, and a
+folder in the file's place is a world on every system.
 """
 import io
 import json
@@ -26,7 +28,7 @@ import time
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import FOLDER_AS_FILE, IS_ROOT
 
 import modes
 import winform as W
@@ -56,6 +58,29 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setattr(s, "AGAIN_SECONDS", 0)
     yield pb
     modes.chmod_folders(tmp_path / "home", 0o700)         # the test's own folders: pytest can clear them (P79)
+
+
+def no_list(home, win):
+    """The lanes folder at mode 000: not listed, and its log not looked at (os.listdir, os.path.getsize). On Windows
+    the log hidden: a deny of RD on the folder and of RA on the log."""
+    if win is None:
+        os.chmod(home / "lanes", 0)
+    else:
+        win.hide_file(home / "lanes" / (KEY + ".jsonl"))
+
+
+def no_open(path, win):
+    """A file at mode 000: open() refused, its size still read. On Windows a deny of RD on the file."""
+    if win is None:
+        os.chmod(path, 0)
+    else:
+        win.shut_file(path)
+
+
+def as_folder(path):
+    """A folder where the file should be: open() refused on every system (FOLDER_AS_FILE names how)."""
+    path.unlink()
+    path.mkdir()
 
 
 def run(*argv, stdin=""):
@@ -117,30 +142,33 @@ def stale(home):
 
 
 UNREAD = {     # name: (the one change, the words in the segment's brackets, needs an account that is not root)
-    "the lanes folder, no permission": (lambda h: os.chmod(h / "lanes", 0), "lane's log: PermissionError", True),
+    "the lanes folder, no permission": (no_list, "lane's log: PermissionError", True),
     "the lane's log behind a cache that must be built again, no permission":
-        (lambda h: (stale(h), os.chmod(h / "lanes" / (KEY + ".jsonl"), 0)), "lane's log: PermissionError", True),
-    "the lane map, no permission": (lambda h: os.chmod(h / "lanes.json", 0), "lane map: PermissionError", True),
-    "the lane map, cut short": (lambda h: put(h / "lanes.json", (h / "lanes.json").read_text()[:40]),
+        (lambda h, w: (stale(h), no_open(h / "lanes" / (KEY + ".jsonl"), w)), "lane's log: PermissionError", True),
+    "the lane's log behind a cache that must be built again, a folder in its place":
+        (lambda h, w: (stale(h), as_folder(h / "lanes" / (KEY + ".jsonl"))), "lane's log: " + FOLDER_AS_FILE, False),
+    "the lane map, no permission": (lambda h, w: no_open(h / "lanes.json", w), "lane map: PermissionError", True),
+    "the lane map, a folder in its place": (lambda h, w: as_folder(h / "lanes.json"), "lane map: " + FOLDER_AS_FILE, False),
+    "the lane map, cut short": (lambda h, w: put(h / "lanes.json", (h / "lanes.json").read_text()[:40]),
                                 "lane map: not JSON", False),
-    "the lane map, an empty answer": (lambda h: put(h / "lanes.json", ""), "lane map: not JSON", False),
-    "the lane map, not an object": (lambda h: put(h / "lanes.json", '["a", "list"]'), "lane map: not an object", False),
-    "this session's row, the field missing": (lambda h: row(h, {"lane_name": "API Server"}),
+    "the lane map, an empty answer": (lambda h, w: put(h / "lanes.json", ""), "lane map: not JSON", False),
+    "the lane map, not an object": (lambda h, w: put(h / "lanes.json", '["a", "list"]'), "lane map: not an object", False),
+    "this session's row, the field missing": (lambda h, w: row(h, {"lane_name": "API Server"}),
                                               "lane map: no lane in this session's row", False),
-    "this session's row, not an object": (lambda h: row(h, "api-server"),
+    "this session's row, not an object": (lambda h, w: row(h, "api-server"),
                                           "lane map: no lane in this session's row", False),
-    "this session's row, a lane that is no key": (lambda h: row(h, {"lane": "Not A Key!"}),
+    "this session's row, a lane that is no key": (lambda h, w: row(h, {"lane": "Not A Key!"}),
                                                   "lane map: no lane in this session's row", False),
 }
 
 
 @pytest.mark.parametrize("name", sorted(UNREAD))
-def test_G10_4_P66_the_status_line_says_a_read_it_cannot_make(home, name):
+def test_G10_4_P66_the_status_line_says_a_read_it_cannot_make(home, win, name):
     change, why, not_root = UNREAD[name]
     if not_root and IS_ROOT:
         pytest.skip("root reads a file of mode 000")
     world(home)
-    change(home)
+    change(home, win)
     faults = []
     got = line()
     if got != (0, seg(why), ""):
@@ -287,7 +315,7 @@ def test_G10_4_P66_control_a_segment_is_kept_when_the_read_was_made(home):
 # ---------------------------------------------------------------- the store: three answers, and a second read
 
 @NOT_ROOT
-def test_G10_4_P66_the_stores_reads_have_three_answers(home):
+def test_G10_4_P66_the_stores_reads_have_three_answers(home, win):
     world(home)
     faults = []
     unread = getattr(s, "Unread", None)
@@ -298,15 +326,29 @@ def test_G10_4_P66_the_stores_reads_have_three_answers(home):
         faults.append("the store's own answer is an OSError: a reader that takes OSError for 'not there' would take it too")
     if s.log_size("no-such-lane") != 0 or s.read_from("no-such-lane") != ([], 0, 0):
         faults.append("a log that is not there is not an empty one")
-    os.chmod(home / "lanes" / (KEY + ".jsonl"), 0)
-    try:
-        s.read_from(KEY)
-        faults.append("a log that cannot be opened was read")
-    except unread as e:
-        want = "the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl"
-        if str(e) != want:
-            faults.append(f"the log's read says {str(e)!r}")
-    os.chmod(home / "lanes", 0)
+    log = home / "lanes" / (KEY + ".jsonl")
+    for how, why in (("no permission", "PermissionError"), ("a folder in its place", FOLDER_AS_FILE)):
+        if why == FOLDER_AS_FILE:
+            os.rename(log, str(log) + ".aside")
+            log.mkdir()
+        else:
+            no_open(log, win)
+        try:
+            s.read_from(KEY)
+            faults.append(f"a log that cannot be opened ({how}) was read")
+        except unread as e:
+            want = f"the lane's log could not be read ({why}): ~/.pitboard/lanes/api-server.jsonl"
+            if str(e) != want:
+                faults.append(f"the log's read, {how}, says {str(e)!r}")
+        finally:
+            if why == FOLDER_AS_FILE:
+                log.rmdir()
+                os.rename(str(log) + ".aside", log)
+            elif win is not None:
+                win.reopen()
+            else:
+                os.chmod(log, 0o600)
+    no_list(home, win)
     for what, read, want in (
             ("the log's size", lambda: s.log_size(KEY),
              "the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl"),
@@ -317,7 +359,10 @@ def test_G10_4_P66_the_stores_reads_have_three_answers(home):
         except unread as e:
             if str(e) != want or (getattr(e, "what", None), getattr(e, "why", None)) != (want[4:].split(" could")[0], "PermissionError"):
                 faults.append(f"{what}: says {str(e)!r} ({getattr(e, 'what', None)!r}, {getattr(e, 'why', None)!r})")
-    os.chmod(home / "lanes", 0o700)
+    if win is not None:
+        win.reopen()
+    else:
+        os.chmod(home / "lanes", 0o700)
     os.rename(home / "lanes", home / "lanes-away")
     if s.lane_keys() != []:
         faults.append("a lanes folder that is not there is not an empty one")
@@ -398,9 +443,9 @@ def test_G10_4_P66_a_second_read_of_the_lanes_folder_and_of_the_log(home, monkey
 # ---------------------------------------------------------------- the commands' own words
 
 @NOT_ROOT
-def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monkeypatch):
+def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monkeypatch, win):
     world(home)
-    os.chmod(home / "lanes", 0)
+    no_list(home, win)
     folder = "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes"
     faults = []
 

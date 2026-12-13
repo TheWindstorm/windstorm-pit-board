@@ -11,7 +11,7 @@ import tempfile
 
 import modes
 import pytest
-from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
+from conftest import IS_ROOT, NO_POSIX_MODES, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell, win_world_in
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, launch as L, setup as S
@@ -363,21 +363,30 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
     assert S.read_back(str(ls_of(lane)), os.path.join(str(tmp_path / "pb home"), "statusline.sh")) is True
 
 
-@pytest.mark.parametrize("fault", ["not JSON", "no read permission"])
-def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(short_world, short_tmp, fault):
+@pytest.mark.parametrize("fault", ["not JSON", "no read permission", "a folder in its place"])
+def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_changes(short_world, short_tmp, fault, request):
     """P106: "already installed here" and the offer to install are said only when Claude Code's plugin list was read.
     A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
     then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
-    still "not installed"."""
+    still "not installed". No read permission: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a
+    deny of reading its data (conftest WinWorld.shut_file: the product opens the list)."""
     if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     home, pb, lane = short_world
     tmp_path = short_tmp
     reg = home / ".claude" / "plugins" / "installed_plugins.json"
     reg.parent.mkdir(parents=True)
-    reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
+    win = None
+    if fault == "a folder in its place":
+        reg.mkdir()
+    else:
+        reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
     if fault == "no read permission":
-        os.chmod(reg, 0)
+        if NO_POSIX_MODES:
+            win = win_world_in(request, short_tmp)
+            win.shut_file(reg)
+        else:
+            os.chmod(reg, 0)
     (lane / ".claude").mkdir()
     ls_of(lane).write_text('{"env": {"X": "1"}}')
     before = {q.name: sha(q) for q in (lane / ".claude").iterdir()}
@@ -390,10 +399,13 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
         rc, out, err = run("setup", "--folder", str(lane), "--apply")
         assert rc == 2 and said in err and err.rstrip().endswith("Nothing changed."), (rc, out, err)
     finally:
-        os.chmod(reg, 0o600)
+        if win is not None:
+            win.reopen()
+        elif fault != "a folder in its place":
+            os.chmod(reg, 0o600)
     assert {q.name: sha(q) for q in (lane / ".claude").iterdir()} == before
     assert not pb.exists() and not (tmp_path / "calls.log").exists()
-    reg.unlink()                                                  # a list that is not there: still "not installed"
+    reg.rmdir() if fault == "a folder in its place" else reg.unlink()     # a list not there: still "not installed"
     rc, out, err = run("setup", "--folder", str(lane))
     assert rc == 0 and said not in out and any(      # P56: by the claude it runs (a long path is cut, as any line)
         ln.startswith(f"   {tmp_path / 'bin'}") and " plugin install " in ln for ln in out.splitlines()), out

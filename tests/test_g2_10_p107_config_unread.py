@@ -1,7 +1,10 @@
 """P107 (G2.10): a config.json that is there and cannot be read is never taken for an empty one in silence.
 `pitboard version` says in one line that it could not be read and that the defaults are in use; setup's plan says the
 same in place of "keep"; neither writes over the file. The commands go on with the defaults, so an ask is never lost
-to a config fault. A config that is not there is still the defaults, with no line."""
+to a config fault. A config that is not there is still the defaults, with no line.
+No read permission: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a deny of reading its data
+(conftest WinWorld.shut_file: the config is opened). A folder in its place is not a config fault: setup refuses
+that home as not Pit Board's alone, before any plan."""
 import io
 import json
 import os
@@ -46,7 +49,7 @@ def piped(monkeypatch, obj, *argv):
 
 
 @pytest.mark.parametrize("fault", ["not JSON", "no read permission", "not an object"])
-def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(made, fault, monkeypatch):
+def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(made, fault, monkeypatch, win):
     home, cfg = made
     if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
@@ -56,6 +59,8 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
         cfg.write_text(cfg.read_text()[:25])
     elif fault == "not an object":
         cfg.write_text('["display_tz"]\n')
+    elif win is not None:
+        win.shut_file(cfg)
     else:
         os.chmod(cfg, 0)
     try:
@@ -88,7 +93,10 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
             assert (rc, err) == (0, "") and out.endswith(" 1 ask (word) · oldest under 1 min") and "\n" not in out, out
         assert (os.stat(cfg).st_mode & 0o777, os.stat(cfg).st_size, os.stat(cfg).st_mtime_ns) == before
     finally:
-        os.chmod(cfg, 0o600)
+        if win is not None:
+            win.reopen()
+        elif fault == "no read permission":
+            os.chmod(cfg, 0o600)
     os.remove(cfg)                                                   # a config that is not there: the defaults, no line
     rc, out, _ = run("version")
     assert rc == 0 and SAID not in out and "config file" not in out

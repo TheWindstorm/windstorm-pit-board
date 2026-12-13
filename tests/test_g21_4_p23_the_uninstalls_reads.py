@@ -28,7 +28,7 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, after_install, stand_in_claude, native
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -64,8 +64,8 @@ if scope == "local":
         if not ep: s.pop("enabledPlugins")
     os.makedirs(os.path.dirname(ls), exist_ok=True)
     json.dump(s, open(ls, "w"))
-    if verb == "install" and os.environ.get("P23_STAND_IN") == "shutdir":   # .claude cannot be entered after it
-        os.chmod(os.path.dirname(ls), 0)
+    if verb == "install" and os.environ.get("P23_STAND_IN") == "shutdir" and os.name != "nt":   # .claude cannot be
+        os.chmod(os.path.dirname(ls), 0)                 # entered after it (Windows: the test's WinWorld, see there)
 '''
 
 
@@ -367,7 +367,9 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
 # ---------------------------------------------------------------- what a person is told of their asks
 
 @NOT_ROOT
-def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(world):
+def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(world, win):
+    """On Windows, which gives no POSIX mode: the lane log denied its reading (WinWorld.shut_file: it is opened),
+    the home denied its listing (WinWorld.shut_folder: it is listed)."""
     home, lane, close = world
     faults = []
     pbh = whole(home, ask=False)
@@ -382,12 +384,12 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
     lp.parent.mkdir(parents=True, exist_ok=True)
     for state in ("a lane log cannot be opened", "the home cannot be listed", "the home is kept for a read above"):
         if state.startswith("a lane"):
-            close(log)
+            close(log) if win is None else win.shut_file(log)
         elif state.startswith("the home cannot"):
-            os.chmod(log, 0o600)
-            close(pbh, 0o300)
+            os.chmod(log, 0o600) if win is None else win.reopen()
+            close(pbh, 0o300) if win is None else win.shut_folder(pbh)
         else:
-            os.chmod(pbh, 0o700)
+            os.chmod(pbh, 0o700) if win is None else win.reopen()
             lp.write_text("{not json")
         code, text = at_terminal("--apply")
         if "holds no ask of yours" in flat(text):
@@ -532,15 +534,20 @@ def test_G21_4_P23_a_folders_status_line_setting_that_could_not_be_read_is_never
 # ---------------------------------------------------------------- the undo of a setup for one folder that failed
 
 @NOT_ROOT
-def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_not_set_up_here(world, monkeypatch):
+def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_not_set_up_here(world, monkeypatch, win):
+    """.claude at mode 000 once the install has run. On Windows, which gives no POSIX mode, the same two reads failed
+    when the install returns: the settings file denied its reading (WinWorld.shut_file: it is opened) and the record
+    hidden (WinWorld.hide_file: it is looked at by lstat)."""
     home, lane, close = world
     faults = []
     a = lane("a")
     monkeypatch.setenv("P23_STAND_IN", "shutdir")        # Claude Code's install ends 0, and .claude cannot be entered
+    if win is not None:
+        after_install(monkeypatch, lambda: (win.shut_file(a / ".claude" / "settings.local.json"), win.hide_file(rec_of(a))))
     try:
         code, text = run("setup", "--folder", str(a), "--apply")
     finally:
-        os.chmod(a / ".claude", 0o700)
+        os.chmod(a / ".claude", 0o700) if win is None else win.reopen()
     monkeypatch.delenv("P23_STAND_IN")
     lines = text.splitlines()
     if "did not set up here" in text:
@@ -571,7 +578,8 @@ def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_no
 # ---------------------------------------------------------------- the git ignore file
 
 @NOT_ROOT
-def test_G21_4_P23_a_git_ignore_file_that_could_not_be_looked_at_is_never_passed_over(world):
+def test_G21_4_P23_a_git_ignore_file_that_could_not_be_looked_at_is_never_passed_over(world, win):
+    """Its folder at mode 000; on Windows the file hidden (WinWorld.hide_file: it is looked at by lstat)."""
     home, lane, close = world
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
@@ -580,9 +588,9 @@ def test_G21_4_P23_a_git_ignore_file_that_could_not_be_looked_at_is_never_passed
     gi.write_text("**/.claude/settings.local.json\n")
     code, text = run("uninstall", "--folder", str(a))
     assert code == 0 and native("  kept: ~/.config/git/ignore (Claude Code's own install for one folder makes this file") in text, text
-    close(gi.parent)
+    close(gi.parent) if win is None else win.hide_file(gi)
     code, text = run("uninstall", "--folder", str(a))
-    os.chmod(gi.parent, 0o700)
+    os.chmod(gi.parent, 0o700) if win is None else win.reopen()
     assert (native("  kept: ~/.config/git/ignore (whether it is there could not be seen (PermissionError); Claude Code's own "
             "install for one folder makes this file")) in text, text
     assert code == 0 and f"  would go: Pit Board in {a} (" in text, text
