@@ -149,6 +149,12 @@ NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPE
 # A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.
 OWNER_BY_NUMBER_ONLY = "an owner is read by its POSIX number on Linux and macOS only; on Windows, by its SID (P268)"
 NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows gives a file or folder no POSIX mode: what keeps Pit Board's own home and files the account's own there is
+# their access list, and Pit Board reads none yet (P267, due 0.1.7). A test that checks only Pit Board's own modes, and
+# the sibling named ..._mode that holds a test's mode checks, is not run there, by name: never by a condition inside it.
+OWN_MODES_BY_POSIX_ONLY = ("Pit Board's own modes are POSIX modes, on Linux and macOS only; on Windows its home and "
+                           "files are the account's own by their access list, which Pit Board does not read yet (P267)")
+NOT_ON_WINDOWS_MODE = pytest.mark.skipif(sys.platform == "win32", reason=OWN_MODES_BY_POSIX_ONLY)
 # Windows gives a file or folder no POSIX mode: os.chmod there only sets or clears the read-only mark, so a read a
 # test makes fail by a mode (000 on a file) cannot be made there; the read succeeds. The failure Windows has for a
 # file is a folder where the file should be, and opening a folder as a file there is PermissionError (Errno 13),

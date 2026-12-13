@@ -13,7 +13,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, as_agent, unreadable, \
+from conftest import NOT_ON_WINDOWS_MODE, NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, as_agent, unreadable, \
     claude_code_shell, with_python
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
@@ -62,6 +62,7 @@ def test_G18_1_plan_changes_nothing(world):
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G2_1_setup_makes_the_home_700_under_a_loose_umask(world):
     """P34, the half that holds since the first release: a home that setup makes is 700, whatever the umask.
     The code folders under it are only the process's default mode."""
@@ -306,7 +307,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
             f.write("old")
         os.chmod(leftover, 0o666)
     store.write_json_atomic(str(target), {"a": 1})
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600 and json.loads(target.read_text()) == {"a": 1}
+    assert json.loads(target.read_text()) == {"a": 1}             # its mode: the sibling test below (P267)
     assert not os.path.exists(f"{target}.{os.getpid()}.tmp")
     with pytest.raises(FileExistsError):                          # write_new never writes over a file that is there
         leave.write_new(str(target), b"x", 0o600)
@@ -325,6 +326,22 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     S.apply([S.Item("again", str(p), "set", b"{}\n", 0o600)])
     assert baks[0].read_bytes() == earlier                       # an earlier backup is never written over
     assert (home / ".claude" / f"settings.json.bak-{stamp}-2").exists()
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_before_mode(world):
+    """The mode half of the test above: a file of Pit Board's own written where an earlier run left a temp file of
+    mode 666, under either name, is 600, never the leftover's 666."""
+    from pitboard import store
+    home, pb = world
+    pb.mkdir(mode=0o700)
+    target = pb / "lanes.json"
+    for leftover in (f"{target}.tmp", f"{target}.{os.getpid()}.tmp"):
+        with open(leftover, "w") as f:
+            f.write("old")
+        os.chmod(leftover, 0o666)
+    store.write_json_atomic(str(target), {"a": 1})
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 @pytest.fixture
@@ -396,6 +413,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
     assert stat.S_IMODE(shared.stat().st_mode) == 0o777
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_of_the_persons_is_named_only_when_another_account_can_reach_and_write_it(short_tmp, monkeypatch):
     """P41, the family's rule 28 (WHEN A PERSON'S FOLDER IS NAMED): a 775 folder in the person's own group with
     nobody else in it is the ordinary state on a Linux desktop and is not named; with a second member it is named
@@ -477,6 +495,7 @@ def test_G2_a_folder_another_account_owns_on_the_way_is_named_with_no_command(sh
     assert "access lists (ACLs) are not read" in text
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_root_owns_that_another_account_can_write_is_named_as_roots_with_no_command(short_tmp, monkeypatch):
     """P42 (the family's rule 28, 12:03 AM ET clause): a folder on the way that is root's and that another account can
     write never falls into the person's branch: its line names root as the owner and gives no command. A sticky
@@ -606,11 +625,9 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
                          "walked") and out[0][3] is None
 
 
-def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
-    """P49 (the family's rule 7, seen running the v0.1.2 tag on a real Mac 2026-11-24): the README said `pitboard setup`
-    and `pitboard setup --apply`, and setup refuses both (exit 2, "this release has setup --minimal only"); `pitboard
-    version` said "run pitboard setup --apply to close". Every setup line the README prints for the user road, and the
-    line `version` prints, runs exactly as printed and does what it says."""
+def the_readmes_setup_lines_run(short_tmp):
+    """The README's setup lines for the user road, each run exactly as printed in a home of its own. Gives the home and
+    the runner of a line as a session's bash runs it."""
     import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = short_tmp / "home"
@@ -634,6 +651,23 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         r = sh(line)
         assert r.returncode == 0 and "has setup --minimal only" not in r.stdout + r.stderr, (line, r.stdout, r.stderr)
     assert (home / ".pitboard" / "bin" / "pitboard").exists()
+    return home, sh
+
+
+def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
+    """P49 (the family's rule 7, seen running the v0.1.2 tag on a real Mac 2026-11-24): the README said `pitboard setup`
+    and `pitboard setup --apply`, and setup refuses both (exit 2, "this release has setup --minimal only"); `pitboard
+    version` said "run pitboard setup --apply to close". Every setup line the README prints for the user road runs
+    exactly as printed and does what it says. The line `version` prints to close an entry by its mode is the sibling
+    test below (P267)."""
+    the_readmes_setup_lines_run(short_tmp)
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed_mode(short_tmp):
+    """The line `version` prints for an entry of Pit Board's own that its mode leaves open runs exactly as printed and
+    closes it."""
+    home, sh = the_readmes_setup_lines_run(short_tmp)
     os.chmod(home / ".pitboard" / "pitboard", 0o777)              # what 0.1.2 left under umask 000
     v = sh("pitboard version").stdout.splitlines()
     at = v.index("Pit Board's own, group or everyone may write by mode: 1")    # P113: inside a home of mode 700

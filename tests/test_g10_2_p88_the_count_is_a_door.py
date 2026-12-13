@@ -24,7 +24,7 @@ from urllib.request import url2pathname
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, NOT_ON_WINDOWS_MODE
 
 from pitboard import cli, lane, leave, page as page_module
 from told import told
@@ -162,10 +162,16 @@ def page_faults(path, where):
         faults.append(f"{where}: the page's style names an address")
     if r.other:
         faults.append(f"{where}: the page holds a comment or a declaration: {r.other[:2]}")
+    return faults, text
+
+
+def page_mode_faults(path, where):
+    """The page is 600 in a folder of 700 (P88). Checked in the tests named ..._mode, which do not run on Windows
+    (P267)."""
     mode = stat.S_IMODE(os.stat(path).st_mode)
     if mode != 0o600 or stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode) != 0o700:
-        faults.append(f"{where}: the page's mode is {mode:o}, or its folder's is not 700")
-    return faults, text
+        return [f"{where}: the page's mode is {mode:o}, or its folder's is not 700"]
+    return []
 
 
 def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text(home):
@@ -203,7 +209,8 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     if js.get("page") != want or js.get("link") != url:
         faults.append(f"status --json does not name the page and the link: {js}")
 
-    # (2) the page, opened from the link: one file, mode 600, no script, no outside address, every lane's open asks
+    # (2) the page, opened from the link: one file, no script, no outside address, every lane's open asks (its mode
+    # 600: the sibling test below)
     if not os.path.isfile(target):
         raise AssertionError("\n".join(faults + [f"the link's target is not a file: {target!r}"]))
     more, text = page_faults(target, "the page")
@@ -257,9 +264,24 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     assert not faults, "\n".join(faults)
 
 
-def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
-    if IS_ROOT:
-        pytest.skip("root reads every file")
+@NOT_ON_WINDOWS_MODE
+def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text_mode(home):
+    """The page the count links to is 600 in a folder of 700, when first written and when written anew."""
+    a, b = lane_of(A), lane_of(B)
+    run("add", "--lane", a, "--kind", "question", "--title", "Which region first?", "--suggested", "eu")
+    run("add", "--lane", b, "--kind", "decision", "--title", EVIL_TITLE, "--why", EVIL_WHY,
+        "--suggested", EVIL_SUGGESTED)
+    target = os.path.join(str(home), "views", "asks.html")
+    faults = page_mode_faults(target, "the page")
+    run("add", "--lane", a, "--kind", "question", "--title", "A fourth ask, just recorded", "--suggested", "ok")
+    run("answer", "--lane", a, "A1", "--answer", "eu")
+    faults += page_mode_faults(target, "the page after two more writes")
+    assert not faults, "\n".join(faults)
+
+
+def written_with_a_lane_unread(home):
+    """Two lanes; the second's state goes and its lines are made unreadable (mode 000) while the first writes. Gives the
+    page's path."""
     a, b = lane_of(A), lane_of(B)
     run("add", "--lane", a, "--title", "Readable ask?", "--suggested", "yes")
     run("add", "--lane", b, "--title", "Hidden ask?", "--suggested", "yes")
@@ -267,12 +289,26 @@ def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_ou
     os.chmod(os.path.join(str(home), "lanes", b + ".jsonl"), 0)
     try:
         run("add", "--lane", a, "--title", "Second readable ask?", "--suggested", "yes")
-        faults, text = page_faults(os.path.join(str(home), "views", "asks.html"), "the page")
     finally:
         os.chmod(os.path.join(str(home), "lanes", b + ".jsonl"), 0o600)
+    return os.path.join(str(home), "views", "asks.html")
+
+
+def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
+    if IS_ROOT:
+        pytest.skip("root reads every file")
+    faults, text = page_faults(written_with_a_lane_unread(home), "the page")
     assert not faults, faults
     assert "Second readable ask?" in text and "Hidden ask?" not in text
     assert re.search(r"1 lane could not be read: .*Web.*Its asks are not shown here", text), text
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence_mode(home):
+    if IS_ROOT:
+        pytest.skip("root reads every file")
+    faults = page_mode_faults(written_with_a_lane_unread(home), "the page")
+    assert not faults, faults
 
 
 def test_G10_2_P88_a_page_that_cannot_be_written_never_fails_a_write_and_the_doors_say_how_old_it_is(home, monkeypatch):
@@ -451,8 +487,9 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("what", PLANTS)
-def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written(home, tmp_path, what):
+def the_step_taken(home, tmp_path, what):
+    """What the door says is planted where the page goes; the step is taken: it is moved somewhere else, then
+    `pitboard page`. Gives the lane, what `pitboard page` said and the page's path."""
     outside = outside_of(tmp_path)
     a = lane_of(A)
     run("add", "--lane", a, "--title", "First ask?", "--suggested", "yes")
@@ -462,13 +499,25 @@ def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written
     aside.mkdir()
     os.rename(mine, str(aside / os.path.basename(mine)))                 # the step: move it somewhere else,
     said = run("page")                                                    # then: pitboard page
-    target = os.path.join(str(home), "views", "asks.html")
+    return a, said, os.path.join(str(home), "views", "asks.html")
+
+
+@pytest.mark.parametrize("what", PLANTS)
+def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written(home, tmp_path, what):
+    a, said, target = the_step_taken(home, tmp_path, what)
     faults, text = page_faults(target, "the page after the step")
     assert not faults, faults
     assert "Second ask?" in text and "not known as Pit Board's own" not in said, said
     seg = run("status", "--lane", a, stdin="{}")
     assert LINK.search(seg) and "pitboard page" not in seg, repr(seg)
     assert leave.foreign(str(home)) == []
+
+
+@NOT_ON_WINDOWS_MODE
+@pytest.mark.parametrize("what", PLANTS)
+def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written_mode(home, tmp_path, what):
+    faults = page_mode_faults(the_step_taken(home, tmp_path, what)[2], "the page after the step")
+    assert not faults, faults
 
 
 CUT = r"""
