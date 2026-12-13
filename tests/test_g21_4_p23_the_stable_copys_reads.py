@@ -156,7 +156,7 @@ def test_G21_4_P23_bad_versions_that_cannot_be_read_is_never_an_empty_list(world
         bv = w.fresh() / "update" / "bad-versions"
         make(bv)
         before = w.snap()
-        if why == "PermissionError":
+        if label == "mode 000":
             w.close(bv)
         stopped(w, faults, f"update/bad-versions, {label}", left("update/bad-versions", why), before)
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
@@ -225,15 +225,17 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
     shut = [] if NO_POSIX_MODES else [("at mode 000", "PermissionError")]     # Windows gives a file no mode 000
+    # Each world is chosen by its name, never by its error's name: on Windows a folder in a file's place is also
+    # PermissionError (FOLDER_AS_FILE), and a world chosen by that word was the read-only mark, a file still read.
     shut.append(("a folder in its place", FOLDER_AS_FILE))
     for rel in ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard"):
         for how, why in shut:
             pb = w.fresh(leave=OLD_LEAVE)
-            if why == FOLDER_AS_FILE:
+            if how == "a folder in its place":
                 (pb / rel).unlink()
                 (pb / rel).mkdir()
             before = w.snap()
-            if why == "PermissionError":
+            if how == "at mode 000":
                 w.close(pb / rel)
             stopped(w, faults, f"the home's {rel} {how}", left(rel, why), before)
     for rel in ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard"):
@@ -241,7 +243,7 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
             pb = w.fresh(leave=OLD_LEAVE)
             before = w.snap()
             mine, aside = w.ver / rel, w.ver / (rel + ".aside")
-            if why == "PermissionError":
+            if how == "at mode 000":
                 w.close(mine)
             else:
                 os.rename(mine, aside)
@@ -250,7 +252,7 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
                 stopped(w, faults, f"this version's {rel} {how}", left(f"this version's {rel}", why), before)
             finally:
                 w.reopen()
-                if why != "PermissionError":
+                if how != "at mode 000":
                     mine.rmdir()
                     os.rename(aside, mine)
     pb = w.fresh()                                              # its control: one of this version's files is not there
