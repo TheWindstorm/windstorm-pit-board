@@ -28,7 +28,7 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, after_install, stand_in_claude, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, after_install, stand_in_claude, native, slashed
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -145,8 +145,18 @@ def rec_of(lane):
 
 
 def goes(text):
-    """The census lines that say something of Pit Board's home goes or went."""
-    return [ln for ln in text.splitlines() if ln.startswith(("  gone: ~/", "  would go: ~/")) and "/.claude/" not in ln]
+    """The census lines that say something of Pit Board's home goes or went, each read in one form (slashed): a line
+    Pit Board printed in Windows' form is picked as one in "/" is, and returned in "/"."""
+    lines = (slashed(ln) for ln in text.splitlines())
+    return [ln for ln in lines if ln.startswith(("  gone: ~/", "  would go: ~/")) and "/.claude/" not in ln]
+
+
+def test_G21_4_P23_goes_picks_a_line_in_either_form():
+    """Planted lines: goes() picks Pit Board's home going in "/" and in Windows' form, and nothing else. Before it read
+    each line through slashed(), the Windows lines went unseen, and a check that nothing goes passed there by that."""
+    said = "\n".join(["  would go: ~\\.pitboard\\bin", "  gone: ~/.pitboard/state", "  gone: ~\\.claude\\settings.json.bak",
+                      "  kept: ~\\.pitboard\\logs (yours)", "  gone: status line setting in ~\\.claude\\settings.json"])
+    assert goes(said) == ["  would go: ~/.pitboard/bin", "  gone: ~/.pitboard/state"], goes(said)
 
 
 # ---------------------------------------------------------------- a lane's lock
@@ -279,6 +289,8 @@ def test_G21_4_P23_an_entry_of_another_shape_in_the_plugin_list_is_never_no_inst
     faults = []
     pbh = whole(home, ask=False)
     lp = home / ".claude" / "plugins" / "installed_plugins.json"
+    code, text = run("uninstall")                        # the floor: with no plugin list the home is said to go, and
+    assert [ln for ln in goes(text) if "/.pitboard" in ln], text   # the check below sees it (it asks that none does)
     lp.parent.mkdir(parents=True, exist_ok=True)
     row = {"scope": "user", "installPath": "/x", "version": "0.1.3"}
     for shape, value in (("an object", row), ("a list that holds a text", ["0.1.3"]), ("a text", "0.1.3")):

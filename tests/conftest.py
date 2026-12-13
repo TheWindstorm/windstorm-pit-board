@@ -106,6 +106,25 @@ def _short_root():
     return os.path.realpath("/tmp")
 
 
+# A standard Windows user (a lab seat, a person's own account) may not make links: os.symlink raises WinError 1314
+# (the privilege to make them is not held). GitHub's runner account holds it, so CI never meets this. The suite's
+# own stand-ins are copied where they cannot be linked (a copy is found on PATH as a link is), and a test that itself
+# needs a real link is reported as skipped, "this account may not make links", never passed on a copy
+# (pytest_runtest_makereport below). Run it as CI does, with no --basetemp: a base under the account's home folder
+# is read by the guard that keeps tests out of the account's own home as that home, and every test there fails by it.
+_NO_LINKS = 1314
+
+
+def _link_or_copy(src, dst):
+    """The suite's own stand-in at dst: a link to src, or a copy of it where this account may not make links."""
+    try:
+        os.symlink(src, dst)
+    except OSError as e:
+        if getattr(e, "winerror", None) != _NO_LINKS:
+            raise
+        shutil.copy2(src, dst)
+
+
 _SYSTEM = ("claude", "tmux", "crontab", "systemctl", "loginctl", "launchctl")
 _STUBS = os.path.join(_SESSION_TMP, "stubs")
 os.makedirs(_STUBS)
@@ -130,12 +149,21 @@ for _d in ("/usr/bin", "/bin"):
         _r = os.path.realpath(os.path.join(_d, _n))
         if (_n not in _SYSTEM and _r not in _REAL_SYSTEM and os.path.basename(_r) not in _SYSTEM
                 and not os.path.lexists(os.path.join(_SYSBIN, _n))):
-            os.symlink(os.path.join(_d, _n), os.path.join(_SYSBIN, _n))
+            _link_or_copy(os.path.join(_d, _n), os.path.join(_SYSBIN, _n))
 _NOCLAUDE = os.path.join(_SESSION_TMP, "stubs-no-claude")
 os.makedirs(_NOCLAUDE)
 for _n in _SYSTEM[1:]:
-    os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
+    _link_or_copy(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# A line the README hands for Linux and macOS starts python3, and tests run it in Git Bash on Windows too. GitHub's
+# runner lays a python3.exe beside python.exe; a Python from python.org or NuGet has none. There, with_python() also
+# hands this run's own python3: a sh script (Git Bash runs it by its first line) that starts the running Python.
+_PY3 = None
+if os.name == "nt" and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "python3.exe")):
+    _PY3 = os.path.join(_SESSION_TMP, "python3-of-this-run")
+    os.makedirs(_PY3)
+    with open(os.path.join(_PY3, "python3"), "w", newline="\n") as _f:
+        _f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/"))
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
@@ -667,6 +695,17 @@ def native(text, sep=None):
     return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
 
 
+_TILDE_BACK = re.compile(r"(?<![\w\\~.:-])~\\[^\s'\"()<>,;]*")
+
+
+def slashed(text):
+    """SEP: a line as Pit Board printed it, read in one form on every system: each path token that begins with "~\\"
+    (Windows' form, P189) is spelled with "/", and nothing else turns. The reverse of native(), for a check that picks
+    lines out of what was printed: a filter written in "/" alone picks nothing on Windows, and a check that nothing of
+    a kind is there then passes there unseen."""
+    return _TILDE_BACK.sub(lambda m: m.group(0).replace("\\", "/"), text)
+
+
 def claude_code_shell(today):
     """The shell a test takes a printed line in, the way Claude Code runs it: on Windows, Git Bash found as Claude Code
     finds it (winline.git_bash; a bare "bash" there can be WSL's launcher, and there is no /bin/sh), and an assert
@@ -687,7 +726,8 @@ def with_python(env):
     if os.name != "nt":
         return env
     env = dict(os.environ if env is None else env)
-    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable) + (
+        os.pathsep + _PY3 if _PY3 else "")
     return env
 
 
@@ -888,6 +928,13 @@ def pytest_runtest_call(item):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     rep = outcome.get_result()
+    e = call.excinfo.value if call.excinfo is not None else None
+    # Pit Board itself makes no link on Windows; the day it does, its 1314 must fail here, not skip.
+    if call.when in ("setup", "call") and isinstance(e, OSError) and getattr(e, "winerror", None) == _NO_LINKS:
+        rep.outcome = "skipped"                         # the test itself needs a real link (see _link_or_copy)
+        rep.longrepr = (str(item.path), item.location[1] or 0, "Skipped: this account may not make links (WinError "
+                        "1314): the test needs a real link, and a copy is not one")
+        return
     if call.when == "call" and _seen["hits"] and rep.passed:
         rep.outcome, rep.longrepr = "failed", _guard_says(_seen["hits"])
         _seen["hits"] = []                              # said once, in the test's own result
