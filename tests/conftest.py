@@ -260,6 +260,21 @@ class WinWorld:
         self.back[-1] = lambda: self._take_back([folder, path], lambda: os.lstat(path))
         self._made("a file that cannot be looked at", path, lambda: os.lstat(path))
 
+    def deny_create(self, path):
+        """POSIX: a folder at mode 555, whose files are read and written but where nothing new is made. Windows: a deny
+        of WD (create files) and AD (create folders) on it. It stops making a file in it (open: Errno 13) and a folder
+        (mkdir, makedirs: WinError 5), and a rename in place there, as 555 does; a listing, a read and a write of a file
+        already there still work, and os.access(path, W_OK) still says True (seen on a Windows 11 seat, 2026-12-13)."""
+        path = self._path(path)
+        probe = os.path.join(path, "pb-world-probe.tmp")
+
+        def made():
+            open(probe, "xb").close()
+            os.remove(probe)
+        self._deny(path, "WD,AD")
+        self.back.append(lambda: self._take_back([path], made))
+        self._made("a folder where nothing new can be made", path, made)
+
     def hold_open(self, path):
         """POSIX: a file in a folder at mode 500, seen and read but not removed. Windows: the file held open as
         Python's open() holds it, with no sharing of delete. It stops os.remove and os.rename of it (WinError 32); a

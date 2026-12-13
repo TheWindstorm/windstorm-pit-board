@@ -19,6 +19,7 @@ What Claude Code's own install does with a settings file it cannot open is not s
 import io
 import json
 import os
+import sys
 
 import pytest
 
@@ -28,6 +29,11 @@ from pitboard import cli, folder as F, leave as L
 from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
+# A record looked at by name in a folder that cannot be listed: on Windows the look is still made, and a name that is
+# not there is found not there; a name that is there is refused only when the file itself denies it (WinWorld.hide_file)
+NOT_THERE_UNDER_A_SHUT_FOLDER = ("on Windows a name that is not there is found not there even under a folder that "
+                                 "cannot be listed")
+LOOK_DENIED = "Access is denied" if sys.platform == "win32" else "Permission denied"   # the system's words for a look
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
 # The person's file is written and read as bytes: text mode on Windows writes \r\n and reads it back as \n, so a
 # check by text could never see a line ending that changed.
@@ -330,7 +336,9 @@ def test_G21_4_P23_a_look_after_the_undo_that_fails_is_never_undone(world, monke
 # ---------------------------------------------------------------- the folder's record, and the folder
 
 @NOT_ROOT
-def test_G21_4_P23_a_record_that_cannot_be_looked_at_is_never_not_set_up_here(world, monkeypatch):
+def test_G21_4_P23_a_record_that_cannot_be_looked_at_is_never_not_set_up_here(world, monkeypatch, win):
+    """A folder set up, its .claude at mode 000; on Windows its record hidden (WinWorld.hide_file: the product looks
+    at the record by name). A record not there under a .claude or a folder that cannot be searched: the test below."""
     home, lane, close = world
     faults = []
     a = lane("a", MINE)
@@ -338,15 +346,21 @@ def test_G21_4_P23_a_record_that_cannot_be_looked_at_is_never_not_set_up_here(wo
     rec, after_setup, n = rec_of(a).read_text(), ls_of(a).read_text(), len(calls(home))
     code, text = run("setup", "--folder", str(a))
     assert code == 2 and "already set up here" in text, text            # the control: looked at, and there
-    close(a / ".claude")
+    close(a / ".claude") if win is None else win.hide_file(rec_of(a))
     for more in ((), ("--apply",)):
-        refused(faults, f"set up, .claude shut, {' '.join(more)}", run("setup", "--folder", str(a), *more),
-                "~/work/a/.claude/pitboard-folder.json", 'that is never taken for "not set up here"',
-                "Permission denied")
-    os.chmod(a / ".claude", 0o700)
+        refused(faults, f"set up, the record hidden, {' '.join(more)}", run("setup", "--folder", str(a), *more),
+                "~/work/a/.claude/pitboard-folder.json", 'that is never taken for "not set up here"', LOOK_DENIED)
+    os.chmod(a / ".claude", 0o700) if win is None else win.reopen()
     if rec_of(a).read_text() != rec or ls_of(a).read_text() != after_setup or len(calls(home)) != n:
         faults.append("the record or the settings changed, or claude was started")
+    assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
+
+@NOT_ROOT
+@pytest.mark.skipif(sys.platform == "win32", reason=NOT_THERE_UNDER_A_SHUT_FOLDER)
+def test_G21_4_P23_a_record_under_a_folder_that_cannot_be_searched_is_never_not_set_up_here(world, monkeypatch):
+    home, lane, close = world
+    faults = []
     b = lane("b")                                # a folder not set up, and no home of Pit Board's for it yet
     (b / ".claude").mkdir()
     close(b / ".claude")

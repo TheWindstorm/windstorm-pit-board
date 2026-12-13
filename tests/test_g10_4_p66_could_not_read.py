@@ -24,6 +24,7 @@ import io
 import json
 import os
 import shutil
+import sys
 import time
 
 import pytest
@@ -482,6 +483,8 @@ def version_lines():
 
 
 @NOT_ROOT
+@pytest.mark.skipif(sys.platform == "win32", reason="on Windows os.access reads only the Read-only mark; no world makes "
+                    "it false (row P274, due 0.1.7: version tries the open and the create)")
 def test_G10_4_P66_version_names_what_the_status_line_could_not_read(home):
     world(home)
     other = "00000000-0000-4000-8000-000000000202"
