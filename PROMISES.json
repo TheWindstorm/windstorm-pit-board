@@ -3418,6 +3418,20 @@
    "test_on": {"win32": "test_G10_4_P274_on_windows_version_names_a_log_it_cannot_open_and_a_state_folder_it_cannot_write_into"},
    "proven": "",
    "issue": 432
+  },
+  {
+   "id": "P275",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen once, 2026-12-13, on a Windows 11 test machine (build 10.0.26300, Developer Mode on, a standard account without the symbolic-link privilege): a folder's record that is a symbolic link to a file that is not there. Steered: the link was made by the test (Python's os.symlink, which Developer Mode lets a standard account make; a symbolic link, not a junction). Windows would not follow it: \"The path cannot be traversed because it contains an untrusted mount point\" (WinError 448), the same for PowerShell's own read of it, where Linux and macOS say the target is not there. `setup --folder` refused (\"this folder's own .claude could not be looked into; that is never taken for 'not set up here'\"; nothing changed), where the claim is no record, as it was before. The third answer, nothing false: the person is stopped where they could have gone on. The same test passes on the project's CI on Windows, whose account is an administrator. The code at cc6f3cd.",
+   "promise": "On Windows too, `setup --folder` takes a folder's record that is a symbolic link whose target is not there as no record, as it was before, as it does on Linux and macOS, also where Windows refuses to follow the link (untrusted mount point). A link Windows will not follow to a target that is there stays could not be looked into. A test on the Windows legs makes the link as the test account, proves Windows refuses to follow it, and reads the plan; it is red before the cure. Until it is built, the test of a record that is a link to nothing is skipped on Windows by name, its reason naming this row.",
+   "test": "",
+   "test_on": {"win32": "test_G21_4_P275_on_windows_a_record_that_is_a_link_to_nothing_windows_will_not_follow_is_no_record_as_before"},
+   "proven": "",
+   "issue": 433,
+   "filed": "By the maintainer's word, 2026-12-13: waits for a real report. Its world needs a symbolic link made by a standard account, which Windows allows only with Developer Mode on; the person is stopped with the third answer, and nothing is lost or said falsely."
   }
  ],
  "declined": [
