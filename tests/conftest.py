@@ -148,6 +148,135 @@ NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPE
 # A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.
 OWNER_BY_NUMBER_ONLY = "an owner is read by its POSIX number on Linux and macOS only; on Windows, by its SID (P268)"
 NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows gives a file or folder no POSIX mode: os.chmod there only sets or clears the read-only mark, so a read a
+# test makes fail by a mode (000 on a file) cannot be made there; the read succeeds. The failure Windows has for a
+# file is a folder where the file should be, and opening a folder as a file there is PermissionError (Errno 13),
+# where Linux and macOS say IsADirectoryError (seen on a Windows 11 seat, 2026-12-13).
+NO_POSIX_MODES = sys.platform == "win32"
+FOLDER_AS_FILE = "PermissionError" if sys.platform == "win32" else "IsADirectoryError"
+
+
+class WinWorld:
+    """Windows' own failures of a read, for the worlds a test makes on Linux and macOS by chmod (measured on a Windows 11
+    seat, 2026-12-13). Each is an access-list entry that denies the running account (as whoami names it) one right, on a
+    path under this test's own temp folder, or a handle held open. Each world is proven before it counts: a world not
+    made fails the test. Each is taken back when the test ends, or at reopen(), and read again after: a take-back that
+    fails is an error naming the path. Choose by the call the product makes (a listing, open, stat, remove)."""
+
+    def __init__(self, top):
+        self.top = os.path.realpath(top)
+        self.who = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
+        self.back = []                                    # what to undo, the last made first
+
+    def _path(self, path):
+        path = os.path.realpath(os.fspath(path))
+        if os.path.commonpath([self.top, path]) != self.top:
+            raise ValueError(f"a Windows world is made only under this test's temp folder, not at {path}")
+        return path
+
+    def _icacls(self, path, *args):
+        """icacls by its argument list: (exit code, its last words)."""
+        r = subprocess.run(["icacls", path, *args], capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    def _deny(self, path, right):
+        code, said = self._icacls(path, "/deny", f"{self.who}:({right})")
+        if code != 0:
+            pytest.fail(f"icacls /deny {right} on {path}: exit {code}: {said}")
+
+    def _take_back(self, paths, again):
+        """Each path's deny removed, in the order given, each tried even when one before it failed; then `again`."""
+        bad = []
+        for path in paths:
+            code, said = self._icacls(path, "/remove:d", self.who)
+            if code != 0:
+                bad.append(f"{path}: exit {code}: {said}")
+        if bad:
+            raise AssertionError("a deny could not be taken back (the seat is wiped before its next use): " + "; ".join(bad))
+        again()
+
+    @staticmethod
+    def _refused(probe):
+        try:
+            probe()
+        except PermissionError:
+            return True
+        return False
+
+    def _made(self, what, path, probe):
+        if not self._refused(probe):
+            pytest.fail(f"world not made: {what} at {path}")
+
+    def shut_folder(self, path):
+        """POSIX: a folder with no read bit (chmod 300, or 000 where only its listing is read). Windows: a deny of RD
+        (list folder) on it. It stops os.listdir and os.scandir there, and nothing else: Windows lets every account
+        pass through a folder, so a file in it is still read by name (for that, shut_file or hide_file)."""
+        path = self._path(path)
+        self._deny(path, "RD")
+        self.back.append(lambda: self._take_back([path], lambda: os.listdir(path)))
+        self._made("a folder that cannot be listed", path, lambda: os.listdir(path))
+
+    def shut_file(self, path):
+        """POSIX: a file at mode 000, or a file in a folder at 000 or 600, read by open(). Windows: a deny of RD (read
+        data) on the file. It stops open() for reading; stat and lstat still answer. Never R: R holds READ_CONTROL,
+        and the account could not take that entry back (seen)."""
+        path = self._path(path)
+        self._deny(path, "RD")
+        self.back.append(lambda: self._take_back([path], lambda: open(path, "rb").close()))
+        self._made("a file that cannot be opened", path, lambda: open(path, "rb").close())
+
+    def hide_file(self, path):
+        """POSIX: a file in a folder at mode 000 or 600, looked at by name (os.stat, os.lstat). Windows: a deny of RA
+        (read attributes) on the file and of RD on its folder; stat and lstat raise PermissionError, exists() says
+        False. One take-back: the folder first, then the file (the other order is refused while the folder denies)."""
+        path = self._path(path)
+        folder = os.path.dirname(path)
+        self._deny(path, "RA")
+        self.back.append(lambda: self._take_back([path], lambda: os.lstat(path)))
+        self._deny(folder, "RD")
+        self.back[-1] = lambda: self._take_back([folder, path], lambda: os.lstat(path))
+        self._made("a file that cannot be looked at", path, lambda: os.lstat(path))
+
+    def hold_open(self, path):
+        """POSIX: a file in a folder at mode 500, seen and read but not removed. Windows: the file held open as
+        Python's open() holds it, with no sharing of delete. It stops os.remove and os.rename of it (WinError 32); a
+        second open still reads it. The handle is closed in a finally, and then the file must move again."""
+        path = self._path(path)
+        h = open(path, "rb")
+
+        def moved():
+            os.rename(path, path + ".aside")
+            os.rename(path + ".aside", path)
+
+        def let_go():
+            try:
+                h.close()
+            finally:
+                moved()                                   # an OSError here: the file still cannot be moved
+        self.back.append(let_go)
+        self._made("a file held open that can still be moved", path, moved)
+
+    def reopen(self):
+        """Take every world back now, the last made first, and read each path again; each is tried even when one
+        before it failed, and the failures are raised together at the end."""
+        errors = []
+        while self.back:
+            try:
+                self.back.pop()()
+            except Exception as e:  # noqa: BLE001 - every take-back is tried; each failure is named below
+                errors.append(f"{type(e).__name__}: {e}")
+        if errors:
+            raise AssertionError("taking a Windows world back failed: " + " | ".join(errors))
+
+
+@pytest.fixture
+def win_world(request, tmp_path):
+    """A WinWorld for this test (Windows only); whatever happens, every world is taken back at the test's end."""
+    if sys.platform != "win32":
+        pytest.fail("win_world makes Windows' own failures; on Linux and macOS a test shuts a path by chmod")
+    w = WinWorld(str(tmp_path))
+    request.addfinalizer(w.reopen)
+    return w
 # Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
 # that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
 C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"
