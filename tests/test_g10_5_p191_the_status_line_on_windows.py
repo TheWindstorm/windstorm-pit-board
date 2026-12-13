@@ -197,7 +197,8 @@ def _stops_then_settles(world, monkeypatch, said, exe=None):
 
 def test_G10_5_P191_P20_a_python_that_could_not_be_told_ends_with_one_block_and_its_step_works(world, monkeypatch):
     err = _stops_then_settles(world, monkeypatch, ("could not tell", "python --version did not answer in 10 seconds"))
-    assert "did not answer in 10 seconds" in err and "python --version answers in a terminal" in err
+    flat = " ".join(err.split())                                        # the block wraps its sentence at 100
+    assert "did not answer in 10 seconds" in flat and "check that python answers with its version" in flat   # P273
 
 
 def test_G10_5_P191_P20_a_python_setup_cannot_name_ends_with_one_block_and_its_step_works(world, monkeypatch):

@@ -253,6 +253,23 @@ def _bare(path):
     return p if leave._WIN_PY.fullmatch(p) and not p.startswith(("-", "~")) else None
 
 
+# P273: the check a person (or an agent, whose Bash tool on Windows is Git Bash) runs by hand on Windows: one line
+# for each shell, each setting the install manager's variable to 0 first, since a bare python --version there, with
+# the manager and no runtime, installs one. Each line names its shell at its end, in a form that shell ignores, so a
+# line pasted whole runs exactly its command; no label lines, so the block stays within P20's seven.
+PY_CHECK = ("PYTHON_MANAGER_AUTOMATIC_INSTALL=0 python --version  # Git Bash\n"
+            "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell\n"
+            'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" && python --version & rem Command Prompt')
+
+
+def _probe_said(detail):
+    """P273: the probe's answer in a short form of fixed length for the person's block, whatever the system said
+    (its own words can be long); the whole detail stays in the stop's own first line."""
+    if "did not answer" in detail:
+        return f"it did not answer in {PROBE_SECONDS} seconds"
+    return "it could not be started" if "could not be started" in detail else "it gave no version"
+
+
 PY_FIX = "Put Python on your PATH as python (the installer's \"Add python.exe to PATH\"), then run setup once more."
 HOOKS_ITEM = "Pit Board's hooks"
 
@@ -276,7 +293,9 @@ def python_word(probe=None, exe=None, short=None):
         raise Stop(f"setup could not tell whether the python on your PATH can run Pit Board's status line: {detail}.\n"
                    "Nothing changed.",
                    tell=[told(f"changed nothing: it could not tell whether the python on your PATH can run its "
-                              f"status line ({detail})", "Check that python --version answers in a terminal")])
+                              f"status line ({_probe_said(detail)})",
+                              "Run the line for your shell below and check that python answers with its version")
+                         + "\n" + PY_CHECK])
     exe = exe or sys.executable
     word = _bare(exe)
     if word is None:
