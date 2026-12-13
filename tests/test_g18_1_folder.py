@@ -350,7 +350,7 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb home"))
     with monkeypatch.context() as m:
         m.setattr(S.leave, "one_word", lambda path: path)
-        with pytest.raises(F.Refused, match="cannot write as one word"):
+        with pytest.raises(F.Refused, match="cannot write\n  as one word[.]"):
             F.apply(str(lane), root=ROOT)
         assert not (lane / ".claude").exists()
     with monkeypatch.context() as m:

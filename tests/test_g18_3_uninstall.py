@@ -855,8 +855,8 @@ def test_G18_3_a_file_of_yours_in_pit_boards_own_folder_stays_with_its_folder(wo
     rows = census(out)
     assert code == 0 and _still(pb, mine), out
     assert not (pb / "bin" / "pitboard").exists() and not (pb / "pitboard").exists()
-    assert (native("  kept: ~/.pitboard/bin (Pit Board's, left because bin/my-script.sh in it is not; yours to delete after "
-            "looking inside)")) in rows
+    assert (native("  kept: ~/.pitboard/bin (Pit Board's, left because ") + L._one_form("bin/my-script.sh") + " in it is "
+            "not; yours to delete after looking inside)") in rows, [r for r in rows if "/bin" in r or "\\bin" in r]
     assert sorted(p.name for p in (pb / "state").iterdir()) == ["my-state"]      # Pit Board's own state files went
 
 
@@ -894,9 +894,9 @@ def test_G18_3_asks_and_log_are_never_deleted_from_a_home_that_is_not_pit_boards
     assert _still(pb, mine) and (pb / "lanes" / "api.jsonl").exists() and st.read_text() == MINE_TEXT, out   # Enter (P28)
     assert "This deletes" not in out and "rm -r" not in out and "deleted too" not in out
     assert "Your asks and the log of what Pit Board did stay where they are" in " ".join(ln.strip() for ln in out.splitlines())
-    assert (native("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (you asked to delete them, but it holds "
-            "logs/my.log, notes.txt, which Pit Board did not make; so nothing there was deleted. Yours to delete after you "
-            "look inside)")) in census(out), census(out)
+    assert (native("  kept: your asks and the log of what Pit Board did, in ~/.pitboard (you asked to delete them, but it holds ")
+            + L._one_form("logs/my.log") + ", notes.txt, which Pit Board did not make; so nothing there was deleted. Yours to "
+            "delete after you look inside)") in census(out), [r for r in census(out) if "your asks and the log" in r]
 
 
 def test_G18_3_a_home_of_pit_boards_alone_still_goes_whole_file_by_file(world):

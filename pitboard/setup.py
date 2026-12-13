@@ -414,10 +414,12 @@ def windows_odd(path):
     return next((c for c in path if c in '"$`' or ord(c) < 32), None)
 
 
-def odd_words(home, odd):
-    """W-SEGMENT's refusal of such a home, in one place (P283: setup's read of its home says the same)."""
-    return (f"the path of Pit Board's home holds a character this version cannot write in the status line setting on "
-            f"Windows: {odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+def odd_words(home, odd, where="in the status line setting on Windows"):
+    """A home whose path this version cannot write, refused in one place: W-SEGMENT's (P283: setup's read of its home
+    says the same) and P99 (a)'s "as one word". The character comes first and the sentence breaks before `where`, so
+    the line a refusal is cut to (100 columns, prefix and all) never cuts the character off."""
+    return (f"the path of Pit Board's home holds {odd!r}, a character this version cannot write\n  {where}.\n"
+            f"  home: {leave._short(home)}\nNothing changed.")
 
 
 def windows_setting(home, word=None, seen=None):
@@ -466,8 +468,7 @@ def wrapper_word(home):
     word = leave.one_word(wpath)
     if leave.reads_as(word, wpath) is not True:
         odd = next((c for c in wpath if c not in leave._PLAIN and not c.isalnum() and c not in " '\"$`\\"), "?")
-        raise ValueError(f"the path of Pit Board's home holds a character this version cannot write as one word: "
-                         f"{odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+        raise ValueError(odd_words(home, odd, "as one word"))
     return word
 
 

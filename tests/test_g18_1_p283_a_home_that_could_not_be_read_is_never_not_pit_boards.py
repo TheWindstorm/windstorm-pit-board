@@ -106,6 +106,24 @@ def test_G18_1_P283_on_windows_a_home_whose_path_holds_a_double_quote_names_the_
     assert not faults, "\n".join(faults) + "\n" + said
 
 
+def test_G18_1_P283_a_refused_homes_character_is_never_cut_off_its_line():
+    """Seen 2026-12-13 on GitHub's Windows runner: the refusal of a home holding a double quote was one 132-column
+    line, cut to the width before the character it is there to name. Both sentences that refuse a home this version
+    cannot write (the status line setting on Windows, and P99's one word) are held here on every system, as printed
+    after "pitboard: setup: ", for every character Windows' check refuses and some the one-word check can meet."""
+    from pitboard import cli, setup as S
+    windows = '"$`' + "".join(chr(n) for n in range(32))
+    one_word = ";!*?\\\t\n\x7f\u2028\u00a0"
+    faults = []
+    for where, chars in (("in the status line setting on Windows", windows), ("as one word", one_word)):
+        for c in chars:
+            said = "pitboard: setup: " + S.odd_words(os.path.join("home", "pb"), c, where)
+            first = said.splitlines()[0]
+            if cli.fit(said) != said or repr(c) not in first:
+                faults.append(f"{where}, {c!r}: {first!r} ({len(first)} columns, {cli.WIDTH} the width)")
+    assert not faults, "\n".join(faults)
+
+
 @NOT_ROOT
 @CLOSED_BY_MODE
 def test_G18_1_P283_uninstalls_words_say_a_closed_folder_as_could_not_be_read(world):

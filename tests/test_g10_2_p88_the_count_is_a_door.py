@@ -531,8 +531,8 @@ def test_G10_2_P88_a_write_cut_before_its_first_byte_never_stops_the_next_write(
     assert "not known as Pit Board's own (a file of yours, or a page write that was cut)" in " ".join(said.split()), said
     _, plan = uninstall(home, apply=False)
     kept = [r for r in plan if r.startswith("kept") and "views" in r]
-    assert kept and f"views/{left[0]} (an empty file)" in kept[0] and "not known as Pit Board's own (a file of yours, " \
-        "or a page write that was cut)" in kept[0] and " yours to " not in kept[0], plan
+    assert kept and leave._one_form(f"views/{left[0]}") + " (an empty file)" in kept[0] and "not known as Pit Board's own " \
+        "(a file of yours, or a page write that was cut)" in kept[0] and " yours to " not in kept[0], kept or plan
     os.remove(os.path.join(views, left[0]))                                           # the step
     assert "not known" not in run("page") and "pitboard page" not in run("status", "--lane", a, stdin="{}")
     census, rows = uninstall(home)
