@@ -1570,6 +1570,7 @@
    "test": "test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_reason",
    "proven": "",
    "issue": 202,
+   "replaced": "Replaced in 0.1.7 by P282 (any refusal of a typed ok or no is said with its cause); this row held for 0.1.5.",
    "filed": "By the maintainer's word, 2026-12-01: waits for a real report. Built and tested; its world has not been seen by us on a real machine."
   },
   {
@@ -1904,11 +1905,12 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.7",
-   "seen": "Seen 2026-11-26 in a made home: a hook started from a version folder whose pitboard/ cannot be entered, or whose launch.py is gone, ended with exit 2 and Python's own line; a newest cli.py that cannot be opened gave a traceback to a typed command and a silent exit 0 to a hook. Seen 2026-11-27 with a PATH that holds no python3 (a made one): a typed command ended 127 with the shell's own line, \"exec: python: not found\". What Claude Code does with a hook's exit 2 (its blocking code) was read in its documentation, not seen in a session. Read later (2026-12-05, a person's Windows laptop whose only python is the Store alias, read by another lane; no plugin of ours was installed there): the hook's shell start finds python3 and then python as the Store's aliases, which print Windows' own \"Python was not found ...\" and exit 9009, so on such a machine every hook would end in Windows' words at each event. The start's test takes this world too (an alias present that is no Python), and in a session with no person in it (P201) the start says nothing to the agent.",
-   "promise": "Pit Board's own start fails plainly: a hook's start never ends with Claude Code's blocking code, never in a traceback and never in silence, and a typed command on a machine with no python3 says in Pit Board's words what is missing. The start only: the shell launcher looks first. A refusal Pit Board means keeps its own form (P136's is the JSON form, exit 0). A test takes each part of the start away and reads the exit and the line, seen red first.",
+   "seen": "Seen 2026-11-26 in a made home: a hook started from a version folder whose pitboard/ cannot be entered, or whose launch.py is gone, ended with exit 2 and Python's own line; a newest cli.py that cannot be opened gave a traceback to a typed command and a silent exit 0 to a hook. Seen 2026-11-27 with a PATH that holds no python3 (a made one): a typed command ended 127 with the shell's own line, \"exec: python: not found\". What Claude Code does with a hook's exit 2 (its blocking code) was read in its documentation, not seen in a session. Read later (2026-12-05, a person's Windows laptop whose only python is the Store alias, read by another lane; no plugin of ours was installed there): the hook's shell start finds python3 and then python as the Store's aliases, which print Windows' own \"Python was not found ...\" and exit 9009, so on such a machine every hook would end in Windows' words at each event. The start's test takes this world too (an alias present that is no Python), and in a session with no person in it (P201) the start says nothing to the agent. Read 2026-12-13 in the release head's code, not seen: the launcher hands its could-not-read mark to what it runs; the hooks put it in their log line, and the status line never reads it, so there the fallback is silent.",
+   "promise": "Pit Board's own start fails plainly: a hook's start never ends with Claude Code's blocking code, never in a traceback and never in silence, and a typed command on a machine with no python3 says in Pit Board's words what is missing. The status line is held to the same: where the launcher could not read one of its files and ran a version from its own folder, the segment says that a file could not be read, as the hooks' log line does. The start only: the shell launcher looks first. A refusal Pit Board means keeps its own form (P136's is the JSON form, exit 0). A test takes each part of the start away and reads the exit and the line, seen red first.",
    "test": "",
    "proven": "",
    "issue": 229,
+   "promise_changed": "Part (b) (its second sentence, the status line held to the same) changed on 2026-12-13 by the maintainer's ruling: \"never in silence\" now holds for the status line as for a hook: where the launcher could not read a file and ran a version anyway, the status line says so in its segment.",
    "proof_needed": "Before 0.1.6's tag, on a stock guest: what Claude Code itself does with a hook's start that ends 2.",
    "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
   },
@@ -3470,6 +3472,55 @@
    "test": "",
    "proven": "",
    "issue": 436
+  },
+  {
+   "id": "P279",
+   "codon": "G7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-13 in the release head's code, not seen: each hook's one line goes to logs/pitboard.log through a writer whose last lines catch any OSError and pass, and nothing else says that the line was not written. So where Pit Board's home or its logs folder cannot be written (a folder made read-only, a full disk), every hook's line is lost, and with it each failure that only the log keeps (a session start with no session id, a reminder that could not be built, a stable copy left as it was), and nobody is told. REPORT: nothing false is said, but a part of the background stops keeping its record and no one is told. Not seen: on any machine.",
+   "promise": "When a hook cannot write its line to logs/pitboard.log, the session start says so in one line the agent reads: that Pit Board's log could not be written, the file, and the error's name, so that the agent can tell the operator. It is said once per session and never in a session with no person in it (P201); the hook still ends 0 and does its work. A test makes the home's logs folder unwritable, runs a session start and reads the one line, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 437
+  },
+  {
+   "id": "P280",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-13 in the release head's code: the session start's refresh of the stable copy replaces its three files one at a time (bin/pitboard, then pitboard/leave.py, then pitboard/launch.py), each after its backup is written, and writes the copied-from mark last. Nothing inside that loop catches an error, so a failure at the second or third file (a full disk, a folder that cannot be written, a file held open) reaches the session start's general catch, whose log line says \"this hook left the copy as it was\", though the first file was already replaced. The mark is not written, so the next session start reads the old version again and tries once more: read, not seen. Seen 2026-12-13 on Linux, in made homes: copies cut after the first file and after the second, from the 0.1.1, 0.1.3 and 0.1.5 copies, each answered `bin/pitboard version` with exit 0 and the same first line as the whole old copy and the whole new copy, with Claude Code's plugin cache and with none; so a cut copy runs. FALSE: the line says the copy was left as it was when it was not. Not seen: Windows, where a file held open is the likely cause of exactly this cut and the copy is started through Python on its launch.py (P196); a failure planted inside the refresh itself.",
+   "promise": "When the stable copy's refresh stops after it has replaced some of its files, its one log line names the files replaced and the files not replaced, says that the backup of each replaced file is kept, and says that the next session start tries again; it never says that the copy was left as it was. A test fails the second replacement, reads the line, and sees the next start finish the copy, seen red first.",
+   "proof_needed": "One Windows sighting of a copy cut part way, started the way P196 names (Python on its launch.py), answering `version`.",
+   "test": "",
+   "proven": "",
+   "issue": 438
+  },
+  {
+   "id": "P281",
+   "codon": "G10.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-13 in the release head's code, not seen: every write to a lane's log rewrites the asks page, and a rewrite that fails (a views folder that cannot be written, a full disk) returns false, which the writer drops. The page then keeps the asks of its last rewrite, under that rewrite's time. The status line says so (\"asks page not written anew\", with its age), but only while asks are open and not in plain mode; with nothing open, or where no status line is set up, a page that was not written anew is never said. REPORT: nothing false is said, but the page can show asks that are no longer so, and no one is told. Not seen: on any machine.",
+   "promise": "When the asks page could not be written anew after a lane write, `pitboard page` and `pitboard board` each say so in a line of their own, with the page's age and the error's name, whether or not asks are open, until a rewrite succeeds. A test makes the views folder unwritable, records an answer, and reads both lines, seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 439
+  },
+  {
+   "id": "P282",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-13 in the release head's code, not seen: a typed ok or no that the lane log's contract refuses (the command's exit code 6) gets no line from the prompt hook; at most the general line that the message mentions an open ask shows. P119 (built in 0.1.5) says why for the three causes an ask cannot take an answer; this row widens it to every refusal and replaces it from 0.1.7. REPORT: nothing false is said, but the operator's answer is not recorded and the agent is not told why.",
+   "promise": "An \"ok\" or \"no\" typed in a lane's session that Pit Board does not record is never silent, whatever the cause: the agent is told that nothing was recorded for that ID, the cause in Pit Board's words, and to tell the operator. This holds for the three causes P119 names (the ask is done, it is withdrawn, or it already holds the operator's answer) and for any other refusal, including one by the lane log's contract or any check before the write. Nothing more is written than today, and the log line says which case it was. A test drives one refusal by the contract (code 6) from the lane's session and reads its line, seen red first; P119's test still passes.",
+   "test": "",
+   "proven": "",
+   "issue": 440
   }
  ],
  "declined": [
