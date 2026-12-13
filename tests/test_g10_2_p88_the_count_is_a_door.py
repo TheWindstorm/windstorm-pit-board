@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -26,7 +27,7 @@ import pytest
 
 from conftest import IS_ROOT, NOT_ON_WINDOWS_MODE
 
-from pitboard import cli, lane, leave, page as page_module
+from pitboard import cli, lane, leave, page as page_module, timefmt
 from told import told
 import winform as W
 
@@ -229,8 +230,12 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     if not re.search(r"YOUR WORD · 3\b", text) or not re.search(r"YOUR HANDS · 2\b", text) \
             or text.find("YOUR WORD") > text.find("YOUR HANDS") or text.count("YOUR WORD ·") != 1:
         faults.append("the page does not show the two lists, each once, each with its count")
-    if not re.search(r"Written \w{3} \w{3} \d{1,2} \d{4} \d{1,2}:\d{2} [AP]M E[SD]?T", text):
-        faults.append("the page does not say when it was written, with its day")
+    # The page's times are in the zone asked for (PITBOARD_TZ, New York) where this Python reads it; where it cannot
+    # (Windows with no zone list), in the machine's own zone, named by its offset where it has no short name (P185).
+    asked = timefmt._zoneinfo("America/New_York") is not None
+    zone_label = r"E[SD]?T" if asked else re.escape(timefmt.label(datetime.now(timezone.utc).astimezone(timefmt.zone())))
+    if not re.search(r"Written \w{3} \w{3} \d{1,2} \d{4} \d{1,2}:\d{2} [AP]M " + zone_label + r"(?!\w)", text):
+        faults.append(f"the page does not say when it was written, with its day and its zone ({zone_label})")
 
     odd = page_module.text("a\x1b[31mred\x07\x9b b")           # a control character is a mark, never itself
     if odd != "a\ufffd[31mred\ufffd\ufffd b":
