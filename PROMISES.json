@@ -3405,6 +3405,19 @@
    "test": "",
    "proven": "",
    "issue": 431
+  },
+  {
+   "id": "P274",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen once, 2026-12-13, on a Windows 11 test machine with a read deny on one lane's log made by hand for the test account: the status line said it could not read the asks; version named nothing (os.access answered True). The lane's cache was gone, so the log had to be read: the status line said \"Pit Board could not read its asks (lane's log: PermissionError)\", the segment that steers the person to `pitboard version`, the one command it names to say what and where (that home had no launcher copy, so the segment's head was shown alone; with one, the segment names version as its step). version printed the two lines it prints for a home with nothing wrong: it asks os.access whether each lane's log can be read and whether the state folder can be written (cli.py, _unread_lines), and on Windows os.access reads only the read-only flag, not the access list. With a deny on making files and folders in the state folder, made the same way, version named nothing either, where a file made there was refused; the status line read the logs and showed the asks. The code at 9f9b773. The same os.access read as P226's, in another command. FALSE: the person is steered to a command that names nothing.",
+   "promise": "On Windows too, `pitboard version` names a lane's log it cannot open and a state folder it cannot write into, as it does on Linux and macOS, by trying them (opening the log; making a file in the folder and taking it away), not by os.access. A test on the Windows legs makes each world with the test account's own access list (a read deny on one lane's log; a deny on making files and folders in the state folder), proves it made, and reads version's words; it is red before the cure. Until it is built, the existing test of version's words is skipped on Windows by name, its reason naming this row.",
+   "test": "test_G10_4_P66_version_names_what_the_status_line_could_not_read",
+   "test_on": {"win32": "test_G10_4_P274_on_windows_version_names_a_log_it_cannot_open_and_a_state_folder_it_cannot_write_into"},
+   "proven": "",
+   "issue": 432
   }
  ],
  "declined": [
