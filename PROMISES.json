@@ -3431,7 +3431,7 @@
    "test_on": {"win32": "test_G21_4_P275_on_windows_a_record_that_is_a_link_to_nothing_windows_will_not_follow_is_no_record_as_before"},
    "proven": "",
    "issue": 433,
-   "filed": "By the maintainer's word, 2026-12-13: waits for a real report. Its world needs a symbolic link made by a standard account, which Windows allows only with Developer Mode on; the person is stopped with the third answer, and nothing is lost or said falsely."
+   "filed": "By the maintainer's word, 2026-12-13: waits for a real report. A MISS: its world needs a symbolic link made by a standard account, which Windows allows only with Developer Mode on; the person is stopped with the third answer, and nothing is lost or said falsely."
   },
   {
    "id": "P276",
