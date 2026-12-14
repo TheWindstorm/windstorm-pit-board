@@ -464,10 +464,12 @@ def _reminder_item(a, now_dt, tz, cfg):
     return head + text
 
 
-def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_note=None, no_log=False):
+def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_note=None, no_log=False,
+                  win_line=None):
     """G7.7: the SessionStart reminder for the model. Under 3 000 characters. P39: home_note, when a setting made
     Pit Board's home another folder than the default, is its second line. P81: no_log, while the lane has no log of
-    its own, adds that what already waits on the operator is to be recorded too, not only new asks."""
+    its own, adds that what already waits on the operator is to be recorded too, not only new asks. P295: win_line,
+    on Windows, is PowerShell's line for Python on Pit Board's launch.py, said in place of `pitboard` there."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     op = cfg.get("operator_name") or "you"
@@ -481,6 +483,9 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
                  "or a shared board instead of the chat. "                              # plan 1.24, P13
                  f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
                  "about the tool.")                                                     # P32
+    if win_line:                                    # P295: PowerShell hands the sh launcher to Windows, which runs nothing
+        rules_add += ("\nOn Windows `pitboard` runs only in Git Bash (your Bash tool). In PowerShell it records "
+                      f"nothing: there, in place of `pitboard`, type {win_line}")
     if no_log:                                                                         # P81
         rules_add += (f"\nThis lane has recorded nothing yet. If something already waits on {op} from before now (a "
                       "question, a decision, an approval, or a step only they can take, asked and not yet answered), "

@@ -219,6 +219,15 @@ def _lane(inp, refresh=False, reminded=None):
     return (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
 
 
+def _win_line():
+    """P295: on Windows, PowerShell's line for Python by its full path on the home's launch.py (P200's form, P184's
+    road), else on the running copy; None elsewhere."""
+    if os.name != "nt":
+        return None
+    from . import leave
+    return leave._ps_line(leave._again_argv([store.home()]))
+
+
 def _reminder(key, name, cfg):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
@@ -226,7 +235,7 @@ def _reminder(key, name, cfg):
     except store.LaneBusy:
         asks = []
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
-                                 home_note=store.home_note(),
+                                 home_note=store.home_note(), win_line=_win_line(),
                                  no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
             sum(a["status"] == "open" for a in asks))
 

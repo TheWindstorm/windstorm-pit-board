@@ -3739,6 +3739,34 @@
    "systems": ["win32", "darwin", "linux"],
    "proven": "Seen 2026-12-13 on a lab Windows 11 test seat of ours, over ssh (a network logon), read clean before and after by the seat's BEFORE block, with Python 3.13.17 (python.org's NuGet package, unpacked, no installer), on the code of release 0.1.6's branch at b341880 (its pitboard/ the same as acd5486's, which ran). Pit Board's own delete of the asks and the log, as uninstall --apply --delete-asks-and-log runs it, called by a short driver of ours, not a whole uninstall (steered: the homes made by our script). A home holding lanes, lanes.json and, in place of logs, a junction to a folder of the person's holding one file: lanes and lanes.json went; the junction stayed, said kept, a link or a junction, not followed; nothing was said gone; the person's file stayed. The same with the person's folder holding only a file named pitboard.log. A plain home: deleted and said gone.",
    "issue": 451
+  },
+  {
+   "id": "P295",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-14 on a Windows 11 test machine of ours, on 0.1.5, by an agent testing Pit Board there: in PowerShell, `pitboard add ...` printed nothing, left $? True, wrote nothing, and Windows opened its \"Pick an app\" box; `pitboard version` and `pitboard list` likewise. Read in the code at release 0.1.6's branch: bin/ holds only the sh launcher, a file with no extension, which PowerShell hands to Windows to open, not to run, and the skill and the session start's note name only `pitboard`. An ask the model believes recorded is recorded nowhere.",
+   "promise": "On Windows the session start's note hands the model PowerShell's line for Python by its full path on Pit Board's launch.py (the form of the lines Pit Board hands a person there), in place of `pitboard` in PowerShell, and says that `pitboard` runs only in Git Bash. The skill says the same, and on every system that `pitboard add` prints the ask's ID and that no ID printed means nothing was recorded. No .ps1 (a stock Windows 11 refuses to run one) and no .cmd (Command Prompt reads an ask's words). Tests: the skill's two lines; the note's line, built from the home's launch.py; on the Windows leg, that line run in Windows PowerShell records an ask whole. Then a walk on a Windows desktop in Windows PowerShell 5.1, on the cured code, before the tag.",
+   "test": "test_G7_7_P295_on_windows_the_reminder_hands_powershells_line_in_place_of_pitboard",
+   "systems": ["win32"],
+   "test_on": {"win32": "test_G7_7_P295_on_windows_the_reminders_line_records_the_ask_in_windows_powershell"},
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P296",
+   "codon": "G6.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-14 on the same Windows 11 test machine, twice, on 0.1.5: in Git Bash, `pitboard add --step '/login'` stored the step as C:/Program Files/Git/login, and an answer '/clear' likewise. Git Bash, Claude Code's Bash tool on Windows, rewrites a word that starts with / into a Windows path before the Python it starts sees it, so every ask the model records there passes through that rewriting.",
+   "promise": "In Git Bash and MSYS2, bin/pitboard turns that rewriting off and gives the launcher's own path in Windows form, for every command but setup and uninstall, whose --folder is a path the person types (~/proj and /c/x reach Windows' Python only rewritten). Every word given to add, update, answer, done, withdraw and reopen is stored as typed, a word that starts with / or // included. Elsewhere, bin/pitboard hands Python what it did. Tests: on Linux and macOS, stand-ins show what bin/pitboard hands Python in Git Bash, MSYS2, Cygwin, Linux and macOS; on the Windows leg, the real Git Bash stores '/login', '/clear', '//x' and 'C:\\x' as typed. Seen red first in Git Bash on a Windows test seat.",
+   "test": "test_G6_1_P296_in_git_bash_every_command_but_two_has_the_rewriting_off_and_the_launcher_in_windows_form",
+   "systems": ["win32"],
+   "test_on": {"win32": "test_G6_1_P296_on_windows_git_bash_hands_an_asks_words_to_pit_board_as_typed"},
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
