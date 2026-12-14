@@ -112,6 +112,10 @@ def test_G18_3_P292_on_windows_the_folder_step_typed_as_printed_reaches_the_fold
         argv = [shutil.which("powershell") or shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", line]
     else:
         line = (got.get("Command Prompt") or got["Command Prompt or Git Bash"])[0]
-        argv = [os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"), "/d", "/s", "/c", line]
+        # as the P216 test runs a line: /s takes the outer quotes off, so the line goes in one more pair, as a string
+        # (an argv list would be quoted by Python's rules, \" inside, which Command Prompt does not read)
+        cmd = os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe")
+        argv = f'"{cmd}" /d /s /c "{line}"'
     r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, cwd=str(tmp_path))
-    assert said.read_text() == str(tmp_path / name), (line, r.returncode, r.stdout, r.stderr)
+    where = said.read_text() if said.exists() else "(the second command wrote nothing)"
+    assert where == str(tmp_path / name), (line, where, r.returncode, r.stdout, r.stderr)
