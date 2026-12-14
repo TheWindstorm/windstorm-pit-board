@@ -12,7 +12,7 @@ Here the stand-in does what that Claude Code did: it takes the entry off and mar
 is now one command, Pit Board's own, told which claude to run (--claude): its own step first, then that claude.
 
 Linux and macOS run the chain in bash here; the Windows forms are typed in each shell on the test laptop before the
-tag (W1), and on Windows this file reads the words only."""
+tag (W1). On Windows this file reads the words, and runs one world's delete line in each shell (P266)."""
 import json
 import os
 import re
@@ -420,3 +420,37 @@ def test_G18_3_P247_a_folder_set_up_by_itself_is_handed_the_named_claudes_line(t
     assert f"{leave._shell(named)} plugin uninstall {NAME} --scope local" in said, said
     assert f"cd {leave._shell(str(lane))} && " in said, said
     assert not _bare(said), said
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the delete line's "
+                    "forms are read on every system above")
+@pytest.mark.parametrize("shell", ["powershell", "cmd", "bash"])
+def test_G18_3_P247_on_windows_the_delete_line_typed_in_each_shell_takes_the_home_and_keeps_the_persons_file(tmp_path,
+                                                                                                            shell):
+    """P266: this row's Windows claim is asked of a run on Windows, never of a test that sets the system's name by
+    hand. The launcher's own words where no copy can run and the folder is Pit Board's alone, for a home whose path
+    holds a space and an apostrophe; the delete line handed for this shell, typed as printed in it, on a world of its
+    own. The home is gone, and the person's file beside it is still there. The other worlds of this file are the test
+    laptop's proof (the row's proven) until they are Windows tests of their own."""
+    from test_g18_p216_every_line_runs_in_each_windows_shell import _run_in, _shells
+    exe = _shells()[shell]
+    assert exe, f"{shell} is not on this Windows; the promise names it, so this line was not run in it"
+    home, v, pb, _ = _orphaned_world(tmp_path / "it's a home")
+    mine = home / "mine.txt"
+    mine.write_text("the person's\n")
+    env = {k: x for k, x in os.environ.items()
+           if k not in ("PITBOARD_HOME", "PITBOARD_LANE", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SESSION_ID")}
+    env.update(HOME=str(home), USERPROFILE=str(home))
+    r = subprocess.run([sys.executable, "-I", str(v / "pitboard" / "launch.py"), "uninstall", "--apply"], env=env,
+                       cwd=str(tmp_path), capture_output=True, timeout=120)
+    said = (r.stdout + r.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
+    assert r.returncode == 1 and REMOVED not in said and pb.is_dir(), said
+    assert f"Pit Board's files are still in {pb}" in said, said
+    lines = said.split("\n")
+    label = {"powershell": "In PowerShell:", "cmd": "In Command Prompt:", "bash": "In Git Bash:"}[shell]
+    assert label in lines, said
+    line = lines[lines.index(label) + 1]
+    assert line.startswith("    "), said                          # a line handed to type, not words about it
+    got = _run_in(shell, exe, [line.strip()], env, str(tmp_path))
+    assert not pb.exists(), got                                       # the home the line names is gone
+    assert mine.read_text() == "the person's\n", got                 # and the person's file beside it stays

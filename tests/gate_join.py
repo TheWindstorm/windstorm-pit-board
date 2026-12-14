@@ -17,6 +17,15 @@ reads PROMISES.json and the version from the checkout it runs in, and fails (exi
 every row that names a test has that test reported passed on at least one leg: by the name the row's test_on gives for
 that leg's system, else its own test. A row replaced by a later row from its version on is not asked for its own test
 (the later row is asked for its own). A cancelled leg, or one that wrote no report, is never a pass.
+
+P266: a row whose promise is a claim about one or more systems names them in its own field, systems, as sys.platform
+values. Such a row passes only where its test passed on a leg of EACH system it names; a pass on another system never
+carries it, and the join names each system it has not passed on. A row whose promise names Windows, macOS or Linux and
+has no systems field fails the join, so a claim is never missed. A row due after the checkout's version whose test
+passed on a leg but not yet on a system it names is printed, with that system and the version it is due in, at every
+run: a note, and a fault by itself in that version. A row with no test that is due after the checkout's version is
+named as not yet due (a note, not a fault). A test that sets the system's name by hand is never a test_on name (the
+gate, tests/test_g21_promises.py, says so).
 """
 import json
 import os
@@ -27,6 +36,25 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAILED_LINES = 40                                               # P209: what a failed case carries
 REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
+PLATFORMS = ("win32", "darwin", "linux")                     # sys.platform values: test_on's keys, systems' items
+NAMES_A_SYSTEM = re.compile(r"\b(Windows|macOS|Macs?|Linux)\b")   # P266: a promise that names one needs systems
+
+
+def systems_problems(r):
+    """P266: systems, when given, lists sys.platform values, each once; a promise that names a system needs it."""
+    s = r.get("systems")
+    if s is None:
+        named = sorted(set(NAMES_A_SYSTEM.findall(r.get("promise") or "")))
+        return [f"{r.get('id')}: its promise names {', '.join(named)} and the row has no systems field (the "
+                "sys.platform values its claim is about)"] if named else []
+    if not (isinstance(s, list) and s and all(x in PLATFORMS for x in s) and len(set(s)) == len(s)):
+        return [f"{r.get('id')}: systems, when given, lists sys.platform values ({', '.join(PLATFORMS)}), each once"]
+    return []
+
+
+def _due_after(r, version):
+    """P266: the row is due in a version after this checkout's: what it has not yet passed is named, not a fault."""
+    return bool(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", str(r.get("ship_in", "")))) and _v(r["ship_in"]) > version
 
 
 def _v(s):
@@ -106,23 +134,43 @@ def join(paths, expect, root=ROOT):
         said.append(f"{_reports(len(paths))}, {expect} expected")
     w = {"doc": _load(os.path.join(root, "PROMISES.json")),
          "version": _v(_load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"])}
-    asked_rows, passed = [], 0
+    asked_rows, passed, later, later_on = [], 0, [], []
     for r in w["doc"]["rows"]:
+        bad = systems_problems(r)                        # P266
+        said += bad
         rep = replaced_by(r, w)
         if rep and w["version"] >= rep[0]:
             continue                                     # the row that replaced it is asked for its own test
         names = {asked(r, {"platform": d["platform"]})[0] for d in legs} | {asked(r, {"platform": None})[0]}
         if not any(names):
+            if _due_after(r, w["version"]):
+                later.append(r["id"])                    # P266: named, not a fault
             continue
         asked_rows.append(r["id"])
-        if any(d["outcomes"].get(asked(r, d)[0]) == "passed" for d in legs):
+        systems = r.get("systems") if not bad and isinstance(r.get("systems"), list) else None
+        if systems:                                      # P266: a pass on each system it names, by that leg's name
+            missing = [s for s in systems if not any(d["platform"] == s and d["outcomes"].get(asked(r, d)[0]) == "passed"
+                                                     for d in legs)]
+            if not missing:
+                passed += 1
+            elif _due_after(r, w["version"]) and any(d["outcomes"].get(asked(r, d)[0]) == "passed" for d in legs):
+                passed += 1                              # P266: named every run, with its systems and version
+                later_on.append(f"{r['id']}: not yet due there, its test has not passed on {', '.join(missing)} "
+                                f"(due in {r['ship_in']})")
+            else:
+                per = [p + " " + str(sum(d["platform"] == p for d in legs)) for p in sorted({d["platform"] for d in legs})]
+                said.append(f"{r['id']}: its test has not passed on {', '.join(missing)}, which its systems name "
+                            f"(leg reports: {', '.join(per) or 'none'})")
+        elif any(d["outcomes"].get(asked(r, d)[0]) == "passed" for d in legs):
             passed += 1
         else:
             said.append(f"{r['id']}: its test passed on none of the {_reports(len(legs))} "
                         f"({', '.join(d['platform'] for d in legs)})")
+    notes = [f"not yet due (after {'.'.join(map(str, w['version']))}), no test yet: {', '.join(later)}"] if later else []
     said.append(f"{passed} of {len(asked_rows)} rows with a test passed on at least one of {_reports(len(legs))} "
                 f"({expect} expected)")
-    return (1 if len(said) > 1 else 0), said
+    notes += later_on
+    return (1 if len(said) > 1 else 0), said[:-1] + notes + said[-1:]
 
 
 def main(argv):

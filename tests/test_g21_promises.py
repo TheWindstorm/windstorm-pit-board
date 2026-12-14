@@ -22,7 +22,7 @@ import pytest
 
 from conftest import SHORT_TMP
 # P242: the join after every leg reads with these same rules, from one place
-from gate_join import FAILED_LINES, REPLACED, _v, asked, junit_outcomes, replaced_by  # noqa: F401
+from gate_join import FAILED_LINES, REPLACED, _v, asked, junit_outcomes, replaced_by, systems_problems  # noqa: F401
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
@@ -101,6 +101,43 @@ def always_skipped(tests_dir):
                 if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)) and d.name.startswith("test_"):
                     if always or any(_skips_always(x) for x in d.decorator_list) or _skips_in_body(d.body):
                         out.add(d.name)
+    return out
+
+
+_SYSTEM_NAMES = {("os", "name"), ("sys", "platform")}
+
+
+def _names_the_system_by_hand(node):
+    """P266: a call or an assignment in a test that sets os.name or sys.platform itself (monkeypatch.setattr(os,
+    "name", ...), setattr("sys.platform", ...), os.name = ...): such a test passes the same on every system."""
+    def owner(e):
+        return e.id if isinstance(e, ast.Name) else e.attr if isinstance(e, ast.Attribute) else None
+    if isinstance(node, ast.Call) and owner(node.func) == "setattr" and node.args:
+        a = node.args
+        if isinstance(a[0], ast.Constant) and isinstance(a[0].value, str):
+            return tuple(a[0].value.rsplit(".", 1)[-2:]) in _SYSTEM_NAMES
+        return len(a) > 1 and isinstance(a[1], ast.Constant) and (owner(a[0]), a[1].value) in _SYSTEM_NAMES
+    if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        return any(isinstance(t, ast.Attribute) and (owner(t.value), t.attr) in _SYSTEM_NAMES for t in targets)
+    return False
+
+
+def by_hand(tests_dir):
+    """P266: test names that set the system's name by hand, in their own body or through a function or fixture of
+    their own file that does: such a name is never a test_on name. A helper from another file is not followed."""
+    out = set()
+    for name in sorted(os.listdir(tests_dir)):
+        if not (name.startswith("test_") and name.endswith(".py")):
+            continue
+        with open(os.path.join(tests_dir, name), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        defs = [d for d in ast.walk(tree) if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        sets = {d.name for d in defs if any(_names_the_system_by_hand(n) for n in ast.walk(d))}
+        for _ in range(3):                                   # a helper that calls a helper that sets it
+            sets |= {d.name for d in defs if any(isinstance(n, ast.Name) and n.id in sets for n in ast.walk(d))}
+        out |= {d.name for d in defs if d.name.startswith("test_")
+                and (d.name in sets or any(a.arg in sets for a in d.args.args))}
     return out
 
 
@@ -237,6 +274,7 @@ def _world():
         "platform": sys.platform,
         "twice": twice_defined(os.path.join(ROOT, "tests")),
         "always_skipped": always_skipped(os.path.join(ROOT, "tests")),
+        "by_hand": by_hand(os.path.join(ROOT, "tests")),
     }
 
 
@@ -282,6 +320,7 @@ def whole_problems(w):
                 out.append(f"{r.get('id')}: {k} is not MAJOR.MINOR.PATCH")
         if r.get("codon") and not re.search(r"\*\*" + re.escape(r["codon"]) + r"(?![0-9])", w["plan"]):
             out.append(f"{r['id']}: codon {r['codon']} is not in the plan")
+        out += systems_problems(r)                                       # P266: the systems a claim is about
     return out
 
 
@@ -355,6 +394,8 @@ def unbuilt_problems(w):
     for r in w["doc"]["rows"]:
         if "test_on" in r:
             out += platform_name_problems(r)
+            out += [f"{r['id']}: test_on's {k} names {v}, which sets the system's name by hand, so its pass says "
+                    f"nothing of {k} (P266)" for k, v in sorted(r["test_on"].items()) if v in w.get("by_hand", ())]
         t = asked(r, w)[0]
         rep = replaced_by(r, w)
         if rep and w["version"] >= rep[0]:
@@ -469,6 +510,8 @@ def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
     w = _world()
     for line in asked_lines(w):
         warnings.warn(line)                                                      # which name was asked here, and why
+    warnings.warn(f"P266: {len(w['by_hand'])} tests set the system's name by hand, so a pass of theirs says nothing "
+                  "of another system; none of them may be a row's test_on name")          # the count, at each run
     assert unbuilt_problems(w) == []
     for line in not_run_here(w):
         warnings.warn(line)                                                      # listed, and not a pass
