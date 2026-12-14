@@ -3741,6 +3741,20 @@
    "issue": 451
   },
   {
+   "id": "P294",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-14 in the code of 0.1.5 and of 0.1.6 so far: on Windows Pit Board found Claude Code's program with Python's shutil.which (leave.py claude_path), the python for the status line the same way (setup.py python_on_path), and git and PowerShell for the person's own status line command (winline.py); it started tmux by its bare name (cli.py), and the statusline.cmd setup writes starts python by its bare word. Windows looks in the current folder first for a program started by its bare name, and so does Command Prompt for a word in a .cmd file; Python's shutil.which does too, before 3.12 always and from 3.12 unless NoDefaultCurrentDirectoryInExePath is set, also when it is handed a PATH (Python's documentation). Pit Board's commands run in a person's project folder, which may be somebody else's download.",
+   "promise": "On Windows, every program Pit Board starts is found by Pit Board's own lookup, over the folders of the PATH named from a drive's root or a network share and with the endings PATHEXT gives, and started by the full path that lookup gives: Claude Code's program, the python setup checks, git and PowerShell for the person's own status line command, and tmux. A program lying in the current folder is never found or run in place of the one on the PATH. Pit Board's launcher sets NoDefaultCurrentDirectoryInExePath=1 on Windows, so a program it starts looks the same way for the programs it starts in turn (a word in npm's claude.cmd), and the statusline.cmd setup writes sets it before it starts python. A path such as C:\\Program Files (x86)\\nodejs on the PATH works as before. Off Windows nothing changes.",
+   "test": "test_G18_3_P294_the_lookup_reads_only_the_paths_folders_from_a_root_and_never_the_current_one",
+   "systems": ["win32"],
+   "test_on": {"win32": "test_G18_3_P294_on_windows_no_stand_in_in_the_current_folder_is_found_or_run"},
+   "proven": "",
+   "issue": ""
+  },
+  {
    "id": "P295",
    "codon": "G7.7",
    "owner": "maintainer",

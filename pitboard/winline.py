@@ -113,9 +113,52 @@ def kept_segment(home, sid, name, now=None, plain=None):
 GIT_BASH_PLACES = ("C:\\Program Files\\Git\\bin\\bash.exe", "C:\\Program Files (x86)\\Git\\bin\\bash.exe")
 BASH_NAMES = ("bash.exe", "sh.exe", "bash", "sh")
 ABSOLUTE = re.compile(r"[\\/]|[A-Za-z]:[\\/]")     # absolute as Node's path.win32.isAbsolute reads it, on any Python
+FROM_A_ROOT = re.compile(r"[A-Za-z]:[\\/]|[\\/]{2}[^\\/]")     # P294: a drive's root (C:\) or a share (\\server\...)
+NO_CURRENT = "NoDefaultCurrentDirectoryInExePath"               # P294: Windows, Command Prompt, Python 3.12+ read it
+PATHEXT_DEFAULT = ".COM;.EXE;.BAT;.CMD"                          # Windows' own, when PATHEXT is not set
 
 
-def git_bash(environ=None, which=shutil.which, isfile=os.path.isfile):
+def _named(environ, name, nt):
+    """environ[name], read as Windows reads names (any case) where nt; None when it is not there."""
+    if name in environ or not nt:
+        return environ.get(name)
+    return next((v for k, v in environ.items() if k.upper() == name.upper()), None)
+
+
+def path_folders(environ=None, nt=None):
+    """P294: the folders of the PATH a program is looked for in. On Windows only those named from a drive's root or a
+    share, quotes taken off: an empty entry, `.`, a name like bin or C:bin is read from the current folder, which is
+    never looked in. Elsewhere every entry, as the PATH gives it (`` and `.` are the current folder there only when the
+    person's own PATH says so)."""
+    environ = os.environ if environ is None else environ
+    nt = os.name == "nt" if nt is None else nt
+    path = _named(environ, "PATH", nt) or os.defpath
+    if not nt:
+        return path.split(os.pathsep)
+    return [d for d in (e.strip().strip('"') for e in path.split(";")) if FROM_A_ROOT.match(d)]
+
+
+def on_path(name, environ=None, nt=None, isfile=os.path.isfile):
+    """P294: a program by its full path, from the folders of the PATH alone (path_folders), or None. Never the current
+    folder, which Windows, Command Prompt and Python's shutil.which (before 3.12 always; after, unless
+    NoDefaultCurrentDirectoryInExePath is set) look in first. On Windows the name with each ending of PATHEXT in its
+    order (Windows' own when it is not set), or as it is when it ends in one of them. Elsewhere as shutil.which."""
+    environ = os.environ if environ is None else environ
+    nt = os.name == "nt" if nt is None else nt
+    if not nt:
+        return shutil.which(name, path=os.pathsep.join(path_folders(environ, nt)))
+    ends = [e.strip() for e in (_named(environ, "PATHEXT", nt) or PATHEXT_DEFAULT).split(";")
+            if e.strip().startswith(".")] or PATHEXT_DEFAULT.split(";")
+    names = [name] if ntpath.splitext(name)[1].lower() in [e.lower() for e in ends] else [name + e for e in ends]
+    for folder in path_folders(environ, nt):
+        for n in names:
+            p = ntpath.join(folder, n)
+            if isfile(p):
+                return p
+    return None
+
+
+def git_bash(environ=None, which=on_path, isfile=os.path.isfile):
     """The Git Bash Claude Code would run a command in, found in the order Claude Code's own code finds it (read in
     the programs of 2.1.280 and 2.1.336 on a Linux machine, 2026-12-05; a reading, not yet seen on Windows):
     CLAUDE_CODE_GIT_BASH_PATH when its file is named bash.exe, sh.exe, bash or sh, is an absolute path (2.1.336; not
@@ -151,7 +194,7 @@ def _store_alias(path):
     return len(parts) >= 3 and parts[-2] == "windowsapps" and parts[-3] == "microsoft"
 
 
-def power_shell(environ=None, which=shutil.which, isfile=os.path.isfile, readlink=os.readlink):
+def power_shell(environ=None, which=on_path, isfile=os.path.isfile, readlink=os.readlink):
     """The PowerShell Claude Code would run a command in, in its order (Claude Code 2.1.336's m(), read in its
     program on a Linux machine, 2026-12-05; not seen on Windows): pwsh on the PATH, a Store alias followed; then pwsh 7
     in Program Files, the WindowsApps pwsh followed, and .dotnet\\tools; then Windows PowerShell 5.1 in System32;
@@ -356,6 +399,9 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
         pb = seg.encode("utf-8") if seg is not None else None
     if pb is None:
         env = dict(os.environ, PITBOARD_HOME=home)
+        if os.name == "nt":             # P294: what Pit Board starts is never looked for in the current folder
+            env = {k: v for k, v in env.items() if k.upper() != NO_CURRENT.upper()}
+            env[NO_CURRENT] = "1"
         if sid and name_ok:
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
         code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],

@@ -206,7 +206,7 @@ PROBE_SECONDS = 10
 _PY_SAYS = re.compile(r"Python (\d+)\.(\d+)(\.\d+)?\S*")
 
 
-def python_on_path(which=shutil.which, run=subprocess.run):
+def python_on_path(which=winline.on_path, run=subprocess.run):     # P294: never the current folder's
     """W-SEGMENT (b), three answers for the python on the PATH: ("yes", path) when it answers with a version at or
     above the floor; ("no", why) when there is none, it is the Microsoft Store's alias with no Python behind it, or its
     version is below the floor; ("could not tell", why) on a timeout, an error, or an answer that is not a version."""
@@ -396,6 +396,7 @@ def speaker_text(word):
     return "\r\n".join([
         "@echo off",
         'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"',               # P260: no runtime installed by a launch
+        'set "NoDefaultCurrentDirectoryInExePath=1"',             # P294: python from the PATH, never the current folder
         "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this file.",
         "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never nothing.",
         f'{word} -I "%~dp0statusline.py"',

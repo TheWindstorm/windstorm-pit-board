@@ -50,6 +50,8 @@ def keep_named():
     HANDED = dict(os.environ)
     for name in [n for n in os.environ if n not in NAMES]:
         del os.environ[name]
+    if os.name == "nt":     # P294: no program started is looked for in the current folder (Windows, cmd, Python 3.12+)
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 
 def _found():

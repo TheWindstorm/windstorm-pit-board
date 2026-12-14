@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from conftest import before_windows_lines
-from pitboard import cli, contract as c, lane as L, store as s
+from pitboard import cli, contract as c, lane as L, store as s, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "0f3a9c2e-1b2c-4d5e-8f90-123456789abc"
@@ -264,8 +264,9 @@ def test_G6_7_tmux_lookup_has_a_1s_limit(monkeypatch):
         seen.update(kw, cmd=cmd)
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(winline, "on_path", lambda name, *a, **kw: "/usr/bin/" + name)    # P294: by its full path
     assert cli._tmux("%1", "#{session_name}") is None
-    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["tmux", "-u", "display", "-p", "-t", "%1"]
+    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["/usr/bin/tmux", "-u", "display", "-p", "-t", "%1"]
 
 
 TMUX_STAND_IN = r"""#!/bin/sh

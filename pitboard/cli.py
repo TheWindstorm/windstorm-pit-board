@@ -398,9 +398,14 @@ def _lane_name(key):
 
 def _tmux(pane, fmt):
     import subprocess
+    from . import winline
+    argv = ["tmux", "-u", "display", "-p", "-t", pane, fmt]
+    argv[0] = winline.on_path("tmux")                       # P294: by its full path, never the current folder's
+    if not argv[0]:
+        return None
     try:
         # -u (P71): a name is read whole, whatever the language; and read as UTF-8 on every system (P195)
-        r = subprocess.run(["tmux", "-u", "display", "-p", "-t", pane, fmt], capture_output=True, text=True,
+        r = subprocess.run(argv, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=1)
         return r.stdout.strip() if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):

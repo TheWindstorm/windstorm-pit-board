@@ -14,6 +14,7 @@ types the count. No line printed is a recursive delete. The last thing printed i
 """
 import hashlib
 import json
+import ntpath
 import os
 import re
 import shlex
@@ -515,7 +516,60 @@ def person_env():
     person's program: it runs as when the person types it. None (inherit) when Pit Board was not started by a launcher
     that keeps it (a test, or a launcher copy older than 0.1.5). Never given to any other program."""
     env = getattr(sys.modules.get("__main__"), "HANDED", None)
-    return dict(env) if isinstance(env, dict) else None
+    if not isinstance(env, dict):
+        return None
+    env = dict(env)
+    if os.name == "nt":                 # P294: Claude Code's program, and what its .cmd starts, from the PATH alone
+        env = {k: v for k, v in env.items() if k.upper() != NO_CURRENT.upper()}     # one of it, in any case
+        env[NO_CURRENT] = "1"
+    return env
+
+
+# P294: the lookup of a program, the same text as winline's (leave.py runs on its own, so it holds its own copy;
+# tests/test_g18_3_p294_* holds the two alike).
+NO_CURRENT = "NoDefaultCurrentDirectoryInExePath"               # P294: Windows, Command Prompt, Python 3.12+ read it
+FROM_A_ROOT = re.compile(r"[A-Za-z]:[\\/]|[\\/]{2}[^\\/]")     # P294: a drive's root (C:\) or a share (\\server\...)
+PATHEXT_DEFAULT = ".COM;.EXE;.BAT;.CMD"                          # Windows' own, when PATHEXT is not set
+
+
+def _named(environ, name, nt):
+    """environ[name], read as Windows reads names (any case) where nt; None when it is not there."""
+    if name in environ or not nt:
+        return environ.get(name)
+    return next((v for k, v in environ.items() if k.upper() == name.upper()), None)
+
+
+def path_folders(environ=None, nt=None):
+    """P294: the folders of the PATH a program is looked for in. On Windows only those named from a drive's root or a
+    share, quotes taken off: an empty entry, `.`, a name like bin or C:bin is read from the current folder, which is
+    never looked in. Elsewhere every entry, as the PATH gives it (`` and `.` are the current folder there only when the
+    person's own PATH says so)."""
+    environ = os.environ if environ is None else environ
+    nt = os.name == "nt" if nt is None else nt
+    path = _named(environ, "PATH", nt) or os.defpath
+    if not nt:
+        return path.split(os.pathsep)
+    return [d for d in (e.strip().strip('"') for e in path.split(";")) if FROM_A_ROOT.match(d)]
+
+
+def on_path(name, environ=None, nt=None, isfile=os.path.isfile):
+    """P294: a program by its full path, from the folders of the PATH alone (path_folders), or None. Never the current
+    folder, which Windows, Command Prompt and Python's shutil.which (before 3.12 always; after, unless
+    NoDefaultCurrentDirectoryInExePath is set) look in first. On Windows the name with each ending of PATHEXT in its
+    order (Windows' own when it is not set), or as it is when it ends in one of them. Elsewhere as shutil.which."""
+    environ = os.environ if environ is None else environ
+    nt = os.name == "nt" if nt is None else nt
+    if not nt:
+        return shutil.which(name, path=os.pathsep.join(path_folders(environ, nt)))
+    ends = [e.strip() for e in (_named(environ, "PATHEXT", nt) or PATHEXT_DEFAULT).split(";")
+            if e.strip().startswith(".")] or PATHEXT_DEFAULT.split(";")
+    names = [name] if ntpath.splitext(name)[1].lower() in [e.lower() for e in ends] else [name + e for e in ends]
+    for folder in path_folders(environ, nt):
+        for n in names:
+            p = ntpath.join(folder, n)
+            if isfile(p):
+                return p
+    return None
 
 
 NO_CLAUDE = "the claude command is not on the PATH"
@@ -530,7 +584,7 @@ def claude_path():
         return _NAMED[0]
     path = (person_env() or os.environ).get("PATH") or os.defpath
     if path not in _FOUND:
-        found = shutil.which("claude", path=path)
+        found = on_path("claude", person_env() or os.environ)    # P294: from the PATH's folders, never the current one
         _FOUND[path] = os.path.abspath(found) if found else None
     return _FOUND[path]
 
@@ -621,6 +675,8 @@ def _entries(path):
 
 def _path_folders():
     """P58: the folders of the person's PATH, whole: `..` after a link is not taken out, as it would not be."""
+    if os.name == "nt":                            # P294: from a drive's root or a share only, never the current folder
+        return path_folders(person_env() or os.environ, nt=True)
     path = (person_env() or os.environ).get("PATH") or os.defpath
     here = None
     if any(not os.path.isabs(d) for d in path.split(os.pathsep)):

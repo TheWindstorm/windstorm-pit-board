@@ -79,6 +79,7 @@ def test_G10_5_P217_the_cmd_says_so_only_when_no_python_starts_and_passes_every_
     text = S.speaker_text("C:/Python314/python.exe")
     assert text == ("@echo off\r\n"
                     'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"\r\n'          # P260
+                    'set "NoDefaultCurrentDirectoryInExePath=1"\r\n'         # P294
                     "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this "
                     "file.\r\n"
                     "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never "
