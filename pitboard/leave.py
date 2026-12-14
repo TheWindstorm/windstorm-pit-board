@@ -2312,6 +2312,20 @@ def ask_count(homes, stdin, stdout):
     return {h: c[0] for h, c in found.items()}
 
 
+LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Board's to delete; it can be "
+             "taken off by hand once you have looked at where it leads")
+
+
+def not_followed(path):
+    """P293: a link, or on Windows any reparse point (a junction, a mount point), which Pit Board never goes into
+    nor deletes through. Read by lstat, so a junction Windows will not let a program go through is one too."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)   # REPARSE_POINT
+
+
 def delete_kept(home, expected, census):
     """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since."""
     mine = f"your asks and the log of what Pit Board did, in {_short(home)}"
@@ -2334,17 +2348,42 @@ def delete_kept(home, expected, census):
                                     + ([f"{unread_text(home, unread)} could not be read"] if unread else []))
                     + "; nothing deleted")
         return
-    for n in PERSON:
+    there = [n for n in PERSON if os.path.lexists(os.path.join(home, n))]
+    stayed = {}                                               # P293: name -> why it is still there
+    for n in there:
         p = os.path.join(home, n)
-        if os.path.isdir(p):
-            shutil.rmtree(p)
-        elif os.path.exists(p):
-            os.remove(p)
+        try:
+            if not_followed(p):                               # never gone into, never deleted: said below
+                continue
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            else:
+                os.remove(p)
+        except OSError as e:
+            stayed[n] = f"it could not be deleted ({type(e).__name__}" + (f": {e.strerror}" if e.strerror else "") + ")"
     try:
         os.rmdir(home)
     except OSError:
         pass
-    census.gone(mine, "you typed the count")
+    if not os.path.lexists(home):                             # P293: gone only when read back as gone
+        census.gone(mine, "you typed the count")
+        return
+    went = [n for n in there if not os.path.lexists(os.path.join(home, n))]
+    for n in PERSON:
+        p = os.path.join(home, n)
+        if os.path.lexists(p) and n not in stayed:
+            stayed[n] = LINK_KEPT if not_followed(p) else "it is still there"
+    if went:
+        census.gone(", ".join(_short(os.path.join(home, n)) for n in went), "you typed the count")
+    for n, why in stayed.items():
+        census.kept(_short(os.path.join(home, n)), why, INCOMPLETE)
+    if not stayed:
+        try:
+            left = sorted(os.listdir(home))
+        except OSError as e:
+            left = [f"(could not be read: {type(e).__name__})"]
+        census.kept(_short(home), "Pit Board's home is still there" + (f", holding {', '.join(left)}" if left else "")
+                    + "; your asks and the log in it went", INCOMPLETE)
 
 
 # ------------------------------------------------------------------ the whole computer

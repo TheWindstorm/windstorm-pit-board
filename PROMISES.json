@@ -3634,6 +3634,18 @@
    "test": "test_G18_3_P292_every_folder_step_in_powershell_is_literal_and_a_program_with_a_bracket_gets_no_powershell_line",
    "proven": "",
    "issue": null
+  },
+  {
+   "id": "P293",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-13 on a Windows 11 laptop of ours (Python 3.13): a home holding lanes, lanes.json and, in place of logs, a junction to a folder of the person's holding one file. Pit Board's own delete of the asks and the log (as uninstall --apply --delete-asks-and-log runs it) deleted lanes and lanes.json, left the junction and the home, and the census said \"gone: your asks and the log of what Pit Board did\". The person's file stayed. Windows would not let Python go through that junction (listing it failed with \"untrusted mount point\"), so it was neither a folder nor there to Python, the home's read did not name it, and the delete passed over it. Read in the code: the delete passes over what is neither a folder nor there, passes over the home's own removal error, and says gone in every case; an error from the tree delete comes out as a traceback after the asks are deleted.",
+   "promise": "uninstall --delete-asks-and-log says the asks and the log are gone only when it reads back that the home itself is gone. Otherwise it names what went, and names each thing still there by its path, as kept, with why in plain words: a link or a junction, which it never goes into nor deletes through; a delete that failed, with the error; or still there. The run then ends as an unfinished leave does. An error from the delete is said that way, never as a traceback. Tests on every system, seen red first: a link in place of logs, one leading to a folder of the person's and one leading nowhere, missed by the home's read as the Windows read missed the junction; a home whose removal fails; a tree delete that fails; and a plain home, deleted and said gone as before. Then the junction world once on a Windows laptop, on the cured code.",
+   "test": "test_G18_3_P293_a_link_in_place_of_logs_is_never_followed_and_never_said_gone",
+   "proven": "",
+   "issue": null
   }
  ],
  "declined": [
