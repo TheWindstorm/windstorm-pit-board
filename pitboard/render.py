@@ -235,7 +235,7 @@ def every_lane_way(width=DEFAULT_WIDTH):
 
 
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
-               lane=None):
+               lane=None, elsewhere=None):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
     lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
     that a cut line's way and the line for the asks not shown name it too."""
@@ -243,6 +243,13 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     now_dt = now or datetime.now(timezone.utc)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
+    if not open_asks and elsewhere:                           # P297: never "nothing waits" for a lane its name is not
+        other, n = elsewhere
+        held = "its open asks could not be read" if n is None else f"{n} open"
+        return "\n".join(wrap(contract.shown(
+            f"PIT BOARD · {lane_name} · not this name's lane: this session's lane holds nothing, and the lane its "
+            f"name gives, {other}, has {held} · {clock}"), width) + wrap(f"Its board: pitboard board --lane {other}",
+                                                                         width))
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
             "\n" + every_lane_way(width) if every_lane else "")

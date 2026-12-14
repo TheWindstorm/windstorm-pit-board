@@ -46,6 +46,26 @@ def key_of(name, session_id):
     return "session-" + short
 
 
+def elsewhere(key, name, cfg=None):
+    """P297's floor: where nothing is recorded under this key and the lane's name gives another key whose log is
+    there, (that key, its open count; None when its asks could not be read); else None. A session keyed at first
+    sight from a temporary name (a branched session, or one moved to another login) keeps that key after a rename
+    (G3.4), so its board would else say nothing waits while the lane of its name holds open asks."""
+    other = key_of(name, "") if name else ""
+    if not other or other == key or other.startswith("session-"):
+        return None
+    try:
+        if os.path.lexists(store.log_path(key)) or not os.path.isfile(store.log_path(other)):
+            return None
+    except (OSError, ValueError):
+        return None
+    try:
+        st = store.read_state(other, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+        return other, sum(1 for a in st["asks"] if a.get("status") == "open")
+    except Exception:  # noqa: BLE001 (a read that fails is said as that, never as nothing)
+        return other, None
+
+
 # ---------------------------------------------------------------- G3.2
 
 def title_from_transcript(path):

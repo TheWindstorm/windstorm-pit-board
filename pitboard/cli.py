@@ -800,7 +800,8 @@ def cmd_board(args):
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
-                                 lane=ctx.key if args.lane else None)
+                                 lane=ctx.key if args.lane else None,
+                                 elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg))       # P297
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     note = timefmt.zone_note(ctx.cfg["display_tz"])
