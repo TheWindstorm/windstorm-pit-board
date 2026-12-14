@@ -354,3 +354,69 @@ def test_G18_3_P247_the_status_lines_road_never_runs_the_new_words(tmp_path, mon
     monkeypatch.setattr(launch, "_not_own", never)
     assert launch._nowhere(["status"], "", False) == 0
     assert capsys.readouterr().out == launch.REMOVED                   # as before P247: that road is not changed here
+
+
+# P247, its second test (ruled 2026-12-13): a named claude that ends without an error and leaves the entry on Claude
+# Code's list, and the uninstall of a folder set up by itself, were said with a bare `claude ...` line: a program the
+# person's terminal does not have, since the run was named with --claude because claude is not on the PATH.
+LEAVES_IT = ("import sys\nprint('\\u2714 Successfully uninstalled plugin: windstorm-pit-board')\n", 0)
+FAILS = ("import sys\nsys.stderr.write('network is down\\n')\nsys.exit(1)\n", 1)
+
+
+def _bare(text):
+    """Lines that start a bare claude: the line itself, or after the folder step of one."""
+    return [ln for ln in text.splitlines() if re.match(r"\s*(cd \S+ && |pushd \S+ && )?claude plugin ", ln)]
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); bash here")
+def test_G18_3_P247_a_named_claude_that_ends_without_taking_it_off_is_said_with_the_one_step(tmp_path):
+    """Pit Board's own step first, then the named claude, which ends 0 and leaves the entry listed: Pit Board's files
+    are said gone, the entry still listed, and the one step is that claude's line by its path, never "removed"."""
+    home, v, pb, claude, env = _world(tmp_path)
+    named = stand_in_claude(home / ".local" / "leaves", "#!" + sys.executable + "\n" + LEAVES_IT[0])
+    code, said = _bash(f"{v}/bin/pitboard uninstall --apply --claude {named}", env)
+    assert code == leave.INCOMPLETE and not pb.exists() and _listed(home), said
+    assert "Pit Board's own files are gone from this account's home, and Claude Code's own entry for the plugin is " \
+           "still listed" in said, said
+    lines = [ln.strip() for ln in said.splitlines()]
+    assert f"~/.local/leaves/claude plugin uninstall {NAME} --scope user" in lines, said
+    assert not _bare(said) and REMOVED not in said, said
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="Windows: each shell's form is typed on the test laptop (W1); here the words")
+@pytest.mark.parametrize("named_does", [LEAVES_IT, FAILS], ids=["ends 0, entry still listed", "ends with an error"])
+def test_G18_3_P247_a_folder_set_up_by_itself_is_handed_the_named_claudes_line(tmp_path, monkeypatch, named_does):
+    """A folder set up by setup --folder, then its uninstall with --claude where claude is not on the PATH: the named
+    claude does not take the folder's entry off. The line handed for that folder runs that claude by its path, in
+    that folder; never a bare claude."""
+    import io
+    from claude_list import LIST
+    from pitboard import folder as F
+    home, lane, bindir = tmp_path / "home", tmp_path / "work" / "lane", tmp_path / "bin"
+    (home / ".claude").mkdir(parents=True)
+    lane.mkdir(parents=True)
+    installs = ("import json, os, sys\n" + LIST + "as_claude_code_does()\n"
+                "if sys.argv[1:3] == ['plugin', 'install']:\n"
+                "    ls = os.path.join(os.getcwd(), '.claude', 'settings.local.json')\n"
+                "    d = json.load(open(ls)) if os.path.exists(ls) else {}\n"
+                "    d.setdefault('enabledPlugins', {})[sys.argv[3]] = True\n"
+                "    os.makedirs(os.path.dirname(ls), exist_ok=True)\n"
+                "    json.dump(d, open(ls, 'w'))\n")
+    stand_in_claude(bindir, "#!" + sys.executable + "\n" + installs)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
+    monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
+    F.apply(str(lane), root=ROOT)                              # the folder set up by itself, by the claude on the PATH
+    assert (lane / ".claude" / F.RECORD).exists()
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)                 # then a terminal without claude
+    named = stand_in_claude(tmp_path / "named", "#!" + sys.executable + "\n" + named_does[0])
+    out, err = io.StringIO(), io.StringIO()
+    code = leave.main(["--folder", str(lane), "--apply", "--claude", named], stdout=out, stderr=err)
+    said = out.getvalue() + err.getvalue()
+    assert code == leave.INCOMPLETE, said
+    assert f"{leave._shell(named)} plugin uninstall {NAME} --scope local" in said, said
+    assert f"cd {leave._shell(str(lane))} && " in said, said
+    assert not _bare(said), said

@@ -819,9 +819,10 @@ def listed_after(name, scope, project=""):
     return False
 
 
-def gone_after(census, out, what, cmd, said, name, scope, project=""):
+def gone_after(census, out, what, cmd, said, name, scope, project="", step=None):
     """P105: after Claude Code's own uninstall ended without an error, say gone only when its list no longer names
-    the install. Returns True when it is gone; else the kept row is written and the run is not complete."""
+    the install. Returns True when it is gone; else the kept row is written and the run is not complete. step: the
+    kept row's words where they are not cmd's (P247: a named claude, said with the line by its full path)."""
     try:
         still = listed_after(name, scope, project)
     except Unread as e:
@@ -830,8 +831,8 @@ def gone_after(census, out, what, cmd, said, name, scope, project=""):
         return False
     if still:
         out.append(f"{what}: Claude Code's uninstall ended without an error and said:\n{said[-1] if said else 'nothing'}")
-        census.kept(what, "Claude Code's uninstall ended without an error, and its plugin list still names it; "
-                          f"run it yourself:\n{cmd}", INCOMPLETE)
+        census.kept(what, step or "Claude Code's uninstall ended without an error, and its plugin list still names "
+                    f"it; run it yourself:\n{cmd}", INCOMPLETE)
         return False
     return True
 
@@ -1547,12 +1548,14 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         return [], home
     via = f"through the link, into {_short(link_target(ls))}" if link_target(ls) else ""
     plugin_cmd = f"claude plugin uninstall {shlex.quote(plugin)} --scope local"
-    by_hand = person_step(f"cd {_shell(folder)} && {plugin_cmd}",                          # P216
-                          [["pushd", os.path.abspath(folder)], ["claude", "plugin", "uninstall", plugin, "--scope", "local"]])
+    prog = _NAMED[0] if _NAMED else "claude"                  # P247: the claude this run was named with, by its path
+    typed = f"{_shell(prog) if _NAMED else prog}{plugin_cmd[len('claude'):]}"
+    by_hand = person_step(f"cd {_shell(folder)} && {typed}",                               # P216
+                          [["pushd", os.path.abspath(folder)], [prog, "plugin", "uninstall", plugin, "--scope", "local"]])
     named = other_config()                                    # P56: claude is not run; said as that, in both runs
     if named:                                                 # P169: the line works in the shell that set it
-        by_hand = person_step(f"cd {_shell(folder)} && {unconfigured(plugin_cmd)}",
-                              [["pushd", os.path.abspath(folder)], ["claude", "plugin", "uninstall", plugin, "--scope",
+        by_hand = person_step(f"cd {_shell(folder)} && {unconfigured(typed)}",
+                              [["pushd", os.path.abspath(folder)], [prog, "plugin", "uninstall", plugin, "--scope",
                                                                     "local"]], clear="CLAUDE_CONFIG_DIR")
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
@@ -2615,7 +2618,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             said = []
             ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)
             if ok and not gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
-                                     scope or "user", project):
+                                     scope or "user", project,
+                                     named_left(cmd, where) if late else None):    # P247: never a bare claude
                 continue
             if ok:
                 user_settings = f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}"
