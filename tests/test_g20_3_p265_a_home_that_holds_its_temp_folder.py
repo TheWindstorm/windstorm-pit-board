@@ -65,7 +65,9 @@ def test_G20_3_P265_a_home_that_holds_its_temp_folder_runs_the_suite_and_the_gua
         said = f"base {'given inside the home' if extra else 'the run picked'}:\n{out[-3000:]}"
         assert verdict(out, "test_writes_in_its_own_folder") == ["PASSED"], said
         assert verdict(out, "test_reaches_the_home") == ["FAILED"], said
-        assert out.count("rule 17: this test reached the home") == 1 and "not-the-tests.txt" in out, said
+        # counted above the short summary: pytest cuts its line to the width, but prints it whole where CI is set
+        body = out.split("short test summary info")[0]
+        assert body.count("rule 17: this test reached the home") == 1 and "not-the-tests.txt" in body, said
     shutil.rmtree(os.path.dirname(given), ignore_errors=True)
     out = run(root, home, "--basetemp", str(home))                      # the home itself given as the base: never
     assert verdict(out, "test_writes_in_its_own_folder") == ["FAILED"], out[-3000:]       # left out of the watch
