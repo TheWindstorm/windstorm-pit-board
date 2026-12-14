@@ -28,7 +28,7 @@ The width and the temp path. A test runs with no COLUMNS of the runner's: a CI s
 widens a test's output (a test that wants a width sets its own). The run's temporary folders sit under a short base
 of the suite's own (the temp folder when its path is short, else /tmp, else the temp folder), so a line a test holds
 to a width is not cut by a long temp path. A run given --basetemp keeps it, and that base is one of the run's own temp areas for the watch (a stand-in a test
-makes in its own folder there is the test's own); when a test fails and the base is longer than SHORT_BASE characters,
+makes in its own folder there is the test's own) and is left out of the file watch, inside the home too (P265); when a test fails and the base is longer than SHORT_BASE characters,
 its report says so, since a width-bound line may then be cut by the path alone.
 """
 import os
@@ -297,7 +297,8 @@ def _libraries():
     return out + [x for x in sys.path if x and ("site-packages" in x or "dist-packages" in x)]
 
 
-# Left out of the watch: this checkout, the run's own folder and Python's own libraries. A place left out is never the
+# Left out of the watch: this checkout, the run's own folder, Python's own libraries, and a --basetemp the run was given
+# (pytest_configure below, P265). A place left out is never the
 # home itself or a folder above it, nor one that holds the home's .pitboard, .claude, .config or Library/LaunchAgents.
 _KEPT = [os.path.join(REAL_HOME, x) for x in (".pitboard", ".claude", ".config", os.path.join("Library", "LaunchAgents"))]
 
@@ -383,8 +384,9 @@ def pytest_configure(config):
     goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
     if config.option.basetemp:
         base = os.path.realpath(config.option.basetemp)
-        if _may_leave_out(base):
+        if _may_leave_out(base):        # P265: pytest's own folders, also where the account keeps its temp in the home
             _TEMP.append(base)
+            _ALLOWED.append(base)
         return
     if _under(tempfile.gettempdir(), [REAL_HOME]):
         config.option.basetemp = os.path.join(_SESSION_TMP, "pytest")

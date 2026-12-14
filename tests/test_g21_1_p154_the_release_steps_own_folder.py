@@ -143,5 +143,7 @@ def test_G21_1_P154_each_nested_run_of_the_suite_collects_under_its_own_folder_a
             if "'--rootdir'" not in after or after.get("'--confcutdir'") != after["'--rootdir'"]:
                 faults.append(f"{where}: a nested run that collects above its own folder: {' '.join(items)}")
     assert not faults, "\n".join(faults)
-    assert sorted(found) == ["test_g20_3_p116_umask.py", "test_g20_3_p79_suite_own_things.py",
-                             "test_g20_7_the_width_and_the_temp_path.py", "test_g20_ci.py", "test_g20_ci.py"], found
+    # the scan still finds the nested runs known when this was written; a new one is held by the assert above
+    known = ["test_g20_3_p116_umask.py", "test_g20_3_p79_suite_own_things.py",
+             "test_g20_7_the_width_and_the_temp_path.py", "test_g20_ci.py", "test_g20_ci.py"]
+    assert all(found.count(k) >= known.count(k) for k in set(known)), found
