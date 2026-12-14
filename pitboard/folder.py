@@ -275,11 +275,13 @@ def _claude(args, folder, run=None):
     if exe is None:
         return False, leave.NO_CLAUDE
     try:
-        r = run([exe] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                encoding="utf-8", errors="replace",                               # P195: UTF-8 on every system
-                timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
+        r, not_run = leave.start_claude(exe, args, run, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace",   # P195: UTF-8 on every system
+                                        timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())   # P56: theirs
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
+    if r is None:                                            # P290: never started, said as that
+        return False, not_run
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr))
 
 
@@ -474,8 +476,9 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
-            if not ok:
-                raise RuntimeError(f"claude plugin install failed\n{tail}")
+            if not ok:                                       # P290: a program never started is not "failed"
+                raise RuntimeError(f"claude plugin install {tail}" if tail.startswith(leave.CMD_NOT_RUN)
+                                   else f"claude plugin install failed\n{tail}")
             try:                                             # P56: read what it did (C13); go on only on "as set"
                 listed = installed_here(folder, plugin)
             except leave.Unread as e:                        # P106's own stop for that list, and undone

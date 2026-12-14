@@ -704,6 +704,61 @@ def other_config_line(named):
             "act on a list it does not read")
 
 
+# P290: Windows runs a .cmd or .bat through Command Prompt, even when it is started from an argument list, and Python
+# quotes a word only where it holds a space: Command Prompt then acts on the signs in the program's own path. Seen
+# 2026-12-13 on Windows 11 with an npm-style claude.cmd in a folder named a&echo.CANARY: the text after the & ran as a
+# command of its own, the program never started, and the call ended 0. Git Bash's line does the same, quoted or not;
+# PowerShell's & '<path>' ran it right. So a .cmd or .bat whose path holds anything but what passes here is never
+# started, and its line is handed in PowerShell only. What passes is what is allowed, not a list of bad signs.
+# A % is judged over the whole line Command Prompt gets (the program and its arguments): one alone stays as it is
+# there (a folder named 50%off), and two make a pair, the text between them read as a variable's name (the
+# maintainer's ruling, 2026-12-13).
+_CMD_PATH_OK = frozenset(" \\:/._-~'%")
+CMD_NOT_RUN = "not run:"
+
+
+def cmd_reads(exe, args=(), windows=None):
+    """P290: on Windows, the signs in the path of a .cmd or .bat program other than letters (of any language), digits,
+    space, \\ : / . _ - ~ and an apostrophe, each once, in the order first seen, and a % where the program's path and
+    its arguments hold two or more together (no argument Pit Board passes holds one today: the plugin's name and the
+    scope; the whole line is counted all the same); "" for any other program, and off Windows (windows: True for the
+    Windows form of a line, wherever it is made)."""
+    if not exe or not (WINDOWS if windows is None else windows):
+        return ""
+    if os.path.splitext(str(exe))[1].lower() not in (".cmd", ".bat"):
+        return ""
+    signs = "".join(dict.fromkeys(c for c in str(exe) if not (c.isalnum() or c in _CMD_PATH_OK)))
+    return signs + ("%" if sum(str(w).count("%") for w in [exe, *args]) > 1 else "")
+
+
+def _signs(signs):
+    return " ".join(signs)
+
+
+def _why(signs):
+    """P290: what Command Prompt does with these signs, in words: those in the path, and a pair of %."""
+    other = signs.replace("%", "")
+    return " and ".join(([f"its path holds {_signs(other)}, which Command Prompt reads as part of a command"] if other
+                         else []) + (["its line holds two or more %, and Command Prompt may read the text between two % "
+                                      "as a variable's name"] if "%" in signs else []))
+
+
+def not_run_text(exe, signs):
+    """P290: the sentence where Claude Code's program is not started for the signs in its path or line."""
+    return (f"{CMD_NOT_RUN} Claude Code's program here is a {os.path.splitext(str(exe))[1].lower()} file, {exe}, and "
+            f"{_why(signs)}. Command Prompt runs that file, so Pit Board does not start it")
+
+
+def start_claude(exe, args, run, **how):
+    """P290: the one road by which Pit Board starts Claude Code's program (uninstall's, and setup's for one folder):
+    run([exe] + args, **how), as each caller has it, except a .cmd or .bat whose path Command Prompt would act on,
+    which is never started. (what run gave, None), or (None, the sentence that says it was not started)."""
+    signs = cmd_reads(exe, args)
+    if signs:
+        return None, not_run_text(exe, signs)
+    return run([exe] + args, **how), None
+
+
 def claude(args, cwd, run=None, said=None):
     """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing). A list given
     as `said` receives what it printed when it ended without an error (P105), its last lines. P56: in the person's
@@ -717,12 +772,14 @@ def claude(args, cwd, run=None, said=None):
     if exe is None:
         return False, NO_CLAUDE, True
     try:
-        r = run([exe] + args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
+        r, not_run = start_claude(exe, args, run, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
     except FileNotFoundError:
         return False, NO_CLAUDE, True
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e), False
+    if r is None:                                             # P290: never started, said as that
+        return False, not_run, False
     # P195: an output that is None was not read (its reader failed): said so, never shown as one that said nothing
     if r.returncode == 0 and said is not None:
         said.append(ANSWER_UNREAD if r.stdout is None
@@ -955,6 +1012,13 @@ def cache_left(census, skip, apply):
 
 # ------------------------------------------------------------------ the census
 
+def _no_line_said(why):
+    """P290 (b), P292: where the step is Pit Board's no-line sentence, the row never says "until this is run" or
+    "This takes it off" before it: there is nothing to run."""
+    return re.sub(r"(?: until this is run(?: in [^:\n]*)?|\. This takes it off):\n(?=" + re.escape(NO_LINE_HEAD) + ")",
+                  ".\n", why) if isinstance(why, str) else why
+
+
 class Census:
     def __init__(self, apply=True):
         self.rows, self.code, self.apply = [], 0, apply
@@ -989,6 +1053,7 @@ class Census:
         self.rows.append(("gone" if self.apply else "would go", what, how))
 
     def kept(self, what, why, code=0):
+        why = _no_line_said(why)
         if ("kept", what, why) not in self.rows:              # P115: a kept thing is named once
             self.rows.append(("kept", what, why))
         if code == INCOMPLETE and self.fault is None:
@@ -1494,7 +1559,11 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
         if not_here:                                          # P58: as --apply says it
             census.kept(f"plugin {plugin} in {folder}", *no_claude(census, homes, plugin_cmd, folder))
-        census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here else
+        signs = "" if named or not_here else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope", "local"])
+        if signs:                                             # P290: as --apply says it, never "would go"
+            census.kept(f"plugin {plugin} in {folder}", f"{not_run_text(exe, signs)}; Claude Code's own entry for "
+                        f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
+        census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here or signs else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back") + (f"; {via}" if via else ""))
         if named:
@@ -1530,6 +1599,12 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found",
                     "\n".join(why.split("\n")[1:]))             # P200: the step whole (on Windows, several lines)
             again = not left[1]                               # P58's middle answer: its own step, the same one
+    elif tail.startswith(CMD_NOT_RUN):                        # P290: never started; PowerShell's line
+        out.append(f"plugin {plugin}: {tail}")
+        step = by_path(plugin_cmd, folder)
+        census.kept(f"plugin {plugin} in {folder}", f"Claude Code's own entry for the plugin stays until this is "
+                    f"run:\n{step}", INCOMPLETE)
+        left = ("Claude Code's own uninstall of the plugin was not run", step)
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
         try:                                                  # P160: after its error, Claude Code's list read once
@@ -2528,6 +2603,12 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                     census.kept(f"plugin {name} ({scope or 'user'} scope)",
                                 *no_claude(census, homes, cmd, where if where != _home_dir() else None))
                     continue
+                signs = cmd_reads(exe, ["plugin", "uninstall", name, "--scope", scope or "user"])
+                if signs:                                         # P290: as --apply says it, never "would go"
+                    census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{not_run_text(exe, signs)}; "
+                                "Claude Code's own entry for the plugin stays until this is run:\n"
+                                f"{by_path(cmd, where, exe)}", INCOMPLETE)
+                    continue
                 census.gone(f"plugin {name} ({scope or 'user'} scope)", f"{_shell(exe)}{cmd[len('claude'):]}" if exe
                             else cmd)                     # a line to type as it is (P96); the apply says what is not found
                 continue
@@ -2545,12 +2626,17 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 went.append(name)
             elif late:                                            # P247: Pit Board's own files went; said as that
                 why = "could not be run" if missing else f"ended with an error:\n{tail}"
-                out.append(f"plugin {name} ({scope or 'user'} scope): {_shell(_NAMED[0])} {why}")
+                out.append(f"plugin {name} ({scope or 'user'} scope): " + (tail if tail.startswith(CMD_NOT_RUN)
+                           else f"{_shell(_NAMED[0])} {why}"))        # P290: never started, never "ended"
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", named_left(cmd, where), INCOMPLETE)
             elif missing:                                         # P58's first half (0.1.3): a step the person can take
                 out.append(f"plugin {name} ({scope or 'user'} scope): the claude command is not on the PATH")
                 census.kept(f"plugin {name} ({scope or 'user'} scope)",
                             *no_claude(census, homes, cmd, where if where != _home_dir() else None))
+            elif tail.startswith(CMD_NOT_RUN):                    # P290: never started; PowerShell's line
+                out.append(f"plugin {name} ({scope or 'user'} scope): {tail}")
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", "Claude Code's own entry for the plugin stays "
+                            f"until this is run:\n{by_path(cmd, where)}", INCOMPLETE)
             else:
                 out.append(f"plugin {name} ({scope or 'user'} scope): uninstall said:\n{tail}")
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", f"run yourself: {cmd}", INCOMPLETE)
@@ -2620,16 +2706,29 @@ def named_left(cmd, where=None):
     place = _NAMED[0]
     head = ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the plugin is "
             "still listed. This takes it off")
+    if os.name == "nt" and os.path.splitext(place)[1].lower() not in STARTED:
+        rest = _cmd_only(place, _path_steps(cmd, where, place)).split("; ", 1)[1]   # "it is at X, a file with no .exe"
+        return ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the "
+                "plugin is still listed. Claude Code's program " + rest[len("it "):])
+    return f"{head}:\n{by_path(cmd, where, place)}"
+
+
+def _path_steps(cmd, where, place):
+    return ([["pushd", os.path.abspath(where)]] if where and where != _home_dir() else []) + [
+        [place] + shlex.split(cmd)[1:]]
+
+
+def by_path(cmd, where=None, place=None):
+    """P247, P290: the `claude ...` line cmd, run by Claude Code's program at its full path place (the one this run
+    was named with, else the one found), in where when that is not the home. On Windows in each shell's own form, and
+    in PowerShell's only where Command Prompt would act on that path (_win_steps)."""
+    place = place or (_NAMED[0] if _NAMED else claude_path())
+    if not place:
+        return cmd
     if os.name == "nt":
-        steps = ([["pushd", os.path.abspath(where)]] if where and where != _home_dir() else []) + [
-            [place] + shlex.split(cmd)[1:]]
-        if os.path.splitext(place)[1].lower() not in STARTED:
-            rest = _cmd_only(place, steps).split("; ", 1)[1]      # "it is at X, a file with no .exe, ..."
-            return ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the "
-                    "plugin is still listed. Claude Code's program " + rest[len("it "):])
-        return f"{head}:\n{_win_steps(steps)}"
+        return Steps(_path_steps(cmd, where, place))
     cd = f"cd {_shell(where)} && " if where and where != _home_dir() else ""
-    return f"{head}:\n{cd}{_shell(place)}{cmd[len('claude'):]}"
+    return f"{cd}{_shell(place)}{cmd[len('claude'):]}"
 
 
 def no_claude(census, homes, cmd, where=None):
@@ -2747,7 +2846,13 @@ def _plain(i, word):
     return bool((_PLAIN_PROGRAM if i == 0 else _PLAIN_ARG).match(word))
 
 
+def _ps_quote(word):
+    return "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in word) + "'"
+
+
 def _ps_line(argv):
+    if argv[0] in ("pushd", "cd") and len(argv) == 2:          # P292: a folder by its letters, never a pattern
+        return f"{'Push-Location' if argv[0] == 'pushd' else 'Set-Location'} -LiteralPath {_ps_quote(argv[1])}"
     words = [w if _plain(i, w) else "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in w) + "'"
              for i, w in enumerate(argv)]
     return ("& " if words[0].startswith("'") else "") + " ".join(words)
@@ -2803,6 +2908,20 @@ def _win_steps(cmds, clear=None, home=None):
         ps = [f"$pitboardHomeKept = $env:PITBOARD_HOME; try {{ $env:PITBOARD_HOME = {value}; {ps[0]} }} "
               f"finally {{ $env:PITBOARD_HOME = $pitboardHomeKept }}"]
         cmd = [f'cmd /c "set "PITBOARD_HOME={home}"&& {cmd[0]}"']
+    progs = [c[0] for c in cmds if c[0] not in ("pushd", "cd")]
+    none = [(c[0], "[" if "[" in c[0] else "%") for c in cmds if c[0] not in ("pushd", "cd") and _cmd_file(c[0])
+            and ("[" in c[0] or "%" in cmd_reads(c[0], c[1:], windows=True))]
+    if none:                                                  # P290 (b), P292: no shell runs it as written
+        return no_line_text(*none[0])
+    signs = "".join(dict.fromkeys("".join(cmd_reads(c[0], c[1:], windows=True) for c in cmds)))   # each command alone
+    if signs:                                                 # P290: PowerShell's line only, and why
+        return "\n".join(["In PowerShell:"] + ps + [no_sign_line(signs)])
+    if any("[" in p for p in progs):                          # P292 (a): PowerShell's & reads [ as a pattern
+        said = no_cmd_line([w for c in cmds for i, w in enumerate(c) if not _plain(i, w)] + ([home] if home else []),
+                           child=bool(clear or home))
+        said = said and said.replace("Run it in PowerShell, as above.", "Run it in Git Bash, as above.")
+        return "\n".join((["In Git Bash:"] + bash + [said] if said else
+                          ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash) + [NO_PS_LINE])
     if ps == cmd == bash:
         return "\n".join(ps)
     quoted = [w for c in cmds for i, w in enumerate(c) if not _plain(i, w)] + ([home] if home else [])
@@ -2837,6 +2956,32 @@ def _person_path(path):
 
 
 NO_CMD_PATH = "Command Prompt gets no line here: it would change the % in this path. Use the PowerShell one, above."
+NO_SIGN_HEAD = "Command Prompt and Git Bash get no line here:"
+NO_PS_LINE = ("PowerShell gets no line here: it reads the [ in this path as a pattern, and could start another "
+              "program.")                                     # P292 (a), the maintainer's words
+NO_LINE_HEAD = "Pit Board has no line for this path:"
+
+
+def _cmd_file(exe):
+    return os.path.splitext(str(exe))[1].lower() in (".cmd", ".bat")
+
+
+def no_line_text(exe, sign):
+    """P290 (b), P292: said in place of every line where the program is a .cmd or .bat whose path holds a [ (each
+    shell would read it as a pattern or start that file through Command Prompt) or whose line holds two or more %."""
+    why = ("its path holds [, which PowerShell reads as a pattern and could start another program, and Command Prompt "
+           "runs that file" if sign == "[" else
+           "its line holds two or more %, and Command Prompt, which runs that file from every shell, may read the "
+           "text between two % as a variable's name")
+    return (f"{NO_LINE_HEAD} Claude Code's program here is a {os.path.splitext(str(exe))[1].lower()} file, {exe}, and "
+            f"{why}. Its entry for the plugin stays in Claude Code's list until that program is run from a path "
+            "without them.")
+
+
+def no_sign_line(signs):
+    """P290: said under PowerShell's line where Claude Code's program is a .cmd or .bat whose path holds signs."""
+    return (f"{NO_SIGN_HEAD} Claude Code's program is a file that Command Prompt runs, and {_why(signs)}. Run it in "
+            "PowerShell, as above.")
 
 
 def indented(text, pad):
@@ -2855,7 +3000,7 @@ def kept(text):
     returned as it came. cli.main empties KEPT before each command."""
     for line in str(text).split("\n"):
         s = line.strip()
-        if s and s not in _LABELS and s != NO_CMD_PATH and not s.startswith(NO_CMD_HEAD):
+        if s and s not in _LABELS and s != NO_CMD_PATH and not s.startswith((NO_CMD_HEAD, NO_SIGN_HEAD)):
             KEPT.add(s)
     return text
 

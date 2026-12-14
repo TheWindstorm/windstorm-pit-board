@@ -31,6 +31,9 @@ def bare(i, w):
 
 
 def ps(argv):
+    if argv[0] in ("pushd", "cd") and len(argv) == 2:         # P292: a folder by its letters, never a pattern
+        verb = "Push-Location" if argv[0] == "pushd" else "Set-Location"
+        return f"{verb} -LiteralPath '" + re.sub("(['‘’‚‛])", r"\1\1", argv[1]) + "'"
     words = [w if bare(i, w) else "'" + re.sub("(['‘’‚‛])", r"\1\1", w) + "'"
              for i, w in enumerate(argv)]
     return ("& " if words[0].startswith("'") else "") + " ".join(words)
