@@ -305,8 +305,11 @@ def _nowhere(argv, unread, is_hook):
         words = ns["nowhere"]                          # KeyError: an older leave.py, without the words
     except (OSError, ValueError, SyntaxError, KeyError) as e:
         folder = os.path.dirname(os.path.dirname(path))
-        own = os.path.realpath(folder) == os.path.realpath(_home())
-        if own and isinstance(e, OSError) and not os.path.isfile(os.path.join(folder, "pitboard", "launch.py")):
+        try:
+            own = os.path.realpath(folder) == os.path.realpath(_home())
+        except (OSError, ValueError):                  # P310: a real path that cannot be read: not known, never
+            own = None                                 # judged by the text; the fixed line names no folder to take away
+        if own is True and isinstance(e, OSError) and not os.path.isfile(os.path.join(folder, "pitboard", "launch.py")):
             reg = os.path.join(_claude_dir(), "plugins", "installed_plugins.json")   # no copy in the home at all: the
             removed = os.path.isfile(reg) and _registry(_claude_dir(), True) == []   # bare line, never "not whole"
             if is_hook:
@@ -322,7 +325,8 @@ def _nowhere(argv, unread, is_hook):
             sys.stderr.write("pitboard: no installed version found\n" + (REMOVED + "\n" if removed else ""))
             return 1
         first = ("take away {}, then ".format(path) if isinstance(e, OSError) and not isinstance(e, FileNotFoundError)
-                 else "") if own else "take away the folder {} (that folder only), then ".format(folder)
+                 else "") if own is True else "take away the folder {} (that folder only), then ".format(folder) \
+            if own is False else ""
         said = "Pit Board's {} {} is not whole ({} could not be loaded: {}); nothing run · to put it back, {}run: claude " \
                "plugin list{}".format("copy in" if own else "folder", folder, path, type(e).__name__, first, (
                    ", then start a new Claude Code session: its hooks write the copy again") if own else "")

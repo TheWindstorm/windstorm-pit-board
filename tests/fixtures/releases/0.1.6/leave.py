@@ -2108,7 +2108,7 @@ def next_step(census, homes, apply):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
         if os.name == "nt":                                   # P184: lines cmd and PowerShell run: Python by its
-            own = os.path.abspath(h) if os.path.realpath(h) != os.path.realpath(default_home()) else None
+            own = None if _same_place(h, default_home()) is True else os.path.abspath(h)   # P310: can't tell: named
             # P270, P306: a home that is not the default one: each shell's line sets PITBOARD_HOME to it for itself,
             # whatever the window holds (a set PITBOARD_HOME wins over the home a copy sits in), never in words only,
             # and also where this window's PITBOARD_HOME names it: the line may be typed in a new window, which has none
@@ -3280,12 +3280,24 @@ def _python_on(path, *more):
     return Steps([_python_argv(path) + list(more)])
 
 
+def _same_place(a, b):
+    """P310: are two paths one place, by their real paths: True, False, or None where a real path cannot be read
+    (Windows refuses a link that leads through a mount point it does not trust, winerror 448). Never judged by the
+    paths' text (two spellings of one place would read as two), never an error: each caller takes the road that is
+    right whatever the truth is."""
+    try:
+        return os.path.realpath(a) == os.path.realpath(b)
+    except (OSError, ValueError):
+        return None
+
+
 def _again_argv(homes):
     """P184: on Windows, the copy to run again as an argument list: Python on a home's launch.py, of the home this
     call acted for first, else of another, else on the running copy (a sh launcher is not run by a Windows shell)."""
     there = [h for h in homes if os.path.isfile(os.path.join(h, "pitboard", "launch.py"))]
-    mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
-    there.sort(key=lambda h: os.path.realpath(h) != mine)
+    mine = os.environ.get("PITBOARD_HOME") or default_home()
+    there.sort(key=lambda h: _same_place(h, mine) is not True)   # P310: one that can't be told keeps its place;
+                                                                   # the line names its copy by its full path
     if there:
         return _python_argv(os.path.join(there[0], "pitboard", "launch.py"))
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

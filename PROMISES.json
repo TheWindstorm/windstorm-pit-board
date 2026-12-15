@@ -3929,6 +3929,19 @@
    "test": "test_G21_1_P309_the_readme_list_of_what_this_release_does_not_do_yet_names_its_version",
    "proven": "",
    "issue": 464
+  },
+  {
+   "id": "P310",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32"],
+   "seen": "Read 2026-12-15 by the maintainer on a Windows 11 test laptop (a standard user, a junction the account made in its own temp folder): os.path.realpath, Path.resolve and os.stat through it raise OSError 22 with Windows error 448 ('the path cannot be traversed because it contains an untrusted mount point') on Python 3.9, 3.13 and 3.14, and os.path.exists says False with no error. Then read in release 0.1.6's head (7018b29) and its next changes: three comparisons of real paths that this release added have no handler. leave.py's _again_argv, which names the copy a printed Windows line runs, is reached by every Windows output that names a pitboard line (a command's own text, a hook's context, the status line); leave.py's next_step on Windows (the line that names a home that is not the default one); and launch.py's _nowhere, when no version runs. With the home's real path refused, each ends in a traceback in place of its line, and a hook loses its text (it only logs the error). Kind: LOSES.",
+   "promise": "On Windows, where the real path of a place cannot be read, the comparisons 0.1.6 added never end in an error, and the line names the given home explicitly, never judged the same or not by its text: a printed Windows line names the given home's copy by its full path and the message keeps its words; a hook's context keeps its text; the uninstall step names the home and sets PITBOARD_HOME to it, also for a second spelling of the default home; with no version running the fixed line is said, naming no folder to take away, and exits 1. Tests stand in for the refused real path on every system (os.path.realpath raising OSError 22, Windows error 448, under the home) and for Windows where the road is Windows' own; seen red first on the code before this change.",
+   "test": "test_G18_3_P310_on_windows_a_line_named_beside_a_message_names_the_given_homes_copy",
+   "proven": "",
+   "issue": 465
   }
  ],
  "declined": [

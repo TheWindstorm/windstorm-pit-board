@@ -277,7 +277,12 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # words stay in the launcher, as P234's and P247's did: 630 to 650. On the pilot machine (Python 3.12.3, one core,
     # 60 alternating compiles each, two runs, under load): 629 lines 2.41 and 2.39 ms, 647 lines 2.47 and 2.47 ms
     # median, about 5% of the 50 ms. The Windows legs' before and after: read from CI on the push (test below).
-    assert len(src.splitlines()) < 650
+    # +4 for P310 alone (2026-12-15, the skill's owner's word): where the real path of the folder or the home cannot be
+    # read, _nowhere's third answer (not known) takes the plain try, so the fixed line names no folder to take away:
+    # 649 to 653, the line 650 to 654. On a Linux desktop (Python 3.12.3, one core, 400 alternating compiles each):
+    # 649 lines 2.486 ms, 653 lines 2.504 ms median, about 5% of the 50 ms. The Windows legs' before and after: read
+    # from CI on the push (test below).
+    assert len(src.splitlines()) < 654
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
