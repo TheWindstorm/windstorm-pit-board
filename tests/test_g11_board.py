@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli, contract as c, flags, render as R, timefmt
 
 NY = timefmt.zone("America/New_York")
@@ -164,5 +165,5 @@ def test_G11_board_and_list_commands(home, monkeypatch):
     assert [ln.split()[0] for ln in out.splitlines()] == ["A1", "A2", "A3"] and "\x1b[" not in out
     monkeypatch.setenv("COLUMNS", "30")
     _, out, _ = run("board", "--lane", "api")
-    assert max(R.cols(ln) for ln in out.splitlines()) <= 30
+    assert max(R.cols(ln) for ln in before_windows_lines(out).splitlines()) <= 30   # the rest, whole (P254): test_G7_7_P298_on_windows_show_and_the_board_carry_it_when_they_name_pitboard
     assert run("board", "--lane", "api", "--limit", "-1")[0] == 2

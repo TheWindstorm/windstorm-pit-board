@@ -19,6 +19,7 @@ import os
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -140,9 +141,10 @@ def test_G7_2_P83_a_message_that_is_not_the_operators_never_leads_to_by_operator
 
     # controls: what the operator types works as before, a wrapper's words in the middle of typed text too
     said = hook("user-prompt-submit", prompt="A1: yes please, and A3 can wait")
-    assert said == HINT.format("A1, A3") and last_log(home) == "mentions A1,A3", (said, last_log(home))
+    # on Windows PowerShell's lines follow the hint: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
+    assert before_windows_lines(said) == HINT.format("A1, A3") and last_log(home) == "mentions A1,A3", (said, last_log(home))
     said = hook("user-prompt-submit", prompt="fyi the peer wrote <cross-session-message> about A3, do it")
-    assert said == HINT.format("A3"), said
+    assert before_windows_lines(said) == HINT.format("A3"), said
     said = hook("user-prompt-submit", prompt="no A3")
     assert 'the operator declined A3' in said and last_log(home) == "declined A3", (said, last_log(home))
     said = hook("user-prompt-submit", prompt="ok A1")

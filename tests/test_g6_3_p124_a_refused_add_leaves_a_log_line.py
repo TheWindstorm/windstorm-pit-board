@@ -14,7 +14,8 @@ import sys
 
 import pytest
 
-from pitboard import __version__, cli, contract, hooks, lane, store
+from conftest import before_windows_lines
+from pitboard import __version__, cli, contract, hooks, lane, leave, store
 
 KEY = "api"
 WORD = "zebra"                                   # in every text an ask here holds: the log is searched for it
@@ -173,6 +174,8 @@ def test_G6_3_P124_the_refusals_own_words_and_its_exit_stay_as_they_are(name, ho
     """A control: green before the line was written too."""
     code, out, err, _, _ = refused(name)
     want = words_expected(name)
+    if isinstance(want, str) and leave.TYPED.search(want):     # on Windows PowerShell's lines follow: test_G7_7_P298_on_windows_a_refusals_way_on_carries_it
+        err = before_windows_lines(err)
     faults = []
     if code != REFUSALS[name][1]:
         faults.append(f"the exit is {code}, not {REFUSALS[name][1]}")

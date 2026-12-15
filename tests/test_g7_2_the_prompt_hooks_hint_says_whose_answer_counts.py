@@ -4,6 +4,7 @@ restates the skill's own rule, in the positive form only, and the command stands
 line for an answer in chat says the same. The hook itself records nothing from a mention."""
 import os
 
+from conftest import before_windows_lines
 from test_g7_2_p83_whose_message import hook, home, last_log, lane_log  # noqa: F401  the same home: A1, A2, A3 open
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -25,7 +26,7 @@ def lines_of(p):
 def test_G7_2_the_hint_says_the_operators_answer_counts_only_from_a_message_they_typed(home):
     before = lane_log()
     said = hook("user-prompt-submit", prompt="A1 and A3, then the rest")
-    first, _, rest = said.partition("\n")
+    first, _, rest = before_windows_lines(said).partition("\n")   # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
     assert first == f"Pit Board: this message answers or mentions A1, A3. If it answers one, {RULE} To record it, run:"
     assert rest == COMMAND, said
     assert lane_log() == before and last_log(home) == "mentions A1,A3"

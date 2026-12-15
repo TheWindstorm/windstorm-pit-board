@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -337,8 +338,8 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server")
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
-    out = prompt("OK A1, A2.")
-    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+    out = prompt("OK A1, A2.")                                     # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
+    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
                            "Carry them out now. "
                            "When each is finished, run: pitboard done <ID>.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}

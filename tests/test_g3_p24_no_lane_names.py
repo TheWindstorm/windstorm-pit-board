@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli, lane as L
 
 SIDS = [f"00000000-0000-4000-8000-00000000024{n}" for n in range(3)]
@@ -60,6 +61,7 @@ def test_G3_P24_with_no_lane_given_the_count_is_said_and_no_lane_is_named(home, 
         want = f"pitboard: which lane? Pass --lane KEY. {count_words}\n" + WHERE
         for argv in COMMANDS:
             code, out, err = run(*argv)
+            err = before_windows_lines(err)                     # it names `pitboard lanes`: test_G7_7_P298_on_windows_a_refusals_way_on_carries_it
             if (code, out) != (3, "") or err != (more + want if more else want):
                 faults.append(f"{' '.join(argv)} with {count_words!r}: exit {code}, {out!r}\n{err}")
             for word in KEYS + NAMES:
@@ -81,6 +83,7 @@ def test_G3_P24_with_no_lane_given_the_count_is_said_and_no_lane_is_named(home, 
     with open(L.map_path(), "w") as f:
         f.write("{ cut")
     code, out, err = run("add", "--title", "Ship it?", "--suggested", "yes")
+    err = before_windows_lines(err)                             # test_G7_7_P298_on_windows_a_refusals_way_on_carries_it
     if code != 3 or "the lane map could not be read" not in err or not err.endswith(
             "pitboard: which lane? Pass --lane KEY. This computer has 3 lanes.\n" + WHERE):
         faults.append(f"the map unread: exit {code}\n{err}")

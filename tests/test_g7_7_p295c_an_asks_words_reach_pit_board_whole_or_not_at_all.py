@@ -230,8 +230,10 @@ def shells():
 
 def ps_file(pb, shell, text, env, name):
     """Runs text as a .ps1 file saved as UTF-8 with a BOM (Windows PowerShell 5.1 reads a file with no BOM as the
-    system's code page), as a person's console would run what they typed."""
+    system's code page), as a person's console would run what they typed. Its last line hands on Python's exit:
+    PowerShell's -File ends a script that ends without `exit` with 0, whatever its last program said."""
     path = pb / name
+    text = text + "\nexit $LASTEXITCODE"
     path.write_bytes(b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8"))
     return subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120)
@@ -259,7 +261,8 @@ def test_G7_7_P295c_on_windows_the_printed_form_stores_every_case_byte_for_byte(
     for i, title in enumerate(QUOTES + ["empty suggested"], 1):
         form = leave.ps_words(line, ["add", "--lane", KEY], [("title", title), ("suggested", "yes")])
         r = ps_file(pb, shell, form, env, f"add{i}.ps1")
-        assert r.returncode == 0 and r.stdout.startswith(f"A{i} recorded"), (shell, title, r.stdout, r.stderr)
+        assert r.returncode == 0 and r.stdout.startswith(f"A{i} recorded"), (shell, title, r.returncode, r.stdout,
+                                                                             r.stderr)
     assert [a["title"] for a in stored(pb, env)] == QUOTES + ["empty suggested"]
 
 
@@ -271,11 +274,13 @@ def test_G7_7_P295c_on_windows_the_form_without_its_encoding_line_is_refused_in_
                           [("title", "caf\u00e9"), ("suggested", "yes")])
     r = ps_file(pb, shell, form.split("\n", 1)[1], env, "noenc.ps1")
     if shell == PS51:                                       # 5.1's pipe is ASCII until $OutputEncoding is set
-        assert r.returncode != 0 and "the pipe changed your words" in r.stdout + r.stderr, (r.stdout, r.stderr)
+        assert r.returncode != 0 and "the pipe changed your words" in r.stdout + r.stderr, (r.returncode, r.stdout,
+                                                                                            r.stderr)
         assert stored(pb, env) == []
     else:                                                   # PowerShell 7's pipe is UTF-8: whole, or refused
         got = stored(pb, env)
-        assert (r.returncode == 0 and [a["title"] for a in got] == ["caf\u00e9"]) or (r.returncode != 0 and got == [])
+        assert (r.returncode == 0 and [a["title"] for a in got] == ["caf\u00e9"]) or (r.returncode != 0 and got == []), (
+            r.returncode, r.stdout, r.stderr, got)
 
 
 @pytest.mark.skipif(not ON_WINDOWS, reason="Windows PowerShell: the Windows leg")
@@ -286,8 +291,8 @@ def test_G7_7_P295c_on_windows_words_as_arguments_in_powershell_are_refused(pb, 
     typed = "'" + title.replace("'", "''") + "'"
     r = ps_file(pb, shell, f"{leave.ps_pitboard(str(pb / 'pb'))} add --lane {KEY} --title {typed} --suggested yes",
                 env, "args.ps1")
-    assert r.returncode != 0 and stored(pb, env) == [], (r.stdout, r.stderr)
-    assert CHECK in r.stdout + r.stderr
+    assert r.returncode != 0 and stored(pb, env) == [], (r.returncode, r.stdout, r.stderr)
+    assert CHECK in r.stdout + r.stderr, (r.returncode, r.stdout, r.stderr)
 
 
 def test_G7_7_P295c_the_program_takes_the_mark_out_of_its_own_environment(pb, monkeypatch):

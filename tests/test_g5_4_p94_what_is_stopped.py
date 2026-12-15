@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli, contract as c, flags, page, render as R, store, timefmt
 
 NY = timefmt.zone("America/New_York")
@@ -198,7 +199,7 @@ def test_G5_4_P94_an_ask_is_never_refused_for_what_it_does_not_say_and_add_gives
     a = state("A1")
     assert a["status"] == "open" and stopped_of(a) == NOT_SAID and words_of(a) == "stops: not said", a
     assert "A1 recorded in lane api" in out and "stops: not said" in out, out
-    assert max(len(ln) for ln in out.splitlines()) <= 100, out
+    assert max(len(ln) for ln in before_windows_lines(out).splitlines()) <= 100, out   # the rest (P254): test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
     line = printed_command(out)
     assert line == 'pitboard update A1 --lane api --stops "WORDS"', line
     said = typed(line, code=2)                           # typed as printed: the place for words is not taken as words

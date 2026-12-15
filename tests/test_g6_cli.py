@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli, contract as c, lane as L, store as s
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,8 +61,8 @@ def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
 # ---------------------------------------------------------------- G6.2
 
 def test_G6_2_add_text_and_defaults():
-    code, out, _ = add()
-    assert code == 0 and out == (                                   # P94: recorded, and how to say what it stops
+    code, out, _ = add()                                            # on Windows PowerShell's lines follow: test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
+    assert code == 0 and before_windows_lines(out) == (                                   # P94: recorded, and how to say what it stops
         'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
         'A1 does not say what work it stops, so every list shows "stops: not said". To say it\n'
         '(or --stops-all "WORDS" for all of this lane\'s work, or --stops-nothing):\n'
@@ -320,7 +321,8 @@ def test_G6_8_text_fits_in_100_columns():
     """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py); a command's own line is
     still cut at 100 columns."""
     code, out, _ = add("--detail", "word " * 300, title="Merge " + "the long branch " * 7)
-    assert code == 0 and max(len(ln) for ln in out.splitlines()) == 100 and out.splitlines()[0].endswith("…")
+    # on Windows PowerShell's lines follow, whole however long their paths (P254): test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
+    assert code == 0 and max(len(ln) for ln in before_windows_lines(out).splitlines()) == 100 and out.splitlines()[0].endswith("…")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and max(len(ln) for ln in out.splitlines()) <= 100
     assert not any(ln.endswith("…") for ln in out.splitlines()) and out.count("word") == 600   # the field and its event

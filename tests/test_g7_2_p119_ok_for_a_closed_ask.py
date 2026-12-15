@@ -10,7 +10,8 @@ import json
 
 import pytest
 
-from pitboard import cli, store
+from conftest import before_windows_lines
+from pitboard import cli, leave, store
 
 SID = "00000000-0000-4000-8000-000000000119"
 KEY, NAME = "api-server", "API Server"
@@ -71,6 +72,8 @@ def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_r
     def typed(text, want, logged):
         before = open(store.log_path(KEY), "rb").read()
         said = hook("user-prompt-submit", prompt=text)
+        if leave.TYPED.search(want):                            # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
+            said = before_windows_lines(said)
         if said != want:
             faults.append(f"{text!r}:\n{said}")
         if open(store.log_path(KEY), "rb").read() != before:
@@ -96,6 +99,7 @@ def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_r
 
     add("Fifth?", "go")                                         # A5
     said = hook("user-prompt-submit", prompt="ok all")          # A5 approved; A4 is left, and named
+    said = before_windows_lines(said)                           # it names `pitboard done`: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
     if said != (f'{WHERE}: the operator approved A5: "go". Carry them out now. When each is finished, run: pitboard '
                 "done <ID>.\n"
                 f'{WHERE}: "ok all" left A4 open: it has no suggested answer to approve. Tell the operator it still '

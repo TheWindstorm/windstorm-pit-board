@@ -18,6 +18,7 @@ import sys
 import pytest
 
 from pitboard import cli, hooks, leave, store
+from conftest import before_windows_lines
 
 ON_WINDOWS = sys.platform == "win32"
 PS51 = "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
@@ -54,11 +55,35 @@ def add_without_stops():
     return run("add", "--lane", KEY, "--kind", "hand", "--title", "Log in", "--step", "/login")
 
 
-def test_G7_7_P298_off_windows_every_message_is_as_it_was(pb):
+def test_G7_7_P298_off_windows_every_message_is_as_it_was(pb, monkeypatch):
+    monkeypatch.setattr(leave, "_windows", lambda: False)          # off Windows on every leg, the Windows leg too
     code, out, err = add_without_stops()
     assert code == 0 and "pitboard update A1 --lane api" in out
     assert "PowerShell" not in out + err
     assert leave.ps_beside("run pitboard show A1 --lane api\n", str(pb / "pb")) == "run pitboard show A1 --lane api\n"
+
+
+def test_G7_7_P298_off_windows_the_tests_read_every_text_whole(monkeypatch):
+    """conftest.before_windows_lines off Windows: the text comes back whole, and a text with PowerShell's lines in it
+    is a fault, never cut."""
+    monkeypatch.setattr(leave, "_windows", lambda: False)
+    text = "A1 recorded.\n  pitboard update A1 --lane api --stops \"WORDS\"\n"
+    assert before_windows_lines(text) == text and before_windows_lines("no line\n") == "no line\n"
+    with pytest.raises(AssertionError):
+        before_windows_lines(text + SAID + "\n")
+
+
+def test_G7_7_P298_on_windows_the_tests_cut_at_the_first_powershell_line_and_never_at_nothing(monkeypatch):
+    """conftest.before_windows_lines on Windows: the text before the FIRST of PowerShell's lines, whole (the note, or
+    P295 (c)'s words sentence when the note's line is already in the text); a text with neither is a fault."""
+    windows(monkeypatch)
+    head = "A1 recorded.\n  pitboard update A1 --lane api --stops \"WORDS\"\n"
+    assert before_windows_lines(head + SAID + "\n" + leave.WORDS_SAY + "\nform\n") == head
+    assert before_windows_lines(head + leave.WORDS_SAY + "\nform\n" + SAID + "\n") == head
+    assert before_windows_lines(head.rstrip("\n") + "\n" + SAID) == head.rstrip("\n")       # a hook's text: no last newline
+    for none in (head, head.rstrip("\n"), ""):
+        with pytest.raises(AssertionError):
+            before_windows_lines(none)
 
 
 def test_G7_7_P298_on_windows_add_ends_with_powershells_line_once(pb, monkeypatch):
