@@ -321,6 +321,9 @@ def test_G7_7_P295c_a_shell_that_ran_pitboard_does_not_get_the_mark(pb):
     assert sh, "no sh (on Windows, no Git Bash)"
     env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="m", PITBOARD_TZ="UTC",
                PITBOARD_WORDS_WHOLE="")                     # Windows' test runs give "1" unless a test says
+    # The launcher runs the Python the PATH names. A stock Windows seat whose Python is unpacked in a folder has none
+    # there (127, 2026-12-15): this run's own Python is put LAST, so the stand-ins still come first (rule 17).
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
     env.pop("PITBOARD_LANE", None)
     script = ('echo "before[${PITBOARD_WORDS_WHOLE-unset}]"; "$0" version >/dev/null 2>&1; echo "ran $?"; '
               'echo "after[${PITBOARD_WORDS_WHOLE-unset}]"')
