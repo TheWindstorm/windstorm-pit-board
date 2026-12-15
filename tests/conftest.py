@@ -138,7 +138,14 @@ for _d in ("/usr/bin", "/bin"):
 _NOCLAUDE = os.path.join(_SESSION_TMP, "stubs-no-claude")
 os.makedirs(_NOCLAUDE)
 for _n in _SYSTEM[1:]:
-    os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
+    try:
+        os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
+    except OSError:
+        # A standard Windows account may make no link (no Developer Mode, no SeCreateSymbolicLinkPrivilege: WinError
+        # 1314, a stock Windows 10 seat, 2026-12-15): a copy of the stand-in is the same stand-in.
+        if os.name != "nt":
+            raise
+        shutil.copy2(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
