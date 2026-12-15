@@ -1213,14 +1213,14 @@
    "codon": "G1.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.5",
-   "ship_in": "0.1.6",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine, after typing `pb` in several lanes: the board would be better if it showed the lane's recommendations as options, \"whether it's a yes or no or ... something else\". Today an ask carries one `suggested` answer (G1.3), and the person answers with `ok`, `no` or their own words.",
    "promise": "(a) An ask that is a choice may carry up to three options, the lane's recommended one first, plus \"something else\". The board, the page and the reminder show them numbered in that order. (b) One short answer picks any option (for example `A3 2`). `ok` still takes the recommended one, `no` still declines, and words of the person's own are still an answer. (c) An ask with one suggestion stays valid, and readers before 0.1.6 ignore the new field (G1.13). No ask is ever answered by a default or by time. A test plants an ask with three options, answers it each way, and is seen red first. It moves only by the owner's word.",
    "test": "",
    "proven": "",
    "issue": 175,
-   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Filed on 2026-12-09 by the maintainer's word: not built, and its design is not decided; a filed row is due in no version.",
-   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS; its design is not settled: how the options are kept, numbered and answered is not decided, and nothing a person has today is lost, run wrongly or said falsely without it."
+   "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Filed on 2026-12-09 by the maintainer's word: not built, and its design is not decided; a filed row is due in no version. Moved from 0.1.6 to 0.1.7 on 2026-12-14 by the owner's word of 14DEC26: keep 0.1.6 small and bring both ideas whole in 0.1.7 (this row and P95). Unfiled the same day by that word: the row is due in 0.1.7.",
+   "moved_by_person": "the maintainer"
   },
   {
    "id": "P92",
@@ -3747,7 +3747,8 @@
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
    "seen": "Seen 2026-12-14 on a Windows 11 test machine of ours, on 0.1.5, by an agent testing Pit Board there: in PowerShell, `pitboard add ...` printed nothing, left $? True, wrote nothing, and Windows opened its \"Pick an app\" box; `pitboard version` and `pitboard list` likewise. Read in the code at release 0.1.6's branch: bin/ holds only the sh launcher, a file with no extension, which PowerShell hands to Windows to open, not to run, and the skill and the session start's note name only `pitboard`. An ask the model believes recorded is recorded nowhere. Walked 2026-12-14 on a Windows 11 test seat of ours, at its desktop in Windows PowerShell 5.1.26100: on the code before the cure (0ff1738), `pitboard add` printed nothing, left $? True and its exit code empty, Windows opened its app picker, and nothing was recorded (the behavioural red); on the cure, the line the session start hands, typed as shown, recorded the ask with its step '/login' as typed (the green). Kind: LOSES (an ask the agent believes recorded is recorded nowhere, so it is lost).",
-   "promise": "On Windows the session start's note hands the model PowerShell's line for Python by its full path on Pit Board's launch.py (the form of the lines Pit Board hands a person there), in place of `pitboard` in PowerShell, and says that `pitboard` runs only in Git Bash. The skill says the same, and on every system that `pitboard add` prints the ask's ID and that no ID printed means nothing was recorded. No .ps1 (a stock Windows 11 refuses to run one) and no .cmd (Command Prompt reads an ask's words). Tests: the skill's two lines; the note's line, built from the home's launch.py; on the Windows leg, that line run in Windows PowerShell records an ask whole. Then a walk on a Windows desktop in Windows PowerShell 5.1, on the cured code, before the tag.",
+   "promise": "On Windows the session start's note hands the model PowerShell's line for Python by its full path on Pit Board's launch.py (the form of the lines Pit Board hands a person there), in place of `pitboard` in PowerShell, and says that `pitboard` runs only in Git Bash. The skill says the same, and on every system that `pitboard add` prints the ask's ID and that no ID printed means nothing was recorded. A pitboard.ps1 beside bin/pitboard never runs Python: where PowerShell's policy lets it run it prints one stop line and PowerShell's line to type, and exits with a code that is not 0 (P300). No .cmd (Command Prompt reads an ask's words). Tests: the skill's two lines; the note's line, built from the home's launch.py; on the Windows leg, that line run in Windows PowerShell records an ask whole. Then a walk on a Windows desktop in Windows PowerShell 5.1, on the cured code, before the tag.",
+   "promise_changed": "Part (b) (its sentence on a .ps1: a pitboard.ps1 that never runs Python and stops with PowerShell's line, where it said no .ps1) changed on 2026-12-14 by the maintainer's ruling of 2026-12-14, after a Windows desktop read: a bare `pitboard` in PowerShell waited on Windows' app picker (P300), and a .ps1 that ran Python lost an ask's double quotes.",
    "test": "test_G7_7_P295_on_windows_the_reminder_hands_powershells_line_in_place_of_pitboard",
    "systems": ["win32"],
    "test_on": {"win32": "test_G7_7_P295_on_windows_the_reminders_line_records_the_ask_in_windows_powershell"},
@@ -3786,13 +3787,16 @@
    "codon": "G7.7",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.6",
    "seen": "Seen 2026-12-14 on a Windows 11 test seat of ours, in Windows PowerShell 5.1, on the code with P295's cure: after the line the session start hands recorded an ask, Pit Board's own next-step lines said `pitboard update A1 --lane api --stops \"WORDS\"` and `pitboard show A1`. Typed in PowerShell, a `pitboard` line is lost in silence as P295 tells.",
-   "promise": "On Windows, every next-step line Pit Board prints (after add, and in the board, show and the session start's note) gives the form that runs in PowerShell beside the `pitboard` form that runs in Git Bash, so a line copied from Pit Board's own output is never lost in silence in either shell. Until 0.1.7 the guard is 0.1.6's skill line: `pitboard` runs only in Git Bash, and no ID printed means nothing was recorded. Tests: on the Windows leg, each next-step line from add, board, show and the note, typed in Windows PowerShell, records or prints as on Linux; seen red first on 0.1.6.",
+   "promise": "On Windows, every line Pit Board prints that names `pitboard` for someone to type (the next steps after add, and in the board, show and the session start's note) gives the form that runs in PowerShell beside the `pitboard` form that runs in Git Bash, so a line taken from Pit Board's own output is never lost in silence, and never left waiting on Windows' app picker (P300), in either shell. Tests: on the Windows leg, every such line from add, board, show and the note, typed in Windows PowerShell, records or prints as on Linux; seen red first on 0.1.6's code before it.",
+   "promise_changed": "Part (a) (its first sentence: every line that names `pitboard`, where it said every next-step line) and part (b) (the guard it named for the time until 0.1.7, 0.1.6's skill line, is gone, and its tests are seen red first on 0.1.6's code) changed on 2026-12-14 by the maintainer's ruling, when the row moved into 0.1.6 as P300's cure.",
    "test": "",
    "systems": ["win32"],
    "proven": "",
-   "issue": 452
+   "issue": 452,
+   "moved_why": "By the maintainer's word, 2026-12-14: P300 (a bare `pitboard` in Windows PowerShell waits on Windows' app picker) holds 0.1.6, and this row is its cure.",
+   "moved_by_person": "the maintainer"
   },
   {
    "id": "P299",
@@ -3806,6 +3810,58 @@
    "systems": ["win32", "darwin", "linux"],
    "proven": "",
    "issue": 453
+  },
+  {
+   "id": "P300",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-14 on a Windows 11 test machine of ours, in a Windows PowerShell 5.1.26100 console, on release 0.1.6's branch at 0bce672 with its bin folder on PATH: a bare `pitboard add --title \"x\" --suggested \"y\"` recorded nothing, printed nothing, left $? True, and Windows opened its \"choose an app to open pitboard\" window; the console waited on that window for over 2 minutes, until it was closed. The same day, from Claude Code's PowerShell tool on 0.1.5, the same line came back at once with success and recorded nothing. On the same head, the next-step line add prints is a bare `pitboard update A1 --lane ... --stops \"WORDS\"` (P298). Kind: RUNS (Windows starts a program nobody asked for, and a console, or an agent with no person at it, waits on it). Read the same day on the same machine at 0bce672, with a 3-line pitboard.ps1 beside bin/pitboard that ran python on launch.py with the words as arguments: PowerShell picks the .ps1 before the file with no extension. Under the default execution policy (every scope Undefined) PowerShell stopped loudly (\"...pitboard.ps1 cannot be loaded because running scripts is disabled on this system...\"), $? False, no app picker, nothing recorded. Under RemoteSigned for the process, and in Claude Code's PowerShell tool there (policy Bypass), it ran and recorded, and '/restart now' was kept; but 'say \"hi\"' was stored as \"say hi\" with exit 0, since Windows PowerShell 5.1 drops double quotes on the way to a native program. So the .ps1 of this row never runs Python.",
+   "promise": "(a) On Windows no line Pit Board prints for someone to type hands a bare `pitboard` alone: each gives the form that runs in PowerShell beside it (P298, the cure, moved into 0.1.6 for this row). (b) A bare `pitboard` typed in PowerShell never waits on Windows' app picker: bin/pitboard.ps1, which PowerShell picks before the file with no extension, never runs Python. Under the default execution policy PowerShell's own loud stop stands; where the policy lets it run (RemoteSigned, or Bypass as in Claude Code's PowerShell tool), it prints one stop line, what happened and PowerShell's line to type in its place in single quotes, never the person's words, and exits with a code that is not 0, so nothing is recorded and nothing is said to be. No .cmd. Tests: P298's; on the Windows leg, a bare `pitboard add` under Bypass prints the stop line, exits with a code that is not 0 and records nothing, seen red first. Then a read on a Windows desktop under both policies before the tag.",
+   "test": "",
+   "systems": ["win32"],
+   "proven": "",
+   "issue": 454
+  },
+  {
+   "id": "P301",
+   "codon": "G5.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-14 on a Windows 11 test machine of ours, on release 0.1.6's branch at 0bce672: with its output captured (not a terminal), `pitboard list` carried raw colour codes (ESC[31m ... ESC[0m) in Windows PowerShell 5.1 and in Git Bash. Read the same day on Linux at the same head: list into a pipe carries the codes; with NO_COLOR set, none. Plan G5.3 turns colour off only for NO_COLOR or --plain and never asks whether the output is a terminal, and an agent's shell tool captures the output, so the codes reach the agent as text. Kind: REPORT (the words stay true; the codes are bytes that are no part of them).",
+   "promise": "Pit Board prints a colour code only where its output is a terminal, and never under NO_COLOR or --plain; into a pipe, a file or an agent's captured output it prints the flag word as G5.3's plain form does. The plan's G5.3 says so. Tests: list, board and show into a pipe carry no escape character; on a terminal (a pseudo-terminal on Linux and macOS) they carry the colour as before; NO_COLOR and --plain as before; seen red first.",
+   "test": "",
+   "systems": ["win32", "darwin", "linux"],
+   "proven": "",
+   "issue": 455
+  },
+  {
+   "id": "P302",
+   "codon": "G7.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-14 on a Windows 11 test machine of ours, at 0bce672: the session start hook, given its input by hand through a Windows PowerShell 5.1 pipe with [Console]::InputEncoding set to UTF-8, which puts a UTF-8 byte order mark before what it pipes, logged \"session-start - error JSONDecodeError\", printed nothing and exited 0: no note, and nothing said to the person or the agent. Claude Code itself has not been seen sending a byte order mark to a hook. Read the same day in the code: setup, uninstall and the folder mode read Claude Code's settings files as plain UTF-8, so a settings.json that begins with a byte order mark stops setup with \"could not be read as JSON (line 1, column 1)\", a reason that is not true of the JSON; Windows PowerShell 5.1's Set-Content -Encoding UTF8 and older Notepad write one, so such a file is ordinary on Windows. What Claude Code itself does with such a settings.json is not read yet: on Linux, with no sign-in, Claude Code 2.1.347 stopped at its sign-in line and left the file as it was. Kind: REPORT.",
+   "promise": "(a) Every reader of text another program wrote (a hook's input; Claude Code's settings files, read by setup, uninstall and the folder mode) takes a leading UTF-8 byte order mark as no part of the text, so such a file or input is read as its JSON says. Before this row says that Claude Code reads such a settings file the same way, that is read and written here. (b) A hook that cannot read its input says so: the session start's note, or its line to the agent, says that Pit Board could not read what Claude Code handed it, and that until it can, asks are made in the chat as usual; never nothing. Tests: each reader given a byte order mark, and a hook given input it cannot read, seen red first.",
+   "test": "",
+   "systems": ["win32", "darwin", "linux"],
+   "proven": "",
+   "issue": 456
+  },
+  {
+   "id": "P303",
+   "codon": "G6.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-14 on a Windows 11 test machine of ours, at 0bce672 (P300's reading): a pitboard.ps1 that handed an ask's words to python.exe as arguments, under RemoteSigned and in Claude Code's PowerShell tool (Bypass), stored 'say \"hi\"' as \"say hi\" with exit 0: Windows PowerShell 5.1 drops double quotes on the way to a native program. 0.1.6's pitboard.ps1 therefore never runs Python (P300). Kind: LOSES, on a road 0.1.6 does not ship.",
+   "promise": "bin/pitboard.ps1 runs Pit Board, in Windows PowerShell 5.1 and in PowerShell 7, with every word as typed. It hands the words as JSON in an environment variable, never as a native program's arguments; launch.py reads that variable only when an argument on its own command line says so, and removes it before it starts anything, so a variable left behind never runs a second time. Past the most one environment variable may hold on Windows (32,767 characters) it stops loudly and records nothing. Python is found by the road Pit Board's other Windows lines use, by its full path. Tests on the Windows leg, in 5.1 and 7, each read back byte for byte, seen red first: a double quote, a backslash before a double quote, a trailing backslash, an empty value, a -name:value word and a double quote inside single quotes; a stale variable with no flag runs nothing; a line just past that most stops.",
+   "test": "",
+   "systems": ["win32"],
+   "proven": "",
+   "issue": 457
   }
  ],
  "declined": [
