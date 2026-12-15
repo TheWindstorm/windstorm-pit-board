@@ -64,14 +64,17 @@ def test_G7_7_P298_off_windows_every_message_is_as_it_was(pb):
 def test_G7_7_P298_on_windows_add_ends_with_powershells_line_once(pb, monkeypatch):
     windows(monkeypatch)
     code, out, _ = add_without_stops()
-    assert code == 0 and "pitboard update A1 --lane api" in out
-    assert out.rstrip("\n").split("\n")[-1] == SAID and out.count(LINE) == 1
+    assert code == 0 and 'pitboard update A1 --lane api --yours WHY --stops "WORDS"' in out
+    assert out.split("\n").count(SAID) == 1                                        # once, as its own line
+    form = leave.ps_words(LINE, ["update", "A1", "--lane", KEY], [("yours", "WHY"), ("stops", "WORDS")])   # P295 (c)
+    tail = out.split(SAID + "\n" + leave.WORDS_SAY + "\n", 1)[-1]                  # after the line, each form
+    assert form in tail and out.count(form) == 1 and out.rstrip("\n").endswith(" --words -")
 
 
 def test_G7_7_P298_on_windows_the_json_message_carries_it_too(pb, monkeypatch):
     windows(monkeypatch)
     code, out, _ = run("add", "--lane", KEY, "--kind", "hand", "--title", "Log in", "--step", "/login", as_json=True)
-    assert code == 0 and json.loads(out)["message"].endswith("\n" + SAID)
+    assert code == 0 and SAID in json.loads(out)["message"].split("\n")
 
 
 def test_G7_7_P298_on_windows_a_refusals_way_on_carries_it(pb, monkeypatch):
@@ -102,7 +105,8 @@ def test_G7_7_P298_a_path_a_lane_key_or_a_program_label_is_not_a_typed_line(monk
 def test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once(pb, monkeypatch):
     windows(monkeypatch)
     said = hooks._context("UserPromptSubmit", ["To record it, run:", "pitboard answer <ID> --by operator --answer x"])
-    assert said["hookSpecificOutput"]["additionalContext"].endswith("\n" + SAID)
+    form = leave.ps_words(LINE, ["answer", "<ID>", "--by", "operator"], [("answer", "x")])   # P295 (c)
+    assert said["hookSpecificOutput"]["additionalContext"].endswith("\n" + SAID + "\n" + leave.WORDS_SAY + "\n" + form)
     note = "Rules: ... in place of `pitboard`, type " + LINE + "\n`pitboard add`"
     said = hooks._context("SessionStart", [note])
     assert said["hookSpecificOutput"]["additionalContext"] == note
@@ -127,23 +131,29 @@ def shells():
 @pytest.mark.skipif(not ON_WINDOWS, reason="Windows PowerShell: the Windows leg")
 @pytest.mark.parametrize("shell", shells() or [PS51])
 def test_G7_7_P298_on_windows_each_typed_line_runs_in_powershell_as_on_linux(pb, shell):
-    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", NO_COLOR="1")
+    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", NO_COLOR="1",
+               PITBOARD_WORDS_WHOLE="")                     # PowerShell's road: no sh launcher before Python
     env.pop("PITBOARD_LANE", None)
     line = leave.ps_pitboard(str(pb / "pb"))
 
     def ps(words):
-        r = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", f"{line} {words}"],
+        path = pb / "typed.ps1"                             # as typed: a file UTF-8 with a BOM, which 5.1 reads so
+        path.write_bytes(b"\xef\xbb\xbf" + (words if "\n" in words else f"{line} {words}").replace(
+            "\n", "\r\n").encode("utf-8"))
+        r = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)],
                            capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
         return r.returncode, r.stdout + r.stderr
 
-    code, out = ps("add --lane api --kind hand --title 'Log in' --step '/login'")
+    code, out = ps(leave.ps_words(line, ["add", "--lane", "api", "--kind", "hand"],      # P295 (c): words on stdin
+                                  [("title", "Log in"), ("step", "/login")]))
     assert code == 0 and out.startswith("A1 recorded"), out
-    assert out.rstrip("\n").split("\n")[-1].endswith("type " + line), out
-    typed = [s.strip() for s in out.split("\n") if s.strip().startswith("pitboard update ")]
-    assert typed, out
-    for t in typed:
-        code, said = ps(t.replace("pitboard", "", 1).replace('"WORDS"', "'the deploy'").replace("WORDS", "x"))
-        assert code == 0, (t, said)
+    assert ("type " + line + "\n" + leave.WORDS_SAY + "\n") in out, out
+    forms = (out.rstrip("\n") + "\n").split(leave.WORDS_SAY + "\n", 1)[1].split(" --words -\n")         # each form PowerShell is handed
+    forms = [f + " --words -" for f in forms if f.strip()]
+    assert forms and all(f.startswith(leave.PS_ENCODING + "\n@'\n") for f in forms), out
+    for f in forms:
+        code, said = ps(f.replace("WORDS", "the deploy").replace("WHY", "login"))
+        assert code == 0, (f, said)
     code, out = ps("show A1 --lane api")
     assert code == 0 and "Log in" in out, out
 
@@ -160,8 +170,9 @@ def test_G7_7_P298_on_windows_words_typed_on_the_printed_line_arrive_whole_or_ar
     """The maintainer's test of 2026-12-14: a double quote, a backslash before one, a trailing backslash and an empty
     value, typed in single quotes on PowerShell's line, are stored byte for byte, or refused with a code that is not 0
     and nothing recorded. Never stored changed with exit 0 (Windows PowerShell 5.1 drops double quotes on the way to
-    a native program: P300's reading)."""
-    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", NO_COLOR="1")
+    a native program: P300's reading). Since P295 (c) such words are refused there as arguments."""
+    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", NO_COLOR="1",
+               PITBOARD_WORDS_WHOLE="")                     # PowerShell's road: no sh launcher before Python
     env.pop("PITBOARD_LANE", None)
     line = leave.ps_pitboard(str(pb / "pb"))
 

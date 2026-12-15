@@ -81,15 +81,22 @@ def test_G7_7_P295_on_windows_the_reminders_line_records_the_ask_in_windows_powe
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb"))
     line = hooks._win_line()
     assert line
-    env = dict(os.environ, PITBOARD_HOME=str(tmp_path / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC")
+    env = dict(os.environ, PITBOARD_HOME=str(tmp_path / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC",
+               PITBOARD_WORDS_WHOLE="")                     # PowerShell's road: no sh launcher before Python
+
     env.pop("PITBOARD_LANE", None)
 
     def ps(words):
-        r = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-Command", f"{line} {words}"], capture_output=True,
-                           text=True, encoding="utf-8", env=env, timeout=120)
+        path = tmp_path / "typed.ps1"                       # as typed: a file UTF-8 with a BOM, which 5.1 reads so
+        path.write_bytes(b"\xef\xbb\xbf" + (words if "\n" in words else f"{line} {words}").replace(
+            "\n", "\r\n").encode("utf-8"))
+        r = subprocess.run([PS, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(path)],
+                           capture_output=True, text=True, encoding="utf-8", env=env, timeout=120)
         assert r.returncode == 0, (words, r.stdout, r.stderr)
         return r.stdout
 
-    assert ps("add --lane api --kind hand --yours login --title 'Log in' --step '/login'").startswith("A1 recorded")
+    form = leave.ps_words(line, ["add", "--lane", "api", "--kind", "hand"],    # P295 (c): the note's form, its words
+                          [("title", "Log in"), ("yours", "login"), ("step", "/login")])   # on standard input
+    assert ps(form).startswith("A1 recorded")
     asks = json.loads(ps("list --all --lane api --json"))["asks"]
     assert [(a["ask"], a["title"], a["steps"]) for a in asks] == [("A1", "Log in", ["/login"])]

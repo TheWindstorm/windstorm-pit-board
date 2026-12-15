@@ -31,6 +31,22 @@ PASS = "none: passes on a code whose words were printed where it was made"
 CASES = {
     # ---------------------------------------------------------------- cli.py
     "cli.py error raise Fail 1": ARGS,
+    "cli.py parse_words raise Fail 1": "agent: the encoding line it prints, then the same command again (P295 (c))",
+    "cli.py parse_words raise Fail 2": ARGS,
+    "cli.py parse_words raise Fail 3": ARGS,
+    "cli.py parse_words raise Fail 4": ARGS,
+    "cli.py parse_words raise Fail 5": ARGS,
+    "cli.py parse_words raise Fail 6": ARGS,
+    "cli.py parse_words raise Fail 7": ARGS,
+    "cli.py parse_words raise Fail 8": "agent: the encoding line it prints, then the same command again (P295 (c))",
+    "cli.py parse_words raise Fail 9": "agent: the encoding line it prints, then the same command again (P295 (c))",
+    "cli.py parse_words raise Fail 10": ARGS,
+    "cli.py take_words raise Fail 1": "agent: the same command, its words on standard input in the form it prints, "
+                                      "checked first (P295 (c))",
+    "cli.py take_words raise Fail 2": ARGS,
+    "cli.py take_words raise Fail 3": READ,
+    "cli.py take_words raise Fail 4": ARGS,
+    "cli.py take_words raise Fail 5": ARGS,
     "cli.py _ask_id raise Fail 1": ARGS,
     "cli.py _deadline raise Fail 1": ARGS,
     "cli.py __init__ raise Fail 1": "none: the lane is not known; the lane's own map says which (P103 is the hook's)",

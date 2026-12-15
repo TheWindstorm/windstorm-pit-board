@@ -228,6 +228,16 @@ def _win_line():
     return leave.ps_pitboard(store.home())
 
 
+def _win_words(key):
+    """P295 (c): on Windows, the note's form of `pitboard add` in PowerShell, its words on standard input; None
+    elsewhere."""
+    if os.name != "nt":
+        return None
+    from . import leave
+    return leave.WORDS_SAY + "\n" + leave.ps_words(_win_line(), ["add", "--lane", key], [
+        ("title", "the question or action, one line"), ("suggested", "the answer you recommend and why, short")])
+
+
 def _reminder(key, name, cfg):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
@@ -235,7 +245,7 @@ def _reminder(key, name, cfg):
     except store.LaneBusy:
         asks = []
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
-                                 home_note=store.home_note(), win_line=_win_line(),
+                                 home_note=store.home_note(), win_line=_win_line(), win_words=_win_words(key),
                                  no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
             sum(a["status"] == "open" for a in asks))
 

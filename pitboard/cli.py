@@ -80,6 +80,162 @@ def _fields(p, kind=True):
     p.add_argument("--stops-nothing", action="store_true")    # P94: nothing is stopped yet
 
 
+def _words_option(p):
+    p.add_argument("--words", metavar="FILE")      # P295 (c): an ask's words, one `name: value` line each; - = stdin
+
+
+WORDS_WHOLE = "PITBOARD_WORDS_WHOLE"   # P295 (c): set by the sh launcher, whose shell hands every word whole
+WORDS_REQUIRED = {"add": "title", "answer": "answer", "withdraw": "reason", "reopen": "reason"}
+WORDS_LINE = re.compile(r"([a-z][a-z-]*):(?: ?)(.*)\Z", re.S)
+
+
+def _word_dest(name):
+    return "steps" if name == "step" else name.replace("-", "_")
+
+
+def _argv_words(args, names):
+    """The word fields given as arguments, as (name, value) in the order of names; a step once per value."""
+    out = []
+    for n in names:
+        v = getattr(args, _word_dest(n), None)
+        for one in (v if isinstance(v, list) else [v]):
+            if one not in (None, "") or (one == "" and n != "note"):
+                out.append((n, one))
+    return out
+
+
+def _stdin_bytes():
+    return sys.stdin.buffer.read()
+
+
+def _wrapped(text):
+    import textwrap
+    return "\n".join(textwrap.fill(p, WIDTH, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
+
+
+def _pipe_changed(why):
+    lv = leave_mod()
+    return (_wrapped(f"pitboard: the pipe changed your words: set $OutputEncoding first ({why}), so nothing was "
+                     "recorded. Run this line in the same PowerShell first, then the same command:")
+            + "\n" + lv.kept(lv.PS_ENCODING))
+
+
+def leave_mod():
+    from . import leave
+    return leave
+
+
+def parse_words(data, command, check_needed):
+    """P295 (c): the words of --words: bytes read as strict UTF-8 (a BOM at the start dropped, CRLF read as LF), one
+    `name: value` line each, blank lines skipped. The check line, where it is there, must be exactly the one Pit Board
+    prints, and with check_needed it must be there. Anything else (a byte that is not UTF-8, a line that is not
+    `name: value`, a name that is not one of the command's word fields, an empty value, a field other than step given
+    twice) is refused, so nothing is recorded. Returns [(name, value), ...]."""
+    lv = leave_mod()
+    names = lv.WORD_FIELDS[command]
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        if check_needed:
+            raise Fail(2, _pipe_changed(f"byte {e.start + 1} is not UTF-8"))
+        raise Fail(2, _wrapped(f"pitboard: --words: byte {e.start + 1} is not UTF-8, so nothing was recorded. "
+                               "Save the words as UTF-8."))
+    fields, checked = [], None
+    for i, raw in enumerate(text.split("\n"), 1):
+        line = raw[:-1] if raw.endswith("\r") else raw
+        if not line.strip():
+            continue
+        m = WORDS_LINE.match(line)
+        if not m:
+            raise Fail(2, _wrapped(f"pitboard: --words: line {i} is not `name: value`, so nothing was recorded: "
+                                   f"{line}"))
+        name, value = m.groups()
+        if name == "check":
+            if checked is not None:
+                raise Fail(2, _wrapped(f"pitboard: --words: line {i}: a second check line, so nothing was recorded."))
+            checked = value
+            continue
+        if name not in names:
+            raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {command} takes no {name} (it takes "
+                                   f"{', '.join(names)}), so nothing was recorded."))
+        if value == "":
+            raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {name} is empty, so nothing was recorded."))
+        if name != "step" and any(n == name for n, _ in fields):
+            raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {name} a second time, so nothing was recorded."))
+        fields.append((name, value))
+    if checked is not None and checked != lv.WORDS_CHECK:
+        raise Fail(2, _pipe_changed(f"the check line came as {checked!r}, not {lv.WORDS_CHECK!r}"))
+    if check_needed and checked is None:
+        raise Fail(2, _pipe_changed(f"no line {lv.WORDS_CHECK_LINE!r} came first"))
+    if not fields:
+        raise Fail(2, _wrapped("pitboard: --words: no `name: value` line came, so nothing was recorded."))
+    return fields
+
+
+def _words_whole():
+    """P295 (c): True where the words given as arguments reach Pit Board as they were typed: off Windows, and on
+    Windows under the sh launcher (Git Bash, MSYS2), which marks the Python it runs."""
+    return not leave_mod()._windows() or os.environ.get(WORDS_WHOLE) == "1"
+
+
+def _argv_refusal(args, given):
+    """P295 (c): on Windows outside the sh launcher, a word given as an argument: refused with the one step to take,
+    the same command with its words on standard input, filled in as they came."""
+    lv = leave_mod()
+    argv = [args.command] + ([args.id] if getattr(args, "id", None) else [])
+    for flag, default in (("lane", None), ("by", "agent"), ("kind", "question"), ("severity", "blocking")):
+        v = getattr(args, flag, None)
+        if v is not None and v != default:          # a value the parser gives by itself is left to it
+            argv += ["--" + flag, v]
+    argv += ["--stops-nothing"] * bool(getattr(args, "stops_nothing", False)) + ["--json"] * bool(args.json)
+    form = lv.ps_words(lv.ps_pitboard(store.home()), argv, given)
+    lv.kept(form)
+    return (_wrapped("pitboard: on Windows, outside Git Bash, an ask's words are not taken as arguments, so "
+                     "nothing was recorded: Windows PowerShell changes their double quotes on the way, and Pit Board "
+                     "cannot tell. Give them on standard input. Check each line below against what you meant first: "
+                     "its double quotes and the backslashes before them may already be changed. Then run:")
+            + "\n" + form)
+
+
+def take_words(args, real):
+    """P295 (c): before a command runs, its words: refused as arguments on Windows outside the sh launcher (real: the
+    words came from the process's own command line), read from --words, and the command's required field checked."""
+    names = leave_mod().WORD_FIELDS.get(args.command)
+    if not names:
+        return
+    given = _argv_words(args, names)
+    if real and given and not _words_whole():
+        raise Fail(2, _argv_refusal(args, given))
+    src = getattr(args, "words", None)
+    if src is not None:
+        if src == "-":
+            if sys.stdin is None or sys.stdin.isatty():
+                raise Fail(2, _wrapped("pitboard: --words - reads the words piped in, and none were piped, so "
+                                       "nothing was recorded."))
+            data = _stdin_bytes()
+        else:
+            try:
+                with open(src, "rb") as f:
+                    data = f.read()
+            except OSError as e:
+                raise Fail(2, _wrapped(f"pitboard: --words: {src} could not be read ({e.strerror or e}), so "
+                                       "nothing was recorded."))
+        fields = parse_words(data, args.command, check_needed=src == "-" and not _words_whole())
+        both = sorted({n for n, _ in fields} & {n for n, _ in given})
+        if both:
+            raise Fail(2, f"pitboard: --{both[0]} given both as an argument and in --words, so nothing was recorded.")
+        for n, v in fields:
+            if n == "step":
+                args.steps = (args.steps or []) + [v]
+            else:
+                setattr(args, _word_dest(n), v)
+    need = WORDS_REQUIRED.get(args.command)
+    if need and getattr(args, _word_dest(need), None) is None:
+        raise Fail(2, f"pitboard: the following arguments are required: --{need}")
+
+
 def parser():
     top = _Parser(prog="pitboard", description="Windstorm Pit Board: what waits on a person.")
     sub = top.add_subparsers(dest="command", parser_class=_Parser)
@@ -87,14 +243,16 @@ def parser():
 
     p = sub.add_parser("add", help="record an ask")
     _common(p)
-    p.add_argument("--title", required=True)
+    p.add_argument("--title")                      # required: checked once --words is read (P295 (c))
     _fields(p)
+    _words_option(p)
 
     p = sub.add_parser("update", help="change an open ask (Pit Board itself: self-update)")
     _common(p)
     p.add_argument("id", nargs="?")
     p.add_argument("--title")
     _fields(p, kind=False)
+    _words_option(p)
     for flag in UPDATER_FLAGS:                     # refused with a line that names self-update (G6.2)
         p.add_argument(flag, nargs="?", const=True, default=None, help=argparse.SUPPRESS)
 
@@ -109,8 +267,9 @@ def parser():
     p = sub.add_parser("answer", help="write down an answer")
     _common(p)
     p.add_argument("id")
-    p.add_argument("--answer", required=True)
+    p.add_argument("--answer")                     # required: checked once --words is read (P295 (c))
     p.add_argument("--by", choices=("operator", "agent"), default="agent")
+    _words_option(p)
 
     for name in ("ok", "no"):
         p = sub.add_parser(name, help="approve the suggested answer" if name == "ok" else "decline")
@@ -121,12 +280,14 @@ def parser():
     _common(p)
     p.add_argument("id")
     p.add_argument("--note", default="")
+    _words_option(p)
 
     for name in ("withdraw", "reopen"):
         p = sub.add_parser(name, help=f"{name} an ask")
         _common(p)
         p.add_argument("id")
-        p.add_argument("--reason", required=True)
+        p.add_argument("--reason")                 # required: checked once --words is read (P295 (c))
+        _words_option(p)
 
     p = sub.add_parser("list", help="one line per ask")
     _common(p)
@@ -1875,6 +2036,7 @@ def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
     getattr(sys.modules.get(__package__ + ".leave"), "KEPT", set()).clear()   # P254: this command's steps only
+    real = argv is None                                # P295 (c): the words came from this process's command line
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
     refusal = launch.floor_refusal(argv)               # G21.15: also first here, for a launcher copy before 0.1.3
@@ -1913,6 +2075,7 @@ def main(argv=None, stdout=None, stderr=None):
         except SystemExit as e:  # --help
             return int(e.code or 0)
         args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
+        take_words(args, real)                             # P295 (c)
         out = COMMANDS[args.command](args)
         code = out.code
     except Fail as e:

@@ -1245,7 +1245,7 @@ The hook records both approvals; the agent sees: `Pit Board: the operator approv
 You keep a list of everything you need from the operator (the person you work for), so nothing you ask gets lost in the scroll, a compaction or a restart.
 
 If `command -v pitboard` finds nothing, use `~/.pitboard/bin/pitboard` wherever this skill says `pitboard`.
-On Windows, `pitboard` runs only in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's note at the session's start gives in its place.
+On Windows, `pitboard` runs only in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's note at the session's start gives in its place. There an ask's words go on standard input (`--words -`), one `name: value` line each under the check line, as the note shows: never as arguments, since PowerShell changes their double quotes, and Pit Board refuses them.
 
 ## When you need the operator
 

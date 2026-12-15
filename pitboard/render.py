@@ -472,7 +472,7 @@ def _reminder_item(a, now_dt, tz, cfg):
 
 
 def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_note=None, no_log=False,
-                  win_line=None):
+                  win_line=None, win_words=None):
     """G7.7: the SessionStart reminder for the model. Under 3 000 characters. P39: home_note, when a setting made
     Pit Board's home another folder than the default, is its second line. P81: no_log, while the lane has no log of
     its own, adds that what already waits on the operator is to be recorded too, not only new asks. P295: win_line,
@@ -493,6 +493,8 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     if win_line:                                    # P295: PowerShell hands the sh launcher to Windows, which runs nothing
         rules_add += ("\nOn Windows `pitboard` runs only in Git Bash (your Bash tool). In PowerShell it records "
                       f"nothing: there, in place of `pitboard`, type {win_line}")
+        if win_words:                               # P295 (c): there an ask's words go on standard input
+            rules_add += "\n" + win_words
     if no_log:                                                                         # P81
         rules_add += (f"\nThis lane has recorded nothing yet. If something already waits on {op} from before now (a "
                       "question, a decision, an approval, or a step only they can take, asked and not yet answered), "

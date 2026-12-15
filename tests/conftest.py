@@ -89,9 +89,14 @@ if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os
                       or (not up and any(k.upper() in ("HOMEDRIVE", "HOMEPATH") for k in env)))
             if not chosen:
                 kw["env"] = {k: v for k, v in env.items() if k not in up} | {"USERPROFILE": env["HOME"]}
-        _popen_init(self, *a, **kw)
+        env = kw.get("env")                       # P295 (c): a child Python starts with its words handed whole
+        if os.name == "nt" and env is not None and "PITBOARD_WORDS_WHOLE" not in env:   # (list2cmdline quotes
+            kw["env"] = dict(env, PITBOARD_WORDS_WHOLE="1")                             # them); a test of a shell
+        _popen_init(self, *a, **kw)                                                     # sets it to "" itself
 
     subprocess.Popen.__init__ = _popen
+    if os.name == "nt":
+        os.environ["PITBOARD_WORDS_WHOLE"] = "1"
 os.makedirs(os.environ["HOME"])
 os.makedirs(os.environ["TMUX_TMPDIR"])
 SHORT_BASE = 32                                       # characters of the base temp path a width-bound test is written for

@@ -3133,10 +3133,67 @@ def ps_beside(text, home):
     if not _windows() or not TYPED.search(text):
         return text
     line = ps_pitboard(home)
-    if line in text:
-        return text
-    kept(line)
-    return text.rstrip("\n") + "\n" + PS_IN_PLACE.format(line)
+    add = [] if line in text else [PS_IN_PLACE.format(kept(line))]
+    if WORDS_SAY not in text:                       # P295 (c): a line with an ask's words gets its standard input form
+        forms = []
+        for m in WORDS_TYPED.finditer(text):
+            form = _words_form(line, m.group(1), m.group(2))
+            if form and form not in forms and form not in text:
+                forms.append(form)
+        if forms:
+            add.append(WORDS_SAY + "\n" + "\n".join(kept(f) for f in forms))
+    return text if not add else text.rstrip("\n") + "\n" + "\n".join(add)
+
+
+# P295 (c): in PowerShell an ask's words never go as arguments. Windows PowerShell 5.1 rewrites their double quotes on
+# the way to a native program, and Python cannot tell from its arguments. They go on standard input, one `name: value`
+# line each, from a single-quoted here-string (PowerShell rewrites nothing in it), under a check line whose letters
+# outside ASCII must arrive whole: 5.1's pipe is ASCII until $OutputEncoding is set, and makes them '?'.
+WORDS_CHECK = "\u00e9\u2713"
+WORDS_CHECK_LINE = "check: " + WORDS_CHECK
+PS_ENCODING = "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)"
+WORDS_SAY = ("In PowerShell an ask's words never go as arguments (PowerShell changes their double quotes): give them "
+             "on standard input, one `name: value` line each under the check line, as:")
+WORD_FIELDS = {
+    "add": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all"),
+    "update": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all"),
+    "answer": ("answer",), "done": ("note",), "withdraw": ("reason",), "reopen": ("reason",)}
+_KEPT_FLAGS = {"--lane": 1, "--by": 1, "--kind": 1, "--severity": 1, "--stops-nothing": 0, "--json": 0}
+WORDS_TYPED = re.compile(r"(?<![\w./\\-])pitboard (add|update|answer|done|withdraw|reopen)\b([^`\n]*)")
+
+
+def ps_words(line, argv, fields):
+    """P295 (c): PowerShell's form of a command with an ask's words: the encoding line, the single-quoted here-string
+    (the check line, then each field as `name: value`), piped into `line` (Python on launch.py) with `argv` and
+    `--words -`. argv's words are quoted as PowerShell's line quotes them."""
+    tail = " ".join(w if _plain(1, w) else _ps_quote(w) for w in list(argv) + ["--words", "-"])
+    return "\n".join([PS_ENCODING, "@'", WORDS_CHECK_LINE] + [f"{n}: {v}" for n, v in fields]
+                     + ["'@ | " + line + " " + tail])
+
+
+def _words_form(line, command, rest):
+    """P295 (c): the standard input form of one printed `pitboard <command> ...` line that gives an ask's words, or
+    None when it gives none. The line's own placeholders ("WORDS", '...', <ID>) are kept as they are printed."""
+    try:
+        words = shlex.split(rest)
+    except ValueError:
+        words = rest.split()
+    argv, fields, i = [command], [], 0
+    if command != "add" and words and not words[0].startswith("-"):
+        argv.append(words[0].rstrip(".,;:)"))
+        i = 1
+    while i < len(words):
+        w = words[i]
+        name = w[2:]
+        if w in _KEPT_FLAGS and i + _KEPT_FLAGS[w] < len(words):
+            argv += words[i:i + 1 + _KEPT_FLAGS[w]]
+            i += 1 + _KEPT_FLAGS[w]
+        elif w.startswith("--") and name in WORD_FIELDS[command] and i + 1 < len(words):
+            fields.append((name, words[i + 1].rstrip(").,;") if i + 2 == len(words) else words[i + 1]))
+            i += 2
+        else:
+            break                                   # the printed line's own words end where the sentence goes on
+    return ps_words(line, argv, fields) if fields else None
 
 
 def own_step(posix, home, *words):

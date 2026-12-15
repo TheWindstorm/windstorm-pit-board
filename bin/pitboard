@@ -2,6 +2,9 @@
 # Windstorm Pit Board (plan G6.1): run the launcher, which picks the version folder (G21.4).
 # The same relative path works in the plugin folder and in the stable copy ($PITBOARD_HOME/bin).
 export PYTHON_MANAGER_AUTOMATIC_INSTALL=0
+# P295 (c): this shell hands every word to Python as typed; on Windows, Pit Board takes an ask's words as
+# arguments only under this mark (PowerShell changes their double quotes, so there they go on standard input).
+export PITBOARD_WORDS_WHOLE=1
 P=python3
 python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python
 L="$(dirname "$0")/../pitboard/launch.py"

@@ -16,7 +16,8 @@ HOST = {"CLAUDE_CODE_SESSION_ID", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "TMUX
         "CLAUDE_PID"}                                               # person in it, read by the hooks
 OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",   # the launcher's, to its own code
        "PITBOARD_LAUNCH_HOME",                           # P134: the launcher's mark on a home it named for the call
-       "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME"}                          # P54: the wrapper's, to status
+       "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME",                          # P54: the wrapper's, to status
+       "PITBOARD_WORDS_WHOLE"}            # P295 (c): the sh launcher's, to its own code: the words came as typed
 READ = re.compile(r"""(?:environ(?:\.get)?|env\.get|getenv)\s*[\[(]\s*["']([A-Z][A-Z0-9_]*)["']""")
 TOKEN = re.compile(r"""["']((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)["']""")      # quoted: a name, not a constant
 SHELL = re.compile(r"\$\{?((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)")
