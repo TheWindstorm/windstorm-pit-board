@@ -33,14 +33,18 @@ CASES = {
     "cli.py error raise Fail 1": ARGS,
     "cli.py parse_words raise Fail 1": "agent: the encoding line it prints, then the same command again (P295 (c))",
     "cli.py parse_words raise Fail 2": ARGS,
-    "cli.py parse_words raise Fail 3": ARGS,
+    "cli.py parse_words raise Fail 3": "agent: the words saved with no byte order mark, or one at the very start, then the "
+                                       "same command again (P305)",
     "cli.py parse_words raise Fail 4": ARGS,
     "cli.py parse_words raise Fail 5": ARGS,
     "cli.py parse_words raise Fail 6": ARGS,
     "cli.py parse_words raise Fail 7": ARGS,
-    "cli.py parse_words raise Fail 8": "agent: the encoding line it prints, then the same command again (P295 (c))",
-    "cli.py parse_words raise Fail 9": "agent: the encoding line it prints, then the same command again (P295 (c))",
-    "cli.py parse_words raise Fail 10": ARGS,
+    "cli.py parse_words raise Fail 8": ARGS,
+    "cli.py parse_words raise Fail 9": "agent: the step it prints for the cause it names (the encoding line, the file saved "
+                                       "with a BOM, or both), then the same command again (P295 (c), P305)",
+    "cli.py parse_words raise Fail 10": "agent: the check line first, exactly as printed, then the same command again "
+                                        "(P305)",
+    "cli.py parse_words raise Fail 11": ARGS,
     "cli.py take_words raise Fail 1": "agent: the same command, its words on standard input in the form it prints, "
                                       "checked first (P295 (c))",
     "cli.py take_words raise Fail 2": ARGS,

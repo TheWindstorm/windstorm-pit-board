@@ -120,6 +120,46 @@ def _pipe_changed(why):
             + "\n" + lv.kept(lv.PS_ENCODING))
 
 
+def _code_pages():
+    """P305: the code pages Windows PowerShell 5.1 reads a script or file without a BOM in: the system's own ANSI code
+    page where it can be read, then cp1252."""
+    pages = []
+    if os.name == "nt":
+        try:
+            import ctypes
+            pages.append("cp%d" % ctypes.windll.kernel32.GetACP())
+        except Exception:  # noqa: BLE001 - not read: cp1252 alone
+            pass
+    return pages + ["cp1252"]
+
+
+def _check_changed(checked):
+    """P305: the words for a check line that came changed, by what came. "??" (every character of the check gone to
+    "?"): the pipe's encoding was ASCII, Windows PowerShell 5.1's own $OutputEncoding. The code page's reading of the
+    check's UTF-8 bytes: the text was read from a file without a BOM before PowerShell sent it, so $OutputEncoding
+    would change nothing. Anything else: both, neither said as the one."""
+    lv = leave_mod()
+    why = f"the check line came as {checked!r}, not {lv.WORDS_CHECK!r}"
+    if checked == "?" * len(lv.WORDS_CHECK):
+        return _pipe_changed(why)
+    want = lv.WORDS_CHECK.encode("utf-8")
+    for cp in _code_pages():
+        try:
+            read = checked.encode(cp) == want
+        except (LookupError, UnicodeError):
+            continue
+        if read:
+            return _wrapped(f"pitboard: your words were changed before PowerShell sent them ({why}), so nothing was "
+                            "recorded. Windows PowerShell reads a script or file saved as UTF-8 without a BOM in the "
+                            "Windows code page. Save that file as UTF-8 with BOM (in Notepad: Save as, Encoding: "
+                            "UTF-8 with BOM), then run it again.")
+    return (_wrapped(f"pitboard: your words were changed before PowerShell sent them ({why}), so nothing was "
+                     "recorded. Two things change them: a PowerShell whose $OutputEncoding is not UTF-8, and a "
+                     "script or file saved as UTF-8 without a BOM. Run this line in the same PowerShell first; if "
+                     "the words are in a file, also save that file as UTF-8 with BOM; then run the same command "
+                     "again:") + "\n" + lv.kept(lv.PS_ENCODING))
+
+
 def leave_mod():
     from . import leave
     return leave
@@ -148,6 +188,10 @@ def parse_words(data, command, check_needed):
         if not line.strip():
             continue
         m = WORDS_LINE.match(line)
+        if not m and line.startswith("\ufeff"):          # P305: a byte order mark left in the words, never seen
+            raise Fail(2, _wrapped(f"pitboard: --words: line {i} begins with a byte order mark (U+FEFF, which "
+                                   "shows as nothing), so nothing was recorded. Save the words with no byte order "
+                                   "mark, or one at the very start."))
         if not m:
             raise Fail(2, _wrapped(f"pitboard: --words: line {i} is not `name: value`, so nothing was recorded: "
                                    f"{line}"))
@@ -166,9 +210,10 @@ def parse_words(data, command, check_needed):
             raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {name} a second time, so nothing was recorded."))
         fields.append((name, value))
     if checked is not None and checked != lv.WORDS_CHECK:
-        raise Fail(2, _pipe_changed(f"the check line came as {checked!r}, not {lv.WORDS_CHECK!r}"))
-    if check_needed and checked is None:
-        raise Fail(2, _pipe_changed(f"no line {lv.WORDS_CHECK_LINE!r} came first"))
+        raise Fail(2, _check_changed(checked))
+    if check_needed and checked is None:               # P305: no encoding drops a line: said as it is
+        raise Fail(2, _wrapped(f"pitboard: no check line came first, so nothing was recorded: the first line must be "
+                               f"the check line exactly as printed, {lv.WORDS_CHECK_LINE!r}."))
     if not fields:
         raise Fail(2, _wrapped("pitboard: --words: no `name: value` line came, so nothing was recorded."))
     return fields

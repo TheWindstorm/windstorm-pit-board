@@ -116,7 +116,7 @@ def test_G7_7_P295c_a_file_is_read_the_same_and_needs_no_check_line(pb, monkeypa
     assert [(a["title"], a["suggested"]) for a in asks(monkeypatch)] == [('say "hi"', "caf\u00e9")]
 
 
-@pytest.mark.parametrize("changed", ["check: ??", "check: \u00c3\u00a9\u00e2\u0153\u201c", "check: e"])
+@pytest.mark.parametrize("changed", ["check: ??"])     # the code page's reading and any other change: P305's file
 def test_G7_7_P295c_a_changed_check_line_is_refused_and_names_the_encoding_line(pb, monkeypatch, changed):
     data = (changed + "\ntitle: x\nsuggested: y\n").encode("utf-8")
     code, out, err = run("add", "--lane", KEY, "--words", "-", stdin=data, monkeypatch=monkeypatch)
@@ -129,7 +129,7 @@ def test_G7_7_P295c_on_windows_standard_input_with_no_check_line_is_refused(pb, 
     windows(monkeypatch)
     code, out, err = run("add", "--lane", KEY, "--words", "-", stdin=words("title: x", "suggested: y", check=False),
                          real=True, monkeypatch=monkeypatch)
-    assert code != 0 and asks(monkeypatch) == [] and "the pipe changed your words" in out + err
+    assert code != 0 and asks(monkeypatch) == [] and "no check line came first" in " ".join((out + err).split())
     monkeypatch.setenv("PITBOARD_WORDS_WHOLE", "1")                    # under the sh launcher: Git Bash's pipe
     code, _, err = run("add", "--lane", KEY, "--words", "-", stdin=words("title: x", "suggested: y", check=False),
                        real=True, monkeypatch=monkeypatch)

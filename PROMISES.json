@@ -3891,6 +3891,19 @@
    "systems": ["win32"],
    "proven": "",
    "issue": 459
+  },
+  {
+   "id": "P305",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-15 on a Windows 10 test machine of ours (Windows 10 Pro 22H2, Windows PowerShell 5.1), on release 0.1.6's branch at 7018b29: a .ps1 file saved as UTF-8 without a BOM held the form Pit Board prints for an ask's words ($OutputEncoding set to UTF-8, then the check line and the words in a here-string, piped to --words -). Windows PowerShell 5.1 reads a script without a BOM in the Windows code page, so the check line was changed before the pipe and came as 'Ã©âœ“'. Pit Board recorded nothing, as it should, but said \"the pipe changed your words: set $OutputEncoding first\", a step that changes nothing there; with no check line at all it said the same. Kind: FALSE (the words name a cause that was not the cause). 0.1.5 had no --words.",
+   "promise": "When an ask's words come on standard input and the check line is not the one Pit Board printed, nothing is recorded and the words name what changed it, told apart by what came. \"??\" (Windows PowerShell 5.1's ASCII pipe) names $OutputEncoding and its line. The Windows code page's reading of the check's UTF-8 bytes (the system's own code page, or cp1252) says the words were changed before PowerShell sent them, as Windows PowerShell 5.1 reads a script or file saved as UTF-8 without a BOM, and its step is to save that file as UTF-8 with BOM, never $OutputEncoding. Any other change gives both causes as possible, neither said as the one, with both steps. No check line at all is said as that, with no encoding step. Bytes that are not UTF-8 keep the $OutputEncoding step. A check line behind one BOM at the start, or ending in CR, is the check line; a byte order mark left inside the words is named. Tests: each of these on every system; on the Windows leg the printed form saved as a .ps1 without a BOM and run by Windows PowerShell 5.1 gets the BOM words and records nothing, and saved with a BOM it records the ask; seen red first.",
+   "test": "test_G7_7_P305_the_code_page_reading_names_the_file_without_a_bom_and_never_output_encoding",
+   "systems": ["win32"],
+   "proven": "",
+   "issue": 460
   }
  ],
  "declined": [
