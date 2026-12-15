@@ -3110,6 +3110,35 @@ def launcher_step(head, sub, home, said=None):
     return whole if len(whole) <= status_width() else head + POINTER.format(sub)
 
 
+PS_IN_PLACE = ("On Windows `pitboard` runs only in Git Bash. In PowerShell it records nothing: there, in place of "
+               "`pitboard`, type {}")
+TYPED = re.compile(r"(?<![\w./\\-])pitboard (?:add|update|answer|done|withdraw|reopen|list|board|status|show|"
+                   r"lane|lanes|page|export|version|setup|uninstall|self-update|hook)\b")
+
+
+def _windows():
+    return os.name == "nt"
+
+
+def ps_pitboard(home):
+    """P295, P298: PowerShell's line for Python by its full path on the home's launch.py (P200's form, P184's road),
+    else on the running copy: what PowerShell types in place of `pitboard`."""
+    return _ps_line(_again_argv([home]))
+
+
+def ps_beside(text, home):
+    """P298: on Windows, a message that names `pitboard` for someone to type (a next step, a board's cut line, a
+    refusal's way on) ends with PowerShell's line in its place, once; elsewhere, and with no such line, the text as
+    it came. One road for every command's output (cli._emit), so no line is left out."""
+    if not _windows() or not TYPED.search(text):
+        return text
+    line = ps_pitboard(home)
+    if line in text:
+        return text
+    kept(line)
+    return text.rstrip("\n") + "\n" + PS_IN_PLACE.format(line)
+
+
 def own_step(posix, home, *words):
     """P200: where a line names Pit Board's command: on Linux and macOS the line as it was (posix); on Windows the
     home's own copy with these words, by the builder (a Windows terminal has no bare `pitboard`)."""

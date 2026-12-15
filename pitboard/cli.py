@@ -1837,12 +1837,12 @@ def _after_lines(failed):
 def _emit(out, as_json, code, stdout, stderr):
     tell = getattr(out, "tell", None)                    # P28: what the person must hear, the last thing printed:
     block = ""                                           # its lines are wrapped where they are made, never cut here
+    from . import leave                                  # P298: and PowerShell's line, on Windows
     if tell:
-        from . import leave
         block = "\n" + "\n".join(leave.tell_block(tell))
     if as_json:
         stdout.write(json.dumps({"ok": code == 0 and getattr(out, "ok", True), "exit": code,   # P66: status's unread
-                                 "message": out.message + block, "ids": out.ids,
+                                 "message": leave.ps_beside(out.message + block, store.home()), "ids": out.ids,
                                  "asks": out.asks, "data": dict(out.data, tell=leave.tell_items(tell)) if tell
                                  else out.data},                                     # P28: the one road for its marks
                                 ensure_ascii=False) + "\n")
@@ -1850,6 +1850,7 @@ def _emit(out, as_json, code, stdout, stderr):
     if not out.message:
         return
     text = (out.message if getattr(out, "raw", False) else fit(out.message)) + block
+    text = leave.ps_beside(text, store.home())                     # P298: PowerShell's line in place of `pitboard`
     if not getattr(out, "nonl", False) and not text.endswith("\n"):
         text += "\n"
     (stdout if code == 0 else stderr).write(text)

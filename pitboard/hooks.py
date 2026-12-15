@@ -225,7 +225,7 @@ def _win_line():
     if os.name != "nt":
         return None
     from . import leave
-    return leave._ps_line(leave._again_argv([store.home()]))
+    return leave.ps_pitboard(store.home())
 
 
 def _reminder(key, name, cfg):
@@ -283,7 +283,9 @@ def mark_activity(key, word):
 def _context(event, lines):
     if not lines:
         return None
-    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(lines)}}
+    from . import leave                                  # P298: PowerShell's line in place of `pitboard`, once
+    return {"hookSpecificOutput": {"hookEventName": event,
+                                   "additionalContext": leave.ps_beside("\n".join(lines), store.home())}}
 
 
 # ---------------------------------------------------------------- G7.1 SessionStart
