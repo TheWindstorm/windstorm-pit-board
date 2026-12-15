@@ -69,8 +69,10 @@ class Run:
 def test_G21_4_P56_claude_runs_by_its_full_path_found_once_in_the_folder_it_is_for(world, monkeypatch):
     home, lane, bindir = world
     looked = []
-    real = shutil.which
-    monkeypatch.setattr(leave.shutil, "which", lambda *a, **k: looked.append(a) or real(*a, **k))
+    real, real_on_path = shutil.which, leave.on_path
+    # P294: claude is looked for through leave's own on_path on every system (shutil.which inside it off Windows,
+    # the PATH's rooted folders with PATHEXT on Windows), so the count is read there
+    monkeypatch.setattr(leave, "on_path", lambda *a, **k: looked.append(a) or real_on_path(*a, **k))
     fresh()
     run = Run(home)
     leave.claude(["plugin", "list"], str(lane), run=run)
