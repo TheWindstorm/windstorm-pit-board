@@ -288,3 +288,76 @@ def test_G7_7_P295c_on_windows_words_as_arguments_in_powershell_are_refused(pb, 
                 env, "args.ps1")
     assert r.returncode != 0 and stored(pb, env) == [], (r.stdout, r.stderr)
     assert CHECK in r.stdout + r.stderr
+
+
+def test_G7_7_P295c_the_program_takes_the_mark_out_of_its_own_environment(pb, monkeypatch):
+    """The mark reaches the Python the sh launcher runs and no further: the program reads it and takes it out, so a
+    program Pit Board starts (and a shell that program starts) never carries it on."""
+    windows(monkeypatch)
+    monkeypatch.setenv("PITBOARD_WORDS_WHOLE", "1")
+    code, _, err = run("add", "--lane", KEY, "--title", "x", "--suggested", "y", real=True, monkeypatch=monkeypatch)
+    assert code == 0, err
+    assert "PITBOARD_WORDS_WHOLE" not in os.environ
+
+
+def sh_and_launcher():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    launcher = os.path.join(root, "bin", "pitboard")
+    if ON_WINDOWS:
+        from pitboard import winline
+        return winline.git_bash(), launcher.replace("\\", "/")
+    return shutil.which("sh"), launcher
+
+
+def test_G7_7_P295c_a_shell_that_ran_pitboard_does_not_get_the_mark(pb):
+    """The sh launcher exports the mark into its own process, the one that execs Python, never into the shell that
+    ran it: a PowerShell, or anything else, started from that shell afterwards has it as the shell had it before."""
+    sh, launcher = sh_and_launcher()
+    assert sh, "no sh (on Windows, no Git Bash)"
+    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="m", PITBOARD_TZ="UTC",
+               PITBOARD_WORDS_WHOLE="")                     # Windows' test runs give "1" unless a test says
+    env.pop("PITBOARD_LANE", None)
+    script = ('echo "before[${PITBOARD_WORDS_WHOLE-unset}]"; "$0" version >/dev/null 2>&1; echo "ran $?"; '
+              'echo "after[${PITBOARD_WORDS_WHOLE-unset}]"')
+    r = subprocess.run([sh, "-c", script, launcher], capture_output=True, text=True, env=env, timeout=120)
+    assert r.stdout.splitlines() == ["before[]", "ran 0", "after[]"], (r.stdout, r.stderr)
+
+
+def launch_py():
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pitboard", "launch.py")
+
+
+def real_env(pb, whole):
+    env = dict(os.environ, PITBOARD_HOME=str(pb / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", NO_COLOR="1",
+               PITBOARD_WORDS_WHOLE=whole)
+    env.pop("PITBOARD_LANE", None)
+    return env
+
+
+def program(pb, whole, *words):
+    return subprocess.run([sys.executable, "-I", launch_py(), *words], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=real_env(pb, whole), timeout=120)
+
+
+@pytest.mark.skipif(not ON_WINDOWS, reason="the program on Windows: the Windows leg")
+@pytest.mark.parametrize("command,field", EVERY)
+def test_G7_7_P295c_on_the_windows_leg_the_program_refuses_each_word_given_as_an_argument(pb, command, field):
+    """Windows not stood in: the program itself, its mark empty (PowerShell's road, no sh launcher before Python),
+    each of the 22 word fields as an argument: refused, nothing recorded, the form to type printed."""
+    assert program(pb, "1", "add", "--lane", KEY, "--title", "first", "--suggested", "y").returncode == 0
+    before = program(pb, "1", "list", "--all", "--lane", KEY, "--json").stdout
+    value = 'say "hi"'
+    head = [command] + ([] if command == "add" else ["A1"]) + ["--lane", KEY]
+    extra = ["--title", "t"] if command == "add" and field != "title" else []
+    r = program(pb, "", *head, "--" + field, value, *extra)
+    assert r.returncode != 0 and CHECK in r.stdout + r.stderr and "may already be changed" in r.stdout + r.stderr, (
+        r.stdout, r.stderr)
+    assert program(pb, "1", "list", "--all", "--lane", KEY, "--json").stdout == before
+
+
+@pytest.mark.skipif(not ON_WINDOWS, reason="the program on Windows: the Windows leg")
+def test_G7_7_P295c_on_the_windows_leg_the_marked_program_takes_words_as_arguments(pb):
+    r = program(pb, "1", "add", "--lane", KEY, "--title", 'say "hi"', "--suggested", "y")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+    got = json.loads(program(pb, "1", "list", "--all", "--lane", KEY, "--json").stdout)["asks"]
+    assert [a["title"] for a in got] == ['say "hi"']

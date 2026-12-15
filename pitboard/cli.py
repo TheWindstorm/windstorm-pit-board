@@ -174,10 +174,16 @@ def parse_words(data, command, check_needed):
     return fields
 
 
-def _words_whole():
+def _words_whole(marked):
     """P295 (c): True where the words given as arguments reach Pit Board as they were typed: off Windows, and on
-    Windows under the sh launcher (Git Bash, MSYS2), which marks the Python it runs."""
-    return not leave_mod()._windows() or os.environ.get(WORDS_WHOLE) == "1"
+    Windows under the sh launcher (Git Bash, MSYS2), which marks the Python it runs (marked)."""
+    return not leave_mod()._windows() or marked
+
+
+def take_mark(real):
+    """P295 (c): the sh launcher's mark. The program (real) takes it out of its own environment as it reads it, so
+    no program Pit Board starts, and no shell such a program starts, carries it on."""
+    return (os.environ.pop(WORDS_WHOLE, None) if real else os.environ.get(WORDS_WHOLE)) == "1"
 
 
 def _argv_refusal(args, given):
@@ -199,14 +205,14 @@ def _argv_refusal(args, given):
             + "\n" + form)
 
 
-def take_words(args, real):
+def take_words(args, real, marked=False):
     """P295 (c): before a command runs, its words: refused as arguments on Windows outside the sh launcher (real: the
     words came from the process's own command line), read from --words, and the command's required field checked."""
     names = leave_mod().WORD_FIELDS.get(args.command)
     if not names:
         return
     given = _argv_words(args, names)
-    if real and given and not _words_whole():
+    if real and given and not _words_whole(marked):
         raise Fail(2, _argv_refusal(args, given))
     src = getattr(args, "words", None)
     if src is not None:
@@ -222,7 +228,7 @@ def take_words(args, real):
             except OSError as e:
                 raise Fail(2, _wrapped(f"pitboard: --words: {src} could not be read ({e.strerror or e}), so "
                                        "nothing was recorded."))
-        fields = parse_words(data, args.command, check_needed=src == "-" and not _words_whole())
+        fields = parse_words(data, args.command, check_needed=src == "-" and not _words_whole(marked))
         both = sorted({n for n, _ in fields} & {n for n, _ in given})
         if both:
             raise Fail(2, f"pitboard: --{both[0]} given both as an argument and in --words, so nothing was recorded.")
@@ -2037,6 +2043,7 @@ def main(argv=None, stdout=None, stderr=None):
     _RUN.update(lane=None, recorded=[], after=[])
     getattr(sys.modules.get(__package__ + ".leave"), "KEPT", set()).clear()   # P254: this command's steps only
     real = argv is None                                # P295 (c): the words came from this process's command line
+    marked = take_mark(real)                           # P295 (c): and the sh launcher marked them as typed
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
     refusal = launch.floor_refusal(argv)               # G21.15: also first here, for a launcher copy before 0.1.3
@@ -2075,7 +2082,7 @@ def main(argv=None, stdout=None, stderr=None):
         except SystemExit as e:  # --help
             return int(e.code or 0)
         args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
-        take_words(args, real)                             # P295 (c)
+        take_words(args, real, marked)                     # P295 (c)
         out = COMMANDS[args.command](args)
         code = out.code
     except Fail as e:
