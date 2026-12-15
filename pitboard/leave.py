@@ -2108,10 +2108,10 @@ def next_step(census, homes, apply):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
         if os.name == "nt":                                   # P184: lines cmd and PowerShell run: Python by its
-            set_ = {os.path.realpath(p) for p in (default_home(), os.environ.get("PITBOARD_HOME")) if p}
-            own = os.path.abspath(h) if os.path.realpath(h) not in set_ else None    # P270: a home that is not the
-            # default, nor the one already named: each shell's line sets PITBOARD_HOME to it for itself, whatever the
-            # window holds (a set PITBOARD_HOME wins over the home a copy sits in), never in words only
+            own = os.path.abspath(h) if os.path.realpath(h) != os.path.realpath(default_home()) else None
+            # P270, P306: a home that is not the default one: each shell's line sets PITBOARD_HOME to it for itself,
+            # whatever the window holds (a set PITBOARD_HOME wins over the home a copy sits in), never in words only,
+            # and also where this window's PITBOARD_HOME names it: the line may be typed in a new window, which has none
             if _there(launch_py) and _there(leave_py):        # full path, no VAR= prefix
                 line = Steps([_python_argv(launch_py) + ["uninstall", *tail.split()]], home=own)
             elif _there(leave_py):
