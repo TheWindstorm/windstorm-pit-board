@@ -148,7 +148,7 @@ python3 -c 'import json,os; h=os.environ.get("PITBOARD_HOME") or os.path.expandu
 
 What is left is Pit Board's home: the folder `~/.pitboard`, or the folder `PITBOARD_HOME` names, which may hold other things of yours. Deleting it is yours to do, after you have looked inside it. From 0.1.3, `pitboard uninstall` removes what Pit Board made there.
 
-## What 0.1.5 does not do yet
+## What 0.1.6 does not do yet
 
 Each line is something this version does today, and when that is wrong. The fix is due in the version named.
 

@@ -3917,6 +3917,18 @@
    "systems": ["win32"],
    "proven": "",
    "issue": 461
+  },
+  {
+   "id": "P309",
+   "codon": "G21.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-15 by the maintainer in release 0.1.6's head (7018b29), before its tag: the README's list of what this release does not do yet was headed 'What 0.1.5 does not do yet' above 0.1.6's own lines, while plugin.json, __version__, the CHANGELOG and the clone line all said 0.1.6. For 0.1.5 the heading moved by hand with the version number; for 0.1.6 the number moved and the heading did not. The one-version check read the CHANGELOG's headings and the clone line, not this heading, so no test failed. A person reading it is told the list is another release's. Kind: FALSE.",
+   "promise": "The README's heading over what this release does not do yet names the version this tree states ('## What <version> does not do yet', one such heading). The one-version check and a tag's check both read it, and an older, a newer, a placeholder, a missing and a second heading each fail by name; the release's README says 0.1.6 there. Seen red first on 7018b29's README.",
+   "test": "test_G21_1_P309_the_readme_list_of_what_this_release_does_not_do_yet_names_its_version",
+   "proven": "",
+   "issue": 464
   }
  ],
  "declined": [

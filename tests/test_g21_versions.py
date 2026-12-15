@@ -68,11 +68,27 @@ def clone_problems(root, want):
     return out
 
 
+NOT_YET = re.compile(r"^## What (.*) does not do yet$", re.M)
+
+
+def not_yet_problems(root, want):
+    """P309: README.md's list of what this release does not do yet has one heading, and it names the version this
+    tree states: "## What <want> does not do yet". A heading that names an older version tells the person its list is
+    another release's. A README that cannot be read is a problem, not "no heading"."""
+    try:
+        text = _read(root, "README.md")
+    except OSError as e:
+        return [f"README.md could not be read: {type(e).__name__}"]
+    named = NOT_YET.findall(text)
+    if len(named) != 1:
+        return [f"README.md has {len(named)} headings '## What <version> does not do yet', not one"]
+    return [] if named[0] == want else [f"README.md heads its list 'What {named[0]} does not do yet', not {want}"]
+
 def version_problems(root):
     """Every place that states the version names the same one, on main and in every release."""
     man, pkg, heads = manifest_version(root), package_version(root), headings(root)
     out = [] if pkg == man else [f"pitboard/__init__.py says {pkg}, plugin.json says {man}"]
-    out += clone_problems(root, man)
+    out += clone_problems(root, man) + not_yet_problems(root, man)
     out += heading_shape_problems(root)
     top = _top_dated(heads)
     if top is None:
@@ -94,7 +110,7 @@ def tag_problems(root, tag):
     out = [f"{where} says {v}, the tag says {want}"
            for where, v in (("plugin.json", manifest_version(root)), ("pitboard/__init__.py", package_version(root)))
            if v != want]
-    out += clone_problems(root, want) + heading_shape_problems(root)
+    out += clone_problems(root, want) + not_yet_problems(root, want) + heading_shape_problems(root)
     heads = headings(root)
     top = _top_dated(heads)
     for v, when in heads[:(len(heads) if top is None else top + 1)]:
@@ -217,14 +233,15 @@ GOOD_CLONE = "git clone --depth 1 --branch v0.1.2 https://github.com/TheWindstor
 
 
 def _tree(tmp_path, manifest="0.1.2", package="0.1.2", changelog=("## 0.1.2 (2026-11-24)", "## 0.1.1 (2026-11-22)"),
-          clone=GOOD_CLONE):
+          clone=GOOD_CLONE, not_yet="## What 0.1.2 does not do yet"):
     root = tmp_path / "tree"
     (root / ".claude-plugin").mkdir(parents=True)
     (root / "pitboard").mkdir()
     (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "windstorm-pit-board", "version": manifest}))
     (root / "pitboard" / "__init__.py").write_text(f'"""Pit Board."""\n__version__ = "{package}"\n')
     if clone is not None:
-        (root / "README.md").write_text(f"# Pit Board\n\n```\n{clone}\nwindstorm-pit-board/bin/pitboard setup\n```\n")
+        (root / "README.md").write_text(f"# Pit Board\n\n```\n{clone}\nwindstorm-pit-board/bin/pitboard setup\n```\n"
+                                        + (f"\n{not_yet}\n\n- a line\n" if not_yet is not None else ""))
     (root / "CHANGELOG.md").write_text("# Changelog\n\n" + "\n- a change\n\n".join(changelog)
                                        + "\n- a change\n\n## Plan 1.23 (2026-11-22)\n- a plan line\n")
     return str(root)
@@ -268,6 +285,25 @@ def test_G21_1_the_readme_clone_line_names_the_release_a_person_can_paste(tmp_pa
     shutil.rmtree(tmp_path / "tree")
     assert "README.md could not be read: FileNotFoundError" in version_problems(_tree(tmp_path, clone=None))
 
+
+def test_G21_1_P309_the_readme_list_of_what_this_release_does_not_do_yet_names_its_version(tmp_path):
+    """P309: the README's heading over what this release does not do yet names the version this tree states, in the
+    version check and in a tag's check; an older, a newer, a missing and a second heading each fail by name."""
+    assert not_yet_problems(ROOT, manifest_version(ROOT)) == []
+    for heading, want in [
+        ("## What 0.1.1 does not do yet", "README.md heads its list 'What 0.1.1 does not do yet', not 0.1.2"),
+        ("## What 0.1.3 does not do yet", "README.md heads its list 'What 0.1.3 does not do yet', not 0.1.2"),
+        ("## What X.Y.Z does not do yet", "README.md heads its list 'What X.Y.Z does not do yet', not 0.1.2"),
+        ("## What this version does not do", "README.md has 0 headings '## What <version> does not do yet', not one"),
+        ("## What 0.1.2 does not do yet\n\n## What 0.1.1 does not do yet",
+         "README.md has 2 headings '## What <version> does not do yet', not one"),
+    ]:
+        shutil.rmtree(tmp_path / "tree", ignore_errors=True)
+        root = _tree(tmp_path, not_yet=heading)
+        assert want in version_problems(root), heading
+        assert want in tag_problems(root, "v0.1.2"), heading
+    shutil.rmtree(tmp_path / "tree")
+    assert "README.md could not be read: FileNotFoundError" in not_yet_problems(_tree(tmp_path, clone=None), "0.1.2")
 
 def test_G21_1_a_tags_clone_is_refused_unless_its_name_is_every_version_label(tmp_path, monkeypatch):
     """The release step (plan 1.23): run in a fresh clone of a tag, this refuses it unless the tag names every label."""
