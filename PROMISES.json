@@ -3862,6 +3862,19 @@
    "systems": ["win32"],
    "proven": "",
    "issue": 457
+  },
+  {
+   "id": "P304",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-15 in the project's CI on Windows (Python 3.9 and 3.13, at P298's and P295 (c)'s commits): the line P298 adds on Windows holds its sentence and PowerShell's line, with Python and launch.py by their full paths, on one line of 244 columns. Not seen in a terminal: a terminal narrower than the line wraps it, so the sentence runs on into the command to copy. Kind: none of LOSES, RUNS, FALSE or REPORT: it loses nothing, runs nothing and says nothing false.",
+   "promise": "On Windows, the sentence P298 adds stands on lines of its own, wrapped at the width of the message it ends (a board's or a list's own columns, else 100), and PowerShell's line follows on a line of its own, whole (P254). Tests, at 30, 40 and 100 columns: every line of the sentence fits; the line after it is PowerShell's line, byte for byte, said once; off Windows nothing is added.",
+   "test": "",
+   "systems": ["win32"],
+   "proven": "",
+   "issue": 459
   }
  ],
  "declined": [
