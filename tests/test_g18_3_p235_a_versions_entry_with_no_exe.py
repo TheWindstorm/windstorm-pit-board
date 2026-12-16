@@ -128,17 +128,23 @@ json.dump(d, open(reg, "w"))
 '''
 
 
+# The copy of Python that stands for Claude Code's program is the base install's own python.exe. Where the suite runs
+# from a virtual environment, sys.executable is that environment's launcher, which runs only beside its pyvenv.cfg: a
+# copy of it elsewhere ends with "No pyvenv.cfg file" (seen 2026-12-15 on a Windows 11 lab seat; CI's runner has none).
+PROGRAM = getattr(sys, "_base_executable", None) or sys.executable
+
+
 def _world(tmp_path, monkeypatch, exe_too):
     home = tmp_path / "home"
     versions = home / ".local" / "share" / "claude" / "versions"
     versions.mkdir(parents=True)
     entry = versions / "2.1.336"
-    shutil.copyfile(sys.executable, entry)                                # a real program, with no .exe
+    shutil.copyfile(PROGRAM, entry)                                       # a real program, with no .exe
     exe = None
     if exe_too:
         exe = home / ".local" / "bin" / "claude.exe"
         exe.parent.mkdir(parents=True)
-        shutil.copyfile(sys.executable, exe)
+        shutil.copyfile(PROGRAM, exe)
     plugins = home / ".claude" / "plugins"
     plugins.mkdir(parents=True)
     (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {NAME: [
@@ -188,7 +194,7 @@ def _env(home, log):
     env = dict(os.environ)
     env["P235_LOG"] = str(log)
     env["PYTHONHOME"] = sys.base_prefix                                  # the copy finds its library where it is
-    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env["PATH"]   # and its DLLs
+    env["PATH"] = os.path.dirname(PROGRAM) + os.pathsep + env["PATH"]          # and its DLLs
     system = os.path.join(os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or "C:\\Windows", "System32")
     env["PATH"] += os.pathsep + system      # the test's world: Windows' own programs (cmd) on PATH, as a person's PATH has it
     return env
