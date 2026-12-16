@@ -3943,6 +3943,19 @@
    "test": "test_G18_3_P310_on_windows_a_line_named_beside_a_message_names_the_given_homes_copy",
    "proven": "",
    "issue": 465
+  },
+  {
+   "id": "P311",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read 2026-12-15 by the maintainer in release 0.1.6's next changes (leave.py): an uninstall stopped with a home left keeps that home's bin and pitboard folders, each \"left because a line above was not finished: the step below needs it\". Where the home's pitboard folder was gone before the run, no step is handed (nothing of Pit Board's that runs is left there), and bin was still said to be needed by a step that is not there. Where launch.py was gone, the step runs the home's leave.py alone, and bin was said to be needed by it. On Windows the step runs Python on the home's own files by their full paths and never bin/pitboard, and bin was said to be needed by it. Words a person reads that are not true there. Kind: FALSE.",
+   "promise": "A folder of Pit Board's that a stopped uninstall keeps is said to be needed by the step below only where the step handed for its home runs a file in it; elsewhere it is kept for the reason that is true, that a line above was not finished, with no word of a step. The step's choice and the words read one rule: the files the step for a home runs (its launcher on Linux and macOS, with the two files it runs; else the home's leave.py; on Windows Python on launch.py and leave.py, else leave.py; none where leave.py is not there). Tests: on the real road of a stopped run, the home whole (bin and pitboard needed), launch.py gone (pitboard needed, bin not), the pitboard folder gone (no step, bin not needed and no step named); and the Windows choice, read on every system, never runs bin; seen red first on the code before this change.",
+   "test": "test_G18_3_P311_with_no_step_handed_bin_is_never_said_to_be_needed_by_one",
+   "proven": "",
+   "issue": 466
   }
  ],
  "declined": [

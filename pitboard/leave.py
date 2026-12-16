@@ -2086,6 +2086,18 @@ def _there(path):
         return True
 
 
+def _step_runs(h):
+    """P311: the files of home h that the step next_step hands for it runs, by next_step's own choice; () where it hands
+    none. On Windows the step runs Python on the home's own files by their full paths, never bin/pitboard."""
+    launcher, launch_py, leave_py = (os.path.join(h, *f.split("/")) for f in ("bin/pitboard", "pitboard/launch.py",
+                                                                             "pitboard/leave.py"))
+    if not _there(leave_py):
+        return ()
+    if _there(launch_py) and (os.name == "nt" or _there(launcher)):
+        return (launch_py, leave_py) if os.name == "nt" else (launcher, launch_py, leave_py)
+    return (leave_py,)
+
+
 def next_step(census, homes, apply):
     """P122: the last lines of an uninstall that a failed removal, a failed read or an unknown error left unfinished:
     what stopped it, and the one step, with the line to type on a line of its own. The line names the home's
@@ -2111,22 +2123,22 @@ def next_step(census, homes, apply):
     found = []                                                # P306: one line for each home the run has, in its order
     for h in ([census.apart] if census.apart else []) + list(homes):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
-        launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
+        launch_py, line, runs = os.path.join(h, "pitboard", "launch.py"), None, _step_runs(h)
         if os.name == "nt":                                   # P184: lines cmd and PowerShell run: Python by its
             own = None if _same_place(h, default_home()) is True else os.path.abspath(h)   # P310: can't tell: named
             # P270, P306: a home that is not the default one: each shell's line sets PITBOARD_HOME to it for itself,
             # whatever the window holds (a set PITBOARD_HOME wins over the home a copy sits in), never in words only,
             # and also where this window's PITBOARD_HOME names it: the line may be typed in a new window, which has none
-            if _there(launch_py) and _there(leave_py):        # full path, no VAR= prefix
+            if launch_py in runs:                             # full path, no VAR= prefix
                 line = Steps([_python_argv(launch_py) + ["uninstall", *tail.split()]], home=own)
-            elif _there(leave_py):
+            elif runs:
                 line = Steps([_python_argv(leave_py) + tail.split()], home=own)
         else:
             own = ("" if os.path.realpath(h) == os.path.realpath(default_home())
                    else f"PITBOARD_HOME={shlex.quote(os.path.abspath(h))} ")
-            if _there(launcher) and _there(launch_py) and _there(leave_py):
+            if launcher in runs:
                 line = f"{own}{_shell(launcher)} uninstall{tail}"
-            elif _there(leave_py):
+            elif runs:
                 line = f"{own}python3 -I {_shell(leave_py)}{tail}"
         if line and h == census.apart:                        # P133: the agent's own step, the line it ran, again
             return lines + ["Next step: run this in place of the line you ran; it names that home:", indented(line, "  ")], \
@@ -2222,7 +2234,9 @@ def home_off(home, census, apply, blocked="", homes=None):
         if name in LAUNCHER and census.failed and os.path.lexists(path):
             if first_pass:
                 continue                                      # said once, at the second pass
-            census.kept(_short(path), "Pit Board's, left because a line above was not finished: the step below needs it")
+            needed = [f for f in _step_runs(home) if f.startswith(path + os.sep)]   # P311: said only where true
+            census.kept(_short(path), "Pit Board's, left because a line above was not finished"
+                        + (": the step below needs it" if needed else ""))
             left = True
             continue
         if name in top_foreign or path in census.yours:        # P128: the person's own file at the wrapper's path
