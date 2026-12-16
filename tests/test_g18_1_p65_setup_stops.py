@@ -35,6 +35,21 @@ ON_WINDOWS = sys.platform == "win32"
 STEPS = (10 if S.CMD_RUNS else 9) if ON_WINDOWS else 8   # P217: the .cmd is a step where cmd.exe runs
 
 
+def steps_here(monkeypatch):
+    """The plan's count on this computer. On Windows, P210's hooks item is one more where no Python 3.9 or newer
+    answers as python on the PATH: a lab seat with none has it, a runner given a python on its PATH does not. The
+    answer is read once and setup is given that same answer, so the count and the plan read one thing.
+    Where this machine could not tell (a python that did not answer with a version), setup stops before its plan:
+    that stop is P273's test. Here setup is given "no" in its place, so P65's plan is counted on every machine."""
+    if not ON_WINDOWS:
+        return STEPS
+    said = S.python_on_path()
+    if said[0] == "could not tell":
+        said = ("no", f"stood in: this machine could not tell ({said[1]}); P273 tests that stop")
+    monkeypatch.setattr(S, "python_on_path", lambda: said)
+    return STEPS + (said[0] == "no")
+
+
 def told(said):
     """P20: the step is the person's, so it is the numbered block, printed last (wrapped by P28's own helper)."""
     return "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([said]))
@@ -224,10 +239,11 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
     sp = home / ".claude" / "settings.json"
     sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    expected = steps_here(monkeypatch)
     plan = run("setup", "--minimal")[1]                        # the step's place, counted from the plan's own items
     steps = re.findall(r"(?m)^(\d+)\. ([^:\n]+): ", plan)
     at, of = next(int(n) for n, name in steps if name == "status line setting"), len(steps)
-    assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == STEPS, plan
+    assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == expected, plan
     why, backup_stays = fault(home, sp, monkeypatch)
     before = tree(home / ".claude")
     code, out, err = run("setup", "--minimal", "--apply")
