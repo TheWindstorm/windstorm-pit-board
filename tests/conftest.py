@@ -35,6 +35,7 @@ import os
 import re
 import shutil
 import site
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -355,9 +356,38 @@ def _umask_says(found, left):
             "(put back for the next test)")
 
 
+# G20.3: paths whose real path could not be read, each with why. Windows refuses to follow a link a standard account
+# made in its own temp folder (OSError 22, Windows error 448, "an untrusted mount point"). The guard cannot tell where
+# such a path leads (a link under the test's own folder may lead to the real home): a read or a listing through it is
+# let through, named at the run's end; a change through it, or a program started from it, is refused (_audit).
+_UNRESOLVED = {}
+
+
+def _resolve(p):
+    """(the real path of p, None), or, where it cannot be read, (p as written made absolute, why), kept for the summary."""
+    try:
+        return os.path.realpath(p), None
+    except OSError as e:
+        a, why = os.path.abspath(p), f"{type(e).__name__} {e.errno}: {e.strerror or e}"
+        _UNRESOLVED.setdefault(a, why)
+        return a, why
+
+
+def _real(p):
+    return _resolve(p)[0]
+
+
+def _unresolved(p):
+    """Why the real path of p cannot be read, or None (also for what is no path)."""
+    try:
+        return _resolve(os.fsdecode(p))[1]
+    except (TypeError, ValueError):
+        return None
+
+
 def _under(p, roots):
     try:
-        p = os.path.realpath(os.fsdecode(p))
+        p = _real(os.fsdecode(p))
     except (TypeError, ValueError):
         return False
     return any(p == r or p.startswith(r + os.sep) for r in roots)
@@ -368,6 +398,40 @@ def _under(p, roots):
 SHORT_TMP = "/tmp" if os.name != "nt" else _SESSION_TMP
 
 
+_READS = ("os.listdir", "os.scandir", "glob.glob")
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+
+
+def _changes(event, args, i):
+    """G20.3: whether the event changes what its i-th path names: an open for writing, or anything else in the watch
+    but a listing, and the source of a copy."""
+    if event in _READS or (event in ("shutil.copyfile", "shutil.copytree") and i == 0):
+        return False
+    if event == "open":
+        mode, flags = (args[1:3] + (None, None))[:2]
+        return bool((isinstance(mode, str) and set(mode) & set("wax+"))
+                    or (isinstance(flags, int) and flags & _WRITE_FLAGS))
+    return True
+
+
+def _is_link(p):
+    """A symlink, or on Windows a junction (Python 3.9 has no isjunction: its reparse tag is read)."""
+    try:
+        st = os.lstat(p)
+    except (OSError, TypeError, ValueError):
+        return False
+    return stat.S_ISLNK(st.st_mode) or getattr(st, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
+
+
+def _entry_only(event, path, i):
+    """G20.3 (the owner's ruling, 2026-12-16): calls that change an entry of the parent folder and never follow the
+    path: unlink and remove, rename and replace (both sides), mkdir, the new end of a symlink or link, and rmdir of a
+    path that is itself a link or junction. rmtree, an open for writing, chmod, utime and truncate follow it."""
+    return (event in ("os.remove", "os.unlink", "os.rename", "os.replace", "os.mkdir")
+            or (event in ("os.symlink", "os.link") and i == 1)
+            or (event == "os.rmdir" and _is_link(path)))
+
+
 def _audit(event, args):
     if not _seen["test"]:
         return
@@ -376,15 +440,29 @@ def _audit(event, args):
                  "os.link", "shutil.copyfile", "shutil.copytree", "shutil.move", "os.unlink"):
         two = event in ("os.rename", "os.replace", "os.symlink", "os.link", "shutil.copyfile", "shutil.copytree",
                         "shutil.move")
-        for a in (args[:2] if two else args[:1]):          # a rename or copy INTO the home counts as much as out of it
-            if isinstance(a, (str, bytes, os.PathLike)) and _under(a, [REAL_HOME]) and not _under(a, _ALLOWED):
+        for i, a in enumerate(args[:2] if two else args[:1]):   # a rename or copy INTO the home counts as much as out
+            if not isinstance(a, (str, bytes, os.PathLike)):
+                continue
+            why, where = _unresolved(a), a
+            if why and _entry_only(event, a, i):          # G20.3: the call changes an entry and never follows the path:
+                parent = os.path.dirname(os.path.abspath(os.fsdecode(a)))   # its parent, resolved, and the name
+                p_real, why = _resolve(parent)
+                where = os.path.join(p_real, os.path.basename(os.fsdecode(a)))
+            if why:                                      # where it leads cannot be told: a read goes on, a change is
+                if _changes(event, args, i):             # refused
+                    _seen["hits"].append(f"{event} {os.fsdecode(a)} (could not resolve: {why})")
+            elif _under(where, [REAL_HOME]) and not _under(where, _ALLOWED):
                 _seen["hits"].append(f"{event} {os.fsdecode(a)}")
     elif event == "subprocess.Popen":
         _exe, argv, _cwd, env = args
         env = os.environ if env is None else {os.fsdecode(k): os.fsdecode(v) for k, v in env.items()}
         argv = [os.fsdecode(a) for a in (argv or [])] if not isinstance(argv, (str, bytes)) else [os.fsdecode(argv)]
+        for a in [a for a in (argv[:1] + [_cwd]) if isinstance(a, (str, bytes, os.PathLike)) and os.sep in os.fsdecode(a)]:
+            why = _unresolved(a)                         # G20.3: a program, or a folder to start in, that cannot be
+            if why:                                      # told: refused
+                _seen["hits"].append(f"a child started from {os.fsdecode(a)} (could not resolve: {why})")
         home = env.get("HOME")
-        if not home or os.path.realpath(home) == REAL_HOME:
+        if not home or _real(home) == REAL_HOME:
             _seen["hits"].append(f"a child with {'no HOME' if not home else 'the real HOME'}: {' '.join(argv)[:100]}")
         if argv and os.path.basename(argv[0]) in _SYSTEM:
             found = argv[0] if os.sep in argv[0] else shutil.which(argv[0], path=env.get("PATH"))
@@ -411,7 +489,7 @@ def pytest_configure(config):
     keeps the temporary folder inside the home (AppData\\Local\\Temp), which the watch above guards: there the base
     goes under this run's folder, which the watch leaves out. One hook: a second def of the same name replaces the first."""
     if config.option.basetemp:
-        base = os.path.realpath(config.option.basetemp)
+        base = _real(config.option.basetemp)
         if _may_leave_out(base):        # P265: pytest's own folders, also where the account keeps its temp in the home
             _TEMP.append(base)
             _ALLOWED.append(base)
@@ -473,7 +551,7 @@ def pytest_runtest_makereport(item, call):
         rep.outcome, rep.longrepr = "failed", _guard_says(_seen["hits"])
         _seen["hits"] = []                              # said once, in the test's own result
     if rep.failed and call.when == "call":
-        base = os.path.realpath(str(item.config.option.basetemp or ""))
+        base = _real(str(item.config.option.basetemp or ""))
         if len(base) > SHORT_BASE:
             rep.sections.append(("the temp path", f"this run's base temp path is {len(base)} characters long, over "
                                  f"the {SHORT_BASE} the suite is written for: a line held to a width may be cut by "
@@ -482,6 +560,19 @@ def pytest_runtest_makereport(item, call):
         if rep.passed:
             rep.outcome, rep.longrepr = "failed", _umask_says(*_seen["umask"])
         _seen["umask"] = None
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """G20.3: each path the guard could not resolve, and why; it was compared as written. Nothing to say: nothing."""
+    if not _UNRESOLVED:
+        return
+    n = len(_UNRESOLVED)
+    terminalreporter.write_sep("-", f"the guard could not resolve {n} path{'s' if n != 1 else ''}; each was compared "
+                                    "as written")
+    for p, why in sorted(_UNRESOLVED.items())[:20]:
+        terminalreporter.write_line(f"{p}: {why}")
+    if n > 20:
+        terminalreporter.write_line(f"and {n - 20} more")
 
 
 def pytest_sessionfinish(session, exitstatus):
