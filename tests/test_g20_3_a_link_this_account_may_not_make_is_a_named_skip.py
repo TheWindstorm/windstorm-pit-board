@@ -38,10 +38,18 @@ def test_G20_3_every_other_error_making_a_link_is_raised_as_it_came(tmp_path, mo
     assert e.value is raised[0] and e.value.errno == code and getattr(e.value, "winerror", None) == winerror
 
 
+def _plain(p):
+    """Windows' readlink may give a link's target in its long-path form: \\\\?\\C:\\... or \\\\?\\UNC\\server\\share."""
+    if p.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + p[8:]
+    return p[4:] if p.startswith("\\\\?\\") else p
+
+
 def test_G20_3_where_a_link_can_be_made_it_is_made(tmp_path):
     (tmp_path / "to").write_text("x")
     C.make_link(str(tmp_path / "to"), str(tmp_path / "at"))           # a skip by name where this account may not
-    assert os.path.islink(str(tmp_path / "at")) and os.readlink(str(tmp_path / "at")) == str(tmp_path / "to")
+    got = _plain(os.readlink(str(tmp_path / "at")))             # what readlink says, its long-path form taken off
+    assert os.path.islink(str(tmp_path / "at")) and got == str(tmp_path / "to"), got
     (tmp_path / "dir").mkdir()
     C.make_link(str(tmp_path / "dir"), str(tmp_path / "dir-at"), target_is_directory=True)
     assert os.path.islink(str(tmp_path / "dir-at")) and os.path.isdir(str(tmp_path / "dir-at"))
