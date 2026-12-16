@@ -14,7 +14,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, native
+from conftest import NO_CLAUDE_PATH, native, make_link
 from pitboard import cli, leave as L
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
@@ -74,7 +74,7 @@ def plant(pb, outside, folder, what):
         os.chmod(p, 0)
         CLOSED.append(str(p))
     else:
-        os.symlink(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
+        make_link(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
                                   "a link to a folder with a file in it": "full",
                                   "a link to a folder that cannot be listed": "closed"}[what]), str(p))
     return p
@@ -180,7 +180,7 @@ def test_G18_3_P121_the_persons_entries_in_every_one_of_pit_boards_folders_at_on
         if what == "an empty folder":
             p.mkdir()
         else:
-            os.symlink(str(outside / "empty"), str(p))
+            make_link(str(outside / "empty"), str(p))
         mine[(folder, what)] = (p, entry(p))
     before_outside = tree(outside)
     _, plan = run()

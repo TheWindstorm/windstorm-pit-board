@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link
 from claude_list import found_only
 from pitboard import cli, leave as L
 from told import step_line
@@ -672,7 +672,7 @@ def two_homes(root, monkeypatch, how):
         lane = home / "work" / "lane"
         (lane / ".claude").mkdir(parents=True)
         (lane / ".claude" / "settings.local.json").write_text("{}")
-        os.symlink(str(lane / ".claude" / "settings.local.json"), str(acct))
+        make_link(str(lane / ".claude" / "settings.local.json"), str(acct))
         setup("y-pb", "--folder", str(lane))
         setup("x-pb", "--minimal")
         os.remove(lane / ".claude" / F.RECORD)            # the folder's own way back was taken

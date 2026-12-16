@@ -25,7 +25,7 @@ import time
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, unreadable, make_link
 
 import modes
 from pitboard import cli, lane as L, store as s
@@ -329,7 +329,7 @@ def test_G3_3_P31_only_a_segment_of_pit_boards_own_goes(home):
     assert (home / "state" / (A + ".seg")).exists()
     live(B, NAME)
     (home / "state" / "elsewhere").write_text(f"{cli.SEG_MARK} {cli.__version__} 0 0 0 0\nname\n")
-    os.symlink(home / "state" / "elsewhere", home / "state" / (B + ".seg"))     # a link, though its target reads as ours
+    make_link(home / "state" / "elsewhere", home / "state" / (B + ".seg"))     # a link, though its target reads as ours
     end(B, NAME)
     assert os.path.islink(home / "state" / (B + ".seg")) and (home / "state" / "elsewhere").exists()
     bad = "../../outside"                                  # an id that is no file name is never made a path

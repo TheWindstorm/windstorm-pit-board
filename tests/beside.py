@@ -4,6 +4,7 @@ plants such an entry next to a folder for the length of a with block: a link int
 enter, so reading what the link names fails with a permission error."""
 import contextlib
 import os
+from conftest import make_link
 
 
 @contextlib.contextmanager
@@ -12,7 +13,11 @@ def an_unreadable_entry_beside(folder):
     locked = os.path.join(parent, "an-entry-of-another-account")
     link = os.path.join(parent, "a-link-into-it")
     os.mkdir(locked)
-    os.symlink(os.path.join(locked, "inside"), link)
+    try:
+        make_link(os.path.join(locked, "inside"), link)
+    except BaseException:                                  # a skip (no right to make a link) or a fault: nothing left
+        os.rmdir(locked)
+        raise
     os.chmod(locked, 0)
     try:
         yield link

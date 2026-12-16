@@ -16,6 +16,7 @@ import sys
 import modes
 import test_g20_ci as gate
 from beside import an_unreadable_entry_beside
+from conftest import make_link
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -34,10 +35,10 @@ def test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_f
         os.chmod(d, 0o700)
     os.chmod(outside / "file", 0o600)
     os.chmod(home / "a" / "file", 0o600)
-    os.symlink(outside, home / "a" / "link-to-a-folder")           # a link from the test home to a folder outside it
-    os.symlink(outside / "file", home / "c" / "link-to-a-file")
-    os.symlink(home / "c", home / "a" / "b" / "link-inside")       # a link to a folder of the tree itself
-    os.symlink(home / "nowhere", home / "c" / "link-to-nothing")
+    make_link(outside, home / "a" / "link-to-a-folder")           # a link from the test home to a folder outside it
+    make_link(outside / "file", home / "c" / "link-to-a-file")
+    make_link(home / "c", home / "a" / "b" / "link-inside")       # a link to a folder of the tree itself
+    make_link(home / "nowhere", home / "c" / "link-to-nothing")
     before = {str(p): mode(p) for p in (outside, outside / "deep", outside / "file")}
 
     modes.chmod_folders(home, 0o755)
@@ -46,7 +47,7 @@ def test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_f
     assert [mode(p) for p in (home, home / "a", home / "a" / "b", home / "c")] == [0o755] * 4       # every real folder
     assert mode(home / "a" / "file") == 0o600                                                     # a file is no folder
     link = home / "top-link"                                       # a link handed in as the top: nothing is changed
-    os.symlink(outside, link)
+    make_link(outside, link)
     modes.chmod_folders(link, 0o755)
     assert {str(p): mode(p) for p in (outside, outside / "deep", outside / "file")} == before
 
@@ -113,8 +114,8 @@ def test_G20_3_P79_a_file_walk_that_changes_modes_skips_every_link_and_never_fol
     for f in (home / "top", home / "a" / "b" / "deep", outside / "file"):
         f.write_text("x")
         os.chmod(f, 0o600)
-    os.symlink(outside / "file", home / "a" / "link-to-a-file")
-    os.symlink(outside, home / "link-to-a-folder")
+    make_link(outside / "file", home / "a" / "link-to-a-file")
+    make_link(outside, home / "link-to-a-folder")
     changed = modes.chmod_files(home, 0o400)
     assert sorted(changed) == sorted(str(p) for p in (home / "top", home / "a" / "b" / "deep"))
     assert [mode(p) for p in (home / "top", home / "a" / "b" / "deep")] == [0o400, 0o400]

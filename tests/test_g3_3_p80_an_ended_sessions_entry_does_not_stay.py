@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, make_link
 
 import modes
 from pitboard import cli, contract, lane as L, store as s
@@ -334,7 +334,7 @@ def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
             session_file(sid_of(9), 4242, "1", key=False)
             at = os.path.join(sessions_dir(), "4242.json")
             os.rename(at, os.path.join(os.environ["HOME"], "4242.json"))
-            os.symlink(os.path.join(os.environ["HOME"], "4242.json"), at)
+            make_link(os.path.join(os.environ["HOME"], "4242.json"), at)
         elif fault == "name not its pid":
             session_file(sid_of(9), 4242, "1", name="4243.json")
         elif fault == "another file there":

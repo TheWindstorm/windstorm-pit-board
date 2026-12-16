@@ -25,7 +25,7 @@ import tempfile
 import pytest
 
 from claude_list import CLAUDE
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude, make_link
 from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
@@ -176,7 +176,7 @@ def test_G21_4_P134_and_P58_where_claude_was_not_found_the_sentence_names_a_copy
     def line_of(w):
         monkeypatch.setenv("PATH", NO_CLAUDE_PATH)           # no `claude` here: the leave says the one step there is
         (w.home / ".local" / "bin").mkdir(parents=True, exist_ok=True)
-        os.symlink(w.home / "nowhere", w.home / ".local" / "bin" / CLAUDE)    # P58: and it cannot be told that it is not
+        make_link(w.home / "nowhere", w.home / ".local" / "bin" / CLAUDE)    # P58: and it cannot be told that it is not
         code, said = run("uninstall", "--apply")
         flat = " ".join(said.split())
         if os.name == "nt":       # P184: Python and the copy's launch.py in words, each by its full path (a line for
@@ -309,7 +309,7 @@ def test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_name
     before = w.end()
     mark = w.other / "pitboard" / "copied-from"
     os.remove(mark)
-    os.symlink(mark, mark)                                   # there, and it cannot be looked at: a link to itself
+    make_link(mark, mark)                                   # there, and it cannot be looked at: a link to itself
     env = {"HOME": str(w.home), "PATH": w.path}
     copy = str(w.other / "bin" / "pitboard")
     r = subprocess.run([copy, "uninstall", "--apply"], capture_output=True, text=True, timeout=60, env=env)

@@ -20,7 +20,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, make_link
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
@@ -162,7 +162,7 @@ def test_G21_4_P23_a_settings_file_that_is_a_link_to_nothing_or_a_folder_is_neve
     faults = []
     a = lane("a")
     (a / ".claude").mkdir()
-    os.symlink(str(home / "elsewhere" / "settings.json"), ls_of(a))
+    make_link(str(home / "elsewhere" / "settings.json"), ls_of(a))
     for more in ((), ("--apply",)):
         label = f"setup --folder {' '.join(more)}".strip()
         refused(faults, label, run("setup", "--folder", str(a), *more), "~/work/a/.claude/settings.local.json",
@@ -221,7 +221,7 @@ def test_G21_4_P23_control_no_settings_file_and_an_empty_one_are_set_up_and_put_
         assert code == 0 and how in said, said
         assert (ls_of(d).read_text() if ls_of(d).exists() else None) == before and not rec_of(d).exists()
     e = lane("e", MINE)                          # a record that is a link to nothing: no record, as it was before
-    os.symlink(str(home / "elsewhere" / "record.json"), rec_of(e))
+    make_link(str(home / "elsewhere" / "record.json"), rec_of(e))
     code, plan = run("setup", "--folder", str(e))
     assert code == 0 and plan.startswith("1. record: "), plan
 
@@ -395,7 +395,7 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
     (home / "shut").mkdir()
     (home / "shut" / "statusline.sh").write_bytes(wrapper.read_bytes())
     wrapper.unlink()
-    os.symlink(str(home / "shut" / "statusline.sh"), wrapper)
+    make_link(str(home / "shut" / "statusline.sh"), wrapper)
     close(home / "shut")
     # the command itself stops earlier at such a link (a home that is not Pit Board's alone, nothing changed), so
     # the look is asked of the folder road's own steps: the plan, and the apply

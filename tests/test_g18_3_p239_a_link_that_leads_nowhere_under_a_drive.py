@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, make_link
 from pitboard import leave as L
 
 LINK = stat.S_IFLNK | 0o777
@@ -94,9 +94,9 @@ def test_G18_3_P239_on_windows_a_real_link_that_leads_nowhere_under_a_drive_is_n
     monkeypatch.chdir(tmp_path)
     if where == "a folder on the way":
         shutil.rmtree(home / ".local")
-        os.symlink(tmp_path / "gone", home / ".local", target_is_directory=True)
+        make_link(tmp_path / "gone", home / ".local", target_is_directory=True)
     else:
-        os.symlink(tmp_path / "gone", home / ".local" / "bin" / "claude.exe")
+        make_link(tmp_path / "gone", home / ".local" / "bin" / "claude.exe")
     assert os.path.splitdrive(str(home))[0], home                    # the test's own home is under a drive
     found, why = L.claude_place()
     assert found is None and why and "leads nowhere" in why, (found, why)

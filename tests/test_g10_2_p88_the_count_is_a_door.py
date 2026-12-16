@@ -24,7 +24,7 @@ from urllib.request import url2pathname
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, make_link
 
 from pitboard import cli, lane, leave, page as page_module
 from told import told
@@ -346,14 +346,14 @@ def plant(home, outside, what):
             for n in os.listdir(views):
                 os.remove(os.path.join(views, n))
             os.rmdir(views)
-        os.symlink(os.path.join(outside, "folder"), views)
+        make_link(os.path.join(outside, "folder"), views)
         return views
     os.makedirs(views, mode=0o700, exist_ok=True)
     p = os.path.join(views, {"a link inside views": "persons-link.html", "a folder inside views": "persons-folder",
                              "a file without the page's line": "persons-notes.html",
                              "asks.html that is the person's own file": "asks.html"}[what])
     if what == "a link inside views":
-        os.symlink(os.path.join(outside, "file.html"), p)
+        make_link(os.path.join(outside, "file.html"), p)
     elif what == "a folder inside views":
         os.mkdir(p)
         with open(os.path.join(p, "kept.txt"), "w") as f:

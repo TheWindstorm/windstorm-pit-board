@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python
+from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -175,7 +175,7 @@ def _bare_path(tmp_path):
     for name in ("sh", "bash", "cat", "sleep", "python3"):
         found = shutil.which(name)
         if found:
-            os.symlink(found, bare / name)
+            make_link(found, bare / name)
     assert not shutil.which("timeout", path=str(bare)) and not shutil.which("gtimeout", path=str(bare))
     return str(bare)
 

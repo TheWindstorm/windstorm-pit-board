@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python
+from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python, make_link
 from pitboard import cli, launch, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
@@ -106,7 +106,7 @@ def test_G18_3_P96_every_printed_line_typed_as_printed_does_what_it_says_and_an_
         world, monkeypatch):
     home, tmp, with_claude = world
     (home / ".local" / "bin").mkdir(parents=True)             # P58: whether Claude Code is here cannot be told
-    os.symlink(tmp / "nowhere", home / ".local" / "bin" / "claude")
+    make_link(tmp / "nowhere", home / ".local" / "bin" / "claude")
     faults = []
 
     # ---- (a) values Pit Board did not write, of the usual shape for the name and of every shape for a path
@@ -190,7 +190,7 @@ def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(
     copy = str(home / ".pitboard" / "bin" / "pitboard")
     registry(home, {NAME: [{"scope": "user"}]})
     (home / ".local" / "bin").mkdir(parents=True)             # P58: whether Claude Code is here cannot be told
-    os.symlink(tmp / "nowhere", home / ".local" / "bin" / "claude")
+    make_link(tmp / "nowhere", home / ".local" / "bin" / "claude")
     code, text = leave("--apply")                              # no claude on the PATH
     m = re.search(r"on the PATH and run (.*) uninstall --apply ", text)
     assert m and words(m.group(1), home) == [copy], text[-700:]

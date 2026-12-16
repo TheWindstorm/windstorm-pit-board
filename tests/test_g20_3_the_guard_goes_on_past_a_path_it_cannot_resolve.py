@@ -16,6 +16,7 @@ import sys
 import pytest
 
 import conftest as C
+from conftest import make_link
 
 REFUSED = "refused-link"
 
@@ -150,7 +151,7 @@ def test_G20_3_a_link_the_guard_cannot_resolve_is_taken_away_where_its_parent_is
     target = tmp_path / "target"
     target.mkdir()
     link = tmp_path / "refused-link"
-    os.symlink(str(target), str(link))
+    make_link(str(target), str(link))
     _link_refused(monkeypatch, link)
     if how == "unlink":
         os.unlink(str(link))

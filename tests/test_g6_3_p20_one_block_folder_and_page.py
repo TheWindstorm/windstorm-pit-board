@@ -12,6 +12,7 @@ from pitboard import folder as F
 from test_g21_4_p23_the_folder_installers_reads import MINE, NOT_ROOT, ls_of, rec_of, run, world  # noqa: F401
 from test_g6_3_p20_one_block import block_faults
 from told import step_line, told
+from conftest import make_link
 
 
 def test_G6_3_P20_setup_for_one_folder_in_the_home_folder_ends_with_one_block(world):
@@ -68,7 +69,7 @@ def test_G6_3_P20_a_page_that_cannot_be_written_over_what_is_not_pit_boards_ends
     aside.mkdir()
     if what == "a link named views":
         (aside / "theirs").mkdir()
-        os.symlink(str(aside / "theirs"), str(views))
+        make_link(str(aside / "theirs"), str(views))
         mine = views
     else:
         views.mkdir(exist_ok=True)

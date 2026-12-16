@@ -14,7 +14,7 @@ import os
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, make_link
 from pitboard import cli
 
 STEP = "Move what is not Pit Board's out of that folder, then run setup once more."   # P20: in the person's block
@@ -113,7 +113,7 @@ def test_G18_1_P132_the_default_home_leading_to_the_home_folder_is_refused_witho
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     (home / "letter.txt").write_text("mine\n")
-    os.symlink(home, home / ".pitboard")
+    make_link(home, home / ".pitboard")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     monkeypatch.delenv(VARIABLE, raising=False)

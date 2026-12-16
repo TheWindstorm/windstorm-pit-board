@@ -148,6 +148,21 @@ for _n in _SYSTEM[1:]:
             raise
         shutil.copy2(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# A link a test makes for its own world is made here. A Windows account with no right to make a link (no Developer
+# Mode, not an administrator: WinError 1314, an ordinary person's Windows, seen on a stock Windows 10 seat 2026-12-15)
+# cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
+# does with a link a person already has stays tested where links can be made (Linux, macOS, CI's Windows).
+NO_LINK_HERE = "this account may not make a link here"
+
+
+def make_link(to, at, target_is_directory=False):
+    """os.symlink(to, at), or a skip named NO_LINK_HERE where Windows refuses this account a link (WinError 1314)."""
+    try:
+        os.symlink(to, at, target_is_directory=target_is_directory)
+    except OSError as e:
+        if getattr(e, "winerror", None) == 1314:
+            pytest.skip(f"{NO_LINK_HERE} (WinError 1314: {e.strerror})")
+        raise
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0

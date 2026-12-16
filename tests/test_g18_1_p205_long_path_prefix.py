@@ -37,6 +37,7 @@ from pitboard import leave as L
 from pitboard import setup as S
 from pitboard import winline as W
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, a_folder_of, everything, link, run, world  # noqa: F401
+from conftest import make_link
 
 PREFIX = "\\\\?\\"
 
@@ -77,13 +78,13 @@ def test_G18_1_P205_a_link_read_with_the_long_path_prefix_names_the_folder_as_th
         lane.mkdir(parents=True)
         real.mkdir()
         (real / "settings.local.json").write_text(LOCAL)
-        os.symlink(str(real), str(lane / ".claude"))
+        make_link(str(real), str(lane / ".claude"))
         with monkeypatch.context() as m:
             m.setenv("PITBOARD_HOME", str(home / "y-pb"))
             code, said = run("setup", "--folder", str(lane), "--apply")
             assert code == 0 and (real / F.RECORD).is_file(), said
         ls = lane / ".claude" / "settings.local.json"
-        os.symlink(str(ls), str(home / ".claude" / "settings.json"))
+        make_link(str(ls), str(home / ".claude" / "settings.json"))
     else:
         lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
         link(home / ".claude" / "settings.json", ls, {"into another home, absolute": "absolute",

@@ -20,7 +20,7 @@ import warnings
 
 import pytest
 
-from conftest import SHORT_TMP
+from conftest import SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
 from gate_join import FAILED_LINES, REPLACED, _v, asked, junit_outcomes, replaced_by, systems_problems  # noqa: F401
 
@@ -876,7 +876,7 @@ def test_G21_14_P246_a_nested_run_started_beside_an_entry_it_cannot_read_still_r
     shared = tmp_path / "shared"
     locked = shared / "locked"
     locked.mkdir(parents=True)
-    os.symlink(str(locked / "theirs"), str(shared / "theirs"))
+    make_link(str(locked / "theirs"), str(shared / "theirs"))
     (shared / "checkout").mkdir()
     (shared / "root").mkdir()
     root = _scratch(shared / "root")

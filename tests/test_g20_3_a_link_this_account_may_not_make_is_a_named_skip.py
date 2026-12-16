@@ -1,0 +1,47 @@
+"""The suite's own helper for the links a test makes (conftest.make_link). Where Windows refuses this account a link
+(WinError 1314: no Developer Mode, not an administrator, as on an ordinary person's Windows), the test that needs the
+link is skipped by name, never passed; every other error is raised as it came."""
+import errno
+import os
+
+import pytest
+
+import conftest as C
+
+
+def refused(winerror, code=errno.EPERM, words="refused", raised=None):
+    def symlink(to, at, target_is_directory=False):
+        e = OSError(code, words, str(to), None, str(at))
+        if winerror is not None:
+            e.winerror = winerror
+        if raised is not None:
+            raised.append(e)
+        raise e
+    return symlink
+
+
+def test_G20_3_a_link_windows_refuses_this_account_is_a_skip_by_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "symlink", refused(1314, words="A required privilege is not held by the client"))
+    with pytest.raises(pytest.skip.Exception) as e:
+        C.make_link(str(tmp_path / "to"), str(tmp_path / "at"))
+    assert C.NO_LINK_HERE in str(e.value) and "WinError 1314" in str(e.value), str(e.value)
+    assert not os.path.lexists(str(tmp_path / "at"))
+
+
+@pytest.mark.parametrize("winerror,code", [(5, errno.EACCES), (3, errno.ENOENT), (None, errno.EEXIST)],
+                         ids=["access denied", "a folder on the way not there", "already there, no Windows code"])
+def test_G20_3_every_other_error_making_a_link_is_raised_as_it_came(tmp_path, monkeypatch, winerror, code):
+    raised = []
+    monkeypatch.setattr(os, "symlink", refused(winerror, code, raised=raised))
+    with pytest.raises(OSError) as e:
+        C.make_link(str(tmp_path / "to"), str(tmp_path / "at"))
+    assert e.value is raised[0] and e.value.errno == code and getattr(e.value, "winerror", None) == winerror
+
+
+def test_G20_3_where_a_link_can_be_made_it_is_made(tmp_path):
+    (tmp_path / "to").write_text("x")
+    C.make_link(str(tmp_path / "to"), str(tmp_path / "at"))           # a skip by name where this account may not
+    assert os.path.islink(str(tmp_path / "at")) and os.readlink(str(tmp_path / "at")) == str(tmp_path / "to")
+    (tmp_path / "dir").mkdir()
+    C.make_link(str(tmp_path / "dir"), str(tmp_path / "dir-at"), target_is_directory=True)
+    assert os.path.islink(str(tmp_path / "dir-at")) and os.path.isdir(str(tmp_path / "dir-at"))

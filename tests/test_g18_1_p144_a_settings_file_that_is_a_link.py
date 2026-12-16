@@ -29,7 +29,7 @@ import sys
 import pytest
 
 from claude_list import LIST
-from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, stand_in_claude, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, stand_in_claude, with_python, make_link
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
@@ -71,18 +71,18 @@ def link(at, to, how):
     """`at` made a link that leads to the file `to`: absolute, relative, or by a chain of two links."""
     at.parent.mkdir(parents=True, exist_ok=True)
     if how == "absolute":
-        os.symlink(str(to), str(at))
+        make_link(str(to), str(at))
     elif how == "relative":                  # made from its own folder: the suite's guard reads the text from here
         was = os.getcwd()
         os.chdir(str(at.parent))
         try:
-            os.symlink(os.path.relpath(str(to), str(at.parent)), at.name)
+            make_link(os.path.relpath(str(to), str(at.parent)), at.name)
         finally:
             os.chdir(was)
     else:
         middle = to.parent / ("middle-" + to.name)
-        os.symlink(str(to), str(middle))
-        os.symlink(str(middle), str(at))
+        make_link(str(to), str(middle))
+        make_link(str(middle), str(at))
     return os.readlink(str(at))
 
 
@@ -217,8 +217,8 @@ def _a_folder(target):
 
 def _a_loop(target):
     target.unlink()
-    os.symlink(str(target.parent / "loop-b"), str(target))
-    os.symlink(str(target), str(target.parent / "loop-b"))
+    make_link(str(target.parent / "loop-b"), str(target))
+    make_link(str(target), str(target.parent / "loop-b"))
 
 
 def _read_only(target):
@@ -505,7 +505,7 @@ def test_G18_1_P144_the_accounts_setup_stops_at_a_link_into_a_folder_that_anothe
         world, spelled, how, form, monkeypatch):
     home = world
     (home / "y-real").mkdir(mode=0o700)
-    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
+    make_link(str(home / "y-real"), str(home / "a-link-to-y"))
     its = SPELLED[spelled]
     lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
     its_home = json.loads((lane / ".claude" / F.RECORD).read_text())["home"]
@@ -564,8 +564,8 @@ NO_READ = {"not JSON": lambda r: r.write_text("{"), "a list": lambda r: r.write_
            "a home no path can be": lambda r: r.write_text('{"home": "/a\\u0000b"}'),
            "a home of half a letter": lambda r: r.write_text('{"home": "/a\\ud800b"}'),
            "a folder": lambda r: (r.unlink(), r.mkdir()),
-           "a link that leads nowhere": lambda r: (r.unlink(), os.symlink(str(r.parent / "gone"), str(r))),
-           "links that loop": lambda r: (r.unlink(), os.symlink(str(r), str(r))),
+           "a link that leads nowhere": lambda r: (r.unlink(), make_link(str(r.parent / "gone"), str(r))),
+           "links that loop": lambda r: (r.unlink(), make_link(str(r), str(r))),
            "no read permission": lambda r: os.chmod(str(r), 0)}
 HALF = "a home of half a letter"   # a lone surrogate: no name on Linux or a Mac; a legal one on Windows (UTF-16)
 
@@ -605,8 +605,8 @@ def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setu
 def test_G18_1_P144_the_same_home_by_another_spelling_is_not_stopped(world, its, mine, monkeypatch):
     home = world
     (home / "y-real").mkdir(mode=0o700)
-    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
-    os.symlink(str(home / "y-pb"), str(home / "a-link-to-y2"), target_is_directory=True)   # made before y-pb is:
+    make_link(str(home / "y-real"), str(home / "a-link-to-y"))
+    make_link(str(home / "y-pb"), str(home / "a-link-to-y2"), target_is_directory=True)   # made before y-pb is:
     its = SPELLED[its]                                                  # Windows fixes a link's kind when it is made
     lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
     link(home / ".claude" / "settings.json", ls, "absolute")
@@ -624,16 +624,16 @@ def test_G18_1_P144_every_link_on_the_way_is_looked_at_the_folder_of_claude_code
     lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
     elsewhere = home / "dots" / "lane-local.json"
     os.rename(str(ls), str(elsewhere))
-    os.symlink(str(elsewhere), str(ls))
-    os.symlink(str(ls), str(home / ".claude" / "settings.json"))
+    make_link(str(elsewhere), str(ls))
+    make_link(str(ls), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
     (home / ".claude" / "settings.json").unlink()
     os.rename(str(home / ".claude"), str(home / "dots" / "dot-claude"))
-    os.symlink(str(home / "dots" / "dot-claude"), str(home / ".claude"))
+    make_link(str(home / "dots" / "dot-claude"), str(home / ".claude"))
     with monkeypatch.context() as m:
         m.chdir(home / "dots" / "dot-claude")     # the suite's watch reads a relative target from the current folder
-        os.symlink(os.path.join("..", "..", "work", "lane", ".claude", "settings.local.json"), "settings.json")
+        make_link(os.path.join("..", "..", "work", "lane", ".claude", "settings.local.json"), "settings.json")
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
 
@@ -644,12 +644,12 @@ def test_G18_1_P144_a_folder_whose_claude_folder_is_itself_a_link_is_named_as_th
     lane.mkdir(parents=True)
     real.mkdir()
     (real / "settings.local.json").write_text(LOCAL)
-    os.symlink(str(real), str(lane / ".claude"))
+    make_link(str(real), str(lane / ".claude"))
     with monkeypatch.context() as m:
         m.setenv("PITBOARD_HOME", str(home / "y-pb"))
         code, said = run("setup", "--folder", str(lane), "--apply")
         assert code == 0 and (real / F.RECORD).is_file(), said
-    os.symlink(str(lane / ".claude" / "settings.local.json"), str(home / ".claude" / "settings.json"))
+    make_link(str(lane / ".claude" / "settings.local.json"), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"  the folder: {L._short(os.path.realpath(str(lane)))}\n" in said, said
     assert the_step(said)[2] == os.path.realpath(str(lane)) and not (home / ".pitboard").exists(), said
@@ -660,14 +660,14 @@ def test_G18_1_P144_a_link_into_a_folder_with_no_record_or_to_another_file_of_th
     lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
     other = lane / ".claude" / "settings.json"
     other.write_text(MINE)
-    os.symlink(str(other), str(home / ".claude" / "settings.json"))
+    make_link(str(other), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal")
     assert code == 0, said
     (home / ".claude" / "settings.json").unlink()
     free = home / "free" / ".claude" / "settings.local.json"
     free.parent.mkdir(parents=True)
     free.write_text(LOCAL)
-    os.symlink(str(free), str(home / ".claude" / "settings.json"))
+    make_link(str(free), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
     assert code == 0 and os.path.basename(wrapper_of(json.loads(free.read_text())["statusLine"]["command"])) == WRAPPER, said
 

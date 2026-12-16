@@ -17,6 +17,7 @@ import shutil
 import pytest
 
 from pitboard import leave
+from conftest import make_link
 
 
 def home_with(tmp_path):
@@ -40,10 +41,7 @@ def run_delete(home):
 
 def link_logs(home, theirs, leads):
     shutil.rmtree(home / "logs")
-    try:
-        os.symlink(str(theirs) if leads else str(theirs / "not-there"), str(home / "logs"), target_is_directory=True)
-    except (OSError, NotImplementedError) as e:          # Windows without the right to make a link
-        pytest.skip(f"no link can be made here: {e}")
+    make_link(str(theirs) if leads else str(theirs / "not-there"), str(home / "logs"), target_is_directory=True)
 
 
 @pytest.mark.parametrize("leads", [True, False], ids=["a link to the person's folder", "a link that leads nowhere"])

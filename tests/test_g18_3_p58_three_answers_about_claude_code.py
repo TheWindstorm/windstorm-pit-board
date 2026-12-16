@@ -14,7 +14,7 @@ import pytest
 
 import winform
 from claude_list import CLAUDE
-from conftest import NO_CLAUDE_PATH, native
+from conftest import NO_CLAUDE_PATH, native, make_link
 from scratch import scratch_env
 from pitboard import cli, leave as L
 
@@ -265,7 +265,7 @@ UNREAD = {
 
 def link(path, to):
     path.parent.mkdir(parents=True, exist_ok=True)
-    os.symlink(to, path)
+    make_link(to, path)
 
 
 def plain(path):
@@ -318,17 +318,17 @@ def test_G18_3_P58_a_place_outside_the_home_that_could_not_be_read_is_never_take
         plain(at / "claude")
     if what.startswith("a folder on the way"):
         at = tmp_path / "gone-link"
-        os.symlink(tmp_path / "nowhere", at)
+        make_link(tmp_path / "nowhere", at)
         monkeypatch.setenv("PATH", f"{at / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}")
     elif what.endswith("leads nowhere"):
         at = tmp_path / "gone-link"
-        os.symlink(tmp_path / "nowhere", at)
+        make_link(tmp_path / "nowhere", at)
         monkeypatch.setenv("PATH", f"{at}{os.pathsep}{NO_CLAUDE_PATH}")
     elif what.endswith("and back"):                          # link/.. is the folder above what the link leads to,
         (tmp_path / "far" / "deep").mkdir(parents=True)       # not the folder the link stands in
         (tmp_path / "far" / "bin").mkdir()
         plain(tmp_path / "far" / "bin" / "claude")
-        os.symlink(tmp_path / "far" / "deep", tmp_path / "lnk")
+        make_link(tmp_path / "far" / "deep", tmp_path / "lnk")
         monkeypatch.setenv("PATH", f"{tmp_path / 'lnk'}/../bin{os.pathsep}{NO_CLAUDE_PATH}")
     elif what.startswith("a system"):
         monkeypatch.setattr(L, "SYSTEM_PLACES", (str(at),))

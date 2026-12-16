@@ -21,6 +21,7 @@ import pytest
 
 from pitboard import timefmt
 from test_g4_5_p229_where_no_zone_can_be_read_each_time_is_at_its_own_dates_offset import eastern_clock
+from conftest import make_link
 
 ZONE_FILE = "/usr/share/zoneinfo/Planted/Eastern"          # a zone file that is there (planted; no digit in it)
 JULY, DECEMBER = "2026-07-04T16:00:00.000Z", "2026-12-04T16:00:00.000Z"
@@ -57,10 +58,7 @@ def stock_linux(monkeypatch, tmp_path):
     target.parent.mkdir(parents=True)
     target.write_bytes(b"")
     link = tmp_path / "localtime"
-    try:
-        link.symlink_to(target)
-    except OSError as e:
-        pytest.skip(f"this system makes no link here ({e})")
+    make_link(target, link)
     monkeypatch.setattr(timefmt, "LOCALTIME", str(link))
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(time, "localtime", eastern_clock)      # libc's reading of the TZ in the case
