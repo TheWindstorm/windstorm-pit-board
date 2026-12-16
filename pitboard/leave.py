@@ -958,8 +958,9 @@ def claude_left(census, names, before):
 
 
 OFF_LEAD = "Pit Board is off this computer. "
-NOT_YET_OFF = "Pit Board is not yet off this computer: "                     # P306: a run left unfinished, by its steps
-NOT_YET_OFF_BY = {0: "what it could not take off is named above. ", 1: "the step below finishes it. "}
+NOT_YET_OFF = {0: "Pit Board is not yet off this computer. ",                # P306: a run left unfinished, by the
+               1: "Pit Board is not yet off this computer: the step below finishes it. "}   # steps it hands
+NOT_YET_OFF_MANY = "Pit Board is not yet off this computer: the steps below finish it. "
 IN_USE = ("Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads "
           "Pit Board again in its sessions, as named above, until that install is taken off too. ")
 IN_USE_PLAN = ("With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code "
@@ -2145,9 +2146,9 @@ def next_step(census, homes, apply):
     if found:                                                 # P306: every home it has, each by its own line; one
         n = len(found)                                        # left out stays set up with no word of it
         return lines, ([f"{what}. Put that right, then run the {n} steps below, one for each home, one after the "
-                        f"other, each in the form for your window. For the first, {path_in(found[0][0])}:\n"
+                        f"other, each in the form for your window. For the first home: {path_in(found[0][0])}\n"
                         f"{found[0][1]}"]
-                       + [f"Then, for {path_in(h)}:\n{line}" for h, line in found[1:]]), found[0][1]
+                       + [f"Then, for the next home: {path_in(h)}\n{line}" for h, line in found[1:]]), found[0][1]
     return lines, [f"{what}, and nothing of Pit Board's that runs is left here. What it could not take off stays: "
                    "look at it, then delete it yourself."], None
 
@@ -3600,8 +3601,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
     if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own
         n = 0 if line is None else max(1, len(todo))          # with its files: never "off", and its steps counted
-        text = [ln.replace(OFF_LEAD, NOT_YET_OFF + NOT_YET_OFF_BY.get(n, "the steps below finish it. "))
-                for ln in text]
+        text = [ln.replace(OFF_LEAD, NOT_YET_OFF.get(n, NOT_YET_OFF_MANY)) for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
     lefts = left_items(census, homes)
     tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo     # P158

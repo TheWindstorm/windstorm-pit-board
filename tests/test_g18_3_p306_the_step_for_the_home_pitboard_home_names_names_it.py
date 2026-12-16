@@ -16,6 +16,7 @@ with its files never says Pit Board is off this computer.
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -155,6 +156,11 @@ def _steps_said(text):
     return int(m.group(1)) if m else None
 
 
+def _lone_colons(text):
+    """Printed lines that are a colon alone: a path stands on a line of its own (P28), so a colon after it would be."""
+    return [ln for ln in text.splitlines() if ln.strip() == ":"]
+
+
 def test_G18_3_P306_the_step_of_a_stopped_run_names_every_home_it_has_each_with_its_own_setting(tmp_path,
                                                                                                 monkeypatch):
     """(i) The step of the run stopped on the real road names every home the run has, A with its own PITBOARD_HOME,
@@ -166,6 +172,9 @@ def test_G18_3_P306_the_step_of_a_stopped_run_names_every_home_it_has_each_with_
     assert all(lines), lines
     assert _printed(text, *lines), text                                        # each home's own line, in the run's order
     assert _steps_said(text) == len(lines) == 2, text                         # the words count the steps printed
+    assert _lone_colons(text) == [], text                                     # no colon is left alone after a path:
+    flat = " ".join(text.split())
+    assert "For the first home: " in flat and "Then, for the next home: " in flat, text   # it stands before it
     assert "PITBOARD_HOME" in lines[1] and os.path.abspath(str(a)) in lines[1], lines[1]
     assert "Nothing changed." in text and (default / "lanes" / "p306.jsonl").is_file()
 
@@ -229,6 +238,47 @@ def test_G18_3_P306_an_unfinished_run_never_says_pit_board_is_off_this_computer(
     assert "Pit Board is not yet off this computer: the step below finishes it." in " ".join(text.split()), text
 
 
+def _stopped(monkeypatch, pb, read_only):
+    """The uninstall run in a window whose PITBOARD_HOME names pb, with those folders' modes set so it cannot finish."""
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    for f in read_only:
+        os.chmod(f, 0o555)
+    try:
+        o, e = io.StringIO(), io.StringIO()
+        code = L.main(["--apply"], stdin=io.StringIO(""), stdout=o, stderr=e,
+                      run=lambda args, **kw: subprocess.CompletedProcess(args, 0, "", ""))
+    finally:
+        for f in read_only:
+            os.chmod(f, 0o755)
+    return code, o.getvalue() + e.getvalue()
+
+
+@pytest.mark.skipif(sys.platform == "win32" or IS_ROOT, reason="a folder made read-only by its mode: Linux and macOS, "
+                    "not as root")
+def test_G18_3_P306_two_homes_left_say_the_steps_below_finish_it(tmp_path, monkeypatch):
+    """(c), more than one step: both homes are left with their files, so the words name the steps, in the plural."""
+    user, default, a = _two_homes(tmp_path, monkeypatch)
+    code, text = _stopped(monkeypatch, a, [default, a])
+    flat = " ".join(text.split())
+    assert code != 0 and "Pit Board is off this computer" not in text, text
+    assert flat.count("Pit Board is not yet off this computer: the steps below finish it. ") == 2, text
+    assert "the step below finishes it" not in flat and _steps_said(text) == 2, text
+
+
+@pytest.mark.skipif(sys.platform == "win32" or IS_ROOT, reason="a folder made read-only by its mode: Linux and macOS, "
+                    "not as root")
+def test_G18_3_P306_a_home_left_with_nothing_that_runs_points_to_no_step(tmp_path, monkeypatch):
+    """(c), no step: the home's own code was gone before the run, so no step is handed, and the words point to none."""
+    user, default, a = _two_homes(tmp_path, monkeypatch)
+    for gone in ("pitboard", "bin"):
+        shutil.rmtree(default / gone)
+    code, text = _stopped(monkeypatch, default, [default])
+    flat = " ".join(text.split())
+    assert code != 0 and "nothing of Pit Board's that runs is left here" in flat, text
+    assert "Pit Board is not yet off this computer. What it left in ~/.pitboard, and why, is named above" in flat, text
+    assert "below finish" not in flat and "Pit Board is off this computer" not in text, text
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the forms are read on "
                     "every system above")
 @pytest.mark.parametrize("shell", ["powershell", "cmd", "bash"])
@@ -255,4 +305,5 @@ def test_G18_3_P306_on_windows_each_line_typed_in_a_new_window_takes_its_home_of
     assert not a.exists(), said
     assert not (default / "pitboard").exists(), said
     assert (default / "lanes" / "p306.jsonl").read_text(encoding="utf-8").count("Ask ") == 2, said
+    assert _lone_colons(text) == [], text
     assert "kept: 2 asks (2 open)" in said, said
