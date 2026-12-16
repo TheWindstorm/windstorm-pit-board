@@ -3956,6 +3956,19 @@
    "test": "test_G18_3_P311_with_no_step_handed_bin_is_never_said_to_be_needed_by_one",
    "proven": "",
    "issue": 466
+  },
+  {
+   "id": "P312",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Seen 2026-12-16 on a Windows 11 test laptop (build 26300) under a standard account: over ssh, Windows does not follow a link the account made (Windows error 448), and Python's os.path.realpath raises there. Release 0.1.6's next changes (leave.py) answered the question whether Pit Board's home is the person's home folder with yes whenever a real path could not be read, so setup said \"it is your home folder\", uninstall kept files \"because it is in your home folder\" and the asks were not deleted because \"your home folder is there too\", about a folder that could not be read. The action was the safe one; the words are not true there. Kind: FALSE.",
+   "promise": "Whether Pit Board's home is the person's home folder has three answers: yes, no, could not tell (the real path of the home or of the home folder could not be read). On could not tell the action stays the one on yes: setup refuses, uninstall keeps Pit Board's files there, the asks are not deleted. The words say what is true: Pit Board could not read whether that folder is your home folder, with Windows' error number (elsewhere the system's words), then one next step; never \"it is your home folder\", \"it is in your home folder\" or \"your home folder is there too\" on that answer. Tests: on a stand-in where the real path of the home raises Windows error 448, setup (plan and --apply), the delete offer's reason, uninstall's kept lines and the delete of the asks each say so and none says your home folder; seen red first on the code before this change.",
+   "test": "test_G18_3_P312_setup_refuses_and_says_it_could_not_read_whether",
+   "proven": "",
+   "issue": 467
   }
  ],
  "declined": [

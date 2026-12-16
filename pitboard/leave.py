@@ -97,11 +97,29 @@ def entry_word(path):
     return "not a plain file"
 
 
-def is_home_folder(home):
+def home_folder_answer(home):
+    """P312: is `home` the person's home folder: ("yes", None), ("no", None), or ("could not tell", the error) where
+    the real path of either could not be read (on Windows over ssh, a link the account made: Windows error 448)."""
     try:
-        return os.path.realpath(home) == os.path.realpath(_home_dir())
-    except OSError:
-        return True                                           # cannot tell: treat it as the person's
+        return ("yes" if os.path.realpath(home) == os.path.realpath(_home_dir()) else "no"), None
+    except OSError as e:
+        return "could not tell", e
+
+
+def is_home_folder(home):
+    return home_folder_answer(home)[0] != "no"                # could not tell: acted on as the person's (refuse, keep)
+
+
+def cannot_tell_text(home, e, told=False):
+    """P312: the words for "could not tell", never "it is your home folder": the path (marked in a tell line) and
+    Windows' error number, or the system's words elsewhere."""
+    return f"Pit Board could not read whether {path_in(home) if told else _short(home)} is your home folder ({_err_words(e)})"
+
+
+def _err_words(e):
+    """P312: Windows' error number, or the system's words where there is none."""
+    w = getattr(e, "winerror", None)
+    return f"Windows error {w}" if w else (getattr(e, "strerror", None) or type(e).__name__)
 
 
 def _home_walk(home):
@@ -153,8 +171,9 @@ def home_read(home):
 def not_deleted_why(home):
     """P40: why a home's asks and log were not offered for deleting, or "" when nothing stands in the way. P283: a
     folder that could not be read is said as such, never as not Pit Board's, and its step is to make it readable."""
-    if is_home_folder(home):
-        why = "it is your home folder"
+    answer, err = home_folder_answer(home)
+    if answer != "no":
+        why = "it is your home folder" if answer == "yes" else cannot_tell_text(home, err)      # P312
         unread = []
     else:
         theirs, unread = home_read(home)
@@ -2202,11 +2221,13 @@ def home_off(home, census, apply, blocked="", homes=None):
                     "run uninstall again in a moment. If this same line comes back, running it again changes "
                     "nothing: that lane's session must finish writing or end first", BUSY)      # P70: a wait
         return None
-    yours_folder = is_home_folder(home)
+    answer, err = home_folder_answer(home)
+    yours_folder = answer != "no"                             # P312: could not tell is kept as the person's, said so
     found = foreign(home)
     top_foreign = [f for f in found if "/" not in f.rstrip("/")]
     shared = {f.split("/", 1)[0] for f in found if "/" in f.rstrip("/")}   # Pit Board's folders holding another's
     alone = not yours_folder and not top_foreign              # the home itself is Pit Board's alone
+    in_yours = ("it is in your home folder" if answer == "yes" else cannot_tell_text(home, err))   # P312
     why_top = "your home folder" if yours_folder else ", ".join(_one_form(f) for f in top_foreign[:3]) + (
         " and more" if len(top_foreign) > 3 else "")                                     # P189: said in one form
     left = False
@@ -2299,7 +2320,7 @@ def home_off(home, census, apply, blocked="", homes=None):
                     continue
                 census.kept(_short(path), "Pit Board's, left because " + (
                     f"{', '.join(_one_form(f) for f in inside[:3])} in it is not" if inside      # P189
-                    else "it is in your home folder")
+                    else in_yours)
                     + "; yours to delete after looking inside")
                 left = True
             continue
@@ -2309,13 +2330,17 @@ def home_off(home, census, apply, blocked="", homes=None):
             _remove(path, census, apply, _short(path))
         else:
             census.kept(_short(path), "Pit Board's, left because " + (
-                "it is in your home folder" if yours_folder else f"{why_top} beside it is not")
+                in_yours if yours_folder else f"{why_top} beside it is not")
                 + "; yours to delete after looking at it")
             left = True
     rec = os.path.join(home, SETUP_RECORD)                   # P48 (rule 8): setup's record is Pit Board's; it goes
     record_goes = alone and os.path.lexists(rec) and census.code == 0     # last, once every step above was done
     # a home a setting names is Pit Board's only when setup made it, or it is the default (P23: the record
-    ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())     # was read above, first)
+    ours_err = None                                           # was read above, first)
+    try:
+        ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())
+    except OSError as e:                                      # P312: could not tell: never removed as Pit Board's,
+        ours, ours_err = False, e                             # and said so where it is kept for it (below)
     if record_goes and _remove(rec, census, apply):
         census.gone(_short(rec), "setup's record; last, once every step above was done")
     kept = [n for n in PERSON if os.path.lexists(os.path.join(home, n)) and not (n == SETUP_RECORD and record_goes)
@@ -2324,7 +2349,10 @@ def home_off(home, census, apply, blocked="", homes=None):
                      and not os.listdir(os.path.join(home, n)))]
     if not kept and not left:
         if not yours_folder and not ours:
-            census.kept(_short(home), "empty; it was there before setup made anything in it, so it is yours")
+            census.kept(_short(home), (f"Pit Board could not read whether {_short(home)} is the folder it made "
+                                       f"({_err_words(ours_err)}), so it kept it; yours to delete after looking "
+                                       "inside") if ours_err else                                      # P312
+                        "empty; it was there before setup made anything in it, so it is yours")
         elif not yours_folder:                                # P48 (rule 8): the home goes too, named, when empty
             try:
                 if apply:
@@ -2424,8 +2452,10 @@ def delete_kept(home, expected, census):
     if now != expected:
         census.kept(mine, f"there are {now} asks now, not the {expected} you typed; nothing deleted")
         return
-    if is_home_folder(home):                                  # P40: checked again at the moment of deleting
-        census.kept(mine, "your home folder is there too, and is not Pit Board's; nothing deleted")
+    answer, err = home_folder_answer(home)                    # P40: checked again at the moment of deleting
+    if answer != "no":
+        census.kept(mine, ("your home folder is there too, and is not Pit Board's" if answer == "yes"
+                           else cannot_tell_text(home, err)) + "; nothing deleted")                      # P312
         return
     theirs, unread = home_read(home)                          # P283: what could not be read is said as such
     if theirs or unread:

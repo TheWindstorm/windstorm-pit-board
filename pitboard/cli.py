@@ -1296,15 +1296,23 @@ def cmd_setup(args):
         named = (bool(os.environ.get("PITBOARD_HOME"))        # P132: the next step fits the home that was refused,
                  and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))   # P134: by the
         # person, that is: a home's own copy names its home for the call, and that is no setting of the person's
-        theirs, unread = ([], []) if leave.is_home_folder(h) else leave.home_read(h)
+        answer, err = leave.home_folder_answer(h)             # P312: yes, no, or could not tell (refused as yes)
+        theirs, unread = ([], []) if answer != "no" else leave.home_read(h)
         if unread:                                            # P283: what could not be read is never "not ours"
             _home_unread(h, theirs, unread, named, setup_mod)
-        why = "it is your home folder" if leave.is_home_folder(h) else (
+        why = {"yes": "it is your home folder", "could not tell": leave.cannot_tell_text(h, err)}.get(answer) or (
             "it holds things that are not Pit Board's: " + leave.foreign_text(theirs) if theirs else "")
         if why:                                               # short lines: the reason is never cut off
             said = (f"Pit Board's setup changed nothing: its home, {leave.path_in(h)}, "
                     "is not a folder for Pit Board alone")
-            if leave.is_home_folder(h):                       # and the variable is spoken of only where it is set
+            head = "Pit Board's home is not a folder for Pit Board alone"
+            if answer == "could not tell":                    # P312: said as it is, never "it is your home folder"
+                head = "whether Pit Board's home is your home folder could not be read"
+                tell = [f"Pit Board's setup changed nothing: {leave.cannot_tell_text(h, err, told=True)}, so it "
+                        "refused. " + ("Unset PITBOARD_HOME, or set it to a new, empty folder this user can read."
+                                       if named else "Set PITBOARD_HOME to a new, empty folder this user can read, "
+                                       "then run setup once more.")]
+            elif answer == "yes":                             # and the variable is spoken of only where it is set
                 tell = [f"{said}: it is your home folder. " + ("Unset PITBOARD_HOME, or set it to a new, empty folder."
                                                                if named else "Pit Board's home must be a folder of its own.")]
             else:
@@ -1312,7 +1320,7 @@ def cmd_setup(args):
                 if named:
                     tell.append("Or unset PITBOARD_HOME, or set it to a new, empty folder: asks kept in the refused "
                                 "folder stay in it and are not shown from another folder.")
-            raise Fail(2, "pitboard: setup refused: Pit Board's home is not a folder for Pit Board alone.\n"
+            raise Fail(2, f"pitboard: setup refused: {head}.\n"
                           f"  why: {why}\n  home: {leave._short(h)}\nNothing changed.", tell=tell)
     if not (args.folder and args.undo):                       # P128: setup makes no change it cannot record
         fault = setup_mod.record_fault(store.home())

@@ -868,6 +868,7 @@ def test_G18_3_pit_board_in_your_home_folder_takes_only_what_carries_its_mark_or
     st.write_text(MINE_TEXT)                                # the person's own settings, as before any setup
     monkeypatch.setenv("PITBOARD_HOME", str(home))
     monkeypatch.setattr(L, "is_home_folder", lambda h: False)
+    monkeypatch.setattr(L, "home_folder_answer", lambda h: ("no", None))   # P312: setup's own read of it
     monkeypatch.setattr(L, "foreign", lambda h: [])
     monkeypatch.setattr(L, "home_read", lambda h: ([], []))         # P283: setup reads its home here
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
