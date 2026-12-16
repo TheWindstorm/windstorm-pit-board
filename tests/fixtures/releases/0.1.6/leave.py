@@ -957,6 +957,9 @@ def claude_left(census, names, before):
                         "every plugin installed from it, so Pit Board leaves it")
 
 
+OFF_LEAD = "Pit Board is off this computer. "
+NOT_YET_OFF = "Pit Board is not yet off this computer: "                     # P306: a run left unfinished, by its steps
+NOT_YET_OFF_BY = {0: "what it could not take off is named above. ", 1: "the step below finishes it. "}
 IN_USE = ("Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads "
           "Pit Board again in its sessions, as named above, until that install is taken off too. ")
 IN_USE_PLAN = ("With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code "
@@ -2104,6 +2107,7 @@ def next_step(census, homes, apply):
     else:
         what = "Pit Board's uninstall did not finish"
     tail = " --apply" if apply else ""
+    found = []                                                # P306: one line for each home the run has, in its order
     for h in ([census.apart] if census.apart else []) + list(homes):
         launcher, leave_py = os.path.join(h, "bin", "pitboard"), os.path.join(h, "pitboard", "leave.py")
         launch_py, line = os.path.join(h, "pitboard", "launch.py"), None
@@ -2127,13 +2131,23 @@ def next_step(census, homes, apply):
             return lines + ["Next step: run this in place of the line you ran; it names that home:", indented(line, "  ")], \
                 [], line
         if line:
-            return lines, [f"{what}. Put that right, then run:\n{line}"], line
+            if str(line) not in [str(x) for _, x in found]:
+                found.append((h, line))
+            continue
         if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
             settings = path_in(os.path.join(claude_dir(), "settings.json"))          # P28: said in the block
             return lines, [f"Pit Board's uninstall changed nothing: the status line setting in {settings} runs the "
                            f"wrapper of {path_in(h)}, and nothing of Pit Board's that runs is left there. Take that "
                            f"wrapper out of statusLine.command in {settings} yourself, then run uninstall once more."], \
                 None
+    if len(found) == 1:
+        return lines, [f"{what}. Put that right, then run:\n{found[0][1]}"], found[0][1]
+    if found:                                                 # P306: every home it has, each by its own line; one
+        n = len(found)                                        # left out stays set up with no word of it
+        return lines, ([f"{what}. Put that right, then run the {n} steps below, one for each home, one after the "
+                        f"other, each in the form for your window. For the first, {path_in(found[0][0])}:\n"
+                        f"{found[0][1]}"]
+                       + [f"Then, for {path_in(h)}:\n{line}" for h, line in found[1:]]), found[0][1]
     return lines, [f"{what}, and nothing of Pit Board's that runs is left here. What it could not take off stays: "
                    "look at it, then delete it yourself."], None
 
@@ -2324,7 +2338,7 @@ def home_off(home, census, apply, blocked="", homes=None):
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone
         if apply:                                             # P286: the plan says what --apply will do, never done
-            lead = IN_USE if census.in_use else "Pit Board is off this computer. "
+            lead = IN_USE if census.in_use else OFF_LEAD
         else:
             lead = IN_USE_PLAN + " " if census.in_use else "With --apply, Pit Board goes off this computer. "
         return (lead + f"What it {'left' if apply else 'leaves'} in {_short(home)}, and why, is named above; it is "
@@ -3584,6 +3598,10 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
+    if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own
+        n = 0 if line is None else max(1, len(todo))          # with its files: never "off", and its steps counted
+        text = [ln.replace(OFF_LEAD, NOT_YET_OFF + NOT_YET_OFF_BY.get(n, "the steps below finish it. "))
+                for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
     lefts = left_items(census, homes)
     tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo     # P158
