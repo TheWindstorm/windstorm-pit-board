@@ -194,10 +194,22 @@ def _stop(p):
 # that is gone it ends its own group (only its own: never one it does not lead). Windows keeps a dead parent's id, so
 # there it holds a handle on its parent from the start, waits on it, and ends its own tree by taskkill /T. The watch is
 # a daemon thread of the nested run's own process: a run that ends as it should leaves no thread and no process.
+# Where PB_GATE_WATCH_LOG names a file (a test's own), the watch says there what it did: a line before its end, and on
+# Windows taskkill's exit and words after it. No line after means taskkill ended the watch itself; no line at all, that
+# it never came to its end. Without it, nothing is written (the gate's own runs).
 WATCHED = """import os, signal, subprocess, sys, threading, time
+def _say(line):
+    log = os.environ.get("PB_GATE_WATCH_LOG")
+    if log:
+        try:
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(line + chr(10))
+        except OSError:
+            pass
 def _watch(parent):
     while os.getppid() == parent:
         time.sleep(0.5)
+    _say(f"parent {parent} gone; ending group {os.getpgrp()} (this run {os.getpid()})")
     if os.getpgrp() == os.getpid():
         os.killpg(os.getpid(), signal.SIGKILL)
     os.kill(os.getpid(), signal.SIGKILL)
@@ -211,8 +223,10 @@ def _watch_windows(parent):
     if not handle:
         return
     k.WaitForSingleObject(handle, 0xFFFFFFFF)
-    subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"), "/F", "/T", "/PID",
-                    str(os.getpid())], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _say(f"parent {parent} gone; taskkill /F /T /PID {os.getpid()}")
+    r = subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"), "/F", "/T", "/PID",
+                        str(os.getpid())], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    _say(f"taskkill ended {r.returncode}: {r.stdout}{r.stderr}".rstrip())
     os._exit(1)
 threading.Thread(target=_watch_windows if os.name == "nt" else _watch, args=(os.getppid(),), daemon=True).start()
 import pytest
@@ -809,6 +823,8 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
     root = _scratch(tmp_path / "root")
     pids = tmp_path / "pids"
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
+    said = tmp_path / "watch.txt"                                        # what the nested run's watch did, if anything
+    monkeypatch.setenv("PB_GATE_WATCH_LOG", str(said))
     cmd = _nested_cmd(str(root), str(tmp_path / "report.xml"), str(tmp_path / "base"), {"test_G1_1_hangs"})
     suite = _start_suite(cmd, str(root))
     def gone(pid):
@@ -832,7 +848,9 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
         end = time.monotonic() + 20
         while time.monotonic() < end and not gone(pid):
             time.sleep(0.2)
-        assert gone(pid), f"the nested run's test {pid} outlived the suite that started it"
+        watch = said.read_text(encoding="utf-8", errors="replace").strip() if said.exists() else ""
+        assert gone(pid), (f"the nested run's test {pid} outlived the suite that started it; its watch said: "
+                           f"{watch or 'nothing (it never came to its end)'}")
     finally:
         if suite.poll() is None:
             suite.kill()
