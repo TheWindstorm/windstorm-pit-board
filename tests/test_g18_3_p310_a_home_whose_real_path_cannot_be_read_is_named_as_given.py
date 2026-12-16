@@ -69,6 +69,16 @@ def _refuse_reads_under(monkeypatch, *tops):
                                      (io, "open", None, "Invalid argument")):
         monkeypatch.setattr(mod, name, refused(getattr(mod, name), winerror, msg))
 
+    def absent(real_f):                       # on Windows 3.12 and newer these are nt's own and do not call os.stat
+        def f(p, *a, **k):
+            q = os.path.abspath(os.fspath(p)) if isinstance(p, (str, bytes, os.PathLike)) else None
+            if q is not None and any(q == t or q.startswith(t + os.sep) for t in tops):
+                return False
+            return real_f(p, *a, **k)
+        return f
+    for name in ("exists", "isfile", "isdir"):
+        monkeypatch.setattr(os.path, name, absent(getattr(os.path, name)))
+
 def test_G18_3_P310_the_world_stands_in_for_the_seat(win, monkeypatch):
     """The stand-in refuses the home's real path as the seat did, and leaves other places alone."""
     h = _home(win / "other-pb")
