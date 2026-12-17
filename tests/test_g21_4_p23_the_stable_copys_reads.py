@@ -40,7 +40,8 @@ def left(what, why):
 
 
 class World:
-    def __init__(self, tmp_path, monkeypatch):
+    def __init__(self, tmp_path, monkeypatch, win=None):
+        self.win = win                                  # on Windows, its own failures (conftest WinWorld) for deny_read
         self.home, self.pb = tmp_path / "home", tmp_path / "pb"
         self.claude = self.home / ".claude"
         self.ver = self.claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / V
@@ -89,7 +90,17 @@ class World:
         self.shut.append((str(path), os.stat(path).st_mode & 0o7777))
         os.chmod(path, mode)
 
+    def deny_read(self, path):
+        """A file that cannot be opened for reading: mode 000 on Linux and macOS; on Windows a deny of reading its
+        data (WinWorld.shut_file), proven made before it counts."""
+        if self.win is not None:
+            self.win.shut_file(path)
+        else:
+            self.close(path)
+
     def reopen(self):
+        if getattr(self, "win", None) is not None:
+            self.win.reopen()
         while getattr(self, "shut", None):
             path, mode = self.shut.pop()
             try:
@@ -114,8 +125,8 @@ class World:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
-    w = World(tmp_path, monkeypatch)
+def world(tmp_path, monkeypatch, request):
+    w = World(tmp_path, monkeypatch, request.getfixturevalue("win_world") if NO_POSIX_MODES else None)
     yield w
     w.reopen()
 
@@ -224,7 +235,8 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
     os.remove(pb / "pitboard" / "launch.py")                    # and no launcher copy is "never makes a copy": no line
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
-    shut = [] if NO_POSIX_MODES else [("at mode 000", "PermissionError")]     # Windows gives a file no mode 000
+    # A file that cannot be opened for reading: mode 000, and on Windows a deny of reading its data (deny_read).
+    shut = [("denied its reading", "PermissionError")]
     # Each world is chosen by its name, never by its error's name: on Windows a folder in a file's place is also
     # PermissionError (FOLDER_AS_FILE), and a world chosen by that word was the read-only mark, a file still read.
     shut.append(("a folder in its place", FOLDER_AS_FILE))
@@ -235,16 +247,16 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
                 (pb / rel).unlink()
                 (pb / rel).mkdir()
             before = w.snap()
-            if how == "at mode 000":
-                w.close(pb / rel)
+            if how == "denied its reading":
+                w.deny_read(pb / rel)
             stopped(w, faults, f"the home's {rel} {how}", left(rel, why), before)
     for rel in ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard"):
         for how, why in shut:
             pb = w.fresh(leave=OLD_LEAVE)
             before = w.snap()
             mine, aside = w.ver / rel, w.ver / (rel + ".aside")
-            if how == "at mode 000":
-                w.close(mine)
+            if how == "denied its reading":
+                w.deny_read(mine)
             else:
                 os.rename(mine, aside)
                 mine.mkdir()
@@ -252,7 +264,7 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
                 stopped(w, faults, f"this version's {rel} {how}", left(f"this version's {rel}", why), before)
             finally:
                 w.reopen()
-                if how != "at mode 000":
+                if how != "denied its reading":
                     mine.rmdir()
                     os.rename(aside, mine)
     pb = w.fresh()                                              # its control: one of this version's files is not there
