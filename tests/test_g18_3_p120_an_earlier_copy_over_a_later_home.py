@@ -34,7 +34,7 @@ SUMS = {                                              # a release's kept copy ne
     "0.1.3": "5234d5264d2f552e20c745a00ba3aba13bfce2b73ce11cce6827dd371d689083",
     "0.1.4": "a936969baa13b2ff5daf3c2393092a9eee041c570b83fde8451cfd0431a6c7c6",
     "0.1.5": "f7caa37a64e9b49b27eaa90197c79a7060efc88a328213e9fd0886e5c005b6cd",
-    "0.1.6": "dd71ae9e045b9cd3c9563c90bc0b0d0344b43d1ac1f4d4e2fedd8ff8e3d2175c",   # saved again from the final head
+    "0.1.6": "02329ade7a5290989a2c1fa99c9a1573e8841636b2dab9ba02cc8f9aeb2d2cd9",   # saved again from the final head
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.

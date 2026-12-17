@@ -406,7 +406,7 @@ def _elsewhere(ask_id, key, cfg):
         if k == key:
             continue
         try:
-            if not os.access(store.log_path(k), os.R_OK):
+            if not store.can_read(store.log_path(k)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
             st = store.peek_state(k, cfg)
             if any(a["ask"] == ask_id and a["status"] == "open" for a in st["asks"]):

@@ -185,10 +185,24 @@ def not_deleted_why(home):
             + ("after you make that folder readable by this user and look inside" if unread else "after you look inside"))
 
 
+def _opens(path):
+    """P313: whether a path can be read, by reading it (a folder by listing it), never by os.access: on Windows
+    os.access does not read an access list, so a path whose reading was denied passed as readable."""
+    try:
+        if os.path.isdir(path):
+            os.listdir(path)
+        else:
+            with open(path, "rb"):
+                pass
+        return True
+    except OSError:
+        return False
+
+
 def record_step(home):
     """P283: the one next step for a setup record that could not be read, fit to the cause: a home this user cannot
     open is made readable (nobody can move a file out of a folder they cannot open); else the file is moved out."""
-    if not os.access(home, os.R_OK | os.X_OK):
+    if not os.access(home, os.X_OK) or not _opens(home):      # P313: read by listing it, never by os.access alone
         return f"Make {_short(home)} readable by this user (do not delete anything in it)"
     return "Move that file out of Pit Board's home (do not delete it)"
 
@@ -1794,7 +1808,7 @@ def wrapper_stop(wpath, e):
     """P128: the words of a stop at a wrapper that is there and could not be read (`e` is the reader's Unread), and
     its one next step: (what the file holds, the step). In one place, so that every reader of the wrapper stops with
     the same words."""
-    if os.access(wpath, os.R_OK):                              # it opens: its line for the command is cut short
+    if _opens(wpath):                                          # it opens: its line for the command is cut short (P313)
         return (f"{e}, and it holds your own status line command",
                 "Move that file out of Pit Board's home (do not delete it: what is left of your command is in it)")
     return (f"{e}, and it holds your own status line command {IF_ONE}",

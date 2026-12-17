@@ -529,6 +529,17 @@ def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
         return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
+def can_read(path):
+    """P313: whether a file can be read, answered by opening it for reading, never by os.access: on Windows os.access
+    does not read an access list, so a lane's log whose reading was denied passed as read and the lane was answered
+    from its cache. False when it is not there, as os.access said, or when it could not be opened."""
+    try:
+        with open(path, "rb"):
+            return True
+    except OSError:
+        return False
+
+
 def peek_state(key, cfg=None):
     """P82: a lane's state read without a write and without its lock: the cache when it is fresh, else the log
     folded here. For a reader that looks into lanes that are not its own."""

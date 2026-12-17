@@ -237,7 +237,7 @@ def collect(cfg):
     names, asks, unread = cli.lane_names(), [], []
     for key in names:
         try:
-            if not os.access(store.log_path(key), os.R_OK):
+            if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
             asks += [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"]
         except Exception:  # noqa: BLE001 - named on the page, never left out in silence

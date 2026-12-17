@@ -972,7 +972,7 @@ def _list_every_lane(args):
     names, asks, unread = lane_names(), [], []
     for key in names:
         try:
-            if not os.access(store.log_path(key), os.R_OK):
+            if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
             asks += (list(store.all_asks(key).values()) if args.all
                      else [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"])
@@ -1780,7 +1780,7 @@ def _unread_lines(home):
         except store.Unread as e:
             lines.append(str(e))
             keys = []
-        n = sum(1 for k in keys if not os.access(store.log_path(k), os.R_OK))
+        n = sum(1 for k in keys if not store.can_read(store.log_path(k)))          # P313
         if n:
             lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
                          f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
