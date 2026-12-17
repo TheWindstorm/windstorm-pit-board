@@ -3980,7 +3980,8 @@
    "seen": "Seen 2026-12-17 on Windows (GitHub's Windows Server 2025 runner, Python 3.13 and 3.9), steered: the suite's own test of P82 denied reading a lane's log by an access-list entry. \"no A4\" typed in gamma's session printed 'An open A4 waits in: \"Beta\" (key beta).' for beta, whose log could not be read. Pit Board asked os.access whether the log could be read; on Windows os.access does not read an access list, so the lane passed as read and was answered from its cache. The same guard stood before the list of every lane (pitboard list --all-lanes), the page and version's count of lanes not read, and chose two steps by whether a path could be read (the setup record's, P283, and the wrapper's, P128). A lane not read was taken as read, and the person cannot tell which. Kind: FALSE.",
    "promise": "Whether a lane's log, Pit Board's home or the wrapper can be read is answered by reading it (a file by opening it, a folder by listing it), never by os.access alone. A lane whose log could not be opened is never answered from its cache: the line for an ok or a no, the list of every lane, the page and version each name it as not read. The step for a setup record or a wrapper that could not be read is chosen by that read. Tests: with the log, the home and the wrapper unreadable (mode 000; on Windows a deny on reading their data), and with os.access made to say yes as Windows' does, every road says not read; seen red first on the code before this change.",
    "test": "test_G7_2_P313_a_lane_whose_log_cannot_be_opened_is_never_answered_from_its_cache",
-   "proven": ""
+   "proven": "",
+   "issue": 470
   }
  ],
  "declined": [
