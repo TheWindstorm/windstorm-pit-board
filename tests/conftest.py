@@ -40,6 +40,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import warnings
 
 import pytest
 
@@ -111,6 +112,25 @@ def _short_root():
     return os.path.realpath("/tmp")
 
 
+# A standard Windows user (a lab seat, a person's own account) may not make links: os.symlink raises WinError 1314
+# (the privilege to make them is not held). GitHub's runner account holds it, so CI never meets this. The suite's
+# own stand-ins are copied where they cannot be linked (a copy is found on PATH as a link is), and a test that itself
+# needs a real link makes it with make_link below, which skips that test by name, never passes it on a copy. A 1314
+# from Pit Board's own code is never turned into a skip. Run it as CI does, with no --basetemp: a base under the account's home folder
+# is read by the guard that keeps tests out of the account's own home as that home, and every test there fails by it.
+_NO_LINKS = 1314
+
+
+def _link_or_copy(src, dst):
+    """The suite's own stand-in at dst: a link to src, or a copy of it where this account may not make links."""
+    try:
+        os.symlink(src, dst)
+    except OSError as e:
+        if getattr(e, "winerror", None) != _NO_LINKS:
+            raise
+        shutil.copy2(src, dst)
+
+
 _SYSTEM = ("claude", "tmux", "crontab", "systemctl", "loginctl", "launchctl")
 _STUBS = os.path.join(_SESSION_TMP, "stubs")
 os.makedirs(_STUBS)
@@ -135,19 +155,21 @@ for _d in ("/usr/bin", "/bin"):
         _r = os.path.realpath(os.path.join(_d, _n))
         if (_n not in _SYSTEM and _r not in _REAL_SYSTEM and os.path.basename(_r) not in _SYSTEM
                 and not os.path.lexists(os.path.join(_SYSBIN, _n))):
-            os.symlink(os.path.join(_d, _n), os.path.join(_SYSBIN, _n))
+            _link_or_copy(os.path.join(_d, _n), os.path.join(_SYSBIN, _n))
 _NOCLAUDE = os.path.join(_SESSION_TMP, "stubs-no-claude")
 os.makedirs(_NOCLAUDE)
 for _n in _SYSTEM[1:]:
-    try:
-        os.symlink(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
-    except OSError:
-        # A standard Windows account may make no link (no Developer Mode, no SeCreateSymbolicLinkPrivilege: WinError
-        # 1314, a stock Windows 10 seat, 2026-12-15): a copy of the stand-in is the same stand-in.
-        if os.name != "nt":
-            raise
-        shutil.copy2(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
+    _link_or_copy(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# A line the README hands for Linux and macOS starts python3, and tests run it in Git Bash on Windows too. GitHub's
+# runner lays a python3.exe beside python.exe; a Python from python.org or NuGet has none. There, with_python() also
+# hands this run's own python3: a sh script (Git Bash runs it by its first line) that starts the running Python.
+_PY3 = None
+if os.name == "nt" and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "python3.exe")):
+    _PY3 = os.path.join(_SESSION_TMP, "python3-of-this-run")
+    os.makedirs(_PY3)
+    with open(os.path.join(_PY3, "python3"), "w", newline="\n") as _f:
+        _f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/"))
 # A link a test makes for its own world is made here. A Windows account with no right to make a link (no Developer
 # Mode, not an administrator: WinError 1314, an ordinary person's Windows, seen on a stock Windows 10 seat 2026-12-15)
 # cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
@@ -167,10 +189,435 @@ def make_link(to, at, target_is_directory=False):
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # The sh wrapper (statusline.sh) and its setting are written on Linux and macOS only: on Windows setup writes
-# statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
-# run there (the Windows leg, 2026-12-06).
-SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+# statusline.py and statusline.cmd beside it, and the one-line setting names statusline.cmd; P191's tests hold them.
+# A case that opens or runs the sh wrapper is not run there (the Windows leg, 2026-12-06).
+SH_WRAPPER_ONLY = ("the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py and "
+                   "statusline.cmd, and the setting names statusline.cmd (P191)")
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
+# On Windows an account is its SID, not a POSIX number, and setup does not read an owner there yet (P268, due 0.1.7).
+# A test that reads an owner or a group by its POSIX number (os.getuid, pwd, grp) is not run there, by name.
+OWNER_BY_NUMBER_ONLY = "an owner is read by its POSIX number on Linux and macOS only; on Windows, by its SID (P268)"
+NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows gives a file or folder no POSIX mode: what keeps Pit Board's own home and files the account's own there is
+# their access list, and Pit Board reads none yet (P267, due 0.1.7). A test that checks only Pit Board's own modes, and
+# the sibling named ..._mode that holds a test's mode checks, is not run there, by name: never by a condition inside it.
+OWN_MODES_BY_POSIX_ONLY = ("Pit Board's own modes are POSIX modes, on Linux and macOS only; on Windows its home and "
+                           "files are the account's own by their access list, which Pit Board does not read yet (P267)")
+NOT_ON_WINDOWS_MODE = pytest.mark.skipif(sys.platform == "win32", reason=OWN_MODES_BY_POSIX_ONLY)
+# Windows gives a file or folder no POSIX mode: os.chmod there only sets or clears the read-only mark, so a read a
+# test makes fail by a mode (000 on a file) cannot be made there; the read succeeds. The failure Windows has for a
+# file is a folder where the file should be, and opening a folder as a file there is PermissionError (Errno 13),
+# where Linux and macOS say IsADirectoryError (seen on a Windows 11 seat, 2026-12-13).
+NO_POSIX_MODES = sys.platform == "win32"
+FOLDER_AS_FILE = "PermissionError" if sys.platform == "win32" else "IsADirectoryError"
+
+
+BACKUP_PRIVILEGES = ("SeBackupPrivilege", "SeRestorePrivilege")
+
+
+def _token_api():
+    """advapi32 and kernel32 by ctypes, typed for a 64-bit handle (Windows only)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class LUID(ctypes.Structure):
+        _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+    class LUID_AND_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Luid", LUID), ("Attributes", wintypes.DWORD)]
+
+    class ONE_PRIVILEGE(ctypes.Structure):
+        _fields_ = [("PrivilegeCount", wintypes.DWORD), ("Privileges", LUID_AND_ATTRIBUTES * 1)]
+
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(LUID)]
+    adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                        ctypes.POINTER(wintypes.DWORD)]
+    adv.AdjustTokenPrivileges.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.c_void_p, wintypes.DWORD,
+                                          ctypes.c_void_p, ctypes.c_void_p]
+    return ctypes, wintypes, adv, k32, LUID, LUID_AND_ATTRIBUTES, ONE_PRIVILEGE
+
+
+def _own_token(access):
+    ctypes, wintypes, adv, k32 = _token_api()[:4]
+    h = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), access, ctypes.byref(h)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return h
+
+
+def _luid(name):
+    ctypes, _, adv, _, LUID = _token_api()[:5]
+    luid = LUID()
+    if not adv.LookupPrivilegeValueW(None, name, ctypes.byref(luid)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return luid.LowPart, luid.HighPart
+
+
+def token_privileges(names=BACKUP_PRIVILEGES):
+    """This process's own token, read in this process (GetTokenInformation, TokenPrivileges): for each name True
+    (present and enabled), False (present, disabled) or None (not in the token). OSError when it cannot be read."""
+    ctypes, wintypes, adv, k32, _, LUID_AND_ATTRIBUTES, _ = _token_api()
+    h = _own_token(0x0008)                                # TOKEN_QUERY
+    try:
+        need = wintypes.DWORD()
+        adv.GetTokenInformation(h, 3, None, 0, ctypes.byref(need))       # 3: TokenPrivileges; the size first
+        buf = ctypes.create_string_buffer(need.value)
+        if not adv.GetTokenInformation(h, 3, buf, need, ctypes.byref(need)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        count = ctypes.cast(buf, ctypes.POINTER(wintypes.DWORD))[0]
+        rows = ctypes.cast(ctypes.addressof(buf) + ctypes.sizeof(wintypes.DWORD), ctypes.POINTER(LUID_AND_ATTRIBUTES))
+        held = {(rows[i].Luid.LowPart, rows[i].Luid.HighPart): bool(rows[i].Attributes & 0x2)   # SE_PRIVILEGE_ENABLED
+                for i in range(count)}
+    finally:
+        k32.CloseHandle(h)
+    return {name: held.get(_luid(name)) for name in names}
+
+
+def set_token_privilege(name, enabled):
+    """One privilege of this process's own token turned on or off (AdjustTokenPrivileges). OSError when the call
+    fails, and when it returns true but did not assign it (ERROR_NOT_ALL_ASSIGNED, 1300)."""
+    ctypes, _, adv, k32, LUID, LUID_AND_ATTRIBUTES, ONE_PRIVILEGE = _token_api()
+    lo, hi = _luid(name)
+    one = ONE_PRIVILEGE(1, (LUID_AND_ATTRIBUTES * 1)(LUID_AND_ATTRIBUTES(LUID(lo, hi), 0x2 if enabled else 0)))
+    h = _own_token(0x0020 | 0x0008)                       # TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY
+    try:
+        ctypes.set_last_error(0)
+        ok = adv.AdjustTokenPrivileges(h, False, ctypes.byref(one), 0, None, None)
+        err = ctypes.get_last_error()
+    finally:
+        k32.CloseHandle(h)
+    if not ok:
+        raise ctypes.WinError(err)
+    if err == 1300:
+        raise OSError(f"{name}: AdjustTokenPrivileges did not assign it (ERROR_NOT_ALL_ASSIGNED)")
+
+
+class WinWorld:
+    """Windows' own failures of a read, for the worlds a test makes on Linux and macOS by chmod (measured on a Windows 11
+    seat, 2026-12-13). Each is an access-list entry that denies the running account (as whoami names it) one right, on a
+    path under this test's own temp folder, or a handle held open. Each world is proven before it counts: a world not
+    made fails the test. Each is taken back when the test ends, or at reopen(), and read again after: a take-back that
+    fails is an error naming the path. Choose by the call the product makes (a listing, open, stat, remove)."""
+
+    def __init__(self, top):
+        self.top = os.path.realpath(top)
+        self.who = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
+        self.back = []                                    # what to undo, the last made first
+        self.backup_was = None                            # the backup privileges as read before without_backup
+        self.before = {}                                  # each denied path's access list before its first deny
+
+    def _path(self, path):
+        path = os.path.realpath(os.fspath(path))
+        if os.path.commonpath([self.top, path]) != self.top:
+            raise ValueError(f"a Windows world is made only under this test's temp folder, not at {path}")
+        return path
+
+    def _icacls(self, path, *args):
+        """icacls by its argument list: (exit code, its last words)."""
+        r = subprocess.run(["icacls", path, *args], capture_output=True, text=True)
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    def _deny(self, path, right):
+        self.before.setdefault(path, self._icacls(path)[1])
+        code, said = self._icacls(path, "/deny", f"{self.who}:({right})")
+        if code != 0:
+            pytest.fail(f"icacls /deny {right} on {path}: exit {code}: {said}")
+
+    def _take_back(self, paths, again):
+        """Each path's deny removed, in the order given, each tried even when one before it failed; then `again`."""
+        bad = []
+        for path in paths:
+            code, said = self._icacls(path, "/remove:d", self.who)
+            if code != 0:
+                bad.append(f"{path}: exit {code}: {said}")
+        if bad:
+            raise AssertionError("a deny could not be taken back (the seat is wiped before its next use): " + "; ".join(bad))
+        again()
+
+    @staticmethod
+    def _probe(folder, kind):
+        """One try at making a file ("xb") or a folder in `folder`: "refused" (PermissionError), "made" (and removed
+        again, read gone), or "could not be tried (...)" for any other error, which deletes nothing."""
+        probe = os.path.join(folder, "pb-world-probe" + (".tmp" if kind == "file" else ".d"))
+        try:
+            if kind == "file":
+                open(probe, "xb").close()
+            else:
+                os.mkdir(probe)
+        except PermissionError:
+            return "refused"
+        except OSError as e:
+            return f"could not be tried ({type(e).__name__}: {e}); nothing deleted"
+        try:
+            os.remove(probe) if kind == "file" else os.rmdir(probe)
+        except OSError as e:
+            return f"made, and not removed ({type(e).__name__}: {e})"
+        return "made" if not os.path.lexists(probe) else "made, and still there after its removal"
+
+    @staticmethod
+    def _refused(probe):
+        try:
+            probe()
+        except PermissionError:
+            return True
+        return False
+
+    def _made(self, what, path, probe):
+        if not self._refused(probe):
+            pytest.fail(f"world not made: {what} at {path}\n" + self._read_of(path))
+
+    def _read_of(self, path):
+        """What a world not made is read with, said in its failure so that the machine's own answer is in its log: the
+        access list of the path and of its folder, before the deny and now; the drive and its file system; and the
+        account's privileges with their state (whoami /priv names no account)."""
+        lines = []
+        for p in (path, os.path.dirname(path)):
+            if p in self.before:
+                lines.append(f"icacls before the deny: {self.before[p]}")
+            lines.append(f"icacls now: {self._icacls(p)[1]}")
+        drive = os.path.splitdrive(path)[0]
+        try:
+            import ctypes
+            fs = ctypes.create_unicode_buffer(64)
+            ok = ctypes.windll.kernel32.GetVolumeInformationW(drive + "\\", None, 0, None, None, None, fs, 64)
+            lines.append(f"drive {drive}: file system {fs.value if ok else 'not read'}")
+        except Exception as e:  # noqa: BLE001 - the read is said whatever part of it fails
+            lines.append(f"drive {drive}: file system not read ({type(e).__name__})")
+        try:
+            lines.append(f"this process's token, read in it: {token_privileges()}")
+        except OSError as e:
+            lines.append(f"this process's token could not be read ({e})")
+        r = subprocess.run(["whoami", "/priv"], capture_output=True, text=True)
+        lines.append(f"whoami /priv (exit {r.returncode}):\n{(r.stdout + r.stderr).strip()}")
+        return "\n".join(lines)
+
+    def without_backup(self):
+        """While this test's worlds stand, SeBackupPrivilege and SeRestorePrivilege are off in this process's own
+        token, where a read in this process finds one enabled; elsewhere nothing changes. Nothing else is touched: no
+        other privilege, no account, nothing machine-wide.
+        Why: an open with backup semantics passes any access list while the backup privilege is enabled, and os.lstat
+        and a folder's listing open that way (read on GitHub's Windows runner, 2026-12-13: both enabled there, the
+        deny entries in place, and the world not made). An elevated administrator's token has these privileges
+        present but disabled by default, and a UAC-filtered or standard token has none (a Windows 11 seat's standard
+        account, the same day: none, and every world made). With them off, the runner has what a person's own account
+        has. The worlds themselves are the same either way.
+        Each change is read back in this process; a state that cannot be read is a world not made. The take-back
+        sets each privilege to the state it was read to have before, and reads it again; a privilege that cannot be
+        put back stops this process's run (every later test in it would be suspect)."""
+        if self.backup_was is not None:
+            return                                        # already off for this test
+        try:
+            was = token_privileges()
+        except OSError as e:
+            pytest.fail(f"world not made: this process's privileges could not be read ({e})")
+        on = [name for name, state in was.items() if state]
+        if not on:
+            return
+        self.backup_was = was
+        self.back.append(self._backup_back)               # taken back last: after the worlds made under it
+        for name in on:
+            try:
+                set_token_privilege(name, False)
+            except OSError as e:
+                pytest.fail(f"world not made: {name} could not be turned off in this process ({e})")
+        try:
+            now = token_privileges()
+        except OSError as e:
+            pytest.fail(f"world not made: this process's privileges could not be read again ({e})")
+        if any(now[name] for name in on):
+            pytest.fail(f"world not made: the backup privileges are still on in this process: {now}")
+
+    def _backup_back(self):
+        was, self.backup_was = self.backup_was, None
+        bad = []
+        for name, state in was.items():
+            if state is not None:
+                try:
+                    set_token_privilege(name, state)
+                except OSError as e:
+                    bad.append(f"{name}: {e}")
+        try:
+            now = token_privileges()
+            bad += [f"{name}: {now[name]} now, {was[name]} before" for name in was if now[name] != was[name]]
+        except OSError as e:
+            bad.append(f"the token could not be read again ({e})")
+        if bad:
+            pytest.exit("a privilege of this process could not be put back as it was; every later test in this "
+                        "process is suspect: " + "; ".join(bad), returncode=3)
+
+    def shut_folder(self, path):
+        """POSIX: a folder with no read bit (chmod 300, or 000 where only its listing is read). Windows: a deny of RD
+        (list folder) on it. It stops os.listdir and os.scandir there, and nothing else: Windows lets every account
+        pass through a folder, so a file in it is still read by name (for that, shut_file or hide_file). Made
+        without_backup: a listing passes any access list while the backup privilege is on."""
+        path = self._path(path)
+        self.without_backup()
+        self._deny(path, "RD")
+        self.back.append(lambda: self._take_back([path], lambda: os.listdir(path)))
+        self._made("a folder that cannot be listed", path, lambda: os.listdir(path))
+
+    def shut_file(self, path):
+        """POSIX: a file at mode 000, or a file in a folder at 000 or 600, read by open(). Windows: a deny of RD (read
+        data) on the file. It stops open() for reading; stat and lstat still answer. Never R: R holds READ_CONTROL,
+        and the account could not take that entry back (seen)."""
+        path = self._path(path)
+        self._deny(path, "RD")
+        self.back.append(lambda: self._take_back([path], lambda: open(path, "rb").close()))
+        self._made("a file that cannot be opened", path, lambda: open(path, "rb").close())
+
+    def hide_file(self, path):
+        """POSIX: a file in a folder at mode 000 or 600, looked at by name (os.stat, os.lstat). Windows: a deny of RA
+        (read attributes) on the file and of RD on its folder; stat and lstat raise PermissionError, exists() says
+        False. One take-back: the folder first, then the file (the other order is refused while the folder denies).
+        Made without_backup: os.lstat opens with backup semantics, which pass any access list while that is on."""
+        path = self._path(path)
+        folder = os.path.dirname(path)
+        self.without_backup()
+        self._deny(path, "RA")
+        self.back.append(lambda: self._take_back([path], lambda: os.lstat(path)))
+        self._deny(folder, "RD")
+        self.back[-1] = lambda: self._take_back([folder, path], lambda: os.lstat(path))
+        self._made("a file that cannot be looked at", path, lambda: os.lstat(path))
+
+    def deny_create(self, path):
+        """POSIX: a folder at mode 555, whose files are read and written but where nothing new is made. Windows: a deny
+        of WD (create files) and AD (create folders) on it. It stops making a file in it (open: Errno 13) and a folder
+        (mkdir, makedirs: WinError 5), and a rename in place there, as 555 does; a listing, a read and a write of a file
+        already there still work, and os.access(path, W_OK) still says True (seen on a Windows 11 seat, 2026-12-13).
+        Made without_backup. Both are tried twice, before and after it, and the four reads are said (a warning, also when
+        the world is made): it counts only when the file and the folder are both refused after. A probe that was made
+        is removed and read gone; one that could not be tried deletes nothing and says so."""
+        path = self._path(path)
+        self._deny(path, "WD,AD")
+
+        def made_again():                                 # after the take-back: a file and a folder are made again
+            got = {kind: self._probe(path, kind) for kind in ("file", "folder")}
+            if got != {"file": "made", "folder": "made"}:
+                raise AssertionError(f"after the take-back at {path}: {got}")
+        self.back.append(lambda: self._take_back([path], made_again))
+        mine = len(self.back) - 1
+        reads = {f"{kind} {when}": None for when in ("before", "after") for kind in ("file", "folder")}
+        for kind in ("file", "folder"):
+            reads[f"{kind} before"] = self._probe(path, kind)
+        self.without_backup()
+        if len(self.back) > mine + 1:                     # the privileges' take-back comes after this deny's
+            self.back.append(self.back.pop(mine))
+        for kind in ("file", "folder"):
+            reads[f"{kind} after"] = self._probe(path, kind)
+        said = "; ".join(f"{k}: {v}" for k, v in reads.items())
+        warnings.warn(f"deny_create at {path}: {said}")
+        if not (reads["file after"] == "refused" and reads["folder after"] == "refused"):
+            pytest.fail(f"world not made: a folder where nothing new can be made at {path}\n{said}\n" + self._read_of(path))
+
+    def hold_open(self, path):
+        """POSIX: a file in a folder at mode 500, seen and read but not removed. Windows: the file held open as
+        Python's open() holds it, with no sharing of delete. It stops os.remove and os.rename of it (WinError 32); a
+        second open still reads it. The handle is closed in a finally, and then the file must move again."""
+        path = self._path(path)
+        h = open(path, "rb")
+
+        def moved():
+            os.rename(path, path + ".aside")
+            os.rename(path + ".aside", path)
+
+        def let_go():
+            try:
+                h.close()
+            finally:
+                moved()                                   # an OSError here: the file still cannot be moved
+        self.back.append(let_go)
+        self._made("a file held open that can still be moved", path, moved)
+
+    def reopen(self):
+        """Take every world back now, the last made first, and read each path again; each is tried even when one
+        before it failed, and the failures are raised together at the end."""
+        errors = []
+        while self.back:
+            try:
+                self.back.pop()()
+            except pytest.exit.Exception:                 # a privilege not put back: this process's run stops
+                raise
+            except Exception as e:  # noqa: BLE001 - every take-back is tried; each failure is named below
+                errors.append(f"{type(e).__name__}: {e}")
+        if errors:
+            raise AssertionError("taking a Windows world back failed: " + " | ".join(errors))
+
+
+def win_world_in(request, top):
+    """A WinWorld under `top`, a temp folder this test made its own (its tmp_path, or a short folder a fixture made
+    for it); Windows only. Whatever happens, every world is taken back at the test's end."""
+    if sys.platform != "win32":
+        pytest.fail("win_world makes Windows' own failures; on Linux and macOS a test shuts a path by chmod")
+    w = WinWorld(str(top))
+    request.addfinalizer(w.reopen)
+    return w
+
+
+@pytest.fixture
+def win_world(request, tmp_path):
+    """A WinWorld for this test's tmp_path (Windows only); every world is taken back at the test's end."""
+    return win_world_in(request, tmp_path)
+
+
+@pytest.fixture
+def win(request):
+    """This test's WinWorld on Windows; None on Linux and macOS, where a test shuts a path by chmod."""
+    return request.getfixturevalue("win_world") if NO_POSIX_MODES else None
+
+
+def after_install(monkeypatch, then):
+    """`then()` once `setup --folder`'s run of Claude Code's install (a test's stand-in) has returned. For Windows,
+    where a stand-in cannot make the world a test's WinWorld makes (on Linux and macOS it changes a mode itself)."""
+    from pitboard import folder
+    real = folder._claude
+
+    def claude(args, where, run=None):
+        got = real(args, where, run)
+        if args[1:2] == ["install"]:
+            then()
+        return got
+    monkeypatch.setattr(folder, "_claude", claude)
+# Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
+# that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
+C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"
+
+
+def c0_cases(names):
+    return [pytest.param(n, marks=pytest.mark.skipif(sys.platform == "win32" and n.startswith("C0"), reason=C0_IN_A_NAME))
+            for n in names]
+
+
+def _zone_list():
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("America/New_York")
+        return True
+    except Exception:                                      # no zoneinfo, or no tzdata under it
+        return False
+
+
+# The Windows legs' Python was seen with no time zone list (no tzdata, run 48986988541), and CI does not add one.
+# There a zone named by TZ, PITBOARD_TZ or display_tz is not read: times are shown in Windows' own zone and the board says the name was not
+# read (P185). A test of how a named zone is shown is not run where this Python has no list, by name; P185's own tests
+# are the Windows road. A test that does not read times names its zone only where it is read (display_zone).
+ZONE_LIST = _zone_list()
+NO_ZONE_LIST = ("this Python has no time zone list (no tzdata), as seen on the Windows legs' Python (run 48986988541): "
+                "a zone named here is not read and times are shown in Windows' own zone (P185)")
+NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
+
+
+def display_zone(monkeypatch, name="America/New_York"):
+    """PITBOARD_TZ for a test that does not read times: the zone named where this Python reads it; else none, so the
+    board shows the machine's own zone and says nothing of a zone not read (P185)."""
+    if ZONE_LIST:
+        monkeypatch.setenv("PITBOARD_TZ", name)
+    else:
+        monkeypatch.delenv("PITBOARD_TZ", raising=False)
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
@@ -285,6 +732,17 @@ def before_windows_lines(text):
     return "\n".join(lines[:at]) + ("\n" if text.endswith("\n") else "")
 
 
+_TILDE_BACK = re.compile(r"(?<![\w\\~.:-])~\\[^\s'\"()<>,;]*")
+
+
+def slashed(text):
+    """SEP: a line as Pit Board printed it, read in one form on every system: each path token that begins with "~\\"
+    (Windows' form, P189) is spelled with "/", and nothing else turns. The reverse of native(), for a check that picks
+    lines out of what was printed: a filter written in "/" alone picks nothing on Windows, and a check that nothing of
+    a kind is there then passes there unseen."""
+    return _TILDE_BACK.sub(lambda m: m.group(0).replace("\\", "/"), text)
+
+
 def claude_code_shell(today):
     """The shell a test takes a printed line in, the way Claude Code runs it: on Windows, Git Bash found as Claude Code
     finds it (winline.git_bash; a bare "bash" there can be WSL's launcher, and there is no /bin/sh), and an assert
@@ -305,8 +763,32 @@ def with_python(env):
     if os.name != "nt":
         return env
     env = dict(os.environ if env is None else env)
-    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable) + (
+        os.pathsep + _PY3 if _PY3 else "")
     return env
+
+
+def as_agent(argv, env=None):
+    """(argv, env) for Pit Board's sh launcher (bin/pitboard, or a home's copy of it) run the way an agent runs it:
+    on Linux and macOS as a program, as before; on Windows, where Windows itself starts no #!/bin/sh file, by the Git
+    Bash Claude Code's Bash tool runs in (claude_code_shell), with the running Python on the PATH. Both SKILL.md files
+    hand an agent ~/.pitboard/bin/pitboard on every system. `env` None is this process's own environment."""
+    argv = [os.fspath(a) for a in argv]
+    if os.name != "nt":
+        return argv, env
+    return [claude_code_shell(None)] + argv, with_python(env)
+
+
+def as_person(home, args, env=None):
+    """(argv, env) for a home's own command as a person types it at a terminal of their own: on Linux and macOS the
+    home's sh launcher, <home>/bin/pitboard, as before; on Windows, where no shell of a person's runs that file, the
+    README's Windows line: Python on the home's own launch.py with PYTHON_MANAGER_AUTOMATIC_INSTALL set to 0 (the
+    running Python by its path, so the line never leans on which python the PATH finds first)."""
+    home, args = os.fspath(home), [os.fspath(a) for a in args]
+    if os.name != "nt":
+        return [os.path.join(home, "bin", "pitboard")] + args, env
+    env = dict(os.environ if env is None else env, PYTHON_MANAGER_AUTOMATIC_INSTALL="0")
+    return [sys.executable, "-I", os.path.join(home, "pitboard", "launch.py")] + args, env
 
 
 def stand_in_claude(folder, text):

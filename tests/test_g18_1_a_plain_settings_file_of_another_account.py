@@ -8,6 +8,7 @@ answers another account for that one file."""
 import json
 import os
 
+from conftest import NOT_ON_WINDOWS_OWNER
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, MINE, run, world  # noqa: F401  the same homes
 from pitboard import leave as L
 
@@ -22,6 +23,12 @@ def names(root):
     return sorted(os.path.relpath(os.path.join(d, n), str(root)) for d, ds, fs in os.walk(str(root)) for n in ds + fs)
 
 
+# On Windows setup reads no owner yet (P268); the stand-in answers another account's POSIX number (os.geteuid() + 1).
+WINDOWS_ACL_NOTE = ("Pit Board reads none and sets none, so it does not say whether another account can write "
+                    "here.")      # setup's designed note on Windows, read flat (the CLI wraps it at short lines)
+
+
+@NOT_ON_WINDOWS_OWNER
 def test_G18_1_setup_for_the_account_stops_at_a_plain_settings_file_of_another_account(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
@@ -52,6 +59,7 @@ def test_G18_1_setup_for_one_folder_stops_at_a_plain_settings_file_of_another_ac
     assert names(world) == before and ls.read_text() == LOCAL
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G18_3_uninstall_leaves_a_settings_file_that_is_now_another_accounts_as_it_is(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
@@ -70,5 +78,10 @@ def test_G18_1_a_plain_settings_file_of_ones_own_goes_on_as_before(world):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 0 and "another account" not in said, said
+    rest = said
+    if os.name == "nt":       # the designed note is there once, word for word; no other line names another account
+        flat = " ".join(said.split())
+        assert flat.count(WINDOWS_ACL_NOTE) == 1, said
+        rest = flat.replace(WINDOWS_ACL_NOTE, "")
+    assert code == 0 and "another account" not in rest, said
     assert json.loads(settings.read_text())["model"] == "x"

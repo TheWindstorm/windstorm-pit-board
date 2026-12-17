@@ -8,6 +8,7 @@ import shlex
 
 import pytest
 
+from conftest import after_install
 from pitboard import folder as F
 from test_g21_4_p23_the_folder_installers_reads import MINE, NOT_ROOT, ls_of, rec_of, run, world  # noqa: F401
 from test_g6_3_p20_one_block import block_faults
@@ -44,14 +45,18 @@ def test_G6_3_P20_setup_for_one_folder_with_two_sessions_in_it_ends_with_one_blo
 
 @NOT_ROOT
 @pytest.mark.parametrize("ends", [0, 1])
-def test_G6_3_P20_a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block(world, monkeypatch, ends):
+def test_G6_3_P20_a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block(world, monkeypatch, win, ends):
+    """The stand-in shuts the folder's settings file once its install has run (mode 000); on Windows, which gives a
+    file no mode, the test does, by a deny of reading its data, when the install returns (WinWorld.shut_file)."""
     home, lane, close = world
     a = lane("a", MINE)
     monkeypatch.setenv("P23_STAND_IN", f"shut{ends}")
+    if win is not None:
+        after_install(monkeypatch, lambda: win.shut_file(ls_of(a)))
     code, said = run("setup", "--folder", str(a), "--apply")
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(said)
     line = step_line(said)
-    os.chmod(ls_of(a), 0o600)                                 # the step: what stops the file being read, put right
+    os.chmod(ls_of(a), 0o600) if win is None else win.reopen()     # the step: what stops the file being read, put right
     monkeypatch.delenv("P23_STAND_IN")
     words = [os.path.expanduser(w) for w in shlex.split(line)] if line else []    # as a shell reads it
     code, again = run(*words[1:]) if words else (None, "no line to type")      # then the line, as printed

@@ -18,7 +18,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
+from conftest import FOLDER_AS_FILE, IS_ROOT, NO_CLAUDE_PATH, NO_POSIX_MODES, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
 from scratch import scratch_env
 from claude_list import LIST, found_only
 import winform as W
@@ -27,7 +27,6 @@ from pitboard import cli, leave as L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"          # the person's own layout: byte for byte means this
-NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file with mode 000")
 
 
 class Tty(io.StringIO):
@@ -234,24 +233,38 @@ def _broken_wrapper_line(home, pb, st):
 
 
 def _unreadable_lane_log(home, pb, st):
-    os.chmod(pb / "lanes" / "api.jsonl", 0)
+    return [pb / "lanes" / "api.jsonl"]                 # shut after the settings' bytes are read: see the test
 
 
 def _unreadable_settings(home, pb, st):
     st.write_text(json.dumps(dict(json.loads(st.read_text()), theme="dark")))
-    os.chmod(st, 0)
+    return [st]
 
 
-@NOT_ROOT
+def _lane_log_a_folder(home, pb, st):
+    (pb / "lanes" / "api.jsonl").unlink()
+    (pb / "lanes" / "api.jsonl").mkdir()
+
+
+def _settings_a_folder(home, pb, st):
+    st.unlink()
+    st.mkdir()
+
+
 @pytest.mark.parametrize("breaks", [_broken_settings, _broken_registry, _broken_record, _broken_wrapper_line,
-                                    _unreadable_lane_log, _unreadable_settings])
-def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
+                                    _unreadable_lane_log, _unreadable_settings, _lane_log_a_folder, _settings_a_folder])
+def test_G18_3_could_not_be_read_deletes_nothing(world, breaks, request):
+    """A path `breaks` returns is shut: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a deny
+    of reading its data (conftest WinWorld.shut_file: the product opens it). A folder in a file's place is a world on
+    every system."""
     home, pb, st = world
-    breaks(home, pb, st)
-    mode = os.stat(st).st_mode
-    os.chmod(st, 0o600)
-    settings_before = st.read_bytes()
-    os.chmod(st, mode)
+    shut = breaks(home, pb, st) or []
+    if shut and IS_ROOT:
+        pytest.skip("root reads a file with mode 000")
+    settings_before = st.read_bytes() if st.is_file() else None
+    win = request.getfixturevalue("win_world") if shut and NO_POSIX_MODES else None
+    for path in shut:
+        win.shut_file(path) if win is not None else os.chmod(path, 0)
     plan_code, plan_out, _ = run()
     code, out, _ = run("--apply")
     assert plan_code == code == L.INCOMPLETE, out
@@ -259,10 +272,15 @@ def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
     assert (pb / "lanes" / "api.jsonl").exists() and (pb / "logs" / "pitboard.log").exists()
     assert any("could not be read" in r or "has no recorded command" in r or "is not a JSON object" in r
                for r in census(out)), out
+    if win is not None:
+        win.reopen()
+    else:
+        for path in shut:
+            os.chmod(path, 0o600)
     if breaks in (_broken_settings, _broken_wrapper_line, _unreadable_settings):
-        os.chmod(st, 0o600)
         assert st.read_bytes() == settings_before                        # never written when it could not be read
-    os.chmod(pb / "lanes" / "api.jsonl", 0o600)
+    if breaks is _settings_a_folder:
+        assert st.is_dir() and os.listdir(st) == []
 
 
 # ---------------------------------------------------------------- deleting what is kept
@@ -647,6 +665,7 @@ def _by_hand_lines():
 
 
 @pytest.mark.parametrize("own", ["echo mine", None])
+@NOT_ON_WINDOWS_SH       # a home from before 0.1.3 is the sh wrapper's; the README's by-hand line takes off its setting
 def test_G18_3_the_readmes_by_hand_lines_for_a_home_from_before_0_1_3(world, own):
     home, pb, st = world
     if own is None:                                         # no status line of the person's own before setup
@@ -770,19 +789,32 @@ def test_G18_3_the_census_claims_only_what_it_read(world):
     assert P30_FOLDER.replace(" (it marked it .orphaned_at)", "") in rows
 
 
-@NOT_ROOT
-def test_G18_3_an_unreadable_catalog_list_is_said_not_guessed(world):
+@pytest.mark.parametrize("how", ["no permission", "a folder in its place"])
+def test_G18_3_an_unreadable_catalog_list_is_said_not_guessed(world, how, request):
+    """No permission: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a deny of reading its data
+    (conftest WinWorld.shut_file: the product opens the list). A folder in its place: on every system."""
+    if how == "no permission" and IS_ROOT:
+        pytest.skip("root reads a file with mode 000")
     home, pb, st = world
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     ver, effect = _as_seen_on_2_1_331(home)
     known = home / ".claude" / "plugins" / "known_marketplaces.json"
-    os.chmod(known, 0)
+    why = "PermissionError"
+    if how == "a folder in its place":
+        known.unlink()
+        known.mkdir()
+        why = FOLDER_AS_FILE
+    elif NO_POSIX_MODES:
+        request.getfixturevalue("win_world").shut_file(known)     # taken back at the test's end
+    else:
+        os.chmod(known, 0)
     try:
         rows = census(run("--apply", effect=effect)[1])
     finally:
-        os.chmod(known, 0o600)
+        if how == "no permission" and not NO_POSIX_MODES:
+            os.chmod(known, 0o600)
     assert (native("  kept: the plugin catalog thewindstorm (~/.claude/plugins/known_marketplaces.json could not be read "
-            "(PermissionError), so Pit Board cannot say whether Claude Code still lists it)")) in rows
+            f"({why}), so Pit Board cannot say whether Claude Code still lists it)")) in rows
     assert P30_CATALOG not in rows
 
 
@@ -1333,7 +1365,7 @@ def test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_i
     left = sorted(os.listdir(pb))
     assert left == ["lanes", "lanes.json", "logs"]
     for text in (plan, out):
-        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith("in ~/.pitboard (yours)")]
+        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith(native("in ~/.pitboard (yours)"))]
         assert len(kept) == 1, census(text)
         for name in left:
             shown = name + "/" if (pb / name).is_dir() else name
@@ -1350,8 +1382,8 @@ def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_a
     (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "lane-started"}) + "\n")
     code, plan, _ = run()
     assert code == 0, plan
-    line = ("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
-            "(logs/) in ~/.pitboard (yours)")
+    line = native("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board "
+                  "did (logs/) in ~/.pitboard (yours)")
     assert line in census(plan)
     os.remove(pb / "lanes" / "api.jsonl")
     code, out, _ = run("--apply")

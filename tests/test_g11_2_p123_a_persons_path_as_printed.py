@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from conftest import native, stand_in_claude
+from conftest import c0_cases, native, stand_in_claude
 
 from pitboard import cli, contract
 from pitboard import folder as F
@@ -93,7 +93,7 @@ def user_scope(home):
         {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_another_config_folder_named_by_the_person_is_shown_with_the_mark(tmp_path, monkeypatch, name):
     c = ONE_OF_EACH[name]
     home, lane, _ = world(tmp_path, monkeypatch, c, "config")
@@ -112,7 +112,7 @@ def test_G11_2_P123_another_config_folder_named_by_the_person_is_shown_with_the_
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_the_claude_found_on_the_persons_path_is_shown_with_the_mark_and_run_as_found(tmp_path, monkeypatch,
                                                                                                   name):
     c = ONE_OF_EACH[name]
@@ -142,7 +142,7 @@ def test_G11_2_P123_the_rule_leave_py_writes_for_itself_is_contract_shown_for_ev
     assert leave._shown(every).count(MARK) == 63 + 1 and leave._shown(None) is None    # 63 turned, and the mark itself
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_the_persons_own_folder_is_shown_with_the_mark_by_setup_and_uninstall_for_it(tmp_path, monkeypatch,
                                                                                                  name):
     c = ONE_OF_EACH[name]
@@ -165,7 +165,7 @@ def test_G11_2_P123_the_persons_own_folder_is_shown_with_the_mark_by_setup_and_u
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_what_the_person_reads_at_their_own_terminal_before_a_change_shows_the_mark(tmp_path, monkeypatch,
                                                                                                 name):
     """P28's own eyes: setup and uninstall for the folder, at a terminal, print what they will do and wait for Enter."""

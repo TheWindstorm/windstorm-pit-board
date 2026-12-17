@@ -22,7 +22,7 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import FOLDER_AS_FILE, IS_ROOT, NO_POSIX_MODES
 
 from pitboard import __version__, cli, launch as L
 
@@ -35,7 +35,8 @@ BEFORE = "launcher copy from before-0.1.2; the next session start refreshes it"
 
 
 class World:
-    def __init__(self, tmp_path, monkeypatch):
+    def __init__(self, tmp_path, monkeypatch, win=None):
+        self.win = win                                  # on Windows, its own failures (conftest WinWorld) in chmod's place
         self.home, self.pb = tmp_path / "home", tmp_path / "pb"
         self.claude = self.home / ".claude"
         self.base = self.claude / "plugins" / "cache" / "mk" / L.PLUGIN
@@ -67,6 +68,8 @@ class World:
         os.chmod(path, mode)
 
     def reopen(self):
+        if self.win:
+            self.win.reopen()
         while self.shut:
             path, mode = self.shut.pop()
             try:
@@ -93,14 +96,15 @@ class World:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
-    w = World(tmp_path, monkeypatch)
+def world(tmp_path, monkeypatch, request):
+    w = World(tmp_path, monkeypatch, request.getfixturevalue("win_world") if NO_POSIX_MODES else None)
     yield w
     w.reopen()
 
 
 def unread_cases(w, path, good):
-    """One file, failed three ways: it cannot be opened, it holds bytes that are not UTF-8, a folder is in its place."""
+    """One file, failed three ways: it cannot be opened, it holds bytes that are not UTF-8, a folder is in its place.
+    On Windows a file cannot be given mode 000, so there it is failed the two other ways."""
     def mode_000():
         path.write_text(good)
         w.close(path)
@@ -110,8 +114,8 @@ def unread_cases(w, path, good):
 
     def a_folder():
         path.mkdir()
-    return (("at mode 000", mode_000, "PermissionError"), ("with bytes that are not UTF-8", not_utf8, "UnicodeDecodeError"),
-            ("a folder in its place", a_folder, "IsADirectoryError"))
+    ways = (("with bytes that are not UTF-8", not_utf8, "UnicodeDecodeError"), ("a folder in its place", a_folder, FOLDER_AS_FILE))
+    return ways if NO_POSIX_MODES else (("at mode 000", mode_000, "PermissionError"),) + ways
 
 
 def clear(w, path):
@@ -171,11 +175,17 @@ def test_G21_4_P23_a_pin_that_cannot_be_looked_at_is_never_said_to_be_released(w
     """Seen: update/ at mode 000: `self-update --unpin` ended exit 0 with a version line that names no pin; the pin
     was still there."""
     w, faults = world, []
-    for label, mode, word in (("update/ at mode 000", 0, "looked at"), ("update/ at mode 600", 0o600, "looked at"),
-                              ("update/ at mode 500 (the pin can be seen and not removed)", 0o500, "removed")):
+    if NO_POSIX_MODES:                  # Windows: the pin hidden from stat by name; the pin held open, so not removed
+        worlds = (("update/pin hidden (its read attributes and update/'s listing denied)", w.win.hide_file, "looked at"),
+                  ("update/pin held open (seen, and not removed)", w.win.hold_open, "removed"))
+    else:
+        worlds = tuple((label, lambda p, m=mode: w.close(p.parent, m), word) for label, mode, word in (
+            ("update/ at mode 000", 0, "looked at"), ("update/ at mode 600", 0o600, "looked at"),
+            ("update/ at mode 500 (the pin can be seen and not removed)", 0o500, "removed")))
+    for label, shut, word in worlds:
         w.reopen()
         w.pin.write_text(OLD + "\n")
-        w.close(w.update, mode)
+        shut(w.pin)
         code, out, err = w.run("self-update", "--unpin")
         now = w.pinned()
         if now != OLD + "\n":
@@ -202,14 +212,21 @@ def test_G21_4_P23_a_plugin_cache_that_cannot_be_read_is_never_no_runnable_versi
     """Seen: the cache's folder of versions at mode 300: "no runnable 0.0.9 in the plugin cache, so it is not
     pinned." of a version that is there."""
     w, faults = world, []
-    cases = (("the folder of versions at mode 300", w.base, 0o300, "Claude Code's plugin cache"),
-             ("the folder of versions at mode 000", w.base, 0, "Claude Code's plugin cache"),
-             ("the cache's own folder at mode 300", w.base.parent.parent, 0o300, "Claude Code's plugin cache"),
-             ("the version's own pitboard/ at mode 000", w.base / OLD / "pitboard", 0, f"Pit Board {OLD} in Claude Code's plugin cache"))
-    for label, path, mode, what in cases:
+    cli_py = w.base / OLD / "pitboard" / "cli.py"
+    if NO_POSIX_MODES:                  # Windows: the listings _cached makes, denied; the version's cli.py hidden from stat
+        cases = (("the folder of versions, its listing denied", w.base, w.win.shut_folder, "Claude Code's plugin cache"),
+                 ("the cache's own folder, its listing denied", w.base.parent.parent, w.win.shut_folder, "Claude Code's plugin cache"),
+                 ("the version's own pitboard/cli.py hidden", cli_py, w.win.hide_file, f"Pit Board {OLD} in Claude Code's plugin cache"))
+    else:
+        cases = tuple((label, path, lambda p, m=mode: w.close(p, m), what) for label, path, mode, what in (
+            ("the folder of versions at mode 300", w.base, 0o300, "Claude Code's plugin cache"),
+            ("the folder of versions at mode 000", w.base, 0, "Claude Code's plugin cache"),
+            ("the cache's own folder at mode 300", w.base.parent.parent, 0o300, "Claude Code's plugin cache"),
+            ("the version's own pitboard/ at mode 000", w.base / OLD / "pitboard", 0, f"Pit Board {OLD} in Claude Code's plugin cache")))
+    for label, path, shut, what in cases:
         w.reopen()
         clear(w, w.pin)
-        w.close(path, mode)
+        shut(path)
         code, out, err = w.run("self-update", "--pin", OLD)
         if w.pinned() is not None:
             faults.append(f"{label}: a pin was written")
@@ -225,7 +242,7 @@ def test_G21_4_P23_a_plugin_cache_that_cannot_be_read_is_never_no_runnable_versi
     w.reopen()
     other = w.claude / "plugins" / "cache" / "other"                    # a control: another marketplace's folder cannot be
     (other / L.PLUGIN).mkdir(parents=True)                              # listed; the version asked for is there and runs
-    w.close(other)
+    w.win.shut_folder(other) if NO_POSIX_MODES else w.close(other)
     code, out, err = w.run("self-update", "--pin", OLD)
     assert code == 0 and f"pinned {OLD}" in out and w.pinned() == OLD + "\n", (code, err)
     shutil.rmtree(other)
@@ -308,10 +325,13 @@ def test_G21_4_P23_version_never_says_no_installed_version_when_the_launcher_cop
     elif rows[-1] != "status line runs nothing: Claude Code's plugin list could not be read (JSONDecodeError)":
         faults.append(f"the plugin list cut short: the last row is {rows[-1]!r}")
     w.plugin_list.write_text(whole)
-    w.close(w.base / NEW / "pitboard")                                  # the newest version's folder cannot be looked into
+    if NO_POSIX_MODES:                                                  # Windows: the newest version's cli.py hidden from stat
+        w.win.hide_file(w.base / NEW / "pitboard" / "cli.py")
+    else:
+        w.close(w.base / NEW / "pitboard")                              # the newest version's folder cannot be looked into
     code, out, err, rows = version_row(w)
     if rows[-1] != f"status line runs nothing: Pit Board {NEW} in Claude Code's plugin cache could not be read":
-        faults.append(f"the newest version's pitboard/ at mode 000: the last row is {rows[-1]!r}")
+        faults.append(f"the newest version's pitboard/ {'cli.py hidden' if NO_POSIX_MODES else 'at mode 000'}: the last row is {rows[-1]!r}")
     if any(len(r) > cli.WIDTH for r in rows[-1:]):
         faults.append(f"the last row is longer than {cli.WIDTH} columns")
     w.reopen()
@@ -325,9 +345,15 @@ def test_G21_4_P23_version_never_says_no_installed_version_when_the_launcher_cop
 def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_at(world):
     """Seen: the home's pitboard/ at mode 000: "status line runs: no launcher copy in this home". It is there."""
     w, faults = world, []
-    for label, mode in (("pitboard/ at mode 000", 0), ("pitboard/ at mode 600", 0o600)):
+    launch_py = w.pb / "pitboard" / "launch.py"
+    if NO_POSIX_MODES:                  # Windows: the copy's launch.py hidden from stat (its read attributes, the listing)
+        worlds = (("pitboard/launch.py hidden", lambda: w.win.hide_file(launch_py)),)
+    else:
+        worlds = tuple((label, lambda m=mode: w.close(w.pb / "pitboard", m))
+                       for label, mode in (("pitboard/ at mode 000", 0), ("pitboard/ at mode 600", 0o600)))
+    for label, shut in worlds:
         w.reopen()
-        w.close(w.pb / "pitboard", mode)
+        shut()
         code, out, err, rows = version_row(w)
         if code != 0:
             faults.append(f"{label}: version ended {code!r}: {err.strip()!r}")
@@ -336,7 +362,7 @@ def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_
         elif rows[-1] != "status line runs: not known: the launcher copy could not be looked at (PermissionError)":
             faults.append(f"{label}: the last row is {rows[-1]!r}")
     w.reopen()
-    w.close(w.pb / "pitboard" / "launch.py")                            # a control: there, and cannot be opened (said before too)
+    w.win.shut_file(launch_py) if NO_POSIX_MODES else w.close(launch_py)   # a control: there, and cannot be opened
     assert version_row(w)[3][-1] == "status line runs: unknown (PermissionError)"
     w.reopen()
     (w.pb / "pitboard" / "launch.py").unlink()                          # the control: no copy

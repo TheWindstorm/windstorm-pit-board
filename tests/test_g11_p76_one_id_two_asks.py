@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import display_zone
 from pitboard import cli, contract as c, store as s
 
 SID = "00000000-0000-4000-8000-000000000076"
@@ -28,7 +29,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("PITBOARD_HOME", raising=False)       # the default home: no view names a home (P39)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    display_zone(monkeypatch)                                # P185: named only where it is read
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "env.sh"))
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE", "NO_COLOR", "COLUMNS", "PITBOARD_HUB_URL"):
         monkeypatch.delenv(k, raising=False)

@@ -203,8 +203,9 @@ def test_G18_1_P158_with_two_folders_left_next_is_the_last_line_printed(world, m
     refuses(world, monkeypatch, tmp_path)
     rc, out, _ = run("uninstall", "--apply", "--json")
     got = json.loads(out)["data"]
-    lefts = [t for t in got["tell"] if "did part of its work" in json.dumps(t)]
-    assert len(lefts) == 2 and got["next"] in json.dumps(lefts[1]) and got["next"] not in json.dumps(lefts[0]), got
+    lefts = [t for t in got["tell"] if "did part of its work" in t]            # each item is one text (P28)
+    # the step is the last item's own: its text ends with it, read as text, not as JSON (which doubles a backslash)
+    assert len(lefts) == 2 and lefts[1].endswith("\n" + got["next"]) and got["next"] not in lefts[0], got
 
 
 def test_G18_1_P158_the_line_is_in_the_json_as_next(world, monkeypatch, tmp_path):

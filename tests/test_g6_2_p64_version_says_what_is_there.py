@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, code_unreadable, unreadable
+from conftest import FOLDER_AS_FILE, IS_ROOT, code_unreadable, unreadable
 from scratch import scratch_env
 
 import winform as W
@@ -279,20 +279,35 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
     check(faults)
 
 
-@pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 0")
-def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_none(world):
+@pytest.mark.parametrize("how", ["no permission", "a folder in its place"])
+def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_none(world, how, win):
+    """No permission: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a deny of reading its data
+    (conftest WinWorld.shut_file: the list is opened). A folder in its place: on every system."""
+    if how == "no permission" and IS_ROOT:
+        pytest.skip("root opens a file of mode 0")
     home, pb, ver, reg = world
-    os.chmod(reg, 0)
+    why = "PermissionError"
+    if how == "a folder in its place":
+        reg.unlink()
+        reg.mkdir()
+        why = FOLDER_AS_FILE
+    elif win is not None:
+        win.shut_file(reg)
+    else:
+        os.chmod(reg, 0)
     try:
         code, out, _ = by_code("version")
     finally:
-        os.chmod(reg, 0o600)
+        if win is not None:
+            win.reopen()
+        elif how == "no permission":
+            os.chmod(reg, 0o600)
     lines = out.splitlines()
     faults = []
     want = f"{V} (installed not known: the plugin list could not be read{gen_part(first(out))}"
     if first(out) != want:
         faults.append(f"the first line is {first(out)!r}, wanted {want!r}")
-    if lines[1:2] != ["  not read (PermissionError): ~/.claude/plugins/installed_plugins.json"]:
+    if lines[1:2] != [f"  not read ({why}): ~/.claude/plugins/installed_plugins.json"]:
         faults.append(f"the line under it is {lines[1:2]!r}")
     if "installed none" in out:
         faults.append('"installed none" is said of a list that cannot be opened')

@@ -14,7 +14,7 @@ import tempfile
 
 import pytest
 
-from conftest import SHORT_TMP
+from conftest import NOT_ON_WINDOWS_MODE, SHORT_TMP
 
 from pitboard import cli, setup as S
 
@@ -75,6 +75,7 @@ def said(monkeypatch, members, groups=None):
     return own, items, version, plan
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G2_P113_the_line_names_other_accounts_only_where_another_account_can_really_write(place, monkeypatch):
     pb = place
     gid = os.stat(pb).st_gid

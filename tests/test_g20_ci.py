@@ -1,6 +1,9 @@
 """G20.6, G20.8: the CI workflow's triggers and rules (and the G9.5 gate step)."""
 import os
 import re
+import sys
+
+import pytest
 
 from beside import an_unreadable_entry_beside
 
@@ -130,8 +133,8 @@ def test_G9_5_ci_runs_the_skill_format_gate():
     assert "gh skill publish --dry-run" in text
 
 
-PLANTED = """import os, pwd, shutil, subprocess, sys
-REAL = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+PLANTED = """import os, shutil, subprocess, sys
+from conftest import REAL_HOME as REAL  # the home the guard holds (pwd, where there is one)
 PROBE = "no-such-file-pit-board-guard-probe"           # a name that is never there: nothing real is read
 
 def _stop(event, args):                    # P79: a write aimed at the real home never reaches the system, whatever
@@ -200,6 +203,13 @@ CAUGHT = ("test_reads_the_real_pit_board_home", "test_reads_the_real_plugin_regi
           "test_a_childs_path_reaches_this_machines_own_programs", "test_runs_this_machines_own_program")
 
 
+# P51 on Windows, run 48984857154 (job 150665863641): 8 failed, 3 passed, but not the 8 asked for. The guard caught the
+# six home kinds; the PATH and system-program cases are written for POSIX; the stand-in started by its bare name
+# gave WinError 2. The nested run's guard took the parent run's temporary home for the real home.
+@pytest.mark.skipif(sys.platform == "win32", reason=(
+    "the planted run stands in for POSIX programs (systemctl, launchctl, /usr/bin) and starts a stand-in by its bare "
+    "name (P51); seen in run 48984857154 on Windows: the nested run's guard took the parent run's temporary home for "
+    "the real home"))
 def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_path):
     """P51 (the family's rule 17, THE GUARD HAS FIVE PARTS): tests/conftest.py gives the run its own home, puts loud
     stand-ins for claude, tmux, crontab, systemctl, loginctl and launchctl first on PATH, and its hook fails, in the
@@ -265,6 +275,42 @@ def test_G20_P51_the_guard_has_no_switch():
     reads = sorted({(f, k) for f, k in read if f != "os.environ.pop"})   # pop only takes the shell's settings away
     assert reads == [("os.environ.get", "PATH"), ("os.environ.setdefault", "PYTHONUSERBASE"), ("os.environ[]", "'HOME'"),
                      ("os.environ[]", "'TMUX_TMPDIR'")], reads
+
+
+PROBE = "no-such-file-pit-board-guard-probe"
+
+
+def test_G20_P51_the_guard_records_an_open_under_the_real_home_in_an_ordinary_test():
+    """P51 (the guard, live in this run): an ordinary test, in this run and not a nested one, gives conftest's own
+    audit hook an open under the home of the account running the suite, and the hook records it for this test; the
+    record is then taken back, so this test passes. Nothing is opened: the hook is called as Python calls it."""
+    import conftest
+    probe = os.path.join(conftest.REAL_HOME, ".pitboard", PROBE)
+    before = list(conftest._seen["hits"])
+    conftest._audit("open", (probe, "r", 0))
+    new = [h for h in conftest._seen["hits"] if h not in before]
+    conftest._seen["hits"][:] = before                                    # taken back: this test is not the guard's case
+    assert new == [f"open {probe}"], (conftest._seen["test"], new)
+
+
+def test_G20_P51_the_guard_leaves_out_an_open_in_the_runs_own_folder():
+    """P51: an open in this run's own session folder is not the guard's case and is not recorded (on Windows that folder
+    is inside the home, under AppData\\Local\\Temp, and the guard leaves it out)."""
+    import conftest
+    probe = os.path.join(conftest._SESSION_TMP, PROBE)
+    before = list(conftest._seen["hits"])
+    conftest._audit("open", (probe, "r", 0))
+    new = [h for h in conftest._seen["hits"] if h not in before]
+    conftest._seen["hits"][:] = before
+    assert new == [], new
+
+
+def test_G20_P51_the_real_home_the_guard_holds_is_not_this_runs_own_folder():
+    """P51: the home the guard holds is the account's own, never this run's session folder or anything in it (a run
+    started by a test on Windows was seen holding its parent run's temporary home, run 48984857154)."""
+    import conftest
+    real, own = (os.path.normcase(os.path.realpath(p)) for p in (conftest.REAL_HOME, conftest._SESSION_TMP))
+    assert real != own and not real.startswith(own + os.sep), f"the guard holds {real}, inside this run's {own}"
 
 
 def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
