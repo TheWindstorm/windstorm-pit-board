@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 import pytest
@@ -299,6 +300,40 @@ def test_G21_4_P23_a_file_that_cannot_be_read_when_its_turn_comes_stops_the_refr
 
 
 # ---------------------------------------------------------------- the launcher's choice
+@pytest.mark.skipif(os.name != "nt", reason="the read-only flag is Windows' own state (elsewhere a mode stands for it)")
+def test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed(world):
+    """A file of the copy with Windows' read-only flag set before the refresh, an ordinary Windows state (files from a
+    zip, a synced folder, a tool). The refresh says a line and raises nothing; the copy is whole after it (nothing of
+    it replaced, or all of it), and the home's own command still runs."""
+    w, faults = world, []
+    rels = ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard")
+    for rel in rels:
+        pb = w.fresh(leave=OLD_LEAVE)
+        new = {r: (w.ver / r).read_bytes() for r in rels}
+        os.chmod(pb / rel, stat.S_IREAD)                                   # Windows: the read-only flag
+        try:
+            if os.access(pb / rel, os.W_OK):                               # on Windows os.access reads this flag
+                pytest.fail(f"the world was not made: {rel} is not read-only")
+            before = w.snap()
+            try:
+                got = w.go()
+            except Exception as e:  # noqa: BLE001
+                got = f"RAISED {type(e).__name__}: {e}"
+            after, label = w.snap(), f"{rel} read-only"
+            if not got or got.startswith("RAISED"):
+                faults.append(f"{label}: the line was {got!r}")
+            if not (all(after.get(r) == before.get(r) for r in rels) or all(after.get(r) == new[r] for r in rels)):
+                mixed = {r: "as before" if after.get(r) == before.get(r) else "new" if after.get(r) == new[r]
+                         else "other" for r in rels}
+                faults.append(f"{label}: the copy is half refreshed: {mixed} (the line: {got!r})")
+            code, out, err = typed(w, "version")                          # a run of the copy after
+            if code != 0:
+                faults.append(f"{label}: the home's own command after the refresh: exit {code}: {(out + err)[-400:]!r}")
+        finally:
+            os.chmod(pb / rel, stat.S_IREAD | stat.S_IWRITE)
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
 
 def two_versions(w):
     """Claude Code's list names this version (user scope) and an older one (0.0.9, for one folder)."""
