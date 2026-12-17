@@ -3978,7 +3978,7 @@
    "ship_in": "0.1.6",
    "systems": ["win32", "darwin", "linux"],
    "seen": "Seen 2026-12-17 on Windows (GitHub's Windows Server 2025 runner, Python 3.13 and 3.9), steered: the suite's own test of P82 denied reading a lane's log by an access-list entry. \"no A4\" typed in gamma's session printed 'An open A4 waits in: \"Beta\" (key beta).' for beta, whose log could not be read. Pit Board asked os.access whether the log could be read; on Windows os.access does not read an access list, so the lane passed as read and was answered from its cache. The same guard stood before the list of every lane (pitboard list --all-lanes), the page and version's count of lanes not read, and chose two steps by whether a path could be read (the setup record's, P283, and the wrapper's, P128). A lane not read was taken as read, and the person cannot tell which. Kind: FALSE.",
-   "promise": "Whether a lane's log, Pit Board's home or the wrapper can be read is answered by reading it (a file by opening it, a folder by listing it), never by os.access alone. A lane whose log could not be opened is never answered from its cache: the line for an ok or a no, the list of every lane, the page and version each name it as not read. The step for a setup record or a wrapper that could not be read is chosen by that read. Tests: with the log, the home and the wrapper unreadable (mode 000; on Windows a deny on reading their data), and with os.access made to say yes as Windows' does, every road says not read; seen red first on the code before this change.",
+   "promise": "Whether a lane's log, Pit Board's home or the wrapper can be read is answered by reading it (a file by opening it, a folder by listing it), never by os.access alone. A lane whose log could not be opened is never answered from its cache: the line for an ok or a no, the list of every lane, the page and version each name it as not read. The step for a setup record or a wrapper that could not be read is chosen by that read. Tests: with the log, the home and the wrapper unreadable (mode 000; on Windows a deny on reading their data), and with os.access made to say yes as Windows' does, every road says not read (test_G7_2_P313_a_lane_whose_log_cannot_be_opened_is_never_answered_from_its_cache, test_G7_2_P313_os_access_saying_yes_is_never_taken_as_a_read, test_G7_2_P313_the_step_for_a_home_that_cannot_be_read_comes_from_a_read, held to Linux and macOS (P315), and test_G7_2_P313_the_step_for_a_wrapper_that_cannot_be_read_comes_from_a_read (P316)); seen red first on the code before this change.",
    "test": "test_G7_2_P313_a_lane_whose_log_cannot_be_opened_is_never_answered_from_its_cache",
    "proven": "",
    "issue": 470
@@ -3995,6 +3995,32 @@
    "test": "test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed",
    "proven": "",
    "issue": 472
+  },
+  {
+   "id": "P315",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read in code 2026-12-17 beside P313, then seen in the suite on Linux, steered: a Pit Board home that could not be listed, with os.access saying it could be read (as Windows' os.access says of a denied read), got the setup record's step for a file in the way, 'Move that file out of Pit Board's home (do not delete it)', where the home only had to be made readable by this user (P283). New in 0.1.6, never in a release. On Windows the folder half is read in code, not seen: an account with the backup privilege passes every folder deny. Kind: FALSE.",
+   "promise": "Whether a Pit Board home can be read, for the setup record's step (P283), is answered by listing it, never by os.access alone: a home that cannot be listed gets the step that makes it readable by this user. Test: the home shut and os.access saying yes, on Linux and macOS; seen red first on the code before this change. On Windows the folder half is read in code, not seen: an account with the backup privilege passes every folder deny, so the test does not make that state there; a standard account at its own desktop is the sighting owed.",
+   "test": "test_G7_2_P313_the_step_for_a_home_that_cannot_be_read_comes_from_a_read",
+   "proven": "",
+   "issue": 475
+  },
+  {
+   "id": "P316",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read in code 2026-12-17 beside P313, then seen in the suite on Linux, steered: a status line wrapper that could not be opened, with os.access saying it could be read (as Windows' os.access says of a denied read), was said as holding the person's own status line command and got 'Move that file out of Pit Board's home', where its step is to let the account read the file (P128). Already shipped in 0.1.5. Kind: FALSE.",
+   "promise": "Whether the status line wrapper can be read, for its stop and its step (P128), is answered by opening it, never by os.access alone: a wrapper that cannot be opened is said as could not be read, with the step that lets this account read it. Test: the wrapper's read denied and os.access saying yes, on every system (on Windows a deny entry on reading its data); seen red first on the code before this change.",
+   "test": "test_G7_2_P313_the_step_for_a_wrapper_that_cannot_be_read_comes_from_a_read",
+   "proven": "",
+   "issue": 476
   },
   {
    "id": "P317",
