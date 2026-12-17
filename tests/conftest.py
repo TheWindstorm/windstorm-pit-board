@@ -716,6 +716,15 @@ def native(text, sep=None):
     return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
 
 
+def same_path(got, want, sep=None):
+    """P193 (SEP): one path Pit Board printed (got) against the path a test wrote with "/" (want), read the way the
+    person reads it on that system: on Windows want is spelled with backslashes, native()'s one swap, and then the two
+    must be equal; on Linux and macOS they must be equal as written, and a "\\" stays a "\\". Nothing else turns: no
+    case folding, no dropping of the home part, no trimming. For a whole expected line of "~/" paths use native()."""
+    sep = os.sep if sep is None else sep
+    return got == (want if sep == "/" else want.replace("/", sep))
+
+
 def before_windows_lines(text):
     """P298, P295 (c) (the maintainer's ruling of 2026-12-15): on Windows a message that names `pitboard` to type ends
     with PowerShell's lines (leave.ps_beside), asserted whole by P298's and P295 (c)'s own tests. A test of the text

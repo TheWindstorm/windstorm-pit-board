@@ -29,7 +29,7 @@ import time
 
 import pytest
 
-from conftest import FOLDER_AS_FILE, IS_ROOT
+from conftest import FOLDER_AS_FILE, IS_ROOT, native
 
 import modes
 import winform as W
@@ -338,7 +338,7 @@ def test_G10_4_P66_the_stores_reads_have_three_answers(home, win):
             s.read_from(KEY)
             faults.append(f"a log that cannot be opened ({how}) was read")
         except unread as e:
-            want = f"the lane's log could not be read ({why}): ~/.pitboard/lanes/api-server.jsonl"
+            want = native(f"the lane's log could not be read ({why}): ~/.pitboard/lanes/api-server.jsonl")
             if str(e) != want:
                 faults.append(f"the log's read, {how}, says {str(e)!r}")
         finally:
@@ -352,8 +352,9 @@ def test_G10_4_P66_the_stores_reads_have_three_answers(home, win):
     no_list(home, win)
     for what, read, want in (
             ("the log's size", lambda: s.log_size(KEY),
-             "the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl"),
-            ("the lanes folder", s.lane_keys, "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes")):
+             native("the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl")),
+            ("the lanes folder", s.lane_keys,
+             native("the lanes folder could not be read (PermissionError): ~/.pitboard/lanes"))):
         try:
             got = read()
             faults.append(f"{what}: read as {got!r}")
@@ -447,7 +448,7 @@ def test_G10_4_P66_a_second_read_of_the_lanes_folder_and_of_the_log(home, monkey
 def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monkeypatch, win):
     world(home)
     no_list(home, win)
-    folder = "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes"
+    folder = native("the lanes folder could not be read (PermissionError): ~/.pitboard/lanes")
     faults = []
 
     def check(what, got, want):
@@ -459,14 +460,14 @@ def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monk
             faults.append(f"{what}: {got!r}, wanted {want!r}")
 
     check("the board, no lane known", run("board", "--plain"),
-          (3, "", "pitboard: which lane? Pass --lane KEY. The lanes folder could not be read (PermissionError):\n"
-                  "  ~/.pitboard/lanes\n"
-                  'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
-                  "and the session start set it as PITBOARD_LANE.\n"))
+          (3, "", native("pitboard: which lane? Pass --lane KEY. The lanes folder could not be read (PermissionError):\n"
+                         "  ~/.pitboard/lanes\n"
+                         'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+                         "and the session start set it as PITBOARD_LANE.\n")))
     check("lanes", run("lanes"), (1, "", f"pitboard: {folder}\n"))
     check("list --all-lanes", run("list", "--all-lanes"), (1, "", f"pitboard: {folder}\n"))
     monkeypatch.setenv("PITBOARD_LANE", KEY)
-    log = "pitboard: the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl\n"
+    log = native("pitboard: the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl\n")
     check("the board, its lane known", run("board", "--plain"), (1, "", log))
     check("list, its lane known", run("list"), (1, "", log))
     code, out, err = run("board", "--json")

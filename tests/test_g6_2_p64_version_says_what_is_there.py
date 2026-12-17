@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from conftest import FOLDER_AS_FILE, IS_ROOT, code_unreadable, unreadable
+from conftest import FOLDER_AS_FILE, IS_ROOT, code_unreadable, native, unreadable
 from scratch import scratch_env
 
 import winform as W
@@ -264,7 +264,7 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
     lines = out.splitlines()
     faults = []
     want = f"{V} (installed not known: the plugin list could not be read{gen_part(first(out))}"
-    under = cli.fit(f"  not read ({why}): ~/.claude/plugins/installed_plugins.json")
+    under = cli.fit(native(f"  not read ({why}): ~/.claude/plugins/installed_plugins.json"))
     if code != 0 or err:
         faults.append(f"exit {code}, error stream {err!r}")
     if first(out) != want:
@@ -307,7 +307,7 @@ def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_non
     want = f"{V} (installed not known: the plugin list could not be read{gen_part(first(out))}"
     if first(out) != want:
         faults.append(f"the first line is {first(out)!r}, wanted {want!r}")
-    if lines[1:2] != [f"  not read ({why}): ~/.claude/plugins/installed_plugins.json"]:
+    if lines[1:2] != [native(f"  not read ({why}): ~/.claude/plugins/installed_plugins.json")]:
         faults.append(f"the line under it is {lines[1:2]!r}")
     if "installed none" in out:
         faults.append('"installed none" is said of a list that cannot be opened')

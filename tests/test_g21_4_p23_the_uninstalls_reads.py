@@ -184,8 +184,8 @@ def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
             lines, label = text.splitlines(), f"held, the lock file at mode 000, uninstall {' '.join(more)}"
             if code != L.INCOMPLETE:
                 faults.append(f"{label}: exit {code}, wanted {L.INCOMPLETE}: {text!r}")
-            want = (f"  kept: Pit Board's files in ~/.pitboard ({lock} could not be opened (PermissionError), so whether "
-                    "a session is writing there now could not be told; nothing in this home was changed)")
+            want = native(f"  kept: Pit Board's files in ~/.pitboard ({lock} could not be opened (PermissionError), so whether "
+                          "a session is writing there now could not be told; nothing in this home was changed)")
             if want not in lines:
                 faults.append(f"{label}: the lock is not named as not opened: {text!r}")
             if goes(text) or not lock.exists() or not launcher.exists() or not (pbh / "statusline.sh").exists():
@@ -349,7 +349,7 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
             lines, label = text.splitlines(), f"the record {state}, uninstall {' '.join(more)}"
             if code != L.INCOMPLETE:
                 faults.append(f"{label}: exit {code}, wanted {L.INCOMPLETE}: {text!r}")
-            if not any(ln.startswith("  kept: the setup record in ~/other-pb (") and ln.endswith(
+            if not any(ln.startswith(native("  kept: the setup record in ~/other-pb (")) and ln.endswith(
                     "Move that file out of Pit Board's home (do not delete it))") for ln in lines):
                 faults.append(f"{label}: no stop that names the record and its step: {text!r}")
             if [ln for ln in goes(text) if "other-pb" in ln] or "so it is yours" in text:
@@ -440,8 +440,8 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
             lines, label = text.splitlines(), f"{rel} at mode 000, uninstall {' '.join(more)}"
             if code != L.INCOMPLETE:
                 faults.append(f"{label}: exit {code}, wanted {L.INCOMPLETE}: {text!r}")
-            want = (f"  kept: Pit Board's files in ~/.pitboard ({d} could not be read (PermissionError); nothing in "
-                    "this home was changed)")
+            want = native(f"  kept: Pit Board's files in ~/.pitboard ({d} could not be read (PermissionError); nothing in "
+                          "this home was changed)")
             if want not in lines:
                 faults.append(f"{label}: the folder is not named as not read: {text!r}")
             if [ln for ln in goes(text) if "/.pitboard" in ln]:
@@ -479,7 +479,7 @@ def test_G21_4_P23_no_backup_beside_it_is_never_said_of_a_folder_that_could_not_
     code, text = run("uninstall")
     if "No backup of that file is beside it." in flat(text):
         faults.append(f"'No backup of that file is beside it.' is said of a folder not listed: {text!r}")
-    want = ("Whether a backup of that file is beside it could not be seen: ~/.claude could not be listed. Look there "
+    want = native("Whether a backup of that file is beside it could not be seen: ~/.claude could not be listed. Look there "
             "yourself for files named settings.json.bak- and a date and time, and for a statusLine entry in each; "
             "delete none before you have looked.")
     if want not in flat(text):
@@ -577,7 +577,7 @@ def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_no
         faults.append("undo on a record that is not JSON raised nothing")
     except F.Refused as e:
         if "did not set up here" in str(e) or 'that is never taken for "not set up here"' not in str(e) \
-                or "  where: ~/work/a/.claude/pitboard-folder.json" not in str(e).splitlines():
+                or native("  where: ~/work/a/.claude/pitboard-folder.json") not in str(e).splitlines():
             faults.append(f"undo on a record that is not JSON said: {e}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 

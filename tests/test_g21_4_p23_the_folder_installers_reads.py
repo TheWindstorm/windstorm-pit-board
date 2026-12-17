@@ -140,7 +140,7 @@ def refused(faults, label, got, where, never, why=None, code=2):
         faults.append(f"{label}: exit {c}, wanted {code}: {text!r}")
     if not text.startswith("pitboard: setup --folder refused:\n"):
         faults.append(f"{label}: not a refusal: {text!r}")
-    if f"  where: {where}" not in lines:
+    if native(f"  where: {where}") not in lines:
         faults.append(f"{label}: the file is not named in a line of its own ({where}): {text!r}")
     if never not in text:
         faults.append(f"{label}: does not say {never!r}: {text!r}")
@@ -288,11 +288,11 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         faults.append(f"a line of Pit Board's own is cut: {text!r}")
     if "; undone" in text or "undone" in text.replace("NOT undone", ""):
         faults.append(f"'undone' is said though the folder's record stays: {text!r}")
-    if "~/work/a/.claude/settings.local.json" not in text:
+    if native("~/work/a/.claude/settings.local.json") not in text:
         faults.append(f"the file is not named: {text!r}")
-    if "  the record: ~/work/a/.claude/pitboard-folder.json" not in lines:
+    if native("  the record: ~/work/a/.claude/pitboard-folder.json") not in lines:
         faults.append(f"the record that stays is not named in a line of its own: {text!r}")
-    if ends == 0 and lines[1:3] != ["  where: ~/work/a/.claude/settings.local.json", "  why: Permission denied"]:
+    if ends == 0 and lines[1:3] != [native("  where: ~/work/a/.claude/settings.local.json"), "  why: Permission denied"]:
         faults.append(f"what stopped it is not followed by its file and its reason, each on a line: {text!r}")
     want = ("  ~/.pitboard/bin/pitboard" if ends == 0 else "  pitboard") + " uninstall --folder ~/work/a --apply"
     if step_line(text) != want.strip():                     # the home's own copy when setup got as far as making it

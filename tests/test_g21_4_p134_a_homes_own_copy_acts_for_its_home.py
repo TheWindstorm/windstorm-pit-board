@@ -26,7 +26,7 @@ import pytest
 
 import winform as WF
 from claude_list import CLAUDE
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, as_agent, stand_in_claude, with_python, make_link
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, as_agent, stand_in_claude, with_python, make_link, native
 from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from told import told
@@ -249,7 +249,7 @@ def test_G21_4_P134_the_status_lines_word_after_claude_codes_own_uninstall_taken
         assert r.returncode == 0 and " · run ~/other-pb/bin/pitboard uninstall" in r.stdout, (r.stdout, r.stderr)
         return r.stdout.split(" · run ", 1)[1].strip()
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of, compare_words=True)
-    assert rc == 0 and "would go: ~/other-pb " in said and NOTHING not in said and w.other.exists(), said     # the control
+    assert rc == 0 and native("would go: ~/other-pb ") in said and NOTHING not in said and w.other.exists(), said     # the control
     assert not faults, "\n".join(faults)
 
 
@@ -326,17 +326,17 @@ def test_G21_4_P134_the_variable_wins_and_the_plugins_own_launcher_acts_on_the_d
     monkeypatch.setenv("PITBOARD_HOME", str(third))
     assert run("setup", "--minimal", "--apply")[0] == 0
     rc, said = plan(w, w.other / "bin" / "pitboard", PITBOARD_HOME=str(third))     # the variable, when set, wins
-    assert rc == 0 and "would go: ~/third-pb " in said and "would go: ~/other-pb " not in said, said
+    assert rc == 0 and native("would go: ~/third-pb ") in said and native("would go: ~/other-pb ") not in said, said
     rc, said = plan(w, os.path.join(ROOT, "bin", "pitboard"))                      # the plugin's own launcher: as before
-    assert rc == 0 and "would go: ~/.pitboard " in said and "~/other-pb" not in said and ROOT not in said, said
-    assert "would go: ~/third-pb " in said, said    # P133: the account's status line setting runs that home's wrapper,
+    assert rc == 0 and native("would go: ~/.pitboard ") in said and native("~/other-pb") not in said and ROOT not in said, said
+    assert native("would go: ~/third-pb ") in said, said    # P133: the account's status line setting runs that home's wrapper,
     #                                                 and its own record names that settings file: a home found
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "setup", "--minimal"], capture_output=True, text=True,
                        timeout=60, stdin=subprocess.DEVNULL, env={"HOME": str(w.home), "PATH": w.path}, cwd=str(w.home))
     assert r.returncode == 0 and "refused" not in r.stdout + r.stderr, (r.stdout, r.stderr)   # its own folder is no home
     rc, said = plan(w, w.default / "bin" / "pitboard")                             # the default home's own copy: as before
-    assert rc == 0 and "would go: ~/.pitboard " in said and "~/other-pb" not in said, said
-    assert "would go: ~/third-pb " in said, said                                   # P133, as above
+    assert rc == 0 and native("would go: ~/.pitboard ") in said and native("~/other-pb") not in said, said
+    assert native("would go: ~/third-pb ") in said, said                                   # P133, as above
 
 
 def test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_names_the_file(tmp_path, monkeypatch):
@@ -370,7 +370,7 @@ def test_G21_4_P134_setups_refusal_by_a_homes_own_copy_speaks_of_no_variable_the
     else:
         line, take = "~/other-pb/bin/pitboard setup --minimal", w.take
     rc, said = take(line, variable=False)
-    assert rc == 2 and "home: ~/other-pb" in said, (rc, said)
+    assert rc == 2 and native("home: ~/other-pb") in said, (rc, said)
     assert "Move what is not Pit Board's out of that folder, then run setup once more." in " ".join(said.split()) \
         and "\nNothing changed.\n" in said, said                                    # P20: the step in the block
     assert "PITBOARD_HOME" not in said, said

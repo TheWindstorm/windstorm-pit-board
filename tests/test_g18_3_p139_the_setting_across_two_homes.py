@@ -20,7 +20,7 @@ import sys
 
 import pytest
 
-from conftest import SH_WRAPPER_ONLY
+from conftest import SH_WRAPPER_ONLY, native
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import MINE, NOTHING, ROOT, WORLDS, World
 
@@ -88,7 +88,7 @@ def test_G18_3_P139_no_run_says_put_back_and_leaves_a_setting_that_runs_a_wrappe
 
 # ------------------------------------------------------------------ the plan, and one line for one file
 
-ACCT = "status line setting in ~/.claude/settings.json"
+ACCT = native("status line setting in ~/.claude/settings.json")
 OWN_BACK, NOT_BACK = "your own status line is back", "could not be put back"
 COMMAND_LINE = "# pitboard-original-command: "
 
@@ -97,7 +97,7 @@ def about(said, what=ACCT):
     return [ln.strip() for ln in said.splitlines() if what in ln and ln.lstrip().startswith(("gone:", "would go:", "kept:"))]
 
 
-BAK = "~/.claude/settings.json.bak-<time>"                    # a backup's name as World.flat leaves it
+BAK = native("~/.claude/settings.json.bak-<time>")                 # a backup's name as World.flat leaves it
 
 
 def backups(w):
@@ -258,6 +258,6 @@ def test_G18_3_P139_the_same_in_a_settings_file_the_records_name_that_is_not_the
     rc, said = w.take(PLUGINS + " uninstall --apply", True, python=True)
     now = json.loads(far.read_text()).get("statusLine")
     assert rc == 0 and now == MINE["statusLine"] and not w.default.exists() and not w.other.exists(), (now, said)
-    assert about(said, "status line setting in ~/elsewhere/settings.json") == [
-        f"gone: status line setting in ~/elsewhere/settings.json ({BACK})"], said
+    assert about(said, native("status line setting in ~/elsewhere/settings.json")) == [
+        native(f"gone: status line setting in ~/elsewhere/settings.json ({BACK})")], said
 

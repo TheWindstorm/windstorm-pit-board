@@ -21,7 +21,7 @@ import subprocess
 import pytest
 
 import winform
-from conftest import claude_code_shell, with_python
+from conftest import claude_code_shell, native, with_python
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, ROOT, WORLDS, World, both_ways
 from told import told
@@ -74,7 +74,7 @@ def test_G18_3_P133_a_home_whose_record_names_the_settings_file_is_undone_as_wit
 def test_G18_3_P133_the_plan_names_that_home_as_it_does_with_the_variable(tmp_path, monkeypatch, which, whose):
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, lambda w: line_for(w, whose, ""), compare_words=True,
                                     python=True)                       # an agent's line: its sh launcher starts Python
-    assert rc == 0 and "would go: ~/other-pb" in said and w.other.exists(), said                          # the control
+    assert rc == 0 and native("would go: ~/other-pb") in said and w.other.exists(), said                          # the control
     assert not faults, "\n".join(faults)
 
 
@@ -126,7 +126,7 @@ def test_G18_3_P133_in_every_other_case_the_home_is_named_with_the_one_line_and_
         lines = said.rstrip().splitlines()
         faults += [f"uninstall{tail}: {what}" for what, wrong in [
             (f"exit {rc}, not 11", rc != 11),
-            ("it does not name the home", "  kept: Pit Board in ~/other-pb (" not in said),
+            ("it does not name the home", native("  kept: Pit Board in ~/other-pb (") not in said),
             (f"it says {NOTHING!r}", NOTHING in said),
             (f"it says {OFF!r}", OFF in said),
             (f"its last line is {lines[-1]!r}, not the one line {step + tail!r}", lines[-1] != step + tail),
@@ -179,5 +179,5 @@ def test_G18_3_P133_where_nothing_that_runs_is_left_in_that_home_no_line_is_made
     got = told(said)                                          # P20: the person's step, in the block printed last
     last = got[0][-1] if got and got[1] is None else said
     assert rc == 11 and NOTHING not in said and OFF not in said and w.end() == before, said
-    assert "nothing of Pit Board's that runs is left there" in last and "~/other-pb" in last \
-        and "~/.claude/settings.json" in last and "PITBOARD_HOME" not in last, last
+    assert "nothing of Pit Board's that runs is left there" in last and native("~/other-pb") in last \
+        and native("~/.claude/settings.json") in last and "PITBOARD_HOME" not in last, last

@@ -319,7 +319,7 @@ def test_G18_1_P28_uninstalls_next_from_a_sentence_holds_its_path_inside_it_and_
     shutil.rmtree(w.other / "bin")
     shutil.rmtree(w.other / "pitboard")
     monkeypatch.delenv("PITBOARD_HOME")
-    short = "~/other pb"
+    short = native("~/other pb")
     for argv in (["uninstall", "--apply", "--json"], ["uninstall", "--json"]):     # its stop, and its plan
         code, text = run(*argv)
         obj = json.loads(text)

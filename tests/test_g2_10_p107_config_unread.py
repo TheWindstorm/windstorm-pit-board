@@ -11,7 +11,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, native
 
 from pitboard import cli
 
@@ -69,7 +69,7 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
         assert rc == 0, err
         lines = [ln for ln in out.splitlines() if ln.startswith("config file: ")]
         assert len(lines) == 1 and SAID in lines[0] and lines[0].endswith("the defaults are in use"), out
-        assert "~/.pitboard/config.json" in lines[0]
+        assert native("~/.pitboard/config.json") in lines[0]
         rc, plan, err = run("setup", "--minimal")
         assert rc == 0, err
         at = plan.splitlines().index(next(ln for ln in plan.splitlines() if "config file: " in ln))
