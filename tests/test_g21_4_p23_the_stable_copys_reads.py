@@ -299,42 +299,72 @@ def test_G21_4_P23_a_file_that_cannot_be_read_when_its_turn_comes_stops_the_refr
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-# ---------------------------------------------------------------- the launcher's choice
-@pytest.mark.skipif(os.name != "nt", reason="the read-only flag is Windows' own state (elsewhere a mode stands for it)")
-def test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed(world):
-    """A file of the copy with Windows' read-only flag set before the refresh, an ordinary Windows state (files from a
-    zip, a synced folder, a tool). The refresh says a line and raises nothing; the copy is whole after it (nothing of
-    it replaced, or all of it), and the home's own command still runs."""
-    w, faults = world, []
-    rels = ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard")
-    for rel in rels:
+READ_ONLY_RELS = ("bin/pitboard", "pitboard/leave.py", "pitboard/launch.py")   # FILES' own order: a cut after each
+
+
+def refused_partway(w, refuse, undo):
+    """The faults of a refresh that cannot replace one file of the copy, for each file in turn (FILES' order, so a cut
+    after bin/pitboard and one after leave.py are both met): the refresh says a line and raises nothing; the copy is
+    whole after it (nothing of it replaced, or all of it); the home's own command still runs."""
+    faults = []
+    for rel in READ_ONLY_RELS:
         pb = w.fresh(leave=OLD_LEAVE)
-        new = {r: (w.ver / r).read_bytes() for r in rels}
-        os.chmod(pb / rel, stat.S_IREAD)                                   # Windows: the read-only flag
+        with open(pb / "bin" / "pitboard", "ab") as f:                    # an earlier release's launcher: one more
+            f.write(b"# an earlier release's launcher\n")                 # line, so a cut after it can be seen
+        new = {r: (w.ver / r).read_bytes() for r in READ_ONLY_RELS}
+        refuse(pb / rel)
         try:
-            if os.access(pb / rel, os.W_OK):                               # on Windows os.access reads this flag
-                pytest.fail(f"the world was not made: {rel} is not read-only")
             before = w.snap()
+            k = {r: r.replace("/", os.sep) for r in READ_ONLY_RELS}       # snap() names a file by os.path.relpath
+            assert all(before.get(k[r]) is not None for r in READ_ONLY_RELS), sorted(before)[:8]   # the control
+            assert all(before[k[r]] != new[r] for r in READ_ONLY_RELS)   # the control: each file has a new form
             try:
                 got = w.go()
             except Exception as e:  # noqa: BLE001
                 got = f"RAISED {type(e).__name__}: {e}"
-            after, label = w.snap(), f"{rel} read-only"
+            after, label = w.snap(), f"{rel} refused"
             if not got or got.startswith("RAISED"):
                 faults.append(f"{label}: the line was {got!r}")
-            if not (all(after.get(r) == before.get(r) for r in rels) or all(after.get(r) == new[r] for r in rels)):
-                mixed = {r: "as before" if after.get(r) == before.get(r) else "new" if after.get(r) == new[r]
-                         else "other" for r in rels}
+            if not (all(after.get(k[r]) == before[k[r]] for r in READ_ONLY_RELS)
+                    or all(after.get(k[r]) == new[r] for r in READ_ONLY_RELS)):
+                mixed = {r: "as before" if after.get(k[r]) == before[k[r]] else "new" if after.get(k[r]) == new[r]
+                         else "other" for r in READ_ONLY_RELS}
                 faults.append(f"{label}: the copy is half refreshed: {mixed} (the line: {got!r})")
             code, out, err = typed(w, "version")                          # a run of the copy after
             if code != 0:
                 faults.append(f"{label}: the home's own command after the refresh: exit {code}: {(out + err)[-400:]!r}")
         finally:
-            os.chmod(pb / rel, stat.S_IREAD | stat.S_IWRITE)
+            undo(pb / rel)
+    return faults
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only flag is Windows' own state (elsewhere a stand-in below)")
+def test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed(world):
+    """A file of the copy with Windows' read-only flag set before the refresh, an ordinary Windows state (files from a
+    zip, a synced folder, a tool): Windows refuses to replace it."""
+    def refuse(path):
+        os.chmod(path, stat.S_IREAD)                                       # Windows: the read-only flag
+        if os.access(path, os.W_OK):                                       # on Windows os.access reads this flag
+            pytest.fail(f"the world was not made: {path} is not read-only")
+    faults = refused_partway(world, refuse, lambda path: os.chmod(path, stat.S_IREAD | stat.S_IWRITE))
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
 
+def test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed(world, monkeypatch):
+    """The same on every system, by a stand-in for Windows' read-only flag: os.replace refused onto that one file of
+    the copy, as Windows refuses it (PermissionError, WinError 5). The Windows test above holds the belief."""
+    real, refused = os.replace, []
 
+    def replace(src, dst, *a, **k):
+        if refused and os.path.abspath(dst) == refused[0]:
+            raise PermissionError(13, "Access is denied (a stand-in for Windows' read-only flag)", str(dst))
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(os, "replace", replace)
+    faults = refused_partway(world, lambda path: refused.append(os.path.abspath(path)), lambda path: refused.clear())
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+# ---------------------------------------------------------------- the launcher's choice
 def two_versions(w):
     """Claude Code's list names this version (user scope) and an older one (0.0.9, for one folder)."""
     old = w.ver.parent / "0.0.9"
