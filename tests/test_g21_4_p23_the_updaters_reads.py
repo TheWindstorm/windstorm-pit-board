@@ -67,6 +67,14 @@ class World:
         self.shut.append((str(path), os.stat(path).st_mode & 0o7777))
         os.chmod(path, mode)
 
+    def deny_read(self, path):
+        """A file that cannot be opened for reading: mode 000 on Linux and macOS; on Windows a deny of reading its
+        data (WinWorld.shut_file), proven made before it counts."""
+        if self.win is not None:
+            self.win.shut_file(path)
+        else:
+            self.close(path)
+
     def reopen(self):
         if self.win:
             self.win.reopen()
@@ -103,19 +111,19 @@ def world(tmp_path, monkeypatch, request):
 
 
 def unread_cases(w, path, good):
-    """One file, failed three ways: it cannot be opened, it holds bytes that are not UTF-8, a folder is in its place.
-    On Windows a file cannot be given mode 000, so there it is failed the two other ways."""
-    def mode_000():
+    """One file, failed three ways on every system: it cannot be opened (mode 000; on Windows a deny of reading its
+    data), it holds bytes that are not UTF-8, a folder is in its place."""
+    def denied():
         path.write_text(good)
-        w.close(path)
+        w.deny_read(path)
 
     def not_utf8():
         path.write_bytes(good.encode() + b"\xff\xfe\n")
 
     def a_folder():
         path.mkdir()
-    ways = (("with bytes that are not UTF-8", not_utf8, "UnicodeDecodeError"), ("a folder in its place", a_folder, FOLDER_AS_FILE))
-    return ways if NO_POSIX_MODES else (("at mode 000", mode_000, "PermissionError"),) + ways
+    return (("denied its reading", denied, "PermissionError"),
+            ("with bytes that are not UTF-8", not_utf8, "UnicodeDecodeError"), ("a folder in its place", a_folder, FOLDER_AS_FILE))
 
 
 def clear(w, path):

@@ -159,16 +159,15 @@ def test_G21_4_P23_bad_versions_that_cannot_be_read_is_never_an_empty_list(world
     bv = w.fresh() / "update" / "bad-versions"
     bv.write_text(V + "\n")                                     # read, and this version is in it: nothing, and no line
     assert w.go() is None and w.started == []
-    ways = [("not UTF-8", lambda p: p.write_bytes(V.encode() + b"\n\xff\xfe\n"), "UnicodeDecodeError"),
+    ways = [("denied its reading", lambda p: p.write_text(V + "\n"), "PermissionError"),   # mode 000; Windows: deny_read
+            ("not UTF-8", lambda p: p.write_bytes(V.encode() + b"\n\xff\xfe\n"), "UnicodeDecodeError"),
             ("a folder of that name", lambda p: p.mkdir(), FOLDER_AS_FILE)]
-    if not NO_POSIX_MODES:                                      # Windows gives a file no mode 000
-        ways.insert(0, ("mode 000", lambda p: (p.write_text(V + "\n"), w.close(p)), "PermissionError"))
     for label, make, why in ways:
         bv = w.fresh() / "update" / "bad-versions"
         make(bv)
         before = w.snap()
-        if label == "mode 000":
-            w.close(bv)
+        if label == "denied its reading":
+            w.deny_read(bv)
         stopped(w, faults, f"update/bad-versions, {label}", left("update/bad-versions", why), before)
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
@@ -185,34 +184,32 @@ def test_G21_4_P23_copied_from_that_cannot_be_read_never_lets_an_older_launcher_
     w.fresh(marker=b"9.9.9\n")                                  # a newer one, read, is left alone with no line
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
-    ways = [("not UTF-8", b"9.9.9\xff\xfe\n", False, "UnicodeDecodeError"),
+    ways = [("denied its reading", b"9.9.9\n", True, "PermissionError"),                # mode 000; Windows: deny_read
+            ("not UTF-8", b"9.9.9\xff\xfe\n", False, "UnicodeDecodeError"),
             ("0 bytes", b"", False, "no version in it"),
             ("cut short", b"9.9", False, "no version in it"),
             ("a word", b"newer\n", False, "no version in it"),
             ("a folder of that name", None, False, FOLDER_AS_FILE)]
-    if not NO_POSIX_MODES:                                      # Windows gives a file no mode 000
-        ways.insert(0, ("mode 000", b"9.9.9\n", True, "PermissionError"))
     for label, marker, shut, why in ways:
         pb = w.fresh(marker=marker)
         if marker is None:
             (pb / "pitboard" / "copied-from").mkdir()
         before = w.snap()
         if shut:
-            w.close(pb / "pitboard" / "copied-from")
+            w.deny_read(pb / "pitboard" / "copied-from")
         stopped(w, faults, f"copied-from, {label}", left("pitboard/copied-from", why), before)
     # the copy's files are this version's already: the file that could not be read is still not written anew
-    pb = w.fresh(marker=b"9.9.9\n")
-    for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
-        (pb / rel).write_bytes((w.ver / rel).read_bytes())
-    if NO_POSIX_MODES:                                          # Windows gives a file no mode: a folder in its place
-        (pb / "pitboard" / "copied-from").unlink()
-        (pb / "pitboard" / "copied-from").mkdir()
+    for how, why in (("denied its reading", "PermissionError"), ("a folder in its place", FOLDER_AS_FILE)):
+        pb = w.fresh(marker=b"9.9.9\n")
+        for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
+            (pb / rel).write_bytes((w.ver / rel).read_bytes())
+        if how == "a folder in its place":
+            (pb / "pitboard" / "copied-from").unlink()
+            (pb / "pitboard" / "copied-from").mkdir()
         before = w.snap()
-        stopped(w, faults, "copied-from a folder, the files this version's", left("pitboard/copied-from", FOLDER_AS_FILE), before)
-    else:
-        before = w.snap()
-        w.close(pb / "pitboard" / "copied-from")
-        stopped(w, faults, "copied-from at mode 000, the files this version's", left("pitboard/copied-from", "PermissionError"), before)
+        if how == "denied its reading":
+            w.deny_read(pb / "pitboard" / "copied-from")
+        stopped(w, faults, f"copied-from {how}, the files this version's", left("pitboard/copied-from", why), before)
     pb = w.fresh()                                              # its control: no file, the same files: the marker only
     for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
         (pb / rel).write_bytes((w.ver / rel).read_bytes())
