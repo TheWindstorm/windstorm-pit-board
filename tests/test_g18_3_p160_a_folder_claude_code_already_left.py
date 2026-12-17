@@ -52,7 +52,7 @@ def world(tmp_path, monkeypatch):
     (lane / ".claude" / "settings.local.json").write_text('{"model": "y"}\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    stand_in_claude(bindir, STAND_IN)
+    claude = stand_in_claude(bindir, STAND_IN)            # claude.cmd on Windows
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
@@ -61,7 +61,7 @@ def world(tmp_path, monkeypatch):
     from pitboard import folder as F
     monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
     assert run_cli("setup", "--folder", str(lane), "--apply")[0] == 0
-    return home, lane, bindir / "claude", tmp_path / "calls.log"
+    return home, lane, claude, tmp_path / "calls.log"
 
 
 def uninstalls(log):

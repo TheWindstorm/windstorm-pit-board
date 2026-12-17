@@ -18,11 +18,12 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import FOLDER_AS_FILE, IS_ROOT, NO_POSIX_MODES, as_person
 
 from pitboard import __version__, launch, stablecopy as SC
 
@@ -40,7 +41,8 @@ def left(what, why):
 
 
 class World:
-    def __init__(self, tmp_path, monkeypatch):
+    def __init__(self, tmp_path, monkeypatch, win=None):
+        self.win = win                                  # on Windows, its own failures (conftest WinWorld) for deny_read
         self.home, self.pb = tmp_path / "home", tmp_path / "pb"
         self.claude = self.home / ".claude"
         self.ver = self.claude / "plugins" / "cache" / "mk" / "windstorm-pit-board" / V
@@ -89,7 +91,17 @@ class World:
         self.shut.append((str(path), os.stat(path).st_mode & 0o7777))
         os.chmod(path, mode)
 
+    def deny_read(self, path):
+        """A file that cannot be opened for reading: mode 000 on Linux and macOS; on Windows a deny of reading its
+        data (WinWorld.shut_file), proven made before it counts."""
+        if self.win is not None:
+            self.win.shut_file(path)
+        else:
+            self.close(path)
+
     def reopen(self):
+        if getattr(self, "win", None) is not None:
+            self.win.reopen()
         while getattr(self, "shut", None):
             path, mode = self.shut.pop()
             try:
@@ -114,8 +126,8 @@ class World:
 
 
 @pytest.fixture
-def world(tmp_path, monkeypatch):
-    w = World(tmp_path, monkeypatch)
+def world(tmp_path, monkeypatch, request):
+    w = World(tmp_path, monkeypatch, request.getfixturevalue("win_world") if NO_POSIX_MODES else None)
     yield w
     w.reopen()
 
@@ -148,15 +160,15 @@ def test_G21_4_P23_bad_versions_that_cannot_be_read_is_never_an_empty_list(world
     bv = w.fresh() / "update" / "bad-versions"
     bv.write_text(V + "\n")                                     # read, and this version is in it: nothing, and no line
     assert w.go() is None and w.started == []
-    for label, make, why in (
-            ("mode 000", lambda p: (p.write_text(V + "\n"), w.close(p)), "PermissionError"),
+    ways = [("denied its reading", lambda p: p.write_text(V + "\n"), "PermissionError"),   # mode 000; Windows: deny_read
             ("not UTF-8", lambda p: p.write_bytes(V.encode() + b"\n\xff\xfe\n"), "UnicodeDecodeError"),
-            ("a folder of that name", lambda p: p.mkdir(), "IsADirectoryError")):
+            ("a folder of that name", lambda p: p.mkdir(), FOLDER_AS_FILE)]
+    for label, make, why in ways:
         bv = w.fresh() / "update" / "bad-versions"
         make(bv)
         before = w.snap()
-        if why == "PermissionError":
-            w.close(bv)
+        if label == "denied its reading":
+            w.deny_read(bv)
         stopped(w, faults, f"update/bad-versions, {label}", left("update/bad-versions", why), before)
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
@@ -173,27 +185,32 @@ def test_G21_4_P23_copied_from_that_cannot_be_read_never_lets_an_older_launcher_
     w.fresh(marker=b"9.9.9\n")                                  # a newer one, read, is left alone with no line
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
-    for label, marker, shut, why in (
-            ("mode 000", b"9.9.9\n", True, "PermissionError"),
+    ways = [("denied its reading", b"9.9.9\n", True, "PermissionError"),                # mode 000; Windows: deny_read
             ("not UTF-8", b"9.9.9\xff\xfe\n", False, "UnicodeDecodeError"),
             ("0 bytes", b"", False, "no version in it"),
             ("cut short", b"9.9", False, "no version in it"),
             ("a word", b"newer\n", False, "no version in it"),
-            ("a folder of that name", None, False, "IsADirectoryError")):
+            ("a folder of that name", None, False, FOLDER_AS_FILE)]
+    for label, marker, shut, why in ways:
         pb = w.fresh(marker=marker)
         if marker is None:
             (pb / "pitboard" / "copied-from").mkdir()
         before = w.snap()
         if shut:
-            w.close(pb / "pitboard" / "copied-from")
+            w.deny_read(pb / "pitboard" / "copied-from")
         stopped(w, faults, f"copied-from, {label}", left("pitboard/copied-from", why), before)
     # the copy's files are this version's already: the file that could not be read is still not written anew
-    pb = w.fresh(marker=b"9.9.9\n")
-    for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
-        (pb / rel).write_bytes((w.ver / rel).read_bytes())
-    before = w.snap()
-    w.close(pb / "pitboard" / "copied-from")
-    stopped(w, faults, "copied-from at mode 000, the files this version's", left("pitboard/copied-from", "PermissionError"), before)
+    for how, why in (("denied its reading", "PermissionError"), ("a folder in its place", FOLDER_AS_FILE)):
+        pb = w.fresh(marker=b"9.9.9\n")
+        for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
+            (pb / rel).write_bytes((w.ver / rel).read_bytes())
+        if how == "a folder in its place":
+            (pb / "pitboard" / "copied-from").unlink()
+            (pb / "pitboard" / "copied-from").mkdir()
+        before = w.snap()
+        if how == "denied its reading":
+            w.deny_read(pb / "pitboard" / "copied-from")
+        stopped(w, faults, f"copied-from {how}, the files this version's", left("pitboard/copied-from", why), before)
     pb = w.fresh()                                              # its control: no file, the same files: the marker only
     for rel in ("bin/pitboard", "pitboard/launch.py", "pitboard/leave.py"):
         (pb / rel).write_bytes((w.ver / rel).read_bytes())
@@ -216,17 +233,38 @@ def test_G21_4_P23_a_file_of_the_copy_that_cannot_be_read_is_never_replaced_unse
     os.remove(pb / "pitboard" / "launch.py")                    # and no launcher copy is "never makes a copy": no line
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
+    # A file that cannot be opened for reading: mode 000, and on Windows a deny of reading its data (deny_read).
+    shut = [("denied its reading", "PermissionError")]
+    # Each world is chosen by its name, never by its error's name: on Windows a folder in a file's place is also
+    # PermissionError (FOLDER_AS_FILE), and a world chosen by that word was the read-only mark, a file still read.
+    shut.append(("a folder in its place", FOLDER_AS_FILE))
     for rel in ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard"):
-        pb = w.fresh(leave=OLD_LEAVE)
-        before = w.snap()
-        w.close(pb / rel)
-        stopped(w, faults, f"the home's {rel} at mode 000", left(rel, "PermissionError"), before)
+        for how, why in shut:
+            pb = w.fresh(leave=OLD_LEAVE)
+            if how == "a folder in its place":
+                (pb / rel).unlink()
+                (pb / rel).mkdir()
+            before = w.snap()
+            if how == "denied its reading":
+                w.deny_read(pb / rel)
+            stopped(w, faults, f"the home's {rel} {how}", left(rel, why), before)
     for rel in ("pitboard/leave.py", "pitboard/launch.py", "bin/pitboard"):
-        pb = w.fresh(leave=OLD_LEAVE)
-        before = w.snap()
-        w.close(w.ver / rel)
-        stopped(w, faults, f"this version's {rel} at mode 000", left(f"this version's {rel}", "PermissionError"), before)
-        w.reopen()
+        for how, why in shut:
+            pb = w.fresh(leave=OLD_LEAVE)
+            before = w.snap()
+            mine, aside = w.ver / rel, w.ver / (rel + ".aside")
+            if how == "denied its reading":
+                w.deny_read(mine)
+            else:
+                os.rename(mine, aside)
+                mine.mkdir()
+            try:
+                stopped(w, faults, f"this version's {rel} {how}", left(f"this version's {rel}", why), before)
+            finally:
+                w.reopen()
+                if how != "denied its reading":
+                    mine.rmdir()
+                    os.rename(aside, mine)
     pb = w.fresh()                                              # its control: one of this version's files is not there
     os.rename(w.ver / "pitboard" / "leave.py", w.ver / "pitboard" / "leave.py.aside")
     before = w.snap()
@@ -261,8 +299,72 @@ def test_G21_4_P23_a_file_that_cannot_be_read_when_its_turn_comes_stops_the_refr
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-# ---------------------------------------------------------------- the launcher's choice
+READ_ONLY_RELS = ("bin/pitboard", "pitboard/leave.py", "pitboard/launch.py")   # FILES' own order: a cut after each
 
+
+def refused_partway(w, refuse, undo):
+    """The faults of a refresh that cannot replace one file of the copy, for each file in turn (FILES' order, so a cut
+    after bin/pitboard and one after leave.py are both met): the refresh says a line and raises nothing; the copy is
+    whole after it (nothing of it replaced, or all of it); the home's own command still runs."""
+    faults = []
+    for rel in READ_ONLY_RELS:
+        pb = w.fresh(leave=OLD_LEAVE)
+        with open(pb / "bin" / "pitboard", "ab") as f:                    # an earlier release's launcher: one more
+            f.write(b"# an earlier release's launcher\n")                 # line, so a cut after it can be seen
+        new = {r: (w.ver / r).read_bytes() for r in READ_ONLY_RELS}
+        refuse(pb / rel)
+        try:
+            before = w.snap()
+            k = {r: r.replace("/", os.sep) for r in READ_ONLY_RELS}       # snap() names a file by os.path.relpath
+            assert all(before.get(k[r]) is not None for r in READ_ONLY_RELS), sorted(before)[:8]   # the control
+            assert all(before[k[r]] != new[r] for r in READ_ONLY_RELS)   # the control: each file has a new form
+            try:
+                got = w.go()
+            except Exception as e:  # noqa: BLE001
+                got = f"RAISED {type(e).__name__}: {e}"
+            after, label = w.snap(), f"{rel} refused"
+            if not got or got.startswith("RAISED"):
+                faults.append(f"{label}: the line was {got!r}")
+            if not (all(after.get(k[r]) == before[k[r]] for r in READ_ONLY_RELS)
+                    or all(after.get(k[r]) == new[r] for r in READ_ONLY_RELS)):
+                mixed = {r: "as before" if after.get(k[r]) == before[k[r]] else "new" if after.get(k[r]) == new[r]
+                         else "other" for r in READ_ONLY_RELS}
+                faults.append(f"{label}: the copy is half refreshed: {mixed} (the line: {got!r})")
+            code, out, err = typed(w, "version")                          # a run of the copy after
+            if code != 0:
+                faults.append(f"{label}: the home's own command after the refresh: exit {code}: {(out + err)[-400:]!r}")
+        finally:
+            undo(pb / rel)
+    return faults
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only flag is Windows' own state (elsewhere a stand-in below)")
+def test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed(world):
+    """A file of the copy with Windows' read-only flag set before the refresh, an ordinary Windows state (files from a
+    zip, a synced folder, a tool): Windows refuses to replace it."""
+    def refuse(path):
+        os.chmod(path, stat.S_IREAD)                                       # Windows: the read-only flag
+        if os.access(path, os.W_OK):                                       # on Windows os.access reads this flag
+            pytest.fail(f"the world was not made: {path} is not read-only")
+    faults = refused_partway(world, refuse, lambda path: os.chmod(path, stat.S_IREAD | stat.S_IWRITE))
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+def test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed(world, monkeypatch):
+    """The same on every system, by a stand-in for Windows' read-only flag: os.replace refused onto that one file of
+    the copy, as Windows refuses it (PermissionError, WinError 5). The Windows test above holds the belief."""
+    real, refused = os.replace, []
+
+    def replace(src, dst, *a, **k):
+        if refused and os.path.abspath(dst) == refused[0]:
+            raise PermissionError(13, "Access is denied (a stand-in for Windows' read-only flag)", str(dst))
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(os, "replace", replace)
+    faults = refused_partway(world, lambda path: refused.append(os.path.abspath(path)), lambda path: refused.clear())
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+# ---------------------------------------------------------------- the launcher's choice
 def two_versions(w):
     """Claude Code's list names this version (user scope) and an older one (0.0.9, for one folder)."""
     old = w.ver.parent / "0.0.9"
@@ -278,8 +380,8 @@ def two_versions(w):
 
 def typed(w, *argv):
     """The home's own command, as a person types it."""
-    r = subprocess.run([str(w.pb / "bin" / "pitboard"), *argv], capture_output=True, text=True, timeout=60,
-                       stdin=subprocess.DEVNULL, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    argv, env = as_person(w.pb, argv, dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))   # Windows: the README's line
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
     return r.returncode, r.stdout, r.stderr
 
 

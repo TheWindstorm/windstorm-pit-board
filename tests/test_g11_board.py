@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import before_windows_lines
+from conftest import NEEDS_ZONE_LIST, before_windows_lines
 from pitboard import cli, contract as c, flags, render as R, timefmt
 
 NY = timefmt.zone("America/New_York")
@@ -34,6 +34,7 @@ def plan_example():
     ]
 
 
+@NEEDS_ZONE_LIST
 def test_G11_1_open_view_matches_the_plan_example():
     # the plan's step line is over 100 columns, so this check runs at 150 (G11.4 cutting is tested below)
     text = R.board_open(plan_example(), "API Server", NY, NOW, width=150, plain=True)
@@ -55,6 +56,7 @@ def test_G11_1_open_view_matches_the_plan_example():
     ]
 
 
+@NEEDS_ZONE_LIST
 def test_G11_2_nothing_waits():
     assert R.board_open([ask(1, "x", status="done")], "API Server", NY, NOW) == \
         "PIT BOARD · API Server · nothing waits on you · 17NOV26 2:04 PM ET"

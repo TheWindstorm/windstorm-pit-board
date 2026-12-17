@@ -42,7 +42,7 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     home = top / "home"
     (home / ".claude").mkdir(parents=True)
     (top / "bin").mkdir()
-    stand_in_claude(top / "bin", STAND_IN)
+    claude = stand_in_claude(top / "bin", STAND_IN)        # claude.cmd on Windows
     monkeypatch.setenv("HOME", str(home))
     path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"
     monkeypatch.setenv("PATH", path)
@@ -63,7 +63,7 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     lp = home / ".claude" / "plugins" / "installed_plugins.json"
     for f in off:
         if how == OWN:
-            r = subprocess.run([str(top / "bin" / "claude"), "plugin", "uninstall", KEY, "--scope", "local"], cwd=f,
+            r = subprocess.run([claude, "plugin", "uninstall", KEY, "--scope", "local"], cwd=f,
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
             assert r.returncode == 0, (r.returncode, r.stderr[-300:])
         else:

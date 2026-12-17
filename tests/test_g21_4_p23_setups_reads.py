@@ -20,7 +20,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native
 from pitboard import cli
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000")
@@ -125,7 +125,7 @@ def test_G21_4_P23_a_file_of_pit_boards_own_that_could_not_be_read_is_never_plan
             code, out, err = run(*argv)
             if "create" in actions(out).get(item, []):
                 faults.append(f"{label}: a file that is there is planned as 'create': {actions(out)[item]!r}")
-            faults += stop_faults(label, code, out, err, ("could not be read", "~/.pitboard/" + rel, "Permission denied"))
+            faults += stop_faults(label, code, out, err, ("could not be read", native("~/.pitboard/" + rel), "Permission denied"))
             if tree(home) != shut:
                 faults.append(f"{label}: something changed: "
                               f"{sorted(k for k in set(shut) | set(tree(home)) if shut.get(k) != tree(home).get(k))!r}")
@@ -148,7 +148,7 @@ def test_G21_4_P23_a_settings_file_that_could_not_be_read_is_never_no_settings_f
     shut = tree(home)
     for label, argv in (("the plan", ("setup", "--minimal")), ("--apply", ("setup", "--minimal", "--apply"))):
         code, out, err = run(*argv)
-        faults += stop_faults(label, code, out, err, ("could not be read", "~/.claude/settings.json", "Permission denied"))
+        faults += stop_faults(label, code, out, err, ("could not be read", native("~/.claude/settings.json"), "Permission denied"))
         if tree(home) != shut:
             faults.append(f"{label}: something changed: {sorted(set(shut) ^ set(tree(home)))!r}")
     reopen()
@@ -210,7 +210,7 @@ def test_G21_4_P23_a_status_line_that_is_there_and_is_not_an_object_is_never_no_
                 faults.append(f"{label}: said 'no status line before'; one is there")
             if "It shows Pit Board's count of open asks." in out + err:
                 faults.append(f"{label}: the person is told the status line is Pit Board's alone")
-            faults += stop_faults(label, code, out, err, ("statusLine", "~/.claude/settings.json", "not a JSON object"))
+            faults += stop_faults(label, code, out, err, ("statusLine", native("~/.claude/settings.json"), "not a JSON object"))
             if "my-own-line.sh" in out + err:
                 faults.append(f"{label}: the person's own value is printed (it can hold a secret)")
             if settings.read_text() != text or tree(home) != before:
@@ -252,13 +252,13 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     mine = '{"mine": 1}\n'
     for kind, change, key in cases:
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)                # the person took the status line out: setup has a change to record
+        settings.write_bytes(mine.encode())      # the person took the status line out: setup has a change to record
         before, was = tree(home), record.read_text()
         for label, argv in ((f"{kind}, the plan", ("setup", "--minimal")),
                             (f"{kind}, --apply", ("setup", "--minimal", "--apply"))):
             code, out, err = run(*argv)
             faults += stop_faults(label, code, out, err, ("its own record of what it changed cannot be read",
-                                                          "~/.pitboard/setup-record.json", key,
+                                                          native("~/.pitboard/setup-record.json"), key,
                                                           "Setup makes no change it cannot record."))
             if record.read_text() != was:
                 faults.append(f"{label}: the record was written over: {' '.join(record.read_text().split())[:200]!r}")
@@ -270,7 +270,7 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     for kind, change in (("as setup wrote it (a control)", {}), ("\"files\" is null (a control)", {"files": None}),
                          ("\"folders\" is a list of texts (a control)", {"folders": ["/a/lane"]})):
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)
+        settings.write_bytes(mine.encode())      # bytes: write_text gives CRLF on Windows, and setup keeps the bytes
         code, out, err = run("setup", "--minimal", "--apply")
         assert code == 0, (kind, out, err)
         now = json.loads(record.read_text())

@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from conftest import as_agent
 from pitboard import cli, contract, render, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,9 +111,9 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
     whole(run("show", "A1", "--lane", KEY), 100, "show with no width given", faults)
     env = {k: v for k, v in os.environ.items() if k != "COLUMNS"}
     for width in (None, 40):
-        r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "show", "A1", "--lane", KEY],
-                           env=env if width is None else dict(env, COLUMNS=str(width)),
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        argv, e = as_agent([os.path.join(ROOT, "bin", "pitboard"), "show", "A1", "--lane", KEY],   # Git Bash on Windows
+                           env if width is None else dict(env, COLUMNS=str(width)))
+        r = subprocess.run(argv, env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         if r.returncode != 0 or r.stderr:
             faults.append(f"show through a pipe: exit {r.returncode}: {r.stderr!r}")
         whole(r.stdout, width or 100, f"show through a pipe (COLUMNS {width})", faults)

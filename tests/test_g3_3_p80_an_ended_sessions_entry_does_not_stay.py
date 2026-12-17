@@ -453,17 +453,31 @@ def test_G3_3_P80_a_session_that_comes_back_loses_its_mark():
     assert a in keys()
 
 
-@NOT_ROOT
-def test_G3_3_P80_a_lane_log_that_could_not_be_read_keeps_the_entry():
+@pytest.mark.parametrize("how", ["no permission", "a folder in its place"])
+def test_G3_3_P80_a_lane_log_that_could_not_be_read_keeps_the_entry(how, win):
+    """No permission: mode 000 on Linux and macOS; on Windows, which gives a file no mode, a deny of reading its data
+    (conftest WinWorld.shut_file: the log is opened). A folder in its place: on every system."""
+    if how == "no permission" and IS_ROOT:
+        pytest.skip("root reads a file of mode 000")
     a = sid_of(7)
     hook("session-start", a, source="startup", session_title="Release Desk")
     ask("release-desk", close=True)
     hook("session-end", a, reason="other")
-    os.chmod(s.log_path("release-desk"), 0)
+    log = s.log_path("release-desk")
+    if how == "a folder in its place":
+        os.remove(log)
+        os.mkdir(log)
+    elif win is not None:
+        win.shut_file(log)
+    else:
+        os.chmod(log, 0)
     try:
         first_sight()
     finally:
-        os.chmod(s.log_path("release-desk"), 0o600)
+        if win is not None:
+            win.reopen()
+        elif how == "no permission":
+            os.chmod(log, 0o600)
     assert a in keys()
 
 

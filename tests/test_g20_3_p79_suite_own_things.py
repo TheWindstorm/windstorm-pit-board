@@ -72,7 +72,7 @@ def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_pat
     standin = tmp_path / "stand-in-home"
     target = standin / "no-such-file-pit-board-guard-probe-dir"
     target.mkdir(parents=True)
-    line = "REAL = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)\n"
+    line = "from conftest import REAL_HOME as REAL  # the home the guard holds (pwd, where there is one)\n"
     assert gate.PLANTED.count(line) == 1
     root = tmp_path / "planted"
     (root / "tests").mkdir(parents=True)

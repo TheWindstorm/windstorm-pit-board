@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from conftest import as_agent
 from pitboard import __version__, stablecopy as SC
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -155,8 +156,9 @@ def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
     home, pb, ver = world
     env = dict(os.environ, HOME=str(home), PITBOARD_HOME=str(pb))
     env.pop("CLAUDE_ENV_FILE", None)
-    procs = [subprocess.Popen([str(ver / "bin" / "pitboard"), "hook", "session-start"], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) for _ in range(12)]
+    argv, env = as_agent([ver / "bin" / "pitboard", "hook", "session-start"], env)      # on Windows by Git Bash
+    procs = [subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+             for _ in range(12)]
     outs = [p.communicate(json.dumps({"session_id": f"s{i}", "source": "resume", "cwd": str(home / f"lane{i}")}).encode(),
                           timeout=120) for i, p in enumerate(procs)]
     assert [p.returncode for p in procs] == [0] * 12 and all(e == b"" for _, e in outs)
@@ -165,5 +167,6 @@ def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
     assert (pb / "pitboard" / "launch.py.prev").read_bytes() == OLD_LAUNCH and leftovers(pb) == []
     log = (pb / "logs" / "pitboard.log").read_text()
     assert log.count(f"stable launcher before-0.1.2 -> {V}, backup kept") >= 1   # a hook slowed past its check keeps the copy
-    r = subprocess.run([str(pb / "bin" / "pitboard"), "version"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    argv, _ = as_agent([pb / "bin" / "pitboard", "version"], env)        # on Windows by Git Bash (env has its Python)
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith(f"{V} (installed {V}")

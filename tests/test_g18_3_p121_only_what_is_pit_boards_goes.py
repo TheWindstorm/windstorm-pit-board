@@ -106,7 +106,7 @@ def census_rows(out):
     rows = {}
     for ln in out.splitlines():
         for lead, state in (("  would go: ", "goes"), ("  gone: ", "goes"), ("  kept: ", "kept")):
-            if ln.startswith(lead) and "~/.pitboard" in ln:
+            if ln.startswith(lead) and native("~/.pitboard") in ln:
                 rows[ln[len(lead):].split(" (")[0]] = state
     return rows
 
@@ -190,7 +190,7 @@ def test_G18_3_P121_the_persons_entries_in_every_one_of_pit_boards_folders_at_on
     if census_rows(plan) != census_rows(done):
         faults.append(f"the plan and --apply name different outcomes: {census_rows(plan)} / {census_rows(done)}")
     for top in ("state", "update", "bin", "pitboard"):
-        if census_rows(done).get(f"~/.pitboard/{top}") != "kept":
+        if census_rows(done).get(native(f"~/.pitboard/{top}")) != "kept":
             faults.append(f"{top}/ holds the person's entries and is not named as kept: {census_rows(done)}")
     if tree(outside) != before_outside:
         faults.append("something behind a link was changed")

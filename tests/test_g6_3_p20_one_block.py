@@ -150,7 +150,9 @@ def test_G6_3_P20_a_setup_that_stops_after_a_write_ends_with_one_block(armed, mo
     assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err
 
 
-def test_G6_3_P20_a_home_that_cannot_be_made_ends_with_one_block(armed, monkeypatch):
+def test_G6_3_P20_a_home_that_cannot_be_made_ends_with_one_block(armed, monkeypatch, win):
+    """The folder the home goes in at mode 555; on Windows a deny of making files and folders in it
+    (WinWorld.deny_create: the product makes the home's folders there)."""
     home, pb = armed
     shut = home / "shut"
     shut.mkdir()
@@ -158,14 +160,14 @@ def test_G6_3_P20_a_home_that_cannot_be_made_ends_with_one_block(armed, monkeypa
     real = store.ensure_home
 
     def ensure_home():
-        os.chmod(shut, 0o555)
+        os.chmod(shut, 0o555) if win is None else win.deny_create(shut)
         return real()
 
     monkeypatch.setattr(store, "ensure_home", ensure_home)
     code, out, err = run("setup", "--minimal", "--apply")
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
     monkeypatch.setattr(store, "ensure_home", real)
-    os.chmod(shut, 0o755)                                     # the step: put that right
+    os.chmod(shut, 0o755) if win is None else win.reopen()    # the step: put that right
     assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err
 
 

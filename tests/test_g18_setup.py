@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -12,7 +13,8 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
+from conftest import NOT_ON_WINDOWS_MODE, NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, as_agent, unreadable, \
+    claude_code_shell, with_python, make_link
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -60,6 +62,7 @@ def test_G18_1_plan_changes_nothing(world):
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G2_1_setup_makes_the_home_700_under_a_loose_umask(world):
     """P34, the half that holds since the first release: a home that setup makes is 700, whatever the umask.
     The code folders under it are only the process's default mode."""
@@ -140,6 +143,12 @@ def _install_fake_version(home):
             {"scope": "user", "installPath": str(v), "version": "0.1.0"}]}}))
 
 
+def status_line(pb):
+    """What Claude Code's status line setting runs: statusline.sh on Linux and macOS; on Windows statusline.cmd, which
+    runs statusline.py beside it (P191, P217), the same claims in Python."""
+    return [str(pb / ("statusline.cmd" if os.name == "nt" else "statusline.sh"))]
+
+
 @pytest.mark.parametrize("own", ["printf 'MINE'", "printf 'L1\\nL2'", None])
 def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     home, pb = world
@@ -149,10 +158,10 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     _install_fake_version(home)
     env = dict(os.environ, HOME=str(home), PITBOARD_LANE="api")
     env.pop("PITBOARD_HOME")                                     # the wrapper sets it itself
-    wrap = str(pb / "statusline.sh")
+    wrap = status_line(pb)
 
     def line():
-        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
+        return subprocess.run(wrap, input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
@@ -180,7 +189,19 @@ def _bare_path(tmp_path):
     return str(bare)
 
 
-@pytest.mark.parametrize("bare", [False, True])                  # with this machine's PATH, and with no timeout program
+NO_TIMEOUT_PROGRAM_IS_SH_ONLY = ("P52's world, a machine with no timeout program (macOS 13 as it comes), is the sh "
+                                 "wrapper's: on Windows the cap is Pit Board's own (winline.capped, a job object) and "
+                                 "needs no program on the PATH; P191's cap tests hold it there")
+# On Windows the planted Pit Board part is launch.py in Python (statusline.py starts it, P191): each fault as there.
+WINDOWS_FAULTS = {
+    "sleep 5; printf 'LATE'": "import sys, time\nsys.stdin.read()\ntime.sleep(5)\nsys.stdout.write('LATE')\n",
+    "printf 'HALF'; exit 1": "import sys\nsys.stdin.read()\nsys.stdout.write('HALF')\nsys.exit(1)\n",
+    "(sleep 5; echo LATER) &": "import subprocess, sys\nsys.stdin.read()\nsubprocess.Popen([sys.executable, '-c', "
+                               "'import time; time.sleep(5); print(\"LATER\")'], stdout=sys.stdout)\n"}
+
+
+@pytest.mark.parametrize("bare", [False, pytest.param(True, marks=pytest.mark.skipif(
+    sys.platform == "win32", reason=NO_TIMEOUT_PROGRAM_IS_SH_ONLY))])   # with this machine's PATH, and with no timeout program
 @pytest.mark.parametrize("fault", ["sleep 5; printf 'LATE'", "printf 'HALF'; exit 1", "(sleep 5; echo LATER) &"])
 def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp_path):
     """G10.5 and P52 (seen on a real Mac with neither timeout nor gtimeout: an 8 s hang held the status line 8.1 s):
@@ -189,12 +210,15 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "printf 'MINE'"}})
     run("setup", "--minimal", "--apply")
-    launcher = pb / "bin" / "pitboard"
-    launcher.write_text("#!/bin/sh\ncat >/dev/null\n" + fault + "\n")     # a hung or broken Pit Board
+    if os.name == "nt":
+        (pb / "pitboard" / "launch.py").write_text(WINDOWS_FAULTS[fault])  # a hung or broken Pit Board, as Windows runs it
+    else:
+        launcher = pb / "bin" / "pitboard"
+        launcher.write_text("#!/bin/sh\ncat >/dev/null\n" + fault + "\n")     # a hung or broken Pit Board
     env = dict(os.environ, HOME=str(home), **({"PATH": _bare_path(tmp_path)} if bare else {}))
     import time
     t = time.monotonic()
-    out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
+    out = subprocess.run(status_line(pb), input='{"session_id": "x"}', capture_output=True,
                          text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
     assert out == S.NOT_READ + " · MINE"                         # planted part is the cut; P231: the mark, then the
     assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # operator's line; the cap held (the slow one sleeps 5 s)
@@ -283,7 +307,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
             f.write("old")
         os.chmod(leftover, 0o666)
     store.write_json_atomic(str(target), {"a": 1})
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600 and json.loads(target.read_text()) == {"a": 1}
+    assert json.loads(target.read_text()) == {"a": 1}             # its mode: the sibling test below (P267)
     assert not os.path.exists(f"{target}.{os.getpid()}.tmp")
     with pytest.raises(FileExistsError):                          # write_new never writes over a file that is there
         leave.write_new(str(target), b"x", 0o600)
@@ -302,6 +326,22 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     S.apply([S.Item("again", str(p), "set", b"{}\n", 0o600)])
     assert baks[0].read_bytes() == earlier                       # an earlier backup is never written over
     assert (home / ".claude" / f"settings.json.bak-{stamp}-2").exists()
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_before_mode(world):
+    """The mode half of the test above: a file of Pit Board's own written where an earlier run left a temp file of
+    mode 666, under either name, is 600, never the leftover's 666."""
+    from pitboard import store
+    home, pb = world
+    pb.mkdir(mode=0o700)
+    target = pb / "lanes.json"
+    for leftover in (f"{target}.tmp", f"{target}.{os.getpid()}.tmp"):
+        with open(leftover, "w") as f:
+            f.write("old")
+        os.chmod(leftover, 0o666)
+    store.write_json_atomic(str(target), {"a": 1})
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 @pytest.fixture
@@ -373,6 +413,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
     assert stat.S_IMODE(shared.stat().st_mode) == 0o777
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_of_the_persons_is_named_only_when_another_account_can_reach_and_write_it(short_tmp, monkeypatch):
     """P41, the family's rule 28 (WHEN A PERSON'S FOLDER IS NAMED): a 775 folder in the person's own group with
     nobody else in it is the ordinary state on a Linux desktop and is not named; with a second member it is named
@@ -401,6 +442,7 @@ def test_G2_a_folder_of_the_persons_is_named_only_when_another_account_can_reach
     assert named.get(str(claude)) == "its group's members could not be read"
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_an_account_is_its_number_not_its_name(short_tmp, monkeypatch):
     """The family's rule 28 (AN ACCOUNT IS ITS NUMBER, NOT ITS NAME): a second name with the person's own user number,
     in the folder's group, is the person, not another account: a group-writable folder under a passable home is not
@@ -429,6 +471,7 @@ def test_G2_an_account_is_its_number_not_its_name(short_tmp, monkeypatch):
     assert str(claude) in {w for w, _, _, _ in S.way_open(str(pb), settings_path)}
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_another_account_owns_on_the_way_is_named_with_no_command(short_tmp, monkeypatch):
     """P42 (the family's rule 28): a folder on the way that another account (not root) owns and can reach is named
     with who owns it and that only an administrator can hand it back, and with no chmod: the person cannot change it.
@@ -452,6 +495,7 @@ def test_G2_a_folder_another_account_owns_on_the_way_is_named_with_no_command(sh
     assert "access lists (ACLs) are not read" in text
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_a_folder_root_owns_that_another_account_can_write_is_named_as_roots_with_no_command(short_tmp, monkeypatch):
     """P42 (the family's rule 28, 12:03 AM ET clause): a folder on the way that is root's and that another account can
     write never falls into the person's branch: its line names root as the owner and gives no command. A sticky
@@ -480,6 +524,7 @@ def test_G2_a_folder_root_owns_that_another_account_can_write_is_named_as_roots_
     assert str(claude) not in {w for w, _, _, _ in S.way_open(str(pb), str(claude / "settings.json"))}
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_an_account_with_the_macs_nobody_group_number_is_read_never_a_traceback(short_tmp, monkeypatch):
     """P44 (the family's rule 28, read on two Macs 2026-11-24): accounts there carry group 4294967294 ("nobody", -2
     without its sign) and Apple's Python 3.9 raises OverflowError from os.getgrouplist on it, while the signed number
@@ -510,6 +555,7 @@ def test_G2_an_account_with_the_macs_nobody_group_number_is_read_never_a_traceba
     assert named[str(claude)] == "the groups of account macuser in its group could not be read"
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G2_root_in_the_folders_group_is_never_another_account(short_tmp, monkeypatch):
     """P45 (seen on a real Mac, 2026-11-24): a new folder under /tmp takes the group wheel, whose other member is root,
     and the walk named it "account root of its group can reach and write it". Root (number 0) is the administrator,
@@ -579,11 +625,9 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
                          "walked") and out[0][3] is None
 
 
-def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
-    """P49 (the family's rule 7, seen running the v0.1.2 tag on a real Mac 2026-11-24): the README said `pitboard setup`
-    and `pitboard setup --apply`, and setup refuses both (exit 2, "this release has setup --minimal only"); `pitboard
-    version` said "run pitboard setup --apply to close". Every setup line the README prints for the user road, and the
-    line `version` prints, runs exactly as printed and does what it says."""
+def the_readmes_setup_lines_run(short_tmp):
+    """The README's setup lines for the user road, each run exactly as printed in a home of its own. Gives the home and
+    the runner of a line as a session's bash runs it."""
     import re
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = short_tmp / "home"
@@ -607,6 +651,23 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         r = sh(line)
         assert r.returncode == 0 and "has setup --minimal only" not in r.stdout + r.stderr, (line, r.stdout, r.stderr)
     assert (home / ".pitboard" / "bin" / "pitboard").exists()
+    return home, sh
+
+
+def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
+    """P49 (the family's rule 7, seen running the v0.1.2 tag on a real Mac 2026-11-24): the README said `pitboard setup`
+    and `pitboard setup --apply`, and setup refuses both (exit 2, "this release has setup --minimal only"); `pitboard
+    version` said "run pitboard setup --apply to close". Every setup line the README prints for the user road runs
+    exactly as printed and does what it says. The line `version` prints to close an entry by its mode is the sibling
+    test below (P267)."""
+    the_readmes_setup_lines_run(short_tmp)
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed_mode(short_tmp):
+    """The line `version` prints for an entry of Pit Board's own that its mode leaves open runs exactly as printed and
+    closes it."""
+    home, sh = the_readmes_setup_lines_run(short_tmp)
     os.chmod(home / ".pitboard" / "pitboard", 0o777)              # what 0.1.2 left under umask 000
     v = sh("pitboard version").stdout.splitlines()
     at = v.index("Pit Board's own, group or everyone may write by mode: 1")    # P113: inside a home of mode 700
@@ -623,10 +684,12 @@ def test_G10_5_P53_the_wrapper_hands_on_the_same_bytes(world, tail):
     line command exactly the bytes Claude Code gave it, trailing newlines included."""
     home, pb = world
     count = "python3 -I -c 'import sys; print(len(sys.stdin.buffer.read()), end=\"\")'"
+    if os.name == "nt":                     # Git Bash runs the person's own command there; this run's Python by its path
+        count = shlex.quote(sys.executable.replace("\\", "/")) + count[len("python3"):]
     settings(home, {"statusLine": {"type": "command", "command": count}})
     run("setup", "--minimal", "--apply")
     given = json.dumps({"session_id": "s-bytes", "cwd": str(home), "model": {"display_name": "Opus"}}) + tail
-    out = subprocess.run([str(pb / "statusline.sh")], input=given.encode(), capture_output=True,
+    out = subprocess.run(status_line(pb), input=given.encode(), capture_output=True,
                          env=dict(os.environ, HOME=str(home)), timeout=30).stdout.decode()
     assert out.rsplit(" · ", 1)[-1] == str(len(given.encode())), (out, len(given.encode()))
 
@@ -659,7 +722,9 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=with_python(dict(env, **more)), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
+        argv, e = (as_agent(argv, dict(env, **more)) if argv[0] == pb             # the sh launcher: on Windows by Git Bash
+                   else (argv, with_python(dict(env, **more))))
+        r = subprocess.run(argv, env=e, cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)

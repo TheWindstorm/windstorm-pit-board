@@ -2834,7 +2834,7 @@
    "systems": ["win32", "darwin", "linux"],
    "seen": "2026-12-06, in the project's CI on Windows (run 47702667270 (f1c054a; Python 3.9 and 3.13)), read down to the line: the lane log is opened with os.open and no O_BINARY (store.py:541), so on Windows each line written ends in CR LF, against the log's form of one line ending in LF; the hooks' log (hooks.py:132) and the page (page.py:123) are opened the same way. Pit Board's own reader splits at LF and reads the JSON, so it reads such a log; another reader of the file meets the CR. FALSE (file form only, nothing lost). 1 test id on each Windows leg.",
    "promise": "On Windows, as on Linux and macOS, every line Pit Board writes to a lane log, its own log and the page ends in LF alone; a test reads the bytes on the Windows leg by name.",
-   "test": "test_G2_4_append_writes_lines_mode_600",
+   "test": "test_G2_4_append_writes_the_lines_byte_for_byte",
    "test_on": {"win32": "test_G2_4_P225_on_windows_every_line_pit_board_writes_ends_in_lf_alone"},
    "proven": "",
    "issue": "411",

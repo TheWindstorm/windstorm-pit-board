@@ -12,7 +12,7 @@ import tempfile
 
 import pytest
 
-from conftest import SHORT_TMP, before_windows_lines
+from conftest import SHORT_TMP, before_windows_lines, display_zone
 
 from pitboard import cli
 
@@ -24,7 +24,7 @@ def home(tmp_path, monkeypatch):
     """A home folder of the test's own, and NO PITBOARD_HOME: Pit Board's home is the default one."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    display_zone(monkeypatch)                                # P185: named only where it is read
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "env.sh"))
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE",
               "NO_COLOR", "COLUMNS"):
