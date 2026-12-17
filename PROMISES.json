@@ -3982,6 +3982,45 @@
    "test": "test_G7_2_P313_a_lane_whose_log_cannot_be_opened_is_never_answered_from_its_cache",
    "proven": "",
    "issue": 470
+  },
+  {
+   "id": "P314",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read in code 2026-12-17, to be seen in CI: the session start's refresh of the stable copy replaces its three files one by one (bin/pitboard, pitboard/leave.py, pitboard/launch.py) with no way back. Where one cannot be replaced (on Windows a file with the read-only flag, an ordinary state for files from a zip, a synced folder or a tool; elsewhere, read in code and not seen: a folder of the copy that cannot be written), the refresh stops with the files before it already new. The session-start hook then logs 'stable launcher: this hook left the copy as it was (PermissionError)', which is not true, and tries again at every session start while the file stays so. A stand-in for the read-only flag showed it on Linux; the copy's own version command still ran after each cut. Shipped since 0.1.2. Kind: FALSE.",
+   "promise": "A refresh that cannot replace every file of the copy puts back the ones it already replaced, or never starts (every file checked or staged first). The log line says what was really left. Tests: on Windows a read-only flag on each file of the copy in turn, and on every system os.replace refused for each in turn (test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed, test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed): the refresh raises nothing, the copy is wholly old or wholly new, its line says which, and the copy's own command runs after; and a put-back that is itself refused leaves a line naming what stayed new (test_G21_4_P23_a_refresh_that_cannot_put_a_file_back_says_what_is_really_left); seen red first on the code before this change.",
+   "test": "test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed",
+   "proven": "",
+   "issue": 472
+  },
+  {
+   "id": "P317",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read in code 2026-12-17 with P314: where a file of the stable copy cannot be replaced (on Windows a file with the read-only flag; elsewhere, read in code and not seen, a folder of the copy that cannot be written), each session start tries the refresh again and writes its line to the hook log only, so the person is never told and never given the step that ends it. Already shipped in 0.1.2. Due at most 7 days after 0.1.6 is tagged. Kind: FALSE.",
+   "promise": "A file of the stable copy that stays refused is named once to the person, with its one next step, and never retried silently at every session start.",
+   "test": "",
+   "proven": "",
+   "issue": 473
+  },
+  {
+   "id": "P318",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Read in code 2026-12-17 while P314 was cured: the refresh wrote each file's backup (.prev) just before it replaced that file, so a refresh refused partway had already written over the backup an earlier refresh kept; and where a backup or the version mark could not be written after every file was replaced, the session-start hook logged 'stable launcher: this hook left the copy as it was', while the copy was new. Shipped since 0.1.2. Kind: FALSE.",
+   "promise": "A refresh writes the backups of the copy's files and its version mark only after every file is replaced, so a refresh refused partway never writes over an earlier backup; where a backup or the mark cannot be written, the line says the copy is new. Test: a backup that cannot be written: the refresh raises nothing, every file of the copy is new, and its line says so; seen red first on the code before this change.",
+   "test": "test_G21_4_P23_a_refresh_whose_backup_cannot_be_written_never_says_the_copy_was_left",
+   "proven": "",
+   "issue": 474
   }
  ],
  "declined": [

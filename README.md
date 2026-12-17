@@ -167,6 +167,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - On Windows, setup does not read who owns the folders and files that decide what Pit Board runs (your settings file, Pit Board's installed copy, and the folders above them), so it never names one that another account owns, as it does on Linux and macOS: its plan says once that it reads no access list and does not say whether another account can write there. A folder another account owns has not been made on Windows to see this (issue #425, 0.1.7).
 - On Windows with no Python on the PATH, the session start shows `exec: python: not found` in red; Pit Board records nothing there until Python is installed. 0.1.7 says it in one plain line.
 - On Windows, a `claude.cmd` under `Program Files (x86)` is refused although it was not seen to fail: Pit Board hands its PowerShell line instead, and nothing is lost (no version named yet).
+- On Windows, a file of the stable copy that Windows marks read-only is tried again at each session start and written to the hook log, but not yet told to you: clear the read-only flag on the three files (`bin/pitboard`, `pitboard/leave.py` and `pitboard/launch.py` in Pit Board's home), or reinstall (0.1.7, P317).
 
 ## Report a problem
 
