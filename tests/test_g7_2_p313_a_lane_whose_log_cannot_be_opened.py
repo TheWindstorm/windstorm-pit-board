@@ -11,6 +11,7 @@ import os
 import pytest
 
 from conftest import IS_ROOT, unreadable
+from test_g6_2_p64_version_says_what_is_there import FOLDER_LOOK_PASSES_ON_WINDOWS
 from test_g7_2_p82_ok_in_another_lane import home, run, typed  # noqa: F401  (home: the three lanes, autouse)
 
 from pitboard import cli, page, store
@@ -69,16 +70,16 @@ def test_G7_2_P313_os_access_saying_yes_is_never_taken_as_a_read(home, monkeypat
 
 
 @pytest.mark.skipif(IS_ROOT, reason="root reads whatever the mode")
-def test_G7_2_P313_the_step_for_a_home_or_a_wrapper_that_cannot_be_read_comes_from_a_read(tmp_path, monkeypatch):
-    """The two steps chosen by whether a path can be read: the setup record's (P283) and the wrapper's (P128). On
-    every system os.access says yes, as Windows' does with a denied read; the step comes from the read itself."""
+@pytest.mark.skipif(os.name == "nt", reason=FOLDER_LOOK_PASSES_ON_WINDOWS)
+def test_G7_2_P313_the_step_for_a_home_that_cannot_be_read_comes_from_a_read(tmp_path, monkeypatch):
+    """The setup record's step (P283), chosen by whether a home can be read. os.access says yes, as Windows' does
+    with a denied read; the step comes from the read itself. Not on Windows: the folder is not shut there for an
+    account with the backup privilege (FOLDER_LOOK_PASSES_ON_WINDOWS), so on Windows this half is read in code."""
     from pitboard import leave
     folder = tmp_path / "other-pb"
     folder.mkdir()
     (folder / "setup-record.json").write_text("{}\n")
-    wrapper = tmp_path / "statusline.sh"
-    wrapper.write_text("printf mine\n")
-    backs = [unreadable(wrapper), unreadable(folder)]
+    back = unreadable(folder)
     monkeypatch.setattr(os, "access", lambda *a, **kw: True)
     try:
         try:
@@ -87,9 +88,27 @@ def test_G7_2_P313_the_step_for_a_home_or_a_wrapper_that_cannot_be_read_comes_fr
         except PermissionError:
             pass
         step = leave.record_step(str(folder))
+    finally:
+        back()
+    assert step.startswith("Make ") and "readable by this user" in step, step
+
+
+@pytest.mark.skipif(IS_ROOT, reason="root reads whatever the mode")
+def test_G7_2_P313_the_step_for_a_wrapper_that_cannot_be_read_comes_from_a_read(tmp_path, monkeypatch):
+    """The wrapper's step (P128), chosen by whether the wrapper can be read. os.access says yes, as Windows' does
+    with a denied read; the step comes from the read itself. On every system: a file's read deny holds on Windows."""
+    from pitboard import leave
+    wrapper = tmp_path / "statusline.sh"
+    wrapper.write_text("printf mine\n")
+    back = unreadable(wrapper)
+    monkeypatch.setattr(os, "access", lambda *a, **kw: True)
+    try:
+        try:
+            open(wrapper, "rb").close()
+            pytest.fail("the world was not made: the wrapper opens")
+        except PermissionError:
+            pass
         holds, then = leave.wrapper_stop(str(wrapper), "the wrapper could not be read (PermissionError)")
     finally:
-        for back in reversed(backs):
-            back()
-    assert step.startswith("Make ") and "readable by this user" in step, step
+        back()
     assert holds.endswith(leave.IF_ONE) and then.startswith("Let your account read that file"), (holds, then)
