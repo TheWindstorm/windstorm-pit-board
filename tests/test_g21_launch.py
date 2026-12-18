@@ -286,7 +286,11 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # by real path takes a handler; not known means the copy acts for the home it sits in: 653 to 657, the line 654 to
     # 658. On a Linux desktop (Python 3.12.3, 400 alternating compiles each, under load): 653 lines 2.588 ms, 657 lines
     # 2.599 ms median, about 5% of the 50 ms. The Windows legs' before and after: read from CI on the push.
-    assert len(src.splitlines()) < 658
+    # +5 for P325 alone (2026-12-18, the skill's owner's word): _off reads whether the home is there by os.lstat, so a
+    # home that could not be read is never said off (only FileNotFoundError is not there): 657 to 662, the line 658 to
+    # 663. On a Linux desktop (Python 3.12.3, 400 alternating compiles each, under load): 657 lines 2.465 ms, 662 lines
+    # 2.472 ms median, about 5% of the 50 ms. The Windows legs' before and after: read from CI on the push.
+    assert len(src.splitlines()) < 663
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():

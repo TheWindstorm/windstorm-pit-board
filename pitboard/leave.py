@@ -3812,6 +3812,14 @@ def held_said(why, v, path, where):
             "taken off {1}, {0} runs again\n".format(v, path))
 
 
+def unread_home_step(home, e):
+    """P325: Pit Board's home could not be read: nothing was removed, why, and the one next step, whole."""
+    look = (f'open that folder in File Explorer, or run dir "{home}"' if os.name == "nt"
+            else f'open that folder, or run ls "{home}"')
+    return (f"Nothing was removed. {home} could not be read ({_err_words(e)}). Next: {look}; once it opens, run the same "
+            "uninstall command again.\n")
+
+
 def nowhere(L, argv, unread, is_hook):
     """The launcher's answer when no folder runs: the exit code, its words written here."""
     if unread:                                     # P19: nothing run, and say which read failed
@@ -3848,6 +3856,14 @@ def nowhere(L, argv, unread, is_hook):
         return 1
     if removed and argv[:1] == ["uninstall"] and "--apply" in argv and hasattr(L, "_off") and L._off(L._home()):
         return 0
+    try:                                               # P325: a home that could not be read is never said off, nor
+        os.lstat(L._home())                            # not there, nor removed: what is true, and the one next step
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        if removed and argv[:1] == ["uninstall"]:
+            sys.stderr.write(unread_home_step(os.path.abspath(L._home()), e))
+            return 1
     head = L.REMOVED                                   # P247: never "removed" while Pit Board's folder is there
     if os.path.lexists(L._home()):
         head = ("Claude Code's plugin list has no Pit Board, and Pit Board's files are still in "

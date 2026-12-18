@@ -458,7 +458,12 @@ def _off(home):
     """P263: Pit Board's home is not there, or holds only the person's names and no setup record: Pit Board is already
     off, said first, then what is left, as the person's (True: exit 0). Anything of its own, or not read: False."""
     try:
-        left = os.listdir(home) if os.path.lexists(home) else None
+        try:
+            os.lstat(home)                             # P325: only a home that is not there is not there; one that
+        except FileNotFoundError:                      # could not be read is never said off (OSError below: False)
+            left = None
+        else:
+            left = os.listdir(home)
         if left is not None and (not left or sorted(left) != _not_own(home) or "setup-record.json" in left):
             return False
     except OSError:

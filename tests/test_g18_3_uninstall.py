@@ -1474,6 +1474,7 @@ AGAIN = {
     ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
     ("cli.py", "Encoding: UTF-8 with BOM), then run it again."): "change first",   # P305: the file saved with a BOM
     ("cli.py", "also save that file as UTF-8 with BOM; then run the same command again:"): "change first",   # P305
+    ("leave.py", "once it opens, run the same uninstall command again"): "change first",   # P325: the home readable
 }
 
 

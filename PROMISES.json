@@ -4110,6 +4110,19 @@
    "systems": ["win32", "darwin", "linux"],
    "proven": "",
    "issue": 482
+  },
+  {
+   "id": "P325",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-18 by the maintainer in release 0.1.6's head (9cce4bc). Where no version of Pit Board runs, `uninstall --apply` checks whether Pit Board is already off this computer. It asks whether the home is there with `os.path.lexists`, which says false, with no error, when a folder above the home cannot be read (on Windows, a junction Windows will not let a program go through, Windows error 448). Uninstall then says \"Pit Board is already off this computer\" and that Pit Board's home folder is not there, and exits 0, about a folder it could not read. Nothing is deleted; the words are not true there. Kind: FALSE. Built 2026-12-18 on the next head, red first with a stand-in on every system (the home's own reads raise OSError 22 with Windows error 448, as the Windows 11 test laptop's did through such a junction): on 0.1.6's head `uninstall --apply` said \"Pit Board is already off this computer\" and that the home folder is not there, and exited 0, and `uninstall` without --apply said Pit Board was removed. Now it says that nothing was removed, that the home could not be read, and the one next step, as its last line before exit 1. A home that is really gone is still said off, exit 0.",
+   "promise": "Whether Pit Board's home is there has three answers: there, not there, could not be read. On could not be read, uninstall never says Pit Board is off or that the home is not there: it says that the home could not be read, with Windows' error number (elsewhere the system's words), and the one next step, and exits 1. Tests stand in for the home's read failing with Windows error 448, on every system, and run `uninstall --apply` with no version running. Seen red first on the code before this change. The words, whole, the last before exit 1: \"Nothing was removed. <the home> could not be read (Windows error 448). Next: open that folder in File Explorer, or run dir \"<the home>\"; once it opens, run the same uninstall command again.\" Off Windows, the system's words and ls in place of dir.",
+   "test": "test_G18_3_P325_a_home_that_could_not_be_read_is_never_said_off_or_not_there",
+   "systems": ["win32", "darwin", "linux"],
+   "proven": "",
+   "issue": 483
   }
  ],
  "declined": [
