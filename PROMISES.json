@@ -4097,6 +4097,19 @@
    "test": "",
    "proven": "",
    "issue": 480
+  },
+  {
+   "id": "P324",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Read 2026-12-18 by the maintainer in release 0.1.6's head (9cce4bc). On Windows, `os.path.islink` is false for a directory junction, and a standard account can make one with no privilege (`mklink /J`). Uninstall's walk of Pit Board's home tells a link by `islink` alone: the home's own read (what is Pit Board's and what is not), the check on each of Pit Board's folders, and the check on each entry inside them. So a junction where Pit Board keeps a folder of its own is walked as Pit Board's, and `uninstall --apply` deletes files in the folder the junction leads to: a junction named `.refresh-…` in the home: the home's read never looks inside those folders, so every file under the junction's target is deleted, whatever its name;\n- a junction at `state`, `update/generation-shown` or `pitboard/__pycache__`: the target's files are deleted when all their names fit what Pit Board writes there;\n- a junction at `lanes`: the target's `.lock` files are deleted. Where Windows will not let a program go through the junction (Windows error 448, \"untrusted mount point\", as seen on a Windows 11 test laptop over ssh), the walk's read fails and nothing is changed. Where Windows goes through it, the files are lost. Also: where Windows will not go through a junction at one of Pit Board's own names, the walk takes it for one of Pit Board's files, removes the junction itself (not what it leads to) and says it is gone. On Linux and macOS a symbolic link there is already kept. Kind: LOSES. Built 2026-12-18 on the next head, red first with a stand-in on every system (a symbolic link that os.path.islink does not see and os.walk goes through, as a junction on Windows): on 0.1.6's head the person's three files were deleted at each of the six places tested (.refresh-x, state, update/generation-shown, pitboard/__pycache__, lanes, and a link inside a .refresh- folder), and where reads through the link are refused as Windows refuses them (error 448) the link at state, update or views was removed as a file and said gone. The Windows leg plants a real junction (what mklink /J makes).",
+   "promise": "On Windows, uninstall never goes into, and never deletes through, a junction or a symbolic link anywhere in Pit Board's home. A link is read by `os.lstat`: a symbolic link, or on Windows a name-surrogate reparse point (a junction, a mount point). A cloud placeholder or a deduplicated file is not a link. Where that read fails, the entry is said as could not be read and nothing under it is deleted. A link in the home, at one of Pit Board's own names or not, is named as not Pit Board's and kept: never removed, never said to be gone. Tests plant a junction, or on Linux and macOS a stand-in where `islink` says false for a link as on Windows, at `.refresh-…`, `state`, `update/generation-shown` and `lanes`, with files in its target, and run the plan and `--apply`: the target's files are all still there, the link is kept and named, and the plan says what `--apply` does. Seen red first on the code before this change.",
+   "test": "test_G18_3_P324_uninstall_never_deletes_through_a_link_in_pit_boards_home",
+   "systems": ["win32", "darwin", "linux"],
+   "proven": "",
+   "issue": 482
   }
  ],
  "declined": [

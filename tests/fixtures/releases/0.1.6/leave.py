@@ -122,6 +122,43 @@ def _err_words(e):
     return f"Windows error {w}" if w else (getattr(e, "strerror", None) or type(e).__name__)
 
 
+def link_entry(path):
+    """P324: an entry Pit Board never goes into nor deletes through: True for a symbolic link, or on Windows a
+    name-surrogate reparse point (a junction, a mount point), which os.path.islink does not see; False for any other
+    entry (a cloud placeholder and a deduplicated file are not links), and for none. Read by os.lstat, which does not go
+    through the entry; where it cannot read it, its OSError is raised, for the caller to say as could not be read."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)   # IO_REPARSE_TAG_*: name
+                                                                                             # surrogate bit
+
+
+def _links_in(home, rel, out):
+    """P324: inside a `.refresh-` folder, which is Pit Board's own whatever its names: each link there, named as not
+    Pit Board's, and each folder that could not be read; never gone into."""
+    def unread(e):
+        out.append((_slashed(os.path.relpath(e.filename, home)) if e.filename else rel, e))
+    for d, dirs, files in os.walk(os.path.join(home, rel), onerror=unread):
+        for n in sorted(dirs) + sorted(files):
+            full = os.path.join(d, n)
+            try:
+                if link_entry(full):
+                    out.append((_slashed(os.path.relpath(full, home)), None))
+            except OSError as e:
+                out.append((_slashed(os.path.relpath(full, home)), e))
+        dirs[:] = [n for n in dirs if not _linked(os.path.join(d, n))]
+
+
+def _linked(path):
+    """link_entry, where an entry that could not be read counts as one: never gone into."""
+    try:
+        return link_entry(path)
+    except OSError:
+        return True
+
+
 def _home_walk(home):
     """P40's read of `home`, in its order: (name, None) for a path Pit Board does not make, (name, the error) for a
     folder that could not be listed. Names are relative to the home, with "/" whatever the system (P204)."""
@@ -140,14 +177,20 @@ def _home_walk(home):
         for n in names:
             sub = f"{rel}/{n}" if rel else n
             full = os.path.join(here, n)
-            if pat is None or not pat.fullmatch(n) or os.path.islink(full):
+            try:
+                linked = link_entry(full)                     # P324: a junction too, which islink does not see
+            except OSError:                                   # its kind unread: as before, the read that needs it says
+                linked = False                                # so (P23); every road that deletes takes it for a link
+            if pat is None or not pat.fullmatch(n) or linked:
                 out.append((sub, None))
             elif rel == VIEWS and not page_file(full):        # a folder there, or a file without the page's line
                 out.append((sub + ("/" if os.path.isdir(full) else ""), None))
             elif os.path.isdir(full):
                 if sub in OWN_NAMES:
                     walk(sub)
-                elif not sub.startswith(".refresh-"):
+                elif sub.startswith(".refresh-"):
+                    _links_in(home, sub, out)                  # P324: its own, but a link in it is not
+                else:
                     out.append((sub + "/", None))
     walk("")
     return out
@@ -2096,10 +2139,22 @@ def _files_in(home, rel, theirs=()):
         r = _slashed(os.path.relpath(e.filename, home))
         if r not in theirs and not r.startswith(under):
             raise Unread(f"{e.filename} could not be read ({type(e).__name__})")
+    seen = {}                                                 # by _slashed's form: the same whichever separator
+    for d, dirs, files in os.walk(os.path.join(home, rel), onerror=unread):
+        into = [x for x in dirs if not _linked(os.path.join(d, x))]
+        seen[_slashed(os.path.relpath(d, home))] = (sorted(files), sorted(dirs), into)
+        dirs[:] = into                                        # P324: a link (a junction too) is named, never gone into
     out = []
-    for d, dirs, files in os.walk(os.path.join(home, rel), topdown=False, onerror=unread):
-        r = _slashed(os.path.relpath(d, home))
-        out += [f"{r}/{f}" for f in sorted(files)] + [f"{r}/{x}" for x in sorted(dirs)]
+
+    def deepest_first(r):                                     # os.walk's bottom-up order, its folders in its own order
+        files, names, into = seen[r]
+        for x in into:
+            if f"{r}/{x}" in seen:
+                deepest_first(f"{r}/{x}")
+        out.extend([f"{r}/{f}" for f in files] + [f"{r}/{x}" for x in names])
+    top = _slashed(os.path.relpath(os.path.join(home, rel), home))
+    if top in seen:
+        deepest_first(top)
     return out
 
 
@@ -2253,7 +2308,7 @@ def home_off(home, census, apply, blocked="", homes=None):
         for name in names:                                    # through. Nothing of this walk is kept: the loop walks
             path = os.path.join(home, name)                   # again, since the launcher's folders are gone through
             if (name != "logs" and name not in top_foreign and path not in census.yours    # twice (P122)
-                    and os.path.isdir(path) and not os.path.islink(path)):
+                    and os.path.isdir(path) and not _linked(path)):                         # P324
                 _files_in(home, name, theirs)
     except Unread as e:
         census.kept(f"Pit Board's files in {_short(home)}", f"{e}; nothing in this home was changed", INCOMPLETE)
@@ -2278,7 +2333,7 @@ def home_off(home, census, apply, blocked="", homes=None):
             census.kept(_short(path), "not made by Pit Board; yours")
             left = True
             continue
-        if os.path.isdir(path) and not os.path.islink(path):
+        if os.path.isdir(path) and not _linked(path):        # P324: a junction too
             if name in ("lanes", "logs"):                     # the person's asks and log: kept and counted below
                 if not os.listdir(path) and not yours_folder:  # P43, P46: an empty logs/ or lanes/ is Pit Board's
                     _remove(path, census, apply, _short(path))
@@ -2303,7 +2358,7 @@ def home_off(home, census, apply, blocked="", homes=None):
                     gone_all = False
                     break
                 full = os.path.join(home, rel)
-                if os.path.islink(full) or rel in theirs or rel.startswith(tuple(t + "/" for t in theirs)):
+                if _linked(full) or rel in theirs or rel.startswith(tuple(t + "/" for t in theirs)):   # P324
                     gone_all = False                          # P121: what the home's own read names as not Pit
                     continue                                  # Board's never goes, empty or not, and nothing is
                 if os.path.isdir(full):                       # asked of what a link points to
