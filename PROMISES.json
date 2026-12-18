@@ -4085,6 +4085,18 @@
    "test": "",
    "proven": "",
    "issue": 479
+  },
+  {
+   "id": "P322",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-18 in code, against the words Claude Code gives at install (\"A hook reads every prompt you send\"; \"A hook may approve or rewrite every CronCreate / ScheduleWakeup call before you're asked ... Couldn't check what this hook does\"), seen that day on a Mac installing 0.1.5: the hook on CronCreate and ScheduleWakeup returns only a refusal or nothing; the prompt hook's log lines name what it did, never a prompt's text; no part of Pit Board opens a network connection. No test holds any of the three. Kind: none: read in code, not seen.",
+   "promise": "Three things the README says of Pit Board's hooks are held by tests: (a) the hook on CronCreate and ScheduleWakeup never approves or rewrites a call: its only answers are a refusal or nothing; (b) the prompt hook writes no prompt's text to Pit Board's log, for any prompt it reads; (c) no part of Pit Board's own code (its hooks and the pitboard tool) opens a network connection; installing or updating it through Claude Code or git is not Pit Board's code. Each test is seen red first against a planted change that breaks it.",
+   "test": "",
+   "proven": "",
+   "issue": 480
   }
  ],
  "declined": [
