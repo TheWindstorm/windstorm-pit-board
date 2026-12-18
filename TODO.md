@@ -165,6 +165,7 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-13 0.1.5's Known lines (draft Mon 2026-12-14 12 PM ET): the & claude.cmd case and the [ ] case, with the way round (cd -LiteralPath to the folder, check where you are, then the claude line).
 
 ## Waiting on
+- [ ] 2026-12-18 Filed, no row: waits for a real report. A refresh of the stable copy whose staging of an old file raises (its stat or its write) stops before any replace, so the copy is as it was; the session start hook's catch (pitboard/hooks.py, around stablecopy.refresh) logs "this hook left the copy as it was" with the error's name, which is true there, and the refresh's own cleanup removes its temporary folder. Read in code, no test holds it; a person who sees it makes it a row the same day.
 - [ ] 2026-12-12 Filed, no row: waits for a real report. The could-not-tell stop's three python lines (P273), each pasted whole in another shell than the one it names at its end, as seen 2026-12-12 on a Windows 11 Pro test seat (Windows PowerShell 5.1, Command Prompt, Git Bash; no pwsh there), word for word from that run's log (only the seat's temp folder taken out of the two Git Bash errors):
   - LINE 1 (for PowerShell): `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell`
     - in powershell: python ran with the setting; exit 0
