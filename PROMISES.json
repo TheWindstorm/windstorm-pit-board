@@ -4002,7 +4002,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
-   "systems": ["win32", "darwin", "linux"],
+   "systems": ["darwin", "linux"],
    "seen": "Read in code 2026-12-17 beside P313, then seen in the suite on Linux, steered: a Pit Board home that could not be listed, with os.access saying it could be read (as Windows' os.access says of a denied read), got the setup record's step for a file in the way, 'Move that file out of Pit Board's home (do not delete it)', where the home only had to be made readable by this user (P283). New in 0.1.6, never in a release. On Windows the folder half is read in code, not seen: an account with the backup privilege passes every folder deny. Kind: FALSE.",
    "promise": "Whether a Pit Board home can be read, for the setup record's step (P283), is answered by listing it, never by os.access alone: a home that cannot be listed gets the step that makes it readable by this user. Test: the home shut and os.access saying yes, on Linux and macOS; seen red first on the code before this change. On Windows the folder half is read in code, not seen: an account with the backup privilege passes every folder deny, so the test does not make that state there; a standard account at its own desktop is the sighting owed.",
    "test": "test_G7_2_P313_the_step_for_a_home_that_cannot_be_read_comes_from_a_read",
