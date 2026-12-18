@@ -598,3 +598,15 @@ def pytest_sessionfinish(session, exitstatus):
 
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+
+
+def as_person(home, args, env=None):
+    """(argv, env) for a home's own command as a person types it at a terminal of their own: on Linux and macOS the
+    home's sh launcher, <home>/bin/pitboard, as before; on Windows, where no shell of a person's runs that file, the
+    README's Windows line: Python on the home's own launch.py with PYTHON_MANAGER_AUTOMATIC_INSTALL set to 0 (the
+    running Python by its path, so the line never leans on which python the PATH finds first)."""
+    home, args = os.fspath(home), [os.fspath(a) for a in args]
+    if os.name != "nt":
+        return [os.path.join(home, "bin", "pitboard")] + args, env
+    env = dict(os.environ if env is None else env, PYTHON_MANAGER_AUTOMATIC_INSTALL="0")
+    return [sys.executable, "-I", os.path.join(home, "pitboard", "launch.py")] + args, env

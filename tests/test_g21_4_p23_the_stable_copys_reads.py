@@ -23,7 +23,7 @@ import subprocess
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, as_person
 
 from pitboard import __version__, launch, stablecopy as SC
 
@@ -396,8 +396,8 @@ def two_versions(w):
 
 def typed(w, *argv):
     """The home's own command, as a person types it."""
-    r = subprocess.run([str(w.pb / "bin" / "pitboard"), *argv], capture_output=True, text=True, timeout=60,
-                       stdin=subprocess.DEVNULL, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+    argv, env = as_person(w.pb, argv, dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))   # Windows: the README's line
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
     return r.returncode, r.stdout, r.stderr
 
 
