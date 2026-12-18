@@ -1039,6 +1039,8 @@ NOT_YET_OFF = {0: "Pit Board is not yet off this computer. ",                # P
 NOT_YET_OFF_MANY = "Pit Board is not yet off this computer: the steps below finish it. "
 IN_USE = ("Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads "
           "Pit Board again in its sessions, as named above, until that install is taken off too. ")
+IN_USE_TAIL = ("An install Claude Code still lists loads Pit Board again in its sessions, as named above, until that install "
+               "is taken off too. ")                     # P306 (c): what follows "not yet off" where a run was left unfinished
 IN_USE_PLAN = ("With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code "
                "still lists loads Pit Board again in its sessions, as named above, until that install is taken off too.")
 CACHE_UNREAD = "could not be read ({}), so Pit Board cannot say what Claude Code kept there"
@@ -3714,7 +3716,10 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
     if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own
         n = 0 if line is None else max(1, len(todo))          # with its files: never "off", and its steps counted
-        text = [ln.replace(OFF_LEAD, NOT_YET_OFF.get(n, NOT_YET_OFF_MANY)) for ln in text]
+        lead = NOT_YET_OFF.get(n, NOT_YET_OFF_MANY)          # (c): after a run, the in-use words too, never "files
+        text = [ln.replace(OFF_LEAD, lead) for ln in text]    # are removed" (a plan's own sentence is P286's)
+        if apply:
+            text = [ln.replace(IN_USE.rstrip(), (lead + IN_USE_TAIL).rstrip()) for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
     lefts = left_items(census, homes)
     tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo     # P158
