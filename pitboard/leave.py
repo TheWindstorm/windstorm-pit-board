@@ -2970,11 +2970,11 @@ def _cmd_only(place, steps):
 
 def _again(homes):
     """P58: the copy to run again: one that is there, of the home this call acted for first, else of another (P96)."""
+    if os.name == "nt":                                       # P184; P216: a caller on Windows adds words by argv
+        return Steps([_again_argv(homes)])                    # P310: before any real path is read (_again_argv's own)
     there = [h for h in homes if os.path.isfile(os.path.join(h, "bin", "pitboard"))]
     mine = os.path.realpath(os.environ.get("PITBOARD_HOME") or default_home())
     there.sort(key=lambda h: os.path.realpath(h) != mine)
-    if os.name == "nt":                                       # P184; P216: a caller on Windows adds words by argv
-        return Steps([_again_argv(homes)])
     return _shell(os.path.join(there[0], "bin", "pitboard")) if there else _running_copy()
 
 

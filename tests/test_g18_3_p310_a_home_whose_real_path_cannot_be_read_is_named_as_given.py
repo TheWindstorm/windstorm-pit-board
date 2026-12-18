@@ -195,3 +195,44 @@ def test_G18_3_P310_in_the_seats_whole_world_no_line_ends_in_an_error(win, monke
         ctx = hooks._context("UserPromptSubmit", [text])["hookSpecificOutput"]["additionalContext"]
     assert line and said.startswith(text) and said != text, (line, said)
     assert ctx.startswith(text) and "launch.py" in ctx, ctx
+
+
+# Found 2026-12-18 (read in the code): two compares from 0.1.5 on P310's own roads. leave.py's _again read the real
+# paths before its Windows branch, so uninstall's road where Claude Code was not found ended in an error before its
+# Windows line; launch.py's _seat compared the home a copy sits in with the default home by real path on every call,
+# hooks included.
+
+@pytest.mark.parametrize("pitboard_home", [False, True], ids=["default-home", "pitboard-home-set"])
+def test_G18_3_P310_on_windows_the_copy_to_run_again_is_named_with_the_homes_real_path_refused(win, monkeypatch,
+                                                                                                pitboard_home):
+    """_again, which uninstall's road where Claude Code was not found calls first: on Windows, with the home's real
+    path refused, it hands Python on the given home's launch.py, no error."""
+    h = _home(win / ("other-pb" if pitboard_home else ".pitboard"))
+    if pitboard_home:
+        monkeypatch.setenv("PITBOARD_HOME", str(h))
+    _refuse_under(monkeypatch, h)
+    with _nt(monkeypatch):
+        again = L._again([str(h)])
+        argv = L._again_argv([str(h)])
+    assert argv[-1] == str(h / "pitboard" / "launch.py"), argv
+    assert str(h / "pitboard" / "launch.py") in str(again), again
+
+
+@pytest.mark.parametrize("where", ["another-home", "the-default-home"])
+def test_G18_3_P310_a_homes_copy_acts_for_its_home_when_the_default_homes_real_path_cannot_be_read(win, monkeypatch,
+                                                                                                   where):
+    """_seat (P134), on every launcher call with PITBOARD_HOME not set: where whether the copy's home is the default
+    one cannot be told, the copy acts for the home it sits in (right whichever it is), no error."""
+    own = win / ("other-pb" if where == "another-home" else ".pitboard")
+    (own / "pitboard").mkdir(parents=True)
+    (own / "pitboard" / "copied-from").write_text("x\n")
+    for v in ("PITBOARD_HOME", "PITBOARD_LAUNCH_HOME"):
+        monkeypatch.setenv(v, "")                      # put back as it was after the test, then not set for it
+        monkeypatch.delenv(v)
+    _refuse_under(monkeypatch, win / ".pitboard")
+    assert launch._seat(str(own), ["hook", "session-start"]) is None
+    assert os.environ.get("PITBOARD_HOME") == os.environ.get("PITBOARD_LAUNCH_HOME") == str(own)
+    # cli.cmd_setup's read (P132, P134): the mark the launcher set is no setting of the person's, so the words never
+    # call it their own PITBOARD_HOME, also where the copy sits in the default home itself
+    assert not (bool(os.environ.get("PITBOARD_HOME"))
+                and os.environ.get("PITBOARD_LAUNCH_HOME") != os.environ.get("PITBOARD_HOME"))

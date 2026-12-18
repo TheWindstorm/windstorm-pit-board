@@ -489,7 +489,11 @@ def _seat(own, argv):
             return 0
         sys.stderr.write("pitboard: could not read {} ({}); nothing run\n".format(mark, type(e).__name__))
         return 1
-    if os.path.realpath(own) != os.path.realpath(_home()):
+    try:                                               # P310: whether it is the default home cannot be told: the
+        other = os.path.realpath(own) != os.path.realpath(_home())    # copy acts for the home it sits in, right
+    except (OSError, ValueError):                                     # whichever it is
+        other = True
+    if other:
         os.environ["PITBOARD_HOME"] = os.environ["PITBOARD_LAUNCH_HOME"] = own    # the mark: not the person's setting
     return None
 

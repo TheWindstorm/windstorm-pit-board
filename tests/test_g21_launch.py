@@ -282,7 +282,11 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # 649 to 653, the line 650 to 654. On a Linux desktop (Python 3.12.3, one core, 400 alternating compiles each):
     # 649 lines 2.486 ms, 653 lines 2.504 ms median, about 5% of the 50 ms. The Windows legs' before and after: read
     # from CI on the push (test below).
-    assert len(src.splitlines()) < 654
+    # +4 for P310 alone (2026-12-18, the skill's owner's word): _seat's compare of the copy's home with the default home
+    # by real path takes a handler; not known means the copy acts for the home it sits in: 653 to 657, the line 654 to
+    # 658. On a Linux desktop (Python 3.12.3, 400 alternating compiles each, under load): 653 lines 2.588 ms, 657 lines
+    # 2.599 ms median, about 5% of the 50 ms. The Windows legs' before and after: read from CI on the push.
+    assert len(src.splitlines()) < 658
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
