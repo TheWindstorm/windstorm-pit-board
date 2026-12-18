@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 
 import pytest
@@ -261,8 +262,125 @@ def test_G21_4_P23_a_file_that_cannot_be_read_when_its_turn_comes_stops_the_refr
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-# ---------------------------------------------------------------- the launcher's choice
+READ_ONLY_RELS = ("bin/pitboard", "pitboard/leave.py", "pitboard/launch.py")   # FILES' own order: a cut after each
 
+
+def refused_partway(w, refuse, undo):
+    """The faults of a refresh that cannot replace one file of the copy, for each file in turn (FILES' order, so a cut
+    after bin/pitboard and one after leave.py are both met): the refresh says a line and raises nothing; the copy is
+    whole after it (nothing of it replaced, or all of it); the home's own command still runs."""
+    faults = []
+    for rel in READ_ONLY_RELS:
+        pb = w.fresh(leave=OLD_LEAVE)
+        with open(pb / "bin" / "pitboard", "ab") as f:                    # an earlier release's launcher: one more
+            f.write(b"# an earlier release's launcher\n")                 # line, so a cut after it can be seen
+        new = {r: (w.ver / r).read_bytes() for r in READ_ONLY_RELS}
+        refuse(pb / rel)
+        try:
+            before = w.snap()
+            k = {r: r.replace("/", os.sep) for r in READ_ONLY_RELS}       # snap() names a file by os.path.relpath
+            assert all(before.get(k[r]) is not None for r in READ_ONLY_RELS), sorted(before)[:8]   # the control
+            assert all(before[k[r]] != new[r] for r in READ_ONLY_RELS)   # the control: each file has a new form
+            try:
+                got = w.go()
+            except Exception as e:  # noqa: BLE001
+                got = f"RAISED {type(e).__name__}: {e}"
+            after, label = w.snap(), f"{rel} refused"
+            if not got or got.startswith("RAISED"):
+                faults.append(f"{label}: the line was {got!r}")
+            if not (all(after.get(k[r]) == before[k[r]] for r in READ_ONLY_RELS)
+                    or all(after.get(k[r]) == new[r] for r in READ_ONLY_RELS)):
+                mixed = {r: "as before" if after.get(k[r]) == before[k[r]] else "new" if after.get(k[r]) == new[r]
+                         else "other" for r in READ_ONLY_RELS}
+                faults.append(f"{label}: the copy is half refreshed: {mixed} (the line: {got!r})")
+            code, out, err = typed(w, "version")                          # a run of the copy after
+            if code != 0:
+                faults.append(f"{label}: the home's own command after the refresh: exit {code}: {(out + err)[-400:]!r}")
+        finally:
+            undo(pb / rel)
+    return faults
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the read-only flag is Windows' own state (elsewhere a stand-in below)")
+def test_G21_4_P23_on_windows_a_read_only_file_of_the_copy_never_leaves_it_half_refreshed(world):
+    """A file of the copy with Windows' read-only flag set before the refresh, an ordinary Windows state (files from a
+    zip, a synced folder, a tool): Windows refuses to replace it."""
+    def refuse(path):
+        os.chmod(path, stat.S_IREAD)                                       # Windows: the read-only flag
+        if os.access(path, os.W_OK):                                       # on Windows os.access reads this flag
+            pytest.fail(f"the world was not made: {path} is not read-only")
+    faults = refused_partway(world, refuse, lambda path: os.chmod(path, stat.S_IREAD | stat.S_IWRITE))
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+def test_G21_4_P23_a_refresh_refused_one_file_never_leaves_the_copy_half_refreshed(world, monkeypatch):
+    """The same on every system, by a stand-in for Windows' read-only flag: os.replace refused onto that one file of
+    the copy, as Windows refuses it (PermissionError, WinError 5). The Windows test above holds the belief."""
+    real, refused = os.replace, []
+
+    def replace(src, dst, *a, **k):
+        if refused and os.path.abspath(dst) == refused[0]:
+            raise PermissionError(13, "Access is denied (a stand-in for Windows' read-only flag)", str(dst))
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(os, "replace", replace)
+    faults = refused_partway(world, lambda path: refused.append(os.path.abspath(path)), lambda path: refused.clear())
+    assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
+
+
+
+def test_G21_4_P23_a_refresh_that_cannot_put_a_file_back_says_what_is_really_left(world, monkeypatch):
+    """P314: leave.py refused, and bin/pitboard, already replaced, cannot be given its old form back either: nothing
+    is raised, and the line names what stayed new and never says the copy was left as it was."""
+    w = world
+    pb = w.fresh(leave=OLD_LEAVE)
+    with open(pb / "bin" / "pitboard", "ab") as f:
+        f.write(b"# an earlier release's launcher\n")
+    real, binp, leave = os.replace, os.path.abspath(pb / "bin" / "pitboard"), os.path.abspath(pb / "pitboard" / "leave.py")
+
+    def replace(src, dst, *a, **k):
+        if os.path.abspath(dst) == leave:
+            raise PermissionError(13, "Access is denied (a stand-in)", str(dst))
+        if os.path.abspath(dst) == binp and str(src).endswith(".old"):        # the put-back of bin/pitboard
+            raise PermissionError(13, "Access is denied (a stand-in)", str(dst))
+        return real(src, dst, *a, **k)
+    monkeypatch.setattr(os, "replace", replace)
+    try:
+        got = w.go()
+    except Exception as e:  # noqa: BLE001
+        got = f"RAISED {type(e).__name__}: {e}"
+    monkeypatch.setattr(os, "replace", real)
+    assert got and not got.startswith("RAISED"), got
+    assert "left the copy as it was" not in got, got
+    assert "pitboard/leave.py could not be replaced (PermissionError)" in got, got
+    assert "could not be put back: bin/pitboard (PermissionError)" in got, got
+    assert (pb / "bin" / "pitboard").read_bytes() == (w.ver / "bin" / "pitboard").read_bytes()   # what the line says
+
+
+
+def test_G21_4_P23_a_refresh_whose_backup_cannot_be_written_never_says_the_copy_was_left(world, monkeypatch):
+    """P314: every file replaced, then a backup (.prev) cannot be written: the copy is new, and the line says so."""
+    from pitboard import stablecopy
+    w = world
+    pb = w.fresh(leave=OLD_LEAVE)
+    real = stablecopy._write_whole
+
+    def write_whole(path, data, mode):
+        if str(path).endswith(".prev"):
+            raise OSError(28, "No space left on device (a stand-in)", str(path))
+        return real(path, data, mode)
+    monkeypatch.setattr(stablecopy, "_write_whole", write_whole)
+    try:
+        got = w.go()
+    except Exception as e:  # noqa: BLE001
+        got = f"RAISED {type(e).__name__}: {e}"
+    monkeypatch.setattr(stablecopy, "_write_whole", real)
+    assert got and not got.startswith("RAISED") and "left the copy as it was" not in got, got
+    assert "every file of the copy is" in got and "(OSError)" in got, got
+    for rel in ("bin/pitboard", "pitboard/leave.py", "pitboard/launch.py"):
+        assert (pb / rel).read_bytes() == (w.ver / rel).read_bytes(), rel
+
+
+# ---------------------------------------------------------------- the launcher's choice
 def two_versions(w):
     """Claude Code's list names this version (user scope) and an older one (0.0.9, for one folder)."""
     old = w.ver.parent / "0.0.9"
