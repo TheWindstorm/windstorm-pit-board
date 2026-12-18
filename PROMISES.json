@@ -3950,9 +3950,10 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
-   "systems": ["win32", "darwin", "linux"],
+   "systems": ["darwin", "linux"],
    "seen": "Read 2026-12-15 by the maintainer in release 0.1.6's next changes (leave.py): an uninstall stopped with a home left keeps that home's bin and pitboard folders, each \"left because a line above was not finished: the step below needs it\". Where the home's pitboard folder was gone before the run, no step is handed (nothing of Pit Board's that runs is left there), and bin was still said to be needed by a step that is not there. Where launch.py was gone, the step runs the home's leave.py alone, and bin was said to be needed by it. On Windows the step runs Python on the home's own files by their full paths and never bin/pitboard, and bin was said to be needed by it. Words a person reads that are not true there. Kind: FALSE.",
-   "promise": "A folder of Pit Board's that a stopped uninstall keeps is said to be needed by the step below only where the step handed for its home runs a file in it; elsewhere it is kept for the reason that is true, that a line above was not finished, with no word of a step. The step's choice and the words read one rule: the files the step for a home runs (its launcher on Linux and macOS, with the two files it runs; else the home's leave.py; on Windows Python on launch.py and leave.py, else leave.py; none where leave.py is not there). Tests: on the real road of a stopped run, the home whole (bin and pitboard needed), launch.py gone (pitboard needed, bin not), the pitboard folder gone (no step, bin not needed and no step named); and the Windows choice, read on every system, never runs bin; seen red first on the code before this change.",
+   "promise": "A folder of Pit Board's that a stopped uninstall keeps is said to be needed by the step below only where the step handed for its home runs a file in it; elsewhere it is kept for the reason that is true, that a line above was not finished, with no word of a step. The step's choice and the words read one rule: the files the step for a home runs (on Linux and macOS its launcher, with the two files it runs, else the home's leave.py; none where leave.py is not there; on Windows, P319). Tests: on the real road of a stopped run, the home whole (bin and pitboard needed), launch.py gone (pitboard needed, bin not), the pitboard folder gone (no step, bin not needed and no step named); seen red first on the code before this change.",
+   "promise_changed": "Part (a), its Windows clause, changed on 2026-12-17 by the maintainer's ruling (row P319): the Windows clause moved to its own row, as its test cannot run on Windows.",
    "test": "test_G18_3_P311_with_no_step_handed_bin_is_never_said_to_be_needed_by_one",
    "proven": "",
    "issue": 466
@@ -4047,6 +4048,31 @@
    "test": "test_G21_4_P23_a_refresh_whose_backup_cannot_be_written_never_says_the_copy_was_left",
    "proven": "",
    "issue": 474
+  },
+  {
+   "id": "P319",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": ["win32"],
+   "seen": "Read 2026-12-17 by the maintainer in the join's lines (P242) on every leg: P311's promise named the step's choice on Windows (Python on the home's launch.py and leave.py, else leave.py, never bin/pitboard), but its test is held to Linux and macOS (a folder made read-only by its mode), and its reading of the Windows choice on other systems sets the system's name by hand, which says nothing of Windows (P266). So the Windows part of P311 is read in code, not seen. New in 0.1.6 with P311's change. Due at most 7 days after 0.1.6 is tagged. Kind: none: read in code, not seen.",
+   "promise": "On Windows, a folder of Pit Board's that a stopped uninstall keeps is said to be needed by the step below only where that step runs a file in it: the step for a home there runs Python on the home's launch.py and leave.py, else leave.py alone, and never bin/pitboard, so bin is never said to be needed by it. Tests: on Windows, the real road of a stopped run with the home whole and with launch.py gone, by a deny on the folder that is not made by its mode; seen red first on the code before P311's change.",
+   "test": "",
+   "proven": "",
+   "issue": 477
+  },
+  {
+   "id": "P320",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-17 by the maintainer in the gate's own lines on every leg of one head: the release gate lists each row whose test was skipped here for a written reason as a fault (P240), and each row whose real-machine proof is owed, so every test job is red on every run for known reasons: on Linux for the three rows whose tests are held to Windows (P216, P239, P243), on Windows for 19 rows held to Linux and macOS, and on every leg for proofs owed. The join (P242) was red on every run too, for two rows whose test is skipped on a system the row names (P311, P315), and was read by its counts only. A job that is red for known reasons is no longer read, and the next fault walks through. New in 0.1.6 with P240. Kind: says.",
+   "promise": "Every job that runs on a pull request is red only for a fault: a built row's test that failed or did not run, a test that could not run on a system its row names, or a gate's own error. What is owed and is not a fault is printed by row id, with its count, in a block of its own headed \"owed, not a fault\", and does not turn the job red: a row due in a later version (its red-first test included), a real-machine proof owed, a test skipped by a written reason on a system its row does not name; each such test's outcome stays in the log by name. The release gate, which holds a tag, is a test of its own and stays red at a version's tag head until every row due in it is built and, where proof is due, proven. A job that is green while its own gate printed FAILED is a fault. P240's promise changes with this row. Tests: planted rows of each owed kind print in the owed block and leave the job green; a planted built row whose test failed, and one skipped on a system its row names, turn it red; the release gate stays red at a planted tag head with a row due and not proven; seen red first on the gate before this change.",
+   "test": "",
+   "proven": "",
+   "issue": 478
   }
  ],
  "declined": [

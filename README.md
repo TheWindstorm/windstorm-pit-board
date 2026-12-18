@@ -168,6 +168,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - On Windows with no Python on the PATH, the session start shows `exec: python: not found` in red; Pit Board records nothing there until Python is installed. 0.1.7 says it in one plain line.
 - On Windows, a `claude.cmd` under `Program Files (x86)` is refused although it was not seen to fail: Pit Board hands its PowerShell line instead, and nothing is lost (no version named yet).
 - On Windows, the step for a Pit Board home this account cannot read has not been seen: it is read in code. Where your account has the backup privilege (an elevated PowerShell, an ssh login), Windows lets it look into a folder whatever its access list says, so that state is not met there (P315).
+- On Windows, the words an uninstall that stopped part way gives for the `bin` folder it keeps have not been seen: it is read in code that the step it hands runs Python on the home's `launch.py` and `leave.py`, never `bin/pitboard`, so `bin` is not said to be needed by that step (to be seen by 0.1.7, P319).
 - On Windows, a file of the stable copy that Windows marks read-only is tried again at each session start and written to the hook log, but not yet told to you: clear the read-only flag on the three files (`bin/pitboard`, `pitboard/leave.py` and `pitboard/launch.py` in Pit Board's home), or reinstall (0.1.7, P317).
 
 ## Report a problem
