@@ -136,6 +136,22 @@ def _clear_leftovers(home):
                 pass
 
 
+def _staging_folder(home):
+    """The refresh's own folder in the home. P329: on Windows it is made with no mode asked, so it takes the home's
+    access list, and so do the launcher's files moved from it into the home (a move within one volume keeps a file's
+    list): tempfile.mkdtemp asks for 700, which Python with the CVE-2024-4030 fix turns into a protected list there."""
+    if os.name != "nt":
+        return tempfile.mkdtemp(prefix=".refresh-", dir=home)
+    for _ in range(100):
+        path = os.path.join(home, ".refresh-" + os.urandom(6).hex())
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            continue
+        return path
+    raise FileExistsError(f"no free name for the refresh's folder in {home}")
+
+
 def check_argv(folder):
     """P222: the launcher in `folder`, run as this system starts it. bin/pitboard is a #!/bin/sh file that runs
     launch.py with Python; Windows cannot start such a file (WinError 193), so there launch.py is run by this Python
@@ -200,7 +216,7 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
         write_marker(home, version)
         return None
     _clear_leftovers(home)
-    tmp = tempfile.mkdtemp(prefix=".refresh-", dir=home)
+    tmp = _staging_folder(home)
     try:
         for rel, mode in FILES:
             os.makedirs(os.path.join(tmp, os.path.dirname(rel)), exist_ok=True)

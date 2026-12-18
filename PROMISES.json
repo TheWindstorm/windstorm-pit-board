@@ -4123,6 +4123,19 @@
    "systems": ["win32", "darwin", "linux"],
    "proven": "",
    "issue": 483
+  },
+  {
+   "id": "P329",
+   "codon": "G2.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-18 on a lab Windows 11 Pro virtual machine of ours, Python 3.14.11 from python.org's installer: `pitboard setup --minimal --apply` run over an administrator's ssh login (an elevated token) made ~\\.pitboard with a protected access list (SYSTEM, Administrators and OWNER RIGHTS, owner Administrators, nothing taken from the profile). From the same account's desktop, unelevated, `start` on the page's path said \"Access is denied\", on the count's link \"The system cannot find the file specified\", and cmd's start \"Windows cannot find\" the page. Cause read in the code: pitboard/store.py asks os.mkdir for mode 700, which Python releases with the CVE-2024-4030 fix (3.12.4 and later, 3.13 and later, some security releases of older lines) turn into that list on Windows; pitboard/stablecopy.py's tempfile.mkdtemp asks for 700 too, and the launcher's files are moved from that folder into the home. Shipped since 0.1.5 for `pitboard add` run first from an elevated window; setup on Windows is new in 0.1.6. Setup's plan says Pit Board \"reads none and sets none\" of the access lists, not true where Python turns 700 into one. Seen 2026-12-18 in the row's own test world on a lab Windows 11 Pro seat of ours (a standard account over ssh, python.org's Python 3.14.11 from its NuGet package), at 4d81a9b's code: the home, lanes, state, logs and update made protected (D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)), the refresh's .refresh- folder too, and bin/pitboard, launch.py and leave.py moved from it into a home whose own list names the account each kept the protected list (D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)): a move keeps a file's list. Kind: RUNS wrong and SAYS false; due 0.1.6, the release it is found in.",
+   "promise": "On Windows, every folder Pit Board makes (its home, the folders in it, the launcher refresh's staging folder) is made with no mode asked, so it takes the access list of the folder it is made in, on every Python: a home made from an elevated window is read and written by the same person's ordinary processes, and the launcher files moved into it carry no protected list. Setup's plan says Pit Board sets no access list only where that is true.",
+   "test": "test_G2_1_P329_a_home_made_elevated_on_windows_takes_its_folders_access_list",
+   "systems": ["win32"],
+   "proven": "",
+   "issue": 487
   }
  ],
  "declined": [

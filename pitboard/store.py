@@ -143,7 +143,10 @@ def _mkdir(path):
         os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
     for d in reversed(todo):
         try:
-            os.mkdir(d, 0o700)
+            if os.name == "nt":                          # P329: no mode there. Python with the CVE-2024-4030 fix
+                os.mkdir(d)                              # turns 700 into a protected access list, which an elevated
+            else:                                        # window's folder closes to the same person's ordinary ones
+                os.mkdir(d, 0o700)
         except FileExistsError:
             pass
     return path
