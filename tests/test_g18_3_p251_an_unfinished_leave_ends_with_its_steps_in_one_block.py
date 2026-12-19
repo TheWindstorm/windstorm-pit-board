@@ -98,6 +98,41 @@ def test_G18_3_P251_claude_codes_uninstall_failed_ends_not_yet_off_with_its_two_
     assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
 
 
+# ---------------------------------------------------------------- R2: claude not on the PATH, at an install place
+
+def _at_a_place(home, monkeypatch):
+    exe = home / ".local" / "bin" / CLAUDE
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/sh\nexit 0\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    return exe
+
+
+@pytest.mark.parametrize("apply", [True, False], ids=["--apply", "the plan"])
+def test_G18_3_P236_with_claude_off_the_path_the_line_by_its_place_is_the_blocks_one_step_and_the_last_line(
+        world, monkeypatch, apply):
+    """R2 (P236, P247, seen on three Windows accounts 2026-12-19): --apply says not yet off and hands the --claude line
+    as the block's one step, its last line; the plan keeps "Nothing changed." above the same block and never says
+    not yet off (P286: a plan changes nothing). One step in two shells on Windows is one step."""
+    home, pb, st = world
+    registry(home, USER_ROW)
+    _at_a_place(home, monkeypatch)
+    code, out, _ = run(*(["--apply"] if apply else []))
+    assert code == L.INCOMPLETE, out
+    if apply:
+        said, items = not_yet_off(out, 1, pb)
+    else:
+        above, items = split(out)
+        said = flat("\n".join(above))
+        assert "Nothing changed." in said and "not yet off" not in flat(out), out
+        assert len(items) == 1, out
+    handed = [ln for ln in out.splitlines() if "uninstall --apply --claude" in ln]
+    assert len(handed) == (2 if os.name == "nt" else 1), out                         # said once (each shell's form)
+    assert out.rstrip().splitlines()[-1] == handed[-1] and handed[-1] in items[0], out
+    assert "This one line takes both off" not in said, out                           # its words are in the block
+
+
 # ---------------------------------------------------------------- R3: a lane busy (exit 7)
 
 def test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block(world, monkeypatch, tmp_path):
