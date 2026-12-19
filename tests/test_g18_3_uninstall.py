@@ -386,9 +386,10 @@ def test_G18_3_when_claude_fails_the_install_and_the_stable_copy_stay_with_the_o
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     code, out, _ = run("--apply", fail=True)
     assert code == L.INCOMPLETE and (pb / "bin" / "pitboard").exists()
-    assert ("  kept: plugin windstorm-pit-board@thewindstorm (user scope) (run yourself: claude plugin uninstall "
-            "windstorm-pit-board@thewindstorm --scope user)") in census(out)
-    assert "stand-in: failed on purpose" in out
+    assert ("  kept: plugin windstorm-pit-board@thewindstorm (user scope) (Claude Code's own uninstall of it ended "
+            "with an error, as said above; its step is in the numbered block below)") in census(out)
+    assert out.count("claude plugin uninstall windstorm-pit-board@thewindstorm --scope user") == 1, out   # P251: once,
+    assert "stand-in: failed on purpose" in out                                                   # in the block
 
 
 def test_G18_3_a_project_scope_install_is_kept_and_named(world):

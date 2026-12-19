@@ -24,7 +24,7 @@ from test_g18_3_uninstall import _hold, registry, row_off, run, world  # noqa: F
 
 NAME = "windstorm-pit-board@thewindstorm"
 OWN_LINE = f"claude plugin uninstall {NAME} --scope user"
-PASTE = re.compile(r"Give the person the (\d+) numbered lines? below whole, word for word, numbers included:")
+PASTE = re.compile(r"Give the person the (?:(\d+) )?numbered lines? below whole, word for word, numbers included:")
 ITEM = re.compile(r"tell the person (\d+) of (\d+): ")
 USER_ROW = [{"scope": "user", "version": "0.1.6", "installPath": "/x"}]
 
@@ -46,7 +46,7 @@ def split(out):
         else:
             assert items, "a line before the block's first item:\n" + out
             items[-1].append(ln)
-    assert items and int(PASTE.fullmatch(lines[at[-1]].strip()).group(1)) == len(items), out
+    assert items and int(PASTE.fullmatch(lines[at[-1]].strip()).group(1) or 1) == len(items), out
     assert [int(ITEM.match(it[0]).group(1)) for it in items] == list(range(1, len(items) + 1)), out
     return above, ["\n".join(it) for it in items]
 

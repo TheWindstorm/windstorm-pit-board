@@ -93,9 +93,8 @@ def test_G18_3_P247_the_handed_line_typed_as_printed_finishes_where_claude_code_
     code, said = _bash(f"{v}/bin/pitboard uninstall --apply", env)
     assert code == leave.INCOMPLETE and "the claude command is not on the PATH" in said, said
     assert pb.is_dir() and _listed(home), said                    # nothing taken while the plugin cannot go
-    handed = [ln.strip() for ln in said.splitlines() if "stays until this is run:" in ln]
-    lines = said.splitlines()
-    step = lines[lines.index(next(ln for ln in lines if "stays until this is run:" in ln)) + 1].strip()
+    handed = [ln.strip() for ln in said.splitlines() if "until the step in the numbered block below is run" in ln]
+    step = said.rstrip().splitlines()[-1].strip()           # P251: the block's one step, its last line (P236)
     code, said2 = _bash(step, env)                                          # typed as printed, whatever it is
     assert REMOVED not in said2 or not pb.exists(), (step, said2)           # never "removed" while it is there
     assert code == 0, (step, said2)
