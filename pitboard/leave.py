@@ -2226,8 +2226,21 @@ def held_steps(census, homes, apply):
     the block ("not yet off", the homes named; none for a plan, which changes nothing: P286), the block's steps,
     counted, each said once (Claude Code's own step, then Pit Board's uninstall again; or the one line naming Claude
     Code's program by its place, which does both, its last line printed last: P236), and the last step's line."""
-    if census.failed or census.stopped or not census.held or census.left:     # P158's folder roads hand their own
+    if census.failed or census.stopped or census.left:        # P158's folder roads hand their own
         return None, [], None
+    if not census.held:                                       # P251 (P235's world, seen 2026-12-19 on CI's Windows
+        if census.claude_line:                                # legs): no home of Pit Board's is kept, and the row
+            tell = ["Claude Code's own entry for the plugin stays until it is taken off. This one line takes it off:"
+                    f"\n{census.claude_line}"]                # points at the block: Claude Code's step is its one
+            line = census.claude_line
+        elif census.steps:
+            tell = [f"{words}\n{cmd}" for words, cmd in census.steps]
+            line = census.steps[-1][1]
+        else:
+            return None, [], None
+        if not apply:
+            return None, tell, line
+        return NOT_YET_OFF.get(len(tell), NOT_YET_OFF_MANY).rstrip(), tell, line
     kept = [h for h, _ in census.held]
     where = " and ".join(_short(h) for h in kept)
     tell, line = [], None
