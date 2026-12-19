@@ -14,10 +14,12 @@ import json
 import os
 import re
 import shlex
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import cli
 
 LANES = {"web-shop": "Web Shop", "api-server": "API Server", "night-batch": "Night Batch", "docs": "Docs",
@@ -80,9 +82,14 @@ def home(tmp_path, monkeypatch):
 
 
 def led_by(text):
-    """[(lane key, ask ID)] of the printed list at its full width: what each line is led by."""
+    """[(lane key, ask ID)] of the printed list at its full width: what each line is led by. P155: a cut line's way
+    may stand on the line under it, where it would leave the ask's own words fewer than 30 columns, and the words on
+    indented lines under it where they would get fewer than 20; each is read with the line above."""
     got = []
-    for ln in text.splitlines():
+    for ln in before_windows_lines(text).splitlines():          # PowerShell's lines after: test_G7_7_P298_on_windows_show_and_the_board_carry_it_when_they_name_pitboard
+        if got and isinstance(got[-1], tuple) and (ln == f"pitboard show {got[-1][1]} --lane {got[-1][0]}"
+                                                   or ln.startswith("    ")):
+            continue
         key = next((k for k, n in LANES.items() if ln.startswith(n + " ")), None)
         m = re.match(r"\s+(A\d+)\s", ln[len(LANES[key]):]) if key else None
         got.append((key, m.group(1)) if m else ln)
@@ -92,7 +99,7 @@ def led_by(text):
 def ways(text):
     """[(lane key, ask ID, the command)] of a printed list whose lines are cut: what each line ends with."""
     got = []
-    for ln in text.splitlines():
+    for ln in before_windows_lines(text).splitlines():          # PowerShell's lines after: test_G7_7_P298_on_windows_show_and_the_board_carry_it_when_they_name_pitboard
         m = re.search(r"… (pitboard show (A\d+) --lane ([a-z0-9-]+))$", ln)
         got.append((m.group(3), m.group(2), m.group(1)) if m else ln)
     return got
@@ -175,8 +182,8 @@ def test_G11_1_P90_the_view_is_one_step_from_the_count_in_every_lane(home, monke
     for key in sorted({k for k, _ in WHOLE}):
         seg = run("status", "--lane", key, stdin="{}")
         found = LINK.findall(seg)
-        target = unquote(urlsplit(found[0][0]).path) if len(found) == 1 else None
-        if target != want:
+        target = url2pathname(urlsplit(found[0][0]).path) if len(found) == 1 else None   # P198: the system's reader
+        if target is None or os.path.normcase(target) != os.path.normcase(want):
             faults.append(f"the count in {key} is not a link to the page in Pit Board's home: {seg!r}")
             continue
         raw, text, heads = page_text(home)

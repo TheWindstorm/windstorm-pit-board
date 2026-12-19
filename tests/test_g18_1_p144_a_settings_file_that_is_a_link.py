@@ -9,16 +9,27 @@ refuse to write through a link.
 Each test makes a home of its own; the settings are kept in a folder of the person's elsewhere, as a dotfiles folder
 keeps them, and the link and both files are read after setup and after the way back. Paths are compared resolved: on
 a Mac the temporary folder is itself a link. Another account's file cannot be made in a test: that stop is held by a
-stand-in for the owner read (leave._owner)."""
+stand-in for the owner read (leave._owner).
+
+On Windows every test reads what the product writes there, never the POSIX form: the status line is
+`<python> -I "<home>/statusline.py"` (P191), the step handed whole is read as the shell it is written for reads it (as
+P205 reads it) and taken in Git Bash found as Claude Code finds it, with the running Python's folder on its PATH (the
+made world's PATH holds none there), and links are made as Windows makes them (a folder link said to be one before its
+folder is there; a relative target in Windows' own separator). A stop Windows gives no way to make is skipped there by
+name, never passed: a mode that keeps a file from being read or a folder from being written, and another account's
+owner (P183 reads none on Windows). A home of half a letter is a legal name on Windows: there the record is read and
+the folder taken as another home's, a stop as well."""
 import io
 import json
 import os
+import shlex
 import subprocess
+import sys
 
 import pytest
 
 from claude_list import LIST
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, stand_in_claude, with_python, make_link
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
@@ -39,8 +50,7 @@ def world(tmp_path, monkeypatch):
     (home / "dots").mkdir()
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     monkeypatch.setenv("COLUMNS", "300")
@@ -61,18 +71,18 @@ def link(at, to, how):
     """`at` made a link that leads to the file `to`: absolute, relative, or by a chain of two links."""
     at.parent.mkdir(parents=True, exist_ok=True)
     if how == "absolute":
-        os.symlink(str(to), str(at))
+        make_link(str(to), str(at))
     elif how == "relative":                  # made from its own folder: the suite's guard reads the text from here
         was = os.getcwd()
         os.chdir(str(at.parent))
         try:
-            os.symlink(os.path.relpath(str(to), str(at.parent)), at.name)
+            make_link(os.path.relpath(str(to), str(at.parent)), at.name)
         finally:
             os.chdir(was)
     else:
         middle = to.parent / ("middle-" + to.name)
-        os.symlink(str(to), str(middle))
-        os.symlink(str(middle), str(at))
+        make_link(str(to), str(middle))
+        make_link(str(middle), str(at))
     return os.readlink(str(at))
 
 
@@ -85,6 +95,32 @@ def dots(home):
 
 
 HOWS = ["absolute", "relative", "chain"]
+
+# the file the status line setting runs: on Windows statusline.cmd, named by one bare path (P217; these homes' paths
+# are bare), elsewhere the wrapper itself
+WRAPPER = "statusline.cmd" if os.name == "nt" else "statusline.sh"
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.normpath(str(a))) == os.path.normcase(os.path.normpath(str(b)))
+
+
+def wrapper_of(command):
+    """The file a status line command runs: on Windows the .cmd it names, in its long form (P217); else read as the
+    shell it is written for reads it: its last word."""
+    if os.name == "nt" and L.win_cmd(command):
+        return L.win_long(L.win_cmd(command))
+    return shlex.split(command)[-1]
+
+
+def the_step(said):
+    """The step handed whole on its own line, read as the shell it is written for reads it (a POSIX shell's, the form
+    it is printed in on every system, as P205 reads it): (the line, its words, the word after --folder's place)."""
+    line = [ln.strip() for ln in said.splitlines() if " uninstall --folder " in ln][-1]
+    words = shlex.split(line)
+    at = words.index("--folder")
+    assert words[at - 1] == "uninstall" and words[at + 2:] == ["--apply"], (words, said)
+    return line, words, words[at + 1]
 
 
 @pytest.mark.parametrize("how", HOWS)
@@ -100,7 +136,7 @@ def test_G18_1_P144_the_accounts_settings_file_as_a_link_stays_a_link_and_its_fi
     assert code == 0, said
     held(settings, says)
     now = json.loads(target.read_text())
-    assert now["statusLine"]["command"].endswith("statusline.sh") and now["model"] == "x", now
+    assert os.path.basename(wrapper_of(now["statusLine"]["command"])) == WRAPPER and now["model"] == "x", now
     assert dots(home) == was, "nothing of Pit Board's is left in the person's own folder"
     assert [p.name for p in settings.parent.iterdir() if p.name.startswith("settings.json.bak-")], \
         "setup's backup stays beside the link, in Claude Code's folder"
@@ -158,8 +194,11 @@ def test_G18_1_P144_a_folders_settings_file_that_is_a_link_stops_setup_before_an
             f.append("the plan still promises the write through the link")
         faults += [f"{' '.join(argv[:2])}{' --apply' if '--apply' in argv else ''}: {x}" for x in f]
     held(ls, says)
-    if target.read_text() != LOCAL or os.stat(str(target)).st_mode & 0o777 != 0o664:
-        faults.append("the file the link leads to changed (bytes or mode)")
+    if target.read_text() != LOCAL:
+        faults.append("the file the link leads to changed its bytes")
+    mode = os.stat(str(target)).st_mode
+    if (mode & 0o777 != 0o664) if os.name != "nt" else not mode & 0o200:     # Windows keeps only a read-only flag
+        faults.append(f"the file the link leads to changed its mode ({oct(mode & 0o777)})")
     if dots(home) != was or _the_folders(lane, home) != there:
         faults.append(f"something changed: {_the_folders(lane, home)}")
     if started:
@@ -178,18 +217,20 @@ def _a_folder(target):
 
 def _a_loop(target):
     target.unlink()
-    os.symlink(str(target.parent / "loop-b"), str(target))
-    os.symlink(str(target), str(target.parent / "loop-b"))
+    make_link(str(target.parent / "loop-b"), str(target))
+    make_link(str(target), str(target.parent / "loop-b"))
 
 
 def _read_only(target):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root writes whatever the mode")
+    if os.name == "nt":
+        pytest.skip("Windows' chmod cannot keep a folder from being written: this stop is held where it can be made")
     os.chmod(str(target.parent), 0o555)
 
 
 def _read_only_file(target):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root writes whatever the mode")
     os.chmod(str(target), 0o444)
 
@@ -286,6 +327,8 @@ def test_G18_1_P144_uninstall_for_a_folder_goes_through_a_link_made_since_setup(
 
 def test_G18_1_P144_a_file_of_another_account_stops_setup_by_a_stand_in_for_the_owner_read(world, monkeypatch):
     """Stand-in: another account's file cannot be made in a test, so the owner read answers another account."""
+    if os.name == "nt":
+        pytest.skip("P183 reads no owner on Windows, so this stand-in cannot reach the code there")
     home = world
     target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
     target.write_text(MINE)
@@ -309,13 +352,13 @@ def test_G18_1_P144_a_link_at_setup_and_a_plain_file_at_uninstall(world):
     target.write_text(MINE)
     link(settings, target, "absolute")
     assert run("setup", "--minimal", "--apply")[0] == 0
-    changed = target.read_text()
+    changed = target.read_bytes()
     settings.unlink()
-    settings.write_text(changed)                              # the person unlinked it, keeping what it held
+    settings.write_bytes(changed)                             # the person unlinked it, keeping what it held, byte for byte
     code, said = run("uninstall", "--apply")
     assert code == 0, said
     assert not settings.is_symlink() and settings.read_text() == MINE, settings.read_text()
-    assert target.read_text() == changed, "the file the link led to is not touched"
+    assert target.read_bytes() == changed, "the file the link led to is not touched"
 
 
 def test_G18_1_P144_a_plain_file_at_setup_and_a_link_at_uninstall(world):
@@ -462,7 +505,7 @@ def test_G18_1_P144_the_accounts_setup_stops_at_a_link_into_a_folder_that_anothe
         world, spelled, how, form, monkeypatch):
     home = world
     (home / "y-real").mkdir(mode=0o700)
-    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
+    make_link(str(home / "y-real"), str(home / "a-link-to-y"))
     its = SPELLED[spelled]
     lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
     its_home = json.loads((lane / ".claude" / F.RECORD).read_text())["home"]
@@ -477,10 +520,11 @@ def test_G18_1_P144_the_accounts_setup_stops_at_a_link_into_a_folder_that_anothe
     for path in (home / ".claude" / "settings.json", os.path.realpath(str(ls)), os.path.realpath(str(lane))):
         assert f"{L._short(str(path))}\n" in said, (path, said)
     assert f"  that folder's Pit Board home: {L._short(its_home)}\n" in said, said
-    assert f"uninstall --folder {os.path.realpath(str(lane))} --apply\n" in said, said
+    line, words, folder = the_step(said)
+    assert folder == os.path.realpath(str(lane)), (words, said)
+    assert line in said[said.index("tell the person 1 of 1"):], said                # handed whole, inside the block
     block = " ".join(said[said.index("tell the person 1 of 1"):].split())           # what an agent passes on whole
-    for word in (L._short(os.path.realpath(str(lane))) + ",", f"for another home, {L._short(its_home)}. Take Pit Board off",
-                 f" uninstall --folder {os.path.realpath(str(lane))} --apply"):
+    for word in (L._short(os.path.realpath(str(lane))) + ",", f"for another home, {L._short(its_home)}. Take Pit Board off"):
         assert word in block, (word, said)
 
 
@@ -493,15 +537,23 @@ def test_G18_1_P144_the_line_that_stop_prints_taken_as_printed_takes_the_folder_
     link(home / ".claude" / "settings.json", ls, "absolute")
     monkeypatch.setenv("PITBOARD_HOME", str(home / "x-pb"))
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 6 and f" uninstall --folder {lane} --apply" in said, said
-    line = [ln.strip() for ln in said.splitlines() if " uninstall --folder " in ln][-1]
-    assert line.split()[0] == L._shell(os.path.join(its.format(home=home) if its else
-                                                                  str(home / ".pitboard"), "bin", "pitboard")), said
-    r = subprocess.run(["bash", "-c", line], env=dict(os.environ), stdin=subprocess.DEVNULL, capture_output=True,
-                       text=True, timeout=60, cwd=str(home))
+    assert code == 6, said
+    line, words, folder = the_step(said)
+    assert folder == os.path.realpath(str(lane)), (words, said)
+    its_home = its.format(home=home) if its else str(home / ".pitboard")
+    if os.name == "nt":                                       # P184, P216: Python by its full path on the home's own
+        assert same_path(words[0], sys.executable) and words[1] == "-I", (words, said)     # launch.py (no Windows
+        assert same_path(words[2], os.path.join(its_home, "pitboard", "launch.py")), (words, said)  # shell runs sh)
+    else:
+        prog = os.environ["HOME"] + words[0][1:] if words[0].startswith("~/") else words[0]   # a bare ~/ as the shell
+        assert same_path(prog, os.path.join(its_home, "bin", "pitboard")), (words, said)       # reads it
+    # in the shell it is written for, as Claude Code runs it (on Windows Git Bash), a Python on its PATH as a person's
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(dict(os.environ)),
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, cwd=str(home))
     assert r.returncode == 0 and not (lane / ".claude" / F.RECORD).exists() and ls.read_text() == LOCAL, r.stdout + r.stderr
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 0 and json.loads(ls.read_text())["statusLine"]["command"] == str(home / "x-pb" / "statusline.sh"), said
+    assert code == 0 and same_path(wrapper_of(json.loads(ls.read_text())["statusLine"]["command"]),
+                                   home / "x-pb" / WRAPPER), said
 
 
 NO_READ = {"not JSON": lambda r: r.write_text("{"), "a list": lambda r: r.write_text("[]"),
@@ -512,17 +564,20 @@ NO_READ = {"not JSON": lambda r: r.write_text("{"), "a list": lambda r: r.write_
            "a home no path can be": lambda r: r.write_text('{"home": "/a\\u0000b"}'),
            "a home of half a letter": lambda r: r.write_text('{"home": "/a\\ud800b"}'),
            "a folder": lambda r: (r.unlink(), r.mkdir()),
-           "a link that leads nowhere": lambda r: (r.unlink(), os.symlink(str(r.parent / "gone"), str(r))),
-           "links that loop": lambda r: (r.unlink(), os.symlink(str(r), str(r))),
+           "a link that leads nowhere": lambda r: (r.unlink(), make_link(str(r.parent / "gone"), str(r))),
+           "links that loop": lambda r: (r.unlink(), make_link(str(r), str(r))),
            "no read permission": lambda r: os.chmod(str(r), 0)}
+HALF = "a home of half a letter"   # a lone surrogate: no name on Linux or a Mac; a legal one on Windows (UTF-16)
 
 
 @pytest.mark.parametrize("form", sorted(FORMS))
 @pytest.mark.parametrize("which", sorted(NO_READ))
 def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setup_and_is_never_no_record(
         world, which, form, monkeypatch):
-    if which == "no read permission" and os.geteuid() == 0:
+    if which == "no read permission" and IS_ROOT:
         pytest.skip("root reads whatever the mode")
+    if which == "no read permission" and os.name == "nt":
+        pytest.skip("Windows' chmod cannot keep a file from being read: this stop is held where it can be made")
     home = world
     lane, ls = a_folder_of(home, None, monkeypatch)
     rec = lane / ".claude" / F.RECORD
@@ -532,10 +587,16 @@ def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setu
     code, said = run(*FORMS[form])
     assert code == 6 and "Nothing changed." in said and "Pit Board's setup changed nothing" in said, said
     assert " ".join(said.split()).count("tell the person 1 of 1: Pit Board's setup changed nothing: your settings file,") == 1, said
-    assert f"  the record: {L._short(os.path.realpath(str(rec.parent)) + os.sep + F.RECORD)}\n" in said, said
-    assert 'never taken for "not set up there"' in said and "uninstall" not in said, said
+    if which == HALF and os.name == "nt":
+        # Windows reads the record and its home is a name there: the folder is taken as set up for another home, and
+        # setup stops at that (the stop above); never "not set up there", which is the promise
+        assert "set up in for another home" in said and the_step(said)[2] == os.path.realpath(str(lane)), said
+    else:
+        assert f"  the record: {L._short(os.path.realpath(str(rec.parent)) + os.sep + F.RECORD)}\n" in said, said
+        assert 'never taken for "not set up there"' in said and "uninstall" not in said, said
     assert was is None or everything(home) == was, "setup wrote before it stopped"
-    assert json.loads(ls.read_text())["statusLine"]["command"].endswith(".pitboard/statusline.sh"), ls.read_text()
+    assert same_path(wrapper_of(json.loads(ls.read_text())["statusLine"]["command"]), home / ".pitboard" / WRAPPER), \
+        ls.read_text()
 
 
 @pytest.mark.parametrize("its,mine", [("the default home", None), ("its full path", "{home}/y-pb"),
@@ -544,9 +605,9 @@ def test_G18_1_P144_a_folders_record_that_cannot_be_read_stops_the_accounts_setu
 def test_G18_1_P144_the_same_home_by_another_spelling_is_not_stopped(world, its, mine, monkeypatch):
     home = world
     (home / "y-real").mkdir(mode=0o700)
-    os.symlink(str(home / "y-real"), str(home / "a-link-to-y"))
-    os.symlink(str(home / "y-pb"), str(home / "a-link-to-y2"))
-    its = SPELLED[its]
+    make_link(str(home / "y-real"), str(home / "a-link-to-y"))
+    make_link(str(home / "y-pb"), str(home / "a-link-to-y2"), target_is_directory=True)   # made before y-pb is:
+    its = SPELLED[its]                                                  # Windows fixes a link's kind when it is made
     lane, ls = a_folder_of(home, its and its.format(home=home), monkeypatch)
     link(home / ".claude" / "settings.json", ls, "absolute")
     if mine:
@@ -563,16 +624,16 @@ def test_G18_1_P144_every_link_on_the_way_is_looked_at_the_folder_of_claude_code
     lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
     elsewhere = home / "dots" / "lane-local.json"
     os.rename(str(ls), str(elsewhere))
-    os.symlink(str(elsewhere), str(ls))
-    os.symlink(str(ls), str(home / ".claude" / "settings.json"))
+    make_link(str(elsewhere), str(ls))
+    make_link(str(ls), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
     (home / ".claude" / "settings.json").unlink()
     os.rename(str(home / ".claude"), str(home / "dots" / "dot-claude"))
-    os.symlink(str(home / "dots" / "dot-claude"), str(home / ".claude"))
+    make_link(str(home / "dots" / "dot-claude"), str(home / ".claude"))
     with monkeypatch.context() as m:
         m.chdir(home / "dots" / "dot-claude")     # the suite's watch reads a relative target from the current folder
-        os.symlink("../../work/lane/.claude/settings.local.json", "settings.json")
+        make_link(os.path.join("..", "..", "work", "lane", ".claude", "settings.local.json"), "settings.json")
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"{L._short(str(home / 'y-pb'))}\n" in said and not (home / ".pitboard").exists(), said
 
@@ -583,15 +644,15 @@ def test_G18_1_P144_a_folder_whose_claude_folder_is_itself_a_link_is_named_as_th
     lane.mkdir(parents=True)
     real.mkdir()
     (real / "settings.local.json").write_text(LOCAL)
-    os.symlink(str(real), str(lane / ".claude"))
+    make_link(str(real), str(lane / ".claude"))
     with monkeypatch.context() as m:
         m.setenv("PITBOARD_HOME", str(home / "y-pb"))
         code, said = run("setup", "--folder", str(lane), "--apply")
         assert code == 0 and (real / F.RECORD).is_file(), said
-    os.symlink(str(lane / ".claude" / "settings.local.json"), str(home / ".claude" / "settings.json"))
+    make_link(str(lane / ".claude" / "settings.local.json"), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
     assert code == 6 and f"  the folder: {L._short(os.path.realpath(str(lane)))}\n" in said, said
-    assert f"uninstall --folder {os.path.realpath(str(lane))} --apply\n" in said and not (home / ".pitboard").exists(), said
+    assert the_step(said)[2] == os.path.realpath(str(lane)) and not (home / ".pitboard").exists(), said
 
 
 def test_G18_1_P144_a_link_into_a_folder_with_no_record_or_to_another_file_of_the_folder_is_not_stopped(world, monkeypatch):
@@ -599,16 +660,16 @@ def test_G18_1_P144_a_link_into_a_folder_with_no_record_or_to_another_file_of_th
     lane, ls = a_folder_of(home, str(home / "y-pb"), monkeypatch)
     other = lane / ".claude" / "settings.json"
     other.write_text(MINE)
-    os.symlink(str(other), str(home / ".claude" / "settings.json"))
+    make_link(str(other), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal")
     assert code == 0, said
     (home / ".claude" / "settings.json").unlink()
     free = home / "free" / ".claude" / "settings.local.json"
     free.parent.mkdir(parents=True)
     free.write_text(LOCAL)
-    os.symlink(str(free), str(home / ".claude" / "settings.json"))
+    make_link(str(free), str(home / ".claude" / "settings.json"))
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 0 and "statusline.sh" in free.read_text(), said
+    assert code == 0 and os.path.basename(wrapper_of(json.loads(free.read_text())["statusLine"]["command"])) == WRAPPER, said
 
 
 def test_G18_1_P144_no_settings_file_yet_and_other_files_of_claude_codes_beside_it_is_not_stopped(world):

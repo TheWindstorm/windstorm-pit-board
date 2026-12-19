@@ -9,9 +9,12 @@ that runs is the one found, by its own path, and no file setup writes holds the 
 import io
 import json
 import os
+import shutil
 import re
 
 import pytest
+
+from conftest import native, stand_in_claude
 
 from pitboard import cli, contract
 from pitboard import folder as F
@@ -52,8 +55,7 @@ def world(tmp_path, monkeypatch, c, odd):
     (home / ".claude" / "plugins").mkdir(parents=True)
     lane.mkdir(parents=True)
     bindir.mkdir()
-    (bindir / "claude").write_text("#!/bin/sh\nexit 0\n")
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, "#!/usr/bin/env python3\n")              # a claude that does nothing and ends 0
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("COLUMNS", "250")
@@ -115,7 +117,7 @@ def test_G11_2_P123_the_claude_found_on_the_persons_path_is_shown_with_the_mark_
                                                                                                   name):
     c = ONE_OF_EACH[name]
     home, lane, bindir = world(tmp_path, monkeypatch, c, "path")
-    shown_as = str(bindir / "claude").replace(c, MARK)
+    shown_as = shutil.which("claude", path=str(bindir)).replace(c, MARK)
     faults = []
     for argv in (["setup", "--folder", str(lane)], ["setup", "--folder", str(lane), "--json"]):
         code, words = run(*argv)
@@ -130,7 +132,7 @@ def test_G11_2_P123_the_claude_found_on_the_persons_path_is_shown_with_the_mark_
     getattr(leave, "_FOUND", {}).clear()
     calls = Run(home)
     F.apply(str(lane), run=calls)                                # what runs is the claude found, by its own path
-    assert calls.calls and calls.calls[0][0] == str(bindir / "claude"), calls.calls
+    assert calls.calls and calls.calls[0][0] == shutil.which("claude", path=str(bindir)), calls.calls
 
 
 def test_G11_2_P123_the_rule_leave_py_writes_for_itself_is_contract_shown_for_every_character():
@@ -198,7 +200,7 @@ def test_G11_2_P123_the_two_ways_a_path_is_said_to_the_person_show_the_mark(tmp_
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     under, apart = str(home / f"a{c}b" / "f"), str(tmp_path / f"x{c}y")
-    assert leave._short(under) == f"~/a{MARK}b/f" and leave._short(apart) == apart.replace(c, MARK)
+    assert leave._short(under) == native(f"~/a{MARK}b/f") and leave._short(apart) == apart.replace(c, MARK)
     assert leave._shell(under) == f"'{under.replace(c, MARK)}'" and leave._shell(apart) == f"'{apart.replace(c, MARK)}'"
-    assert leave._short(str(home / "plain")) == leave._shell(str(home / "plain")) == "~/plain"   # nothing else turned
+    assert leave._short(str(home / "plain")) == leave._shell(str(home / "plain")) == native("~/plain")   # nothing else turned
     assert leave._shell(str(tmp_path / "a b")) == f"'{tmp_path / 'a b'}'"

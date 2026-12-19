@@ -23,3 +23,22 @@ def chmod_folders(top, mode):
                 done.append(p)
     os.chmod(top, mode)
     return done + [top]
+
+
+def chmod_files(top, mode):
+    """Set `mode` on every plain file under `top` (P287's home that cannot be written). A link is skipped and never
+    followed, as in chmod_folders; the walk goes into real folders only. Returns the files changed."""
+    top = os.fspath(top)
+    try:
+        if not stat.S_ISDIR(os.lstat(top).st_mode):
+            return []
+    except OSError:
+        return []
+    done = []
+    for d, _, files in os.walk(top, followlinks=False):
+        for n in files:
+            p = os.path.join(d, n)
+            if stat.S_ISREG(os.lstat(p).st_mode):
+                os.chmod(p, mode)
+                done.append(p)
+    return done

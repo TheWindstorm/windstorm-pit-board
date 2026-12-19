@@ -14,6 +14,8 @@ import stat
 
 import pytest
 
+from conftest import IS_ROOT, native
+
 import modes
 from pitboard import cli, leave, setup
 
@@ -119,7 +121,7 @@ CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_changes(world, monkeypatch, case):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home = world
     want = case(home, monkeypatch)
@@ -140,7 +142,7 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
     """The name setup writes its new settings file under is taken by a folder, which the plan cannot know: step 7
     stops. The person is told the steps done, by the plan's own numbers, the step that failed and why, that the
     settings file is as it was, and the one command that takes the done steps back; that command then does."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home = world
     sp = home / ".claude" / "settings.json"
@@ -155,14 +157,14 @@ def test_G18_1_P87_a_write_that_fails_in_the_apply_says_what_was_done_and_how_to
     assert len(plan) == 8 and listing(home) == before      # P88: item 8 is only named, never written
     code, out, err = run("setup", "--minimal", "--apply")
     assert (code, out) == (6, ""), (code, out, err)
-    assert err == ("pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.\n"
+    assert err == (native("pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.\n"
                    "  where: ~/.claude/settings.json\n"
                    f"  why: {e.value.strerror}\n"
-                   "Written before the stop, and left on disk:\n"
+                   "Written before the stop, and left on disk:\n")
                    + "".join(f"  {ln}\n" for ln in plan[:6]).replace(str(home), "~")
-                   + "  the record of what setup did: ~/pb/setup-record.json\n"
+                   + native("  the record of what setup did: ~/pb/setup-record.json\n"
                    "Nothing from step 7 on was written.\n"
-                   "Your settings file is as it was: ~/.claude/settings.json\n"
+                   "Your settings file is as it was: ~/.claude/settings.json\n")
                    + "".join(ln + "\n" for ln in leave.tell_block([
                        "Pit Board's setup stopped at step 7 of 8: the system refused its write to "
                        "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
@@ -196,14 +198,14 @@ def test_G18_1_P87_a_record_that_cannot_be_written_after_its_step_is_not_said_as
     code, out, err = run("setup", "--minimal", "--apply")
     assert (code, out) == (6, ""), (code, out, err)
     name = plan[step - 1].split(". ", 1)[1].split(":", 1)[0]
-    assert err == (f"pitboard: setup: stopped at step {step} of 8 ({name}): the write of setup's record failed.\n"
+    assert err == (native(f"pitboard: setup: stopped at step {step} of 8 ({name}): the write of setup's record failed.\n"
                    "  where: ~/pb/setup-record.json\n"
                    f"  why: {os.strerror(errno.ENOSPC)}\n"
-                   "Written before the stop, and left on disk:\n"
+                   "Written before the stop, and left on disk:\n")
                    + "".join(f"  {ln}\n" for ln in plan[:step]).replace(str(home), "~")
-                   + "  the record of what setup did: ~/pb/setup-record.json\n"
-                   f"Nothing after step {step} was written.\n"
-                   + ("Your settings file is as it was: ~/.claude/settings.json\n" if step == 6 else "")
+                   + native("  the record of what setup did: ~/pb/setup-record.json\n"
+                   f"Nothing after step {step} was written.\n")
+                   + (native("Your settings file is as it was: ~/.claude/settings.json\n") if step == 6 else "")
                    + "".join(ln + "\n" for ln in leave.tell_block([
                        f"Pit Board's setup stopped at step {step} of 8: the system refused its write to "
                        f"~/pb/setup-record.json, and the steps up to {step} are left on disk. Put that right and run "

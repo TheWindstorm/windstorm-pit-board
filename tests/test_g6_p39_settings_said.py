@@ -12,6 +12,8 @@ import tempfile
 
 import pytest
 
+from conftest import SHORT_TMP, before_windows_lines
+
 from pitboard import cli
 
 SID = "00000000-0000-4000-8000-000000000039"
@@ -56,12 +58,12 @@ def test_G6_P39_add_always_names_the_lane_it_wrote_to(home, monkeypatch):
     monkeypatch.setenv("PITBOARD_LANE", "web-shop")           # left in a shell by an earlier job
     out = run("add", "--title", "Ship it?", "--suggested", "yes")      # P94: the lines after name the lane too
     assert out.splitlines()[0] == 'A1 recorded in lane web-shop (RED). Ask it in chat as: "A1: Ship it?"'
-    assert out.splitlines()[-1] == '  pitboard update A1 --lane web-shop --stops "WORDS"'
+    assert before_windows_lines(out).splitlines()[-1] == '  pitboard update A1 --lane web-shop --stops "WORDS"'   # test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
 
 
 def test_G6_P39_the_board_and_the_reminder_name_a_home_that_is_not_the_default(home, monkeypatch):
     faults = []
-    short = tempfile.mkdtemp(prefix="pb", dir="/tmp")         # a short path: its line fits the board's 100 columns
+    short = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)         # a short path: its line fits the board's 100 columns
     try:
         _another_home(home, monkeypatch, os.path.join(short, "pb"), faults)
     finally:

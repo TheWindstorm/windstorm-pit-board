@@ -24,11 +24,13 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
-from pitboard import __version__, folder as F, leave as L
+from claude_list import CLAUDE
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, stand_in_claude, make_link
+from pitboard import __version__, folder as F, leave as L, winline as W
 from test_g18_1_p99_one_word import older
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
 from told import step_line
+import winform
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "windstorm-pit-board@thewindstorm"
@@ -53,8 +55,7 @@ class World:
         (self.home / ".claude" / "settings.json").write_text(json.dumps(MINE))
         self.listed()
         (top / "bin").mkdir()
-        (top / "bin" / "claude").write_text(STAND_IN)
-        (top / "bin" / "claude").chmod(0o755)
+        stand_in_claude(top / "bin", STAND_IN)
         self.path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.setenv("PATH", self.path)
@@ -87,7 +88,8 @@ class World:
         env = {"HOME": str(self.home), "PATH": self.path, "LANG": "C.UTF-8"}
         if variable:
             env["PITBOARD_HOME"] = str(self.other)
-        r = subprocess.run(["sh", "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        sh = (W.git_bash() if os.name == "nt" else None) or "sh"   # a line printed for Git Bash, taken by it (P241)
+        r = subprocess.run([sh, "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            timeout=120, cwd=str(self.home))
         return r.returncode, self.flat(r.stdout + r.stderr)
 
@@ -174,16 +176,25 @@ def test_G21_4_P134_and_P58_where_claude_was_not_found_the_sentence_names_a_copy
     def line_of(w):
         monkeypatch.setenv("PATH", NO_CLAUDE_PATH)           # no `claude` here: the leave says the one step there is
         (w.home / ".local" / "bin").mkdir(parents=True, exist_ok=True)
-        os.symlink(w.home / "nowhere", w.home / ".local" / "bin" / "claude")    # P58: and it cannot be told that it is not
+        make_link(w.home / "nowhere", w.home / ".local" / "bin" / CLAUDE)    # P58: and it cannot be told that it is not
         code, said = run("uninstall", "--apply")
-        found = re.search(r"put its claude command on the PATH and run (\S+) uninstall --apply ", " ".join(said.split()))
-        assert code == L.INCOMPLETE and found, (code, said)
-        copy = os.path.expanduser(found.group(1))
+        flat = " ".join(said.split())
+        if os.name == "nt":       # P184: Python and the copy's launch.py in words, each by its full path (a line for
+            found = re.search(r"put its claude command on the PATH and run Python \((.+?)\) on (.+?), with uninstall "
+                              r"--apply ", flat)                          # two shells does not fit in a sentence)
+            assert code == L.INCOMPLETE and found, (code, said)
+            copy, shown = found.group(2), found.group(2)
+            line = winform.bash([found.group(1), "-I", copy, "uninstall", "--apply"])   # sh takes Git Bash's form
+        else:
+            found = re.search(r"put its claude command on the PATH and run (\S+) uninstall --apply ", flat)
+            assert code == L.INCOMPLETE and found, (code, said)
+            shown = found.group(1)
+            copy, line = os.path.expanduser(shown), shown + " uninstall --apply"
         if not os.path.isfile(copy):
-            named.append(f"the sentence names {found.group(1)}, and no such copy is there")
+            named.append(f"the sentence names {shown}, and no such copy is there")
         elif os.path.dirname(os.path.dirname(copy)) != str(w.other):
-            named.append(f"the sentence names {found.group(1)}, not the copy of the home uninstall acted for")
-        return found.group(1) + " uninstall --apply"
+            named.append(f"the sentence names {shown}, not the copy of the home uninstall acted for")
+        return line
     named = []
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of)
     faults = named + faults
@@ -244,7 +255,7 @@ def test_G21_4_P134_the_line_after_an_uninstall_that_did_not_finish_names_its_ho
 def short():
     """A short folder: a printed step with a quoted path in it is then not cut at the CLI's width (pytest's own
     paths are long)."""
-    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir="/tmp"))
+    top = pathlib.Path(tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP))
     yield top
     shutil.rmtree(top)
 
@@ -298,7 +309,7 @@ def test_G21_4_P134_a_marker_that_could_not_be_looked_at_stops_the_copy_and_name
     before = w.end()
     mark = w.other / "pitboard" / "copied-from"
     os.remove(mark)
-    os.symlink(mark, mark)                                   # there, and it cannot be looked at: a link to itself
+    make_link(mark, mark)                                   # there, and it cannot be looked at: a link to itself
     env = {"HOME": str(w.home), "PATH": w.path}
     copy = str(w.other / "bin" / "pitboard")
     r = subprocess.run([copy, "uninstall", "--apply"], capture_output=True, text=True, timeout=60, env=env)

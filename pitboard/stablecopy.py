@@ -15,13 +15,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
 from . import __version__, launch
 
 LAUNCHER = ((os.path.join("bin", "pitboard"), 0o755), (os.path.join("pitboard", "launch.py"), 0o644))
-FILES = LAUNCHER + ((os.path.join("pitboard", "leave.py"), 0o644),)   # leave.py: uninstall with no plugin (G18.3)
+# leave.py: uninstall with no plugin (G18.3), and the launcher's words when no version runs (P232). It is written
+# before the launcher that loads it: a copy cut between two files never leaves a launcher beside an older leave.py
+# without those words (an older launcher reads a newer leave.py as it did its own).
+FILES = LAUNCHER[:1] + ((os.path.join("pitboard", "leave.py"), 0o644),) + LAUNCHER[1:]
 MARKER = os.path.join("pitboard", "copied-from")
 CHECK_SECONDS = 3
 VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+ \(installed ")
@@ -77,6 +81,28 @@ def _write_whole(path, data, mode):
         raise
 
 
+def _put_back(home, tmp, olds, done, rel, e, was_text, version):
+    """P314: a refresh refused one file of the copy. The files it already replaced get their old forms back (a file
+    that was not there before goes again), last first; the line says what is really left, and nothing is raised."""
+    cut = f"{rel.replace(os.sep, '/')} could not be replaced ({type(e).__name__})"
+    left = []
+    for r in reversed(done):
+        dst = os.path.join(home, r)
+        try:
+            if olds[r] is None:
+                os.unlink(dst)
+            else:
+                os.replace(os.path.join(tmp, r + ".old"), dst)
+        except OSError as e2:
+            left.append((r, type(e2).__name__))
+    if not left:
+        return (f"stable launcher: this hook left the copy as it was (it read {was_text} when it started): {cut}"
+                + (", and the files it had replaced were put back" if done else ""))
+    why = ", ".join(f"{r.replace(os.sep, '/')} ({n})" for r, n in left)
+    return (f"stable launcher: this hook left the copy part {version}, part {was_text}: {cut}, and these stayed "
+            f"{version}'s, as they could not be put back: {why}; its other files are as before")
+
+
 def copied_from(home):
     """The version the home's copy came from, or None (a copy from before 0.1.2, or unreadable). Two answers: the
     refresh decides on marker(), never on this."""
@@ -110,11 +136,36 @@ def _clear_leftovers(home):
                 pass
 
 
+def _staging_folder(home):
+    """The refresh's own folder in the home. P329: on Windows it is made with no mode asked, so it takes the home's
+    access list, and so do the launcher's files moved from it into the home (a move within one volume keeps a file's
+    list): tempfile.mkdtemp asks for 700, which Python with the CVE-2024-4030 fix turns into a protected list there."""
+    if os.name != "nt":
+        return tempfile.mkdtemp(prefix=".refresh-", dir=home)
+    for _ in range(100):
+        path = os.path.join(home, ".refresh-" + os.urandom(6).hex())
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            continue
+        return path
+    raise FileExistsError(f"no free name for the refresh's folder in {home}")
+
+
+def check_argv(folder):
+    """P222: the launcher in `folder`, run as this system starts it. bin/pitboard is a #!/bin/sh file that runs
+    launch.py with Python; Windows cannot start such a file (WinError 193), so there launch.py is run by this Python
+    itself, as the hooks run it."""
+    if os.name == "nt":
+        return [sys.executable, "-I", os.path.join(folder, "pitboard", "launch.py"), "version"]
+    return [os.path.join(folder, "bin", "pitboard"), "version"]
+
+
 def _answers(folder, home):
     """(ok, why): does the launcher in `folder` answer its version line against this home?"""
     env = dict(os.environ, PITBOARD_HOME=home)
     try:
-        r = subprocess.run([os.path.join(folder, "bin", "pitboard"), "version"], stdin=subprocess.DEVNULL,
+        r = subprocess.run(check_argv(folder), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=CHECK_SECONDS, env=env)
     except subprocess.TimeoutExpired:
@@ -165,7 +216,7 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
         write_marker(home, version)
         return None
     _clear_leftovers(home)
-    tmp = tempfile.mkdtemp(prefix=".refresh-", dir=home)
+    tmp = _staging_folder(home)
     try:
         for rel, mode in FILES:
             os.makedirs(os.path.join(tmp, os.path.dirname(rel)), exist_ok=True)
@@ -179,13 +230,25 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
             olds[rel], why = _read3(os.path.join(home, rel))
             if why:
                 return LEFT.format(rel.replace(os.sep, "/"), why)
-        for rel, mode in FILES:
-            dst = os.path.join(home, rel)
-            old = olds[rel]
-            if old is not None and old != new[rel]:          # back up the replaced copy, never our own
-                _write_whole(dst + ".prev", old, mode)
-            os.replace(os.path.join(tmp, rel), dst)
-        write_marker(home, version)
+        for rel, _ in FILES:                                 # P314: each old file staged whole, its own mode kept,
+            if olds[rel] is not None:                        # before the first replace, so a cut can be put back
+                _write_whole(os.path.join(tmp, rel + ".old"), olds[rel], os.stat(os.path.join(home, rel)).st_mode & 0o7777)
+        done = []
+        for rel, _ in FILES:
+            try:
+                os.replace(os.path.join(tmp, rel), os.path.join(home, rel))
+            except OSError as e:                             # P314: refused (on Windows a read-only file): the copy
+                return _put_back(home, tmp, olds, done, rel, e, was_text, version)   # is never left half new
+            done.append(rel)
+        try:
+            for rel, mode in FILES:                          # all replaced: back up each replaced copy, never our own
+                old = olds[rel]
+                if old is not None and old != new[rel]:
+                    _write_whole(os.path.join(home, rel) + ".prev", old, mode)
+            write_marker(home, version)
+        except OSError as e:                                 # P314: the copy is new now; never "left as it was"
+            return (f"stable launcher {was_text} -> {version}: every file of the copy is {version}'s, but its backup "
+                    f"or its version mark could not be written ({type(e).__name__})")
         return f"stable launcher {was_text} -> {version}, backup kept"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

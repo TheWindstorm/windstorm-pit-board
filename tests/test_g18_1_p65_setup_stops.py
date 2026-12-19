@@ -9,17 +9,45 @@ Each case here takes the permission away and reads the words and the home.
 import errno
 import io
 import json
+import re
 import os
+import shlex
 import stat
+import subprocess
+import sys
 
 import pytest
 
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, native, unreadable, with_python
+
 import modes
+import winform as W
 from pitboard import cli, leave
+from pitboard import setup as S
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
 STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
+# a folder made read-only by its mode is refused on Linux and macOS only (P65 on the Windows leg, 2026-12-05)
+NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
+ON_WINDOWS = sys.platform == "win32"
+# setup's steps: on Windows one more, "who else can write, on Windows" (setup.py, NOT_READ_ON_WINDOWS)
+STEPS = (10 if S.CMD_RUNS else 9) if ON_WINDOWS else 8   # P217: the .cmd is a step where cmd.exe runs
+
+
+def steps_here(monkeypatch):
+    """The plan's count on this computer. On Windows, P210's hooks item is one more where no Python 3.9 or newer
+    answers as python on the PATH: a lab seat with none has it, a runner given a python on its PATH does not. The
+    answer is read once and setup is given that same answer, so the count and the plan read one thing.
+    Where this machine could not tell (a python that did not answer with a version), setup stops before its plan:
+    that stop is P273's test. Here setup is given "no" in its place, so P65's plan is counted on every machine."""
+    if not ON_WINDOWS:
+        return STEPS
+    said = S.python_on_path()
+    if said[0] == "could not tell":
+        said = ("no", f"stood in: this machine could not tell ({said[1]}); P273 tests that stop")
+    monkeypatch.setattr(S, "python_on_path", lambda: said)
+    return STEPS + (said[0] == "no")
 
 
 def told(said):
@@ -69,7 +97,7 @@ def tree(top):
 
 
 def unread(home):
-    os.chmod(home / ".claude" / "settings.json", 0o000)
+    unreadable(home / ".claude" / "settings.json")
     return ("pitboard: setup: the settings file could not be read.\n"
             "  file: ~/.claude/settings.json\n"
             "  why: Permission denied\n"
@@ -131,17 +159,20 @@ def no_folder_and_none_can_be_made(home):
 
 CASES = [unread, not_json, not_an_object, file_no_write, folder_no_write, both_no_write, no_file_folder_no_write,
          no_folder_and_none_can_be_made]
+FOLDER_MODE = {folder_no_write, both_no_write, no_file_folder_no_write, no_folder_and_none_can_be_made}
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c.__name__ for c in CASES])
 def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step(world, case):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and case in FOLDER_MODE:
+        pytest.skip(NO_MODE_REFUSAL)
     home, pb = world
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
                                                                                 "command": "echo mine"}}))
     os.chmod(home / ".claude" / "settings.json", 0o644)
-    want = case(home)
+    want = native(case(home))                                  # P193: the form Pit Board shows on this system
     before = tree(home)
     faults = []
     for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):       # the plan says it too
@@ -158,7 +189,7 @@ def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_nex
 def test_G18_1_P65_a_settings_file_setup_does_not_write_is_not_asked(world):
     """Asked only for what will be written: with the setting already at the wrapper, a read-only settings file in a
     read-only folder stops nothing."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home, pb = world
     assert run("setup", "--minimal", "--apply")[0] == 0
@@ -175,7 +206,8 @@ def tmp_is_a_folder(home, sp, monkeypatch):
     os.mkdir(tmp)
     with pytest.raises(OSError) as e:                      # what setup does first to that name; the system's own word
         os.unlink(tmp)                                     # for it is not the same on every system
-    assert e.value.errno in (errno.EISDIR, errno.EPERM), e.value      # no third error becomes the expected text
+    known = (errno.EISDIR, errno.EPERM) + ((errno.EACCES,) if ON_WINDOWS else ())    # Windows: Access is denied
+    assert e.value.errno in known, e.value                 # no other error becomes the expected text
     return e.value.strerror, False
 
 
@@ -198,13 +230,20 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     """Setup's question was answered yes and its last write is refused: the stop names the step, what was written
     before it, and the one next step; the settings file is as it was, with no half-written file beside it; uninstall
     takes back what the stop says it does."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS and fault is permission_goes_at_the_write:
+        pytest.skip(NO_MODE_REFUSAL)
     home, _ = world
     pb = home / "pb"                                           # a short path: no line is cut at 100 columns
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
     sp = home / ".claude" / "settings.json"
     sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    expected = steps_here(monkeypatch)
+    plan = run("setup", "--minimal")[1]                        # the step's place, counted from the plan's own items
+    steps = re.findall(r"(?m)^(\d+)\. ([^:\n]+): ", plan)
+    at, of = next(int(n) for n, name in steps if name == "status line setting"), len(steps)
+    assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == expected, plan
     why, backup_stays = fault(home, sp, monkeypatch)
     before = tree(home / ".claude")
     code, out, err = run("setup", "--minimal", "--apply")
@@ -214,35 +253,45 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     faults = []
     if code != 6 or out != "":
         faults.append(f"exit {code}, stdout {out!r}")
-    if lines[:4] != ["pitboard: setup: stopped at step 7 of 8 (status line setting): the system refused the write.",
-                     "  where: ~/.claude/settings.json", f"  why: {why}",
+    if lines[:4] != [f"pitboard: setup: stopped at step {at} of {of} (status line setting): the system refused the write.",
+                     native("  where: ~/.claude/settings.json"), f"  why: {why}",
                      "Written before the stop, and left on disk:"]:
         faults.append(f"the first lines: {lines[:4]}")
     baks = sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n)
+    # the line the person pastes, literal on each system: ~/ on Linux and macOS; on Windows (P184, P216) Python by its
+    # full path on the home's own launch.py, in each shell's own form (the rule written on its own in winform.py)
+    command = (W.said([[sys.executable, "-I", str(pb / "pitboard" / "launch.py"), "uninstall", "--apply"]])
+               if ON_WINDOWS else "~/pb/bin/pitboard uninstall --apply")
+    cl = command.split("\n")                                  # the command's lines: one, or a shell's form each
     if backup_stays:
-        tail = ["From step 7 on, only this was written; uninstall does not know it (yours to delete):",
-                f"  ~/.claude/{baks[0] if baks else '?'}",
-                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
-                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
-                "and the steps before it are left on disk. Put that right and run setup once more. To take the rest "
-                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
+        tail = [f"From step {at} on, only this was written; uninstall does not know it (yours to delete):",
+                native(f"  ~/.claude/{baks[0] if baks else '?'}"),
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take the rest back, run:") + "\n" + command])
     else:
-        tail = ["Nothing from step 7 on was written.",
-                "Your settings file is as it was: ~/.claude/settings.json"] + leave.tell_block([
-                "Pit Board's setup stopped at step 7 of 8: the system refused its write to ~/.claude/settings.json, "
-                "and the steps before it are left on disk. Put that right and run setup once more. To take these "
-                "back, run:\n~/pb/bin/pitboard uninstall --apply"])
+        tail = [f"Nothing from step {at} on was written.",
+                native("Your settings file is as it was: ~/.claude/settings.json")] + leave.tell_block([
+                native(f"Pit Board's setup stopped at step {at} of {of}: the system refused its write to "
+                       "~/.claude/settings.json, and the steps before it are left on disk. Put that right and run "
+                       "setup once more. To take these back, run:") + "\n" + command])
     if lines[-len(tail):] != tail or len(baks) != int(backup_stays):
         faults.append(f"the last lines: {lines[-len(tail):]}, backups {baks}")
-    named = sorted(ln.split(": ", 1)[1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])
+    named = sorted(ln.split(": ", 1)[-1].replace("~", str(home), 1) for ln in lines[4:-len(tail)])   # a line
+    # with no ": " is named whole, so it shows as a fault below and the checks after it still run
     on_disk = sorted(os.path.join(d, n) for d, _, names in os.walk(pb) for n in names)
     if named != on_disk or not all(ln.startswith("  ") for ln in lines[4:-len(tail)]):
         faults.append(f"named: {named}\non disk: {on_disk}")
     for word in ("unexpected error", "Errno", "Error:", "Traceback"):
         if word in err:
             faults.append(f"a bare system error: {word}")
-    if max(len(ln) for ln in lines) > 100:
-        faults.append("a line is over the CLI's 100 columns")
+    # G6.8: the command stands whole on the block's last line, four spaces in under its sentence, however long it
+    # is; every other line keeps to the CLI's 100 columns. Known by its place, never by its length.
+    if lines[-len(cl):] != ["    " + c for c in cl] or lines[-len(cl) - 1].startswith("    "):
+        faults.append(f"the block's last lines are not the command alone under its sentence: {lines[-len(cl) - 1:]}")
+    if max(len(ln) for ln in lines[:-len(cl)]) > 100:
+        faults.append("a line other than the command is over the CLI's 100 columns")
     now = tree(home / ".claude")
     for n in baks:                                             # the one thing more, byte for byte the file
         if now.pop(n) != before["settings.json"]:
@@ -258,8 +307,10 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
 def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world, monkeypatch, tmp_path):
     """The folder Pit Board's home goes in is made read-only after setup's question was answered yes (P87 asks it of
     the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
+    if ON_WINDOWS:
+        pytest.skip(NO_MODE_REFUSAL)
     from pitboard import store
     home, pb = world
     shut = home / "shut"
@@ -276,10 +327,49 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
     code, out, err = run("setup", "--minimal", "--apply")
     os.chmod(shut, 0o755)
     assert (code, out) == (6, "") and err == (
-        "pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
+        native("pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
         "  home: ~/shut/pb\n"
         "  why: Permission denied\n"
-        "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([
-            "Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
-            "nothing. Put that right, then run setup once more."]))), err
+        "Nothing changed.\n") + "".join(ln + "\n" for ln in leave.tell_block([
+            native("Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
+            "nothing. Put that right, then run setup once more.")]))), err
     assert os.listdir(shut) == [] and tree(home) == before
+
+
+def test_G18_1_P162_a_setup_stopped_before_the_launcher_copy_names_a_line_a_plain_terminal_runs(world, monkeypatch):
+    """P162 (issue 236): setup stops at its first launcher copy write, so the home has no copy of its own. The line
+    printed to take back what was written is never the bare word `pitboard`, which a plain terminal does not know: it
+    is the running copy by its full path, with the home named before it (this home is not the default). Run exactly
+    as printed, in a shell with no PITBOARD_HOME and no `pitboard` on its PATH, it takes back what the stop said. On
+    Windows the line is the builder's (P216): Python by its full path on the running copy's launch.py."""
+    home, pb = world
+    sp = home / ".claude" / "settings.json"
+    sp.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    copy = str(pb / "bin" / "pitboard")
+
+    def write_atomic(path, *a, **kw):
+        if str(path) == copy:
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return WRITE_ATOMIC(path, *a, **kw)
+
+    monkeypatch.setattr(leave, "write_atomic", write_atomic)
+    code, out, err = run("setup", "--minimal", "--apply")
+    monkeypatch.setattr(leave, "write_atomic", WRITE_ATOMIC)
+    lines = err.splitlines()
+    assert code == 6 and "stopped at step 2 of" in lines[0] and not os.path.exists(copy), err
+    assert (pb / "config.json").exists(), err                    # step 1 was written before the stop
+    if ON_WINDOWS:                  # P184, P216: Python by its full path on the running copy's launch.py, each shell's form
+        cl = str(leave.home_steps(str(pb), "uninstall", "--apply")).split("\n")
+        assert lines[-len(cl):] == ["    " + c for c in cl], err
+        assert any("launch.py" in c for c in cl) and not any(c.strip().startswith("pitboard ") for c in cl), cl
+        return
+    line = lines[-1]
+    assert line.startswith("    ") and not lines[-2].startswith("    "), err          # G6.8: the command, alone
+    line = line[4:]
+    assert line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), line
+    assert line.startswith(f"PITBOARD_HOME={shlex.quote(str(pb))} "), line
+    env = {"HOME": str(home), "PATH": NO_CLAUDE_PATH}                 # no PITBOARD_HOME, no `pitboard`, no claude
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+    assert r.returncode == 0 and not pb.exists(), (line, r.returncode, r.stdout, r.stderr)
+    assert json.loads(sp.read_text()) == {"statusLine": {"type": "command", "command": "echo mine"}}

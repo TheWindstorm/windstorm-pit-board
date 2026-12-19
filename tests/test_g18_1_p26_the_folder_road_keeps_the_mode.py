@@ -12,7 +12,7 @@ import os
 import pytest
 
 from claude_list import LIST
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude, make_link
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
@@ -34,8 +34,7 @@ def lane(tmp_path, monkeypatch):
     (home / "dots").mkdir()
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     monkeypatch.setenv("COLUMNS", "300")
@@ -129,7 +128,7 @@ def test_G18_1_P26_a_file_the_person_moved_and_linked_since_setup_keeps_its_mode
     assert run("setup", "--folder", str(lane), "--apply")[0] == 0
     target = lane.parent.parent / "dots" / "lane-local.json"
     os.rename(str(p), str(target))
-    os.symlink(str(target), str(p))
+    make_link(str(target), str(p))
     code, said = run("uninstall", "--folder", str(lane), "--apply")
     assert code == 0, said
     assert os.path.islink(str(p)) and target.read_text() == LOCAL and mode(target) == 0o664, oct(mode(target))
@@ -156,7 +155,7 @@ def test_G18_1_P26_where_there_was_no_file_a_link_the_person_made_since_keeps_it
     assert run("setup", "--folder", str(lane), "--apply")[0] == 0 and p.is_file()
     target = lane.parent.parent / "dots" / "made-local.json"
     os.rename(str(p), str(target))
-    os.symlink(str(target), str(p))
+    make_link(str(target), str(p))
     os.chmod(str(target), 0o644)
     code, said = run("uninstall", "--folder", str(lane), "--apply")
     assert code == 0, said

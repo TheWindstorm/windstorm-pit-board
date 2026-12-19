@@ -2,7 +2,8 @@
 folder has a long path; neither may change what a test sees. Planted here, each in a copy of the suite's conftest run
 by its own pytest: a test sees no COLUMNS of the runner's; a run with a long temp folder and no --basetemp gets a
 short base of the suite's own; a failed test whose base is long says so in its report, and one whose base is short
-does not."""
+does not; a run given a --basetemp outside its temp folder takes that base as its own temp area, so a stand-in a test
+makes in its own folder is never taken for this machine's own program."""
 import os
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ from beside import an_unreadable_entry_beside
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 PLANTED = '''import os
+import subprocess
+import sys
 
 
 def test_sees_no_columns_of_the_runners():
@@ -26,6 +29,14 @@ def test_the_base_is_short(tmp_path_factory):
 
 def test_fails_on_purpose():
     assert False, "planted"
+
+
+def test_runs_a_stand_in_it_made(tmp_path):
+    name = "claude.cmd" if os.name == "nt" else "claude"
+    (tmp_path / name).write_text("@exit /b 0\\n" if os.name == "nt" else "#!/bin/sh\\nexit 0\\n")
+    os.chmod(str(tmp_path / name), 0o755)
+    subprocess.run([sys.executable, "-I", "-c", "pass"], check=True,
+                   env=dict(os.environ, PATH=str(tmp_path) + os.pathsep + os.environ["PATH"]))
 '''
 
 
@@ -79,5 +90,22 @@ def test_G20_7_a_failed_test_with_a_long_base_says_so_and_with_a_short_one_does_
         assert verdict(out, "test_fails_on_purpose") == ["FAILED"], out[-3000:]
         if len(os.path.join(made, "b")) <= 32:
             assert "characters long, over the" not in out, out[-3000:]
+    finally:
+        shutil.rmtree(made, ignore_errors=True)
+
+
+def test_G20_7_a_basetemp_outside_the_temp_folder_is_the_runs_own_temp_area(tmp_path):
+    """A run given --basetemp outside its temp folder (and outside /tmp) holds its tests' folders there: a test that
+    makes a stand-in for claude in its own folder and starts a child with it first on PATH is not the guard's case."""
+    root = plant(tmp_path)
+    tmp = tmp_path / "t"
+    tmp.mkdir()
+    env = dict(os.environ, TMPDIR=str(tmp), TEMP=str(tmp), TMP=str(tmp))
+    made = os.path.realpath(__import__("tempfile").mkdtemp(prefix="pb", dir="/var/tmp" if os.path.isdir("/var/tmp")
+                                                                              else str(tmp_path)))
+    try:
+        out = run(root, env, "-k", "stand_in", "--basetemp", os.path.join(made, "b"))
+        assert verdict(out, "test_runs_a_stand_in_it_made") == ["PASSED"], out[-3000:]
+        assert "rule 17:" not in out, out[-3000:]
     finally:
         shutil.rmtree(made, ignore_errors=True)

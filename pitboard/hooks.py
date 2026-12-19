@@ -4,7 +4,8 @@ Every handler is wrapped so that any exception means no output and exit 0 (INV6)
 Each handler appends one line to logs/pitboard.log: time, hook name, lane key, what it
 did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
 key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
-user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8).
+user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8). In a session with no person in
+it (P201) every handler only logs its line.
 Standard library only.
 """
 import json
@@ -34,6 +35,38 @@ PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID
             '"<their words>". If it is not, ask them.')
 
 
+# ---------------------------------------------------------------- P201 (G7.7): a session with no person in it
+
+PRINT_FLAGS = ("-p", "--print")
+
+
+def no_person_in_it(env=None, proc="/proc"):
+    """P201: the fact that tells this hook's session has no person in it, as a short word for the log; None for a
+    person's session. Facts of the process only, never the name of whatever started Claude Code: Claude Code's
+    entrypoint begins "sdk-" (sdk-cli under -p and stream-json; sdk-ts, sdk-py from the SDKs; a desktop or editor host
+    has a name of its own and is a person's), CLAUDE_CODE_SESSION_ATTENDED is 0, or the session's own process
+    (CLAUDE_PID) was started with -p, --print or --print=, read where the system shows a process's arguments as a file.
+    A fact that cannot be read leaves the session a person's. Having no terminal is not taken alone: a desktop or
+    editor host has none, and is a person's session."""
+    env = os.environ if env is None else env
+    entry = env.get("CLAUDE_CODE_ENTRYPOINT")
+    if isinstance(entry, str) and entry.startswith("sdk-"):
+        return "entrypoint=" + re.sub(r"[^0-9A-Za-z_-]", "_", entry[:20])
+    if env.get("CLAUDE_CODE_SESSION_ATTENDED") == "0":
+        return "attended=0"
+    pid = env.get("CLAUDE_PID")
+    if not (isinstance(pid, str) and pid.isdigit()):
+        return None
+    try:
+        with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
+            args = f.read().split(b"\0")[1:]
+    except OSError:
+        return None
+    if any(a.decode("utf-8", "replace") in PRINT_FLAGS or a.startswith(b"--print=") for a in args):
+        return "print-mode"
+    return None
+
+
 # ---------------------------------------------------------------- plumbing
 
 LOG_MAX = 1024 * 1024      # P33: logs/pitboard.log is rotated when a writer finds it at this size or over
@@ -45,7 +78,10 @@ def _rotate(path):
     One writer at a time, under a lock on the logs folder itself (no lock file is left): the size is read again
     under the lock, so a file another writer has just rotated is not rotated twice. A writer that holds the older
     file open writes its line there: every line is one write, so none is lost or split. A lock that is not free
-    within a moment leaves the rotation to the next writer."""
+    within a moment leaves the rotation to the next writer. On Windows (P212), where a folder cannot be opened to
+    lock, the lock is a byte of the lane map's lock file (_win_rotate)."""
+    if os.name == "nt":
+        return _win_rotate(path)
     import fcntl
     import time
     d = os.open(os.path.dirname(path), os.O_RDONLY)
@@ -58,21 +94,86 @@ def _rotate(path):
                 time.sleep(0.01)
         else:
             return
-        try:
-            if os.stat(path).st_size < LOG_MAX:
-                return
-        except FileNotFoundError:
-            return
-        old = sorted((int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
-                      if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()), reverse=True)
-        for n in old:
-            if n >= LOG_KEPT:
-                os.remove(f"{path}.{n}")
-            else:
-                os.replace(f"{path}.{n}", f"{path}.{n + 1}")
-        os.replace(path, f"{path}.1")
+        _shift(path)
     finally:
         os.close(d)                                         # closing the folder lets the lock go
+
+
+ROTATE_BYTE = 1     # P212: on Windows the rotation locks this byte of the lane map's lock file; the map locks byte 0
+
+
+def _win_rotate(path):
+    """P212: the rotation under store.LaneLock on the lane map's lock file (lanes.json.lock, which every copy of Pit
+    Board knows and uninstall removes), at byte ROTATE_BYTE: msvcrt.locking locks a byte range, so a map held long
+    (a busy add) never stops a rotation and a rotation never stops the map. It waits as long as the flock loop does
+    (0.5 s); not free, the next writer rotates. The lock is a byte range held by the open file in the system, not by
+    a sign-in, so every sign-in of the person meets the same lock and two never shift at once. Read in the system's
+    documentation, not seen with two sign-ins. A home that cannot hold the lock file is an OSError: no rotation,
+    which log() catches."""
+    try:
+        with store.LaneLock(None, timeout=0.5, path=lane.map_lock_path(), offset=ROTATE_BYTE):
+            _shift(path)
+    except store.LaneBusy:
+        return
+
+
+def _shift(path):
+    """P33, under the rotation lock: the size read again; then the log moves to .1 and each older file one up.
+    P212: the move is os.rename, which on Windows refuses a target that is there (no file is ever moved over
+    another), and the shift fills the lowest free number first: only with .1 to .LOG_KEPT all there does the oldest
+    go (with any past it). So a rotation that a failed move ended partway (on Windows a reader that does not share
+    delete refuses the move; the OSError ends the rotation) leaves a gap the next one fills, never deleting a kept
+    file early."""
+    try:
+        if os.stat(path).st_size < LOG_MAX:
+            return
+    except FileNotFoundError:
+        return
+    have = {int(n.rsplit(".", 1)[1]) for n in os.listdir(os.path.dirname(path))
+            if n.startswith("pitboard.log.") and n.rsplit(".", 1)[1].isdigit()}
+    free = next((n for n in range(1, LOG_KEPT + 1) if n not in have), None)
+    if free is None:                                        # .1 to .LOG_KEPT all there: the oldest goes, and any past it
+        for n in sorted((n for n in have if n >= LOG_KEPT), reverse=True):
+            os.remove(f"{path}.{n}")
+        free = LOG_KEPT
+    for n in range(free - 1, 0, -1):
+        os.rename(f"{path}.{n}", f"{path}.{n + 1}")
+    os.rename(path, f"{path}.1")
+
+
+def _kernel32():
+    """P212: the kernel32 call the log needs on Windows, with its argument and result types set (a HANDLE is as wide
+    as a pointer; ctypes' default int would cut it). Imported here only, never on Linux or macOS."""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.CloseHandle.restype = wintypes.BOOL
+    return ctypes, k
+
+
+def _open_log(path):
+    """The log, opened for one line. On Windows (P212) through CreateFileW with FILE_APPEND_DATA, so the system adds
+    each write at the end in one step (the C runtime's O_APPEND seeks, then writes: two writers can meet), and
+    sharing delete, so a rotation can move the file while another writer holds it. A failed open raises OSError, as
+    os.open does on Linux and macOS: log()'s `except OSError` (the last lines of log()) drops the line, never
+    raises out of a hook."""
+    if os.name != "nt":
+        return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    import msvcrt
+    ctypes, k = _kernel32()
+    h = k.CreateFileW(path, 0x0004 | 0x0080, 0x1 | 0x2 | 0x4, None, 4, 0x80, None)
+    # FILE_APPEND_DATA | FILE_READ_ATTRIBUTES (fstat reads the size); share read, write, delete; OPEN_ALWAYS; normal
+    if h is None or h == ctypes.c_void_p(-1).value:         # NULL or INVALID_HANDLE_VALUE
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return msvcrt.open_osfhandle(h, 0)                  # the fd owns the handle from here: os.close closes it
+    except BaseException:
+        k.CloseHandle(h)
+        raise
 
 
 def log(hook, key, what):
@@ -81,14 +182,14 @@ def log(hook, key, what):
     try:
         path = os.path.join(store.home(), "logs", "pitboard.log")
         store.own_dir(os.path.dirname(path))
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = _open_log(path)
         if os.fstat(fd).st_size >= LOG_MAX:                 # P33: rotated before this line, never in the middle of one
             os.close(fd)
             try:
                 _rotate(path)
             except (OSError, ImportError):
                 pass
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = _open_log(path)
         try:
             step = os.environ.get("PITBOARD_LAUNCH_STEP") or "?"
             unread = os.environ.get("PITBOARD_LAUNCH_UNREAD")       # P19: the launcher could not read this
@@ -118,6 +219,25 @@ def _lane(inp, refresh=False, reminded=None):
     return (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
 
 
+def _win_line():
+    """P295: on Windows, PowerShell's line for Python by its full path on the home's launch.py (P200's form, P184's
+    road), else on the running copy; None elsewhere."""
+    if os.name != "nt":
+        return None
+    from . import leave
+    return leave.ps_pitboard(store.home())
+
+
+def _win_words(key):
+    """P295 (c): on Windows, the note's form of `pitboard add` in PowerShell, its words on standard input; None
+    elsewhere."""
+    if os.name != "nt":
+        return None
+    from . import leave
+    return leave.WORDS_SAY + "\n" + leave.ps_words(_win_line(), ["add", "--lane", key], [
+        ("title", "the question or action, one line"), ("suggested", "the answer you recommend and why, short")])
+
+
 def _reminder(key, name, cfg):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
@@ -125,7 +245,7 @@ def _reminder(key, name, cfg):
     except store.LaneBusy:
         asks = []
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
-                                 home_note=store.home_note(),
+                                 home_note=store.home_note(), win_line=_win_line(), win_words=_win_words(key),
                                  no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
             sum(a["status"] == "open" for a in asks))
 
@@ -173,7 +293,9 @@ def mark_activity(key, word):
 def _context(event, lines):
     if not lines:
         return None
-    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": "\n".join(lines)}}
+    from . import leave                                  # P298: PowerShell's line in place of `pitboard`, once
+    return {"hookSpecificOutput": {"hookEventName": event,
+                                   "additionalContext": leave.ps_beside("\n".join(lines), store.home())}}
 
 
 # ---------------------------------------------------------------- G7.1 SessionStart
@@ -186,40 +308,83 @@ def _map_unread(event, e, more):
                      f"one written over it would lose that. {more}"])
 
 
+def _map_busy(event, more):
+    """P220: the lane map's lock was still held when the hook's wait ran out. Logged, and said to the model, as an
+    unread map is (P103); nothing is written to it."""
+    log(event, None, "map-busy")
+    return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
+                    ["Pit Board: the lane map (lanes.json) was in use by another Pit Board command, and the wait for "
+                     f"it ran out. {more}"])
+
+
+def _not_saved_line(e, key):
+    """P287: said to the model where a session's row was not in the lane map and could not be put there."""
+    return (f"Pit Board: {e}. This session's lane is {key} all the same, and its asks are kept as always; only "
+            "which session is which lane is not kept yet, and the session's next message tries to save it again.")
+
+
+def _unwritten(e):
+    """P287: why an answer was not recorded when the lane's own files could not be written (a home that cannot be
+    written, a full disk), and its next step."""
+    path = getattr(e, "filename", None)
+    return (f"Pit Board could not write this lane's files ({type(e).__name__}"
+            + (f": {lane._short(path)}" if path else "") + "). Tell the operator so, and that it can be typed again "
+            "once Pit Board's home can be written.")
+
+
+def _not_known(e):
+    """P289: a write to the lane's log failed and the log could not be cut back: the answer may or may not be in it.
+    Never said as not recorded."""
+    return (f"Pit Board could not tell whether it was recorded: a write to this lane's log failed and the log could "
+            f"not be cut back ({e}: {lane._short(e.path)}). Tell the operator so: `pitboard board` shows whether "
+            "it still waits, and if it does it can be typed again once Pit Board's home can be written.")
+
+
 def session_start(inp, cfg):
+    unsaved = None
     try:
         key, name = _lane(inp, refresh=True, reminded=True)
+    except lane.MapNotSaved as e:                         # P287: the lane is known: the reminder all the same
+        unsaved = e
+        key, name = e.row["lane"], e.row.get("lane_name") or e.row["lane"]
     except lane.MapUnread as e:
         return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
                            "lane and shows no reminder. Tell the operator this once, in your next message. "
                            "Until then ask in the chat as usual.")
+    except store.LaneBusy:                                # P220: a busy map is said, never silent
+        return _map_busy("session-start", "So Pit Board does not know this session's lane yet and shows no "
+                         "reminder now; the session's next message names the lane and gives the reminder.")
     if key is None:
         log("session-start", None, "no session id")
         return None
     env = add_env_line(key)
     text, n_open = _reminder(key, name, cfg)
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
-    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}")
+    nosave = "" if unsaved is None else f" map-not-saved {type(unsaved.cause).__name__}" + (
+        " (row kept, last seen not)" if unsaved.had_row else "")
+    log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
         what = stablecopy.refresh(store.home(), cfg)
     except Exception as e:  # noqa: BLE001
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
-    return _context("SessionStart", [text])
+    return _context("SessionStart", [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row
+                                              else []))
 
 
 # ---------------------------------------------------------------- G7.2 UserPromptSubmit
 
 def _board(key, name, every, cfg):
     tz = timefmt.zone(cfg["display_tz"])
-    plain = render.plain_wanted()
+    plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
     note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
     if every:
         return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True) + note
+    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
+                             elsewhere=lane.elsewhere(key, name, cfg)) + note                      # P297
 
 
 def _close_stale(ctx, sid):
@@ -241,7 +406,7 @@ def _elsewhere(ask_id, key, cfg):
         if k == key:
             continue
         try:
-            if not os.access(store.log_path(k), os.R_OK):
+            if not store.can_read(store.log_path(k)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
             st = store.peek_state(k, cfg)
             if any(a["ask"] == ask_id and a["status"] == "open" for a in st["asks"]):
@@ -366,6 +531,11 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
                 return lines + [PB_FORMS], "pb refused " + ",".join(logged)
         text = str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".")
         return [f"{said}{text}. {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
+    except store.NotKnown as e:                                             # P289: never "nothing was recorded"
+        return [f'{where}: it is not known whether the operator\'s "{typed}" was recorded: {_not_known(e)}'], \
+            "pb not-known"
+    except OSError as e:                                                    # P287: said, never dropped
+        return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
 
     ok = [a for verb, a in done if verb == "ok"]
     no = [a for verb, a in done if verb == "no"]
@@ -451,15 +621,24 @@ def _not_typed(tag, ids):
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+    unsaved = None
     try:
         row = _row(inp)
-        key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
+    except lane.MapNotSaved as e:                         # P287: the lane is known: an answer is recorded all the same
+        unsaved, row = e, e.row
     except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
         if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
                 or prompt.strip().lower() in BOARD_PROMPTS):
             raise
         return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
                            "no board was shown. Tell the operator so, and take the message as it reads.")
+    except store.LaneBusy:                                # P220: so is a map whose lock the wait did not get
+        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS):
+            raise
+        return _map_busy("user-prompt-submit", "So the operator's message was not recorded by Pit Board, and no "
+                         "board was shown. Tell the operator so, and ask them to type it again.")
+    key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
     if key is None:
         log("user-prompt-submit", None, "no session id")
         return None
@@ -482,6 +661,9 @@ def user_prompt_submit(inp, cfg):
 
     ctx = _ctx(key, name, sid, cfg)
     lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
+    if unsaved is not None:                 # P287: the map had no row for this session and could not be given one
+        lines.append(_not_saved_line(unsaved, key))
+        did.append(f"map-not-saved {type(unsaved.cause).__name__}")
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         text, n_open = _reminder(key, name, cfg)
         lines.append(text)                  # said in this prompt's one log line
@@ -499,6 +681,7 @@ def user_prompt_submit(inp, cfg):
         lines += pb_lines
         did.append(pb_did)
     unrecorded = ""                         # a typed ok or no that met a busy lane: said, never dropped
+    unwritten = False                       # P287: one whose lane could not be written: said, and no command offered
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
@@ -520,6 +703,14 @@ def user_prompt_submit(inp, cfg):
                 elif e.code == 5 and ids != ["all"]:       # P119: so is one that cannot take the answer
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
+            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
+                lines.append(f"{where}: it is not known whether the operator's ok was recorded: {_not_known(e)}")
+                did.append("not-known ok")
+                picked, state, unwritten = [], None, True
+            except OSError as e:                           # P287: the lane's files could not be written: said
+                lines.append(f"{where}: the operator's ok was not recorded: {_unwritten(e)}")
+                did.append(f"not-recorded ok {type(e).__name__}")
+                picked, state, unwritten = [], None, True
             if picked:                                     # P75: each approved ask by its uid, with its own answer
                 said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
                 lines.append(f"{where}: the operator approved {said}. Carry them out now. "
@@ -549,6 +740,14 @@ def user_prompt_submit(inp, cfg):
                 elif e.code == 5:                          # P119
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
+            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
+                lines.append(f"{where}: it is not known whether the operator's no was recorded: {_not_known(e)}")
+                did.append("not-known no")
+                done_ids, unwritten = [], True
+            except OSError as e:                           # P287: the lane's files could not be written: said
+                lines.append(f"{where}: the operator's no was not recorded: {_unwritten(e)}")
+                did.append(f"not-recorded no {type(e).__name__}")
+                done_ids, unwritten = [], True
             if done_ids:
                 said = ", ".join(cli._label(a, state) for a in asks)
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
@@ -561,8 +760,8 @@ def user_prompt_submit(inp, cfg):
         if not_here or refused:                           # P82, P119: the whole message was refused and said so;
             did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
             open_ids = set()                              # no hint leads to recording a part of it
-        if pb:                                            # P98: the pb line's own note says what to do with it
-            open_ids = set()
+        if pb or unwritten:                               # P98: the pb line's own note says what to do with it;
+            open_ids = set()                              # P287: a command would meet the same unwritable lane
         for i in MENTION.findall(prompt):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)
@@ -665,6 +864,10 @@ def handle(name, raw):
     try:
         fn = HANDLERS.get(name)
         if fn is None:
+            return None
+        why = no_person_in_it()
+        if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
+            log(name, None, f"no person in this session ({why}): nothing said, nothing kept")
             return None
         inp = json.loads(raw or "{}")
         if not isinstance(inp, dict):

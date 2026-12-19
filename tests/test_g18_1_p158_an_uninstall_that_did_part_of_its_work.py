@@ -12,9 +12,19 @@ import subprocess
 import pytest
 
 from pitboard import leave as L
+import winform as W
+from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
 from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixture)
 
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
+
+
+def folder_step(lane, road=None):
+    """P216: on Windows the folder's step is pushd, then claude's uninstall, one chained line in each shell (the
+    rule written on its own in winform.py); on Linux and macOS cd DIR && claude ... as before. P169: where Claude Code
+    is pointed at another config folder, each shell runs it without CLAUDE_CONFIG_DIR and the window keeps its own."""
+    cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]]
+    return W.said_without(cmds, "CLAUDE_CONFIG_DIR") if road == "another config folder" else W.said(cmds)
 
 
 def flat(t):
@@ -73,12 +83,17 @@ def test_G18_1_P158_exit_11_says_what_was_done_what_failed_and_one_next_step_and
     assert "the plugin may still be in Claude Code's list, and a new session in that folder may load it; we have not " \
            "seen one." in block
     assert block.count("One next step") == 1
-    step = out.rstrip().splitlines()[-1] if not err.strip() else (out + err).rstrip().splitlines()[-1]
-    assert f"plugin uninstall {PLUGIN} --scope local" in step and step.startswith("    cd "), step
+    text = out if not err.strip() else out + err
+    step = text.rstrip().splitlines()[-1]
+    if os.name == "nt":
+        assert W.ends_with_step(text, folder_step(lane, road)), text
+    else:
+        assert f"plugin uninstall {PLUGIN} --scope local" in step and step.startswith("    cd "), step
 
 
 def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_install_place(world, monkeypatch, tmp_path):
-    """P58's own line, with the path claude was found at, is the one step; the folder is never said to be off."""
+    """P58's own line, with the path claude was found at, is the one step; the folder is never said to be off.
+    P247 (2026-12-09): the step is one command, Pit Board's own, told which claude; typed as printed it finishes."""
     home, pb, lane = world
     set_up(lane)
     not_on_the_path(world, monkeypatch, tmp_path)
@@ -87,14 +102,22 @@ def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_inst
     assert rc == L.INCOMPLETE and f"Pit Board is off in {lane}." not in said, said
     assert "tell the person 1 of 1: Pit Board's uninstall for" in said and said.count("One next step") == 1, said
     step = (out + err).rstrip().splitlines()[-1]
-    assert f"/claude plugin uninstall {PLUGIN} --scope local && " in step and step.endswith("uninstall --apply"), step
-    assert step.startswith("    cd ") and step.count("uninstall --apply") == 1, step
+    assert step.endswith(" uninstall --apply --claude ~/.local/bin/claude") and "&&" not in step, step
+    assert not step.strip().startswith("cd ") and step.count("uninstall --apply") == 1, step
+    (tmp_path / "calls.log").write_text("")
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)               # a person's terminal: the system's tools, no claude on it
+    r = typed(step, home, tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"plugin uninstall {PLUGIN} --scope local" in (tmp_path / "calls.log").read_text(), r.stdout + r.stderr
+    assert not (pb / "bin" / "pitboard").exists(), "Pit Board's own files are gone"
 
 
 def typed(step, home, tmp_path):
     """The line as a person types it, by /bin/sh, with the stand-in claude on the PATH."""
-    return subprocess.run(["/bin/sh", "-c", step.strip()], capture_output=True, text=True, timeout=60, cwd=str(home), env={
-        "HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}", "STAND_IN_LOG": str(tmp_path / "calls.log")})
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", step.strip()], capture_output=True, text=True, timeout=60,
+                          cwd=str(home), env=with_python({
+                              "HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                              "STAND_IN_LOG": str(tmp_path / "calls.log")}))
 
 
 @pytest.mark.parametrize("road", ["refuses", "another config folder", "keeps its row"])
@@ -144,7 +167,10 @@ def test_G18_1_P158_the_folder_road_keeps_the_one_line_alone(world, monkeypatch,
     text = "".join(run("uninstall", "--folder", str(lane), "--apply")[1:])
     step = text.rstrip().splitlines()[-1]
     assert "once more" not in flat(text), text
-    assert step.strip() == f"cd {L._shell(str(lane))} && claude plugin uninstall {PLUGIN} --scope local", step
+    if os.name == "nt":
+        assert W.ends_with_step(text, folder_step(lane)), text
+    else:
+        assert step.strip() == f"cd {L._shell(str(lane))} && claude plugin uninstall {PLUGIN} --scope local", step
 
 
 @pytest.mark.parametrize("why", ["it is on the PATH after all", "a place could not be looked at"])

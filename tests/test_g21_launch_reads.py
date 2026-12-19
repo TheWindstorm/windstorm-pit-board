@@ -5,13 +5,24 @@ or could not be read. On could not be read the launcher does not move to another
 its own version folder, or nothing, and says which read failed. An unreadable bad-versions used to read as empty,
 so a version marked bad could run."""
 import os
+import shutil
 
 import pytest
 
+import winform as W
 from pitboard import launch as L
 from test_g21_launch import pick, world  # noqa: F401  (the fixture)
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 READS = ["good-versions", "bad-versions", "pin", "registry"]
+
+
+def beside(pb):
+    """The stable copy as setup leaves it: leave.py beside launch.py. It holds the launcher's words for a road where
+    no version runs (P232), so a copy without it says only that it is not whole."""
+    (pb / "pitboard").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "leave.py"), str(pb / "pitboard" / "leave.py"))
 
 
 def _break(w, which):
@@ -74,6 +85,7 @@ def test_G21_4_what_each_entry_point_says_when_a_read_fails(world, which, capsys
     world.install(a, "0.1.0")
     path = _break(world, which)
     monkeypatch.setattr(L, "__file__", str(world.pb / "pitboard" / "launch.py"))     # run as the stable copy
+    beside(world.pb)
     (world.pb / "logs").mkdir()
     assert L.main(["hook", "session-start"]) == 0
     assert capsys.readouterr() == ("", "")
@@ -101,10 +113,19 @@ def test_G21_4_the_status_line_names_a_failed_read_never_nothing(world, which, c
     world.install(world.version("0.1.0"), "0.1.0")
     _break(world, which)
     monkeypatch.setattr(L, "__file__", str(world.pb / "pitboard" / "launch.py"))     # run as the stable copy
+    beside(world.pb)
     (world.pb / "bin").mkdir(exist_ok=True)
     (world.pb / "bin" / "pitboard").write_text("#!/bin/sh\n")
+    head = "Pit Board cannot read its files"
+    if os.name == "nt":                               # P200: the stable copy's launch.py and leave.py, as setup leaves them
+        (world.pb / "pitboard").mkdir(exist_ok=True)
+        for name in ("launch.py", "leave.py"):
+            shutil.copyfile(os.path.join(ROOT, "pitboard", name), str(world.pb / "pitboard" / name))
+        want = W.status_line(head, world.pb, "version")
+    else:
+        want = head + " · run {} version".format(world.pb / "bin" / "pitboard")
     assert L.main(["status"]) == 0
     out, err = capsys.readouterr()
-    assert out == "Pit Board cannot read its files · run {} version".format(world.pb / "bin" / "pitboard") and err == ""
+    assert out == want and err == ""
     assert L.main(["version"]) == 1                                                  # and that command names the file
     assert "could not read " in capsys.readouterr().err

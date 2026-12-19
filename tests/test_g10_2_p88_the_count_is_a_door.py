@@ -19,12 +19,18 @@ import subprocess
 import sys
 import time
 from html.parser import HTMLParser
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 import pytest
 
+from conftest import IS_ROOT, make_link
+
 from pitboard import cli, lane, leave, page as page_module
 from told import told
+import winform as W
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(leave.__file__)))   # the running copy
 
 A = ("00000000-0000-4000-8000-000000000188", "API Server")
 B = ("00000000-0000-4000-8000-000000000189", '<i>Web</i> & "Shop"')
@@ -63,6 +69,25 @@ def run(*argv, stdin="", code=0):
         cli.sys.stdin = real
     assert got == code, (argv, got, out.getvalue(), err.getvalue())
     return out.getvalue() + err.getvalue()
+
+
+def own_line(launch, word):
+    """The person's `page` line: on Linux and macOS the word (the home's copy, or a bare pitboard); on Windows (P184,
+    P216) Python by its full path on that launch.py, in each shell's own form, by the rule written on its own in
+    winform.py."""
+    if os.name == "nt":
+        return W.said([[sys.executable, "-I", launch, "page"]], leave.NO_CMD_LINE)
+    return word + " page"
+
+
+def door_note(note, home):
+    """A door's note with the page's step: `pitboard page` on Linux and macOS; on Windows by P200's rule for the
+    status line (ruling B, written on its own in winform.py) while the home holds its own copy, else the note alone:
+    the command only while its copy is there (P96)."""
+    if os.name != "nt":
+        return note + ": pitboard page"
+    return W.status_line(note, str(home), "page") if os.path.isfile(os.path.join(str(home), "pitboard", "launch.py")) \
+        else note
 
 
 def lane_of(who):
@@ -166,9 +191,9 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
         raise AssertionError("\n".join(faults + [f"the status line holds no link, or more than one: {seg!r}"]))
     url, shown = found[0]
     parts = urlsplit(url)
-    target = unquote(parts.path)
+    target = url2pathname(parts.path)                                # P198: this system's own reader of the address
     want = os.path.join(str(home), "views", "asks.html")
-    if parts.scheme != "file" or target != want:
+    if parts.scheme != "file" or os.path.normcase(target) != os.path.normcase(want):
         faults.append(f"the link does not name the page in Pit Board's home: {url!r}, not {want!r}")
     if not re.fullmatch(r"[A-Za-z0-9._~/%:-]+", url):
         faults.append(f"the link's address is not encoded: {url!r}")
@@ -233,7 +258,7 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
 
 
 def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads every file")
     a, b = lane_of(A), lane_of(B)
     run("add", "--lane", a, "--title", "Readable ask?", "--suggested", "yes")
@@ -321,14 +346,14 @@ def plant(home, outside, what):
             for n in os.listdir(views):
                 os.remove(os.path.join(views, n))
             os.rmdir(views)
-        os.symlink(os.path.join(outside, "folder"), views)
+        make_link(os.path.join(outside, "folder"), views)
         return views
     os.makedirs(views, mode=0o700, exist_ok=True)
     p = os.path.join(views, {"a link inside views": "persons-link.html", "a folder inside views": "persons-folder",
                              "a file without the page's line": "persons-notes.html",
                              "asks.html that is the person's own file": "asks.html"}[what])
     if what == "a link inside views":
-        os.symlink(os.path.join(outside, "file.html"), p)
+        make_link(os.path.join(outside, "file.html"), p)
     elif what == "a folder inside views":
         os.mkdir(p)
         with open(os.path.join(p, "kept.txt"), "w") as f:
@@ -368,26 +393,30 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     out = run("add", "--lane", a, "--title", "Second ask?", "--suggested", "yes")       # a write holds, whatever is there
     if blocks:                                                 # a home with its own copy: the person's line names it
         copy = os.path.join(str(home), "bin", "pitboard")
-        os.makedirs(os.path.dirname(copy), exist_ok=True)
-        open(copy, "w").close()
+        launch = os.path.join(str(home), "pitboard", "launch.py")   # on Windows (P184, P216) the copy a line runs
+        for f in (copy, launch):
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            open(f, "w").close()
         got = told(run("page", code=1))
-        if not got or got[1] != leave._shell(copy) + " page":
+        if not got or got[1] != own_line(launch, leave._shell(copy)):
             faults.append(f"{which}: with the home's own copy there, the step is not typed from it: {got!r}")
-        os.remove(copy)
+        for f in (copy, launch):
+            os.remove(f)
     if not out.startswith("A2") or "Second ask?" not in run("list", "--lane", a):
         faults.append(f"{which}: an add did not hold: {out!r}")
     seg = run("status", "--lane", a, stdin="{}")
     said = run("page", code=1 if blocks else 0)
     lines = [ln.strip() for ln in said.splitlines()]
     if blocks:
-        if LINK.search(seg) or "asks page not written: pitboard page" not in seg:
+        if LINK.search(seg) or door_note("asks page not written", home) not in seg:
             faults.append(f"{which}: the status line links to a page that is not Pit Board's, or does not name the command: {seg!r}")
         named = mine.get("a link named views") or mine["asks.html that is the person's own file"]
         got = told(said)                                       # P20: the step, in the numbered block printed last
-        if named not in lines or not got or got[1] != "pitboard page" or "Move it somewhere else" not in got[0][-1]:
+        bare = own_line(os.path.join(ROOT, "pitboard", "launch.py"), "pitboard")   # no copy: the running one
+        if named not in lines or not got or got[1] != bare or "Move it somewhere else" not in got[0][-1]:
             faults.append(f"{which}: `pitboard page` does not name the entry on a line of its own with the one step: {said!r}")
     else:
-        if not LINK.search(seg) or "not known as Pit Board's own: pitboard page" not in seg:
+        if not LINK.search(seg) or door_note("not known as Pit Board's own", home) not in seg:      # 1 entry, or more
             faults.append(f"{which}: the status line does not link to the page and name the unknown entries: {seg!r}")
         _, text = read_page(os.path.join(str(home), "views", "asks.html"))
         if "Second ask?" not in text:
@@ -496,14 +525,14 @@ def test_G10_2_P88_a_write_cut_before_its_first_byte_never_stops_the_next_write(
         return
     assert sorted(n for n in os.listdir(views) if n != "asks.html") == left          # kept: not shown to be ours
     seg = run("status", "--lane", a, stdin="{}")
-    assert LINK.search(seg) and "1 entry beside the asks page not known as Pit Board's own: pitboard page" in seg, repr(seg)
+    assert LINK.search(seg) and door_note("1 entry beside the asks page not known as Pit Board's own", home) in seg, repr(seg)
     said = run("page")
     assert os.path.join(views, left[0]) + " (an empty file)" in [ln.strip() for ln in said.splitlines()], said
     assert "not known as Pit Board's own (a file of yours, or a page write that was cut)" in " ".join(said.split()), said
     _, plan = uninstall(home, apply=False)
     kept = [r for r in plan if r.startswith("kept") and "views" in r]
-    assert kept and f"views/{left[0]} (an empty file)" in kept[0] and "not known as Pit Board's own (a file of yours, " \
-        "or a page write that was cut)" in kept[0] and " yours to " not in kept[0], plan
+    assert kept and leave._one_form(f"views/{left[0]}") + " (an empty file)" in kept[0] and "not known as Pit Board's own " \
+        "(a file of yours, or a page write that was cut)" in kept[0] and " yours to " not in kept[0], kept or plan
     os.remove(os.path.join(views, left[0]))                                           # the step
     assert "not known" not in run("page") and "pitboard page" not in run("status", "--lane", a, stdin="{}")
     census, rows = uninstall(home)

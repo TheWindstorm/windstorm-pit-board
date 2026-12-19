@@ -16,6 +16,7 @@ import time
 
 import pytest
 
+from conftest import make_link
 from pitboard import cli, lane as L, store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -115,7 +116,7 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
         if what == "a folder":
             p.mkdir()
         elif what == "a link":
-            os.symlink(outside, p)
+            make_link(outside, p)
         else:
             p.write_text("x")
         if what != "young":

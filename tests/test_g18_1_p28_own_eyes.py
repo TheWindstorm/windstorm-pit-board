@@ -13,7 +13,6 @@ command it names stands alone on a line of its own under its sentence, and is ru
 import io
 import json
 import os
-import pty
 import re
 import select
 import signal
@@ -23,7 +22,7 @@ import time
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
@@ -112,6 +111,7 @@ def at_terminal(argv, keys, at_prompt=None, cwd=None):
     shows: call `at_prompt`, see that the command still waits a second and a half later, then give `keys` (bytes
     typed, or a signal's number). Returns (the lines shown before the keys, every line shown, the exit code,
     whether it asked)."""
+    import pty                       # Unix only (termios): imported here, so the file is collected on Windows
     master, slave = pty.openpty()
     p = subprocess.Popen([PITBOARD] + argv, stdin=slave, stdout=slave, stderr=slave, cwd=cwd, close_fds=True,
                          preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
@@ -168,6 +168,7 @@ def no_terminal(argv, cwd=None, stdin_terminal=False):
     nobody closes (a command that read it would hang), or a terminal nobody types at."""
     master = slave = None
     if stdin_terminal:
+        import pty
         master, slave = pty.openpty()
     p = subprocess.Popen([PITBOARD] + argv, stdin=slave if stdin_terminal else subprocess.PIPE, cwd=cwd,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -190,6 +191,8 @@ def no_terminal(argv, cwd=None, stdin_terminal=False):
     return out.split("\n")[:-1] if out.endswith("\n") else out.split("\n"), p.returncode, hung
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a real terminal here is a pty, and Python's pty module is Unix only "
+                    "(it needs termios)")
 def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal_goes_on_only_on_a_key(world):
     home, tmp = world
     faults = []
@@ -271,8 +274,8 @@ def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal
         if len(commands) != 1 or not commands[0].endswith(" uninstall --apply"):
             faults.append(f"setup's block names the one command of the way back, alone on its line: {body}")
             continue
-        r = subprocess.run(["/bin/sh", "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=LIMIT, cwd=str(tmp))        # the way back, run exactly as printed
+        r = subprocess.run([claude_code_shell("/bin/sh"), "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           timeout=LIMIT, cwd=str(tmp), env=with_python(None))        # the way back, run exactly as printed
         out = (r.stdout + r.stderr).split("\n")[:-1]
         at, body, fault = block_in(out, PASTE)
         if r.returncode != 0 or (home / ".claude" / "settings.json").read_text() != MINE or (home / ".pitboard").exists():
@@ -331,7 +334,7 @@ def test_G18_1_P28_with_the_delete_flag_the_block_stands_before_the_count_and_th
     count = next(i for i, ln in enumerate(out) if ln.startswith("Type 1 to do both"))
     assert at + len(body) < count and not any(PRESS in ln for ln in out), out
     said = " ".join(ln.strip() for ln in body)
-    assert "Because you gave --delete-asks-and-log, your asks and the log of what Pit Board did are deleted too" in said
+    assert "Because you gave --delete-asks-and-log, your asks are deleted too" in said   # P161: no log was written
     assert code == 0 and not (home / ".pitboard").exists() and (home / ".claude" / "settings.json").read_text() == MINE
 
 
@@ -341,8 +344,7 @@ def test_G18_1_P28_the_one_folder_road_waits_and_says_its_own_lines(world, monke
     home, tmp = world
     bindir = tmp / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
     lane = tmp / "work" / "my lane"
@@ -359,8 +361,8 @@ def test_G18_1_P28_the_one_folder_road_waits_and_says_its_own_lines(world, monke
     assert len(commands) == 1 and "uninstall --folder " in commands[0] and commands[0].endswith(" --apply"), body
     code, out = run("setup", "--folder", str(tmp / "work"), stdin=Tty(""), stdout=Tty())       # a plan asks nothing
     assert code == 0 and not any(PRESS in ln for ln in out)
-    r = subprocess.run(["/bin/sh", "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                       timeout=LIMIT, cwd=str(tmp))            # the folder's way back, run exactly as printed
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", commands[0]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       timeout=LIMIT, cwd=str(tmp), env=with_python(None))            # the folder's way back, run exactly as printed
     out = (r.stdout + r.stderr).split("\n")[:-1]
     at, body, fault = block_in(out, PASTE)
     assert r.returncode == 0 and not fault and out[at + 1 + len(body):] == [], (r.returncode, fault, out)

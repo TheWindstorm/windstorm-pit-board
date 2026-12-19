@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST
 from pitboard import cli, folder as F, leave as L
 
@@ -43,8 +43,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude" / "settings.json").write_text(MINE)
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "COLUMNS", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR"):
@@ -124,7 +123,7 @@ def test_G18_1_P28_a_short_path_with_no_space_stays_in_its_sentence(world):
     code, text = run("setup", "--folder", lane, "--apply")
     assert code == 0, text
     lines = block(text)
-    assert any("Pit Board's own files go in ~/.pitboard;" in ln for ln in lines), lines
+    assert any(native("Pit Board's own files go in ~/.pitboard;") in ln for ln in lines), lines
     prose_fits(lines)
 
 

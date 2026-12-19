@@ -6,16 +6,21 @@ Standard library only.
 """
 import json
 import os
+import re
 import shlex
+import shutil
 import stat
+import subprocess
+import sys
 import time
 
-from . import __version__, launch, leave, stablecopy, store
+from . import __version__, launch, leave, stablecopy, store, winline
 
 MARK = "# pitboard-original-command: "
-WRAPPER_NAME = "statusline.sh"
-STATUS_CAP_SECONDS = 1   # G10.5: past this, the operator's own line prints alone
+_WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
+STATUS_CAP_SECONDS = 1   # G10.5: past this, the mark (NOT_READ, P231) and the operator's own line
 NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
+NOT_READ = winline.NOT_READ   # P231 (G10.4): in the part's place when it ran past the cap, failed or could not start
 # P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
 CAP_RUNNER = ("import os,signal,subprocess,sys;p=subprocess.Popen(sys.argv[2:],start_new_session=True,stdout=subprocess.PIPE)\n"
               "try:\n o=p.communicate(timeout=float(sys.argv[1]))[0]\nexcept subprocess.TimeoutExpired:\n"
@@ -58,7 +63,8 @@ def why(e):
 
 
 def _can_write(path):
-    """Asked of the system for this process, not read from the mode: it also knows a read-only disk and access lists."""
+    """Asked of the system for this process, not read from the mode: on Linux and macOS it also knows a read-only disk
+    and access lists; on Windows it reads only the read-only attribute, and a folder passes whatever its attribute."""
     return os.access(path, os.W_OK | (os.X_OK if os.path.isdir(path) else 0),
                      effective_ids=os.access in os.supports_effective_ids)
 
@@ -147,10 +153,10 @@ def stopped_text(e, home, made_home=False):
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     steps = f"the steps up to {n}" if written else "the steps before it"
-    copy = os.path.join(home, "bin", "pitboard")              # the person's line: a terminal has no bare `pitboard`
     return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. Put that right "
                               f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
-                              f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --apply"]
+                              + (str(leave.home_steps(home, "uninstall", "--apply")) if os.name == "nt"    # P216
+                                 else leave.copy_line(home, "uninstall", "--apply"))]    # P162: no bare `pitboard`
 
 
 def home_stop_text(e, home, fresh):
@@ -188,7 +194,253 @@ def _stamp():
 
 
 def wrapper_path(home=None):
-    return os.path.join(home or store.home(), WRAPPER_NAME)
+    return os.path.join(home or store.home(), leave.wrapper_name())
+
+
+capped = winline.capped                  # W-KILL: the Windows wrapper's cap, a job object closed at the cap
+
+
+# ------------------------------------------------------------------ W-SEGMENT: the python the Windows line names
+PY_FLOOR = (3, 9)
+PROBE_SECONDS = 10
+_PY_SAYS = re.compile(r"Python (\d+)\.(\d+)(\.\d+)?\S*")
+
+
+def python_on_path(which=winline.on_path, run=subprocess.run):     # P294: never the current folder's
+    """W-SEGMENT (b), three answers for the python on the PATH: ("yes", path) when it answers with a version at or
+    above the floor; ("no", why) when there is none, it is the Microsoft Store's alias with no Python behind it, or its
+    version is below the floor; ("could not tell", why) on a timeout, an error, or an answer that is not a version."""
+    p = which("python")
+    if not p:
+        return "no", "there is no python on the PATH"
+    store_alias = "\\windowsapps\\" in p.lower().replace("/", "\\")
+    try:
+        r = run([p, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=PROBE_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "could not tell", f"python --version did not answer in {PROBE_SECONDS} seconds"
+    except OSError as e:
+        return "could not tell", f"python could not be started ({why(e)})"
+    said = (r.stdout or b"").decode("utf-8", "replace").strip()
+    m = _PY_SAYS.fullmatch(said)
+    if r.returncode == 0 and m:
+        if (int(m.group(1)), int(m.group(2))) < PY_FLOOR:
+            return "no", f"the python on the PATH is {m.group(1)}.{m.group(2)}, below Pit Board's 3.9"
+        return "yes", p
+    if store_alias:
+        return "no", "the python on the PATH is the Microsoft Store's alias, with no Python behind it"
+    return "could not tell", f"python --version ended with exit {r.returncode} and no version"
+
+
+def short_path(path):
+    """W-SEGMENT (a): Windows' short form of a path (GetShortPathNameW), or None when it gives none."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetShortPathNameW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD)
+        k.GetShortPathNameW.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(1024)
+        n = k.GetShortPathNameW(path, buf, len(buf))
+        return buf.value if 0 < n < len(buf) else None
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def _bare(path):
+    """A path written as one bare word both shells run as a program, or None."""
+    p = path.replace("\\", "/")
+    return p if leave._WIN_PY.fullmatch(p) and not p.startswith(("-", "~")) else None
+
+
+# P273: the check a person (or an agent, whose Bash tool on Windows is Git Bash) runs by hand on Windows: one line
+# for each shell, each setting the install manager's variable to 0 first, since a bare python --version there, with
+# the manager and no runtime, installs one. Each line names its shell at its end, in a form that shell ignores, so a
+# line pasted whole runs exactly its command; no label lines, so the block stays within P20's seven.
+PY_CHECK = ("PYTHON_MANAGER_AUTOMATIC_INSTALL=0 python --version  # Git Bash\n"
+            "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version  # PowerShell\n"
+            'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" && python --version & rem Command Prompt')
+
+
+def _probe_said(detail):
+    """P273: the probe's answer in a short form of fixed length for the person's block, whatever the system said
+    (its own words can be long); the whole detail stays in the stop's own first line."""
+    if "did not answer" in detail:
+        return f"it did not answer in {PROBE_SECONDS} seconds"
+    return "it could not be started" if "could not be started" in detail else "it gave no version"
+
+
+PY_FIX = "Put Python on your PATH as python (the installer's \"Add python.exe to PATH\"), then run setup once more."
+HOOKS_ITEM = "Pit Board's hooks"
+
+
+def hooks_text(detail):
+    """P210: the hooks and bin/pitboard try python3, then python, on the PATH, and never py; where setup found the PATH's
+    python is not one that runs Pit Board, every hook will fail to start, and setup says so with the one next step."""
+    return (f"cannot start Pit Board until a Python 3.9 or newer answers as python on your PATH:\n{detail}.\n"
+            "Next step: install Python from python.org (in its full installer, tick\n"
+            "\"Add python.exe to PATH\", which is off by default), then start Claude Code again.")
+
+
+def python_word(probe=None, exe=None, short=None):
+    """W-SEGMENT: the word the Windows line starts with. "python" when the PATH's python answers; else the running
+    Python's own path, bare, or its short form when the path holds a space; else setup stops and changes nothing.
+    A python that could not be told stops setup too, named, and never falls back without a word."""
+    said, detail = (probe or python_on_path)()
+    if said == "yes":
+        return "python"
+    if said == "could not tell":
+        raise Stop(f"setup could not tell whether the python on your PATH can run Pit Board's status line: {detail}.\n"
+                   "Nothing changed.",
+                   tell=[told(f"changed nothing: it could not tell whether the python on your PATH can run its "
+                              f"status line ({_probe_said(detail)})",
+                              "Run the line for your shell below and check that python answers with its version")
+                         + "\n" + PY_CHECK])
+    exe = exe or sys.executable
+    word = _bare(exe)
+    if word is None:
+        s = (short or short_path)(exe)
+        word = _bare(s) if s else None
+    if word is None:                                  # P217: the character it holds, named, never "a space" by default
+        where = ", and Windows gives the path no short form" if s is None else ", even in Windows' short form of it"
+        raise Stop(f"setup cannot name a python for Pit Board's status line: {detail}, and the path of the Python it "
+                   f"runs under holds {odd_said(s or exe)}{where}.\n  python: {exe}\nNothing changed.",
+                   tell=[f"Pit Board's setup changed nothing: {detail}, and the Python it runs under cannot be named "
+                         f"in the status line setting. {PY_FIX}"])
+    return word
+
+
+def own_python_word(exe=None, short=None):
+    """P260: the fallback setting's first word, the Python setup runs under by its own path: a runtime's python.exe,
+    which can install nothing, never the bare python (where only python.org's install manager is, a launch of python
+    with no runtime installs one and asks nothing, and the fallback's one line, run by Git Bash or PowerShell, cannot
+    carry PYTHON_MANAGER_AUTOMATIC_INSTALL in a form both read). Bare, or Windows' short form when the path holds a
+    space; refused in words, before any write, for an app execution alias (WindowsApps) or a path neither form names."""
+    exe = exe or sys.executable
+    if winline._store_alias(exe):
+        raise Stop(f"setup cannot name its own Python for Pit Board's status line: {exe} is an app execution alias "
+                   "(WindowsApps), not a Python's own python.exe.\nNothing changed.",
+                   tell=["Pit Board's setup changed nothing: the Python it runs under is an app execution alias, not a "
+                         f"Python's own python.exe. {PY_FIX}"])
+    word, s = _bare(exe), None
+    if word is None:
+        s = (short or short_path)(exe)
+        word = _bare(s) if s else None
+    if word is None:
+        where = ", and Windows gives the path no short form" if s is None else ", even in Windows' short form of it"
+        raise Stop(f"setup cannot name its own Python for Pit Board's status line: the path of the Python it runs "
+                   f"under holds {odd_said(s or exe)}{where}.\n  python: {exe}\nNothing changed.",
+                   tell=[f"Pit Board's setup changed nothing: the Python it runs under cannot be named in the status "
+                         f"line setting. {PY_FIX}"])
+    return word
+
+
+def odd_said(path):
+    """P217: the first character of a path that is not one bare word's, as a person reads it."""
+    c = next((c for c in path.replace("\\", "/") if not leave._WIN_PY.fullmatch(c)), "?")
+    return "a space" if c == " " else repr(c)
+
+
+# P217: where cmd.exe runs (Windows itself), the setting names statusline.cmd, which says so when no Python starts. A
+# Windows stood in for on another system has no cmd.exe: there the line stays `<python> -I "<home>/statusline.py"`.
+CMD_RUNS = os.name == "nt"
+CMD_NO_PYTHON = "Pit Board could not start: no Python to run its status line"
+WINDOWS_NOT_SEEN = ("On Windows, Pit Board's status line has not yet been seen in Claude Code;\n"   # P217: two lines,
+                    "tell us what it shows (issue #295).")                     # neither cut at the width
+
+
+def speaker_path(home):
+    return os.path.join(home, leave.WRAPPER_CMD)
+
+
+def speaker_word(home, short=None):
+    """P217: (the .cmd's path as one bare word, None), else (None, the character that stops it). The long path when it
+    is bare; else Windows' short form of the deepest folder of it that is there, with the rest (setup makes the rest),
+    when that is bare. Windows keeps & ^ ' in a short name, and a bare word is never cmd /c's to unquote. (None, None)
+    when it cannot be told yet: the part that is there can be named, and a folder after it is not made (the
+    maintainer's ruling, 2026-12-06: setup makes the home on --apply, then names the .cmd by what Windows gave it)."""
+    p = speaker_path(home)
+    word = _bare(p)
+    if word:
+        return word, None
+    head, rest = p, []
+    while not os.path.isdir(head) and os.path.dirname(head) != head:
+        rest.insert(0, os.path.basename(head))
+        head = os.path.dirname(head)
+    s = (short or short_path)(head) if os.path.isdir(head) else None
+    cand = "/".join([s.replace("\\", "/").rstrip("/")] + rest) if s else None
+    word = _bare(cand) if cand else None
+    if word:
+        return word, None
+    if len(rest) > 1 and os.path.isdir(head) and _bare((s or head).replace("\\", "/").rstrip("/")):
+        return None, None                                     # named once the folder is made (8.3 names may be off)
+    return None, odd_said(cand or p)
+
+
+SPEAKER_LATER = "named by Windows' short form of this folder\nonce setup makes it"   # P217: the dry plan's words
+
+
+def no_python_line(odd):
+    """P217 (the maintainer's ruling, 2026-12-06): what setup says where the .cmd cannot be named: what is not kept, why,
+    and the one next step."""
+    return (f"With no Python at a redraw, the status line shows nothing in this folder:\nits path holds {odd}, which "
+            "Windows shells do not read alike.\nNext step: set PITBOARD_HOME to a folder whose path holds only letters,"
+            "\ndigits and . _ -, then run setup once more.\nThe setting names the Python setup ran under by its own path:"
+            "\nif that Python is moved or removed, run setup again.")    # short lines: the CLI's width cut never hides them
+
+
+def speaker_text(word):
+    """P217: statusline.cmd, whole. 9009 is what cmd gives when the python word is not found (the Store's alias gives
+    it too) and 3 when the folder of a named Python is gone (read on a Windows 11 machine, 2026-12-06); every other
+    code is the wrapper's own and passes through. Python's own errors stay on stderr, Claude Code's debug log."""
+    return "\r\n".join([
+        "@echo off",
+        'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0"',               # P260: no runtime installed by a launch
+        'set "NoDefaultCurrentDirectoryInExePath=1"',             # P294: python from the PATH, never the current folder
+        "rem Written by pitboard setup (plan G10.5, P217). Claude Code's status line setting names this file.",
+        "rem It runs statusline.py beside it, and when no Python starts it says so in one line, never nothing.",
+        f'{word} -I "%~dp0statusline.py"',
+        "if %errorlevel%==9009 goto nopython",
+        "if %errorlevel%==3 goto nopython",
+        "exit /b %errorlevel%",
+        ":nopython",
+        f"echo {CMD_NO_PYTHON}",
+        "exit /b 0",
+        ""])
+
+
+def windows_odd(path):
+    """W-SEGMENT: the first character of `path` that neither of Windows' shells passes whole inside double quotes, or
+    None. P283: a double quote is also one that no Windows name can hold."""
+    return next((c for c in path if c in '"$`' or ord(c) < 32), None)
+
+
+def odd_words(home, odd, where="in the status line setting on Windows"):
+    """A home whose path this version cannot write, refused in one place: W-SEGMENT's (P283: setup's read of its home
+    says the same) and P99 (a)'s "as one word". The character comes first and the sentence breaks before `where`, so
+    the line a refusal is cut to (100 columns, prefix and all) never cuts the character off."""
+    return (f"the path of Pit Board's home holds {odd!r}, a character this version cannot write\n  {where}.\n"
+            f"  home: {leave._short(home)}\nNothing changed.")
+
+
+def windows_setting(home, word=None, seen=None):
+    """W-SEGMENT: (the status line setting on Windows, the python word). P217: the .cmd's path as one bare word where
+    cmd.exe runs and the path can be named so; else `<python> -I "<home>/statusline.py"`, refused before any write
+    when the wrapper's path holds a character neither shell passes whole inside double quotes. seen: python_on_path's
+    answer when the caller has it already (P210: asked once per plan)."""
+    wpath = wrapper_path(home)
+    odd = windows_odd(wpath)
+    if odd is not None:
+        raise ValueError(odd_words(home, odd))
+    word = word or python_word(probe=(lambda: seen) if seen else None)
+    sw = speaker_word(home)[0] if CMD_RUNS else None
+    if sw:
+        return sw, word
+    return f'{own_python_word()} -I "{wpath.replace(os.sep, "/").replace(chr(92), "/")}"', word      # P260
+
+
+def windows_line(home, word=None):
+    return windows_setting(home, word)[0]
 
 
 reads_as = leave.reads_as                # P99: how a shell takes a statusLine.command (True, False, None = unread)
@@ -209,13 +461,15 @@ def read_back(settings_path, wpath):
 
 def wrapper_word(home):
     """P99 (a): the wrapper's path as the one shell word a status line setting holds. Refused before the first write,
-    the character named, when this version cannot write the path so that it is read back as that path."""
+    the character named, when this version cannot write the path so that it is read back as that path. On Windows the
+    setting is the one line both of its shells read alike (W-SEGMENT)."""
+    if sys.platform == "win32":
+        return windows_line(home)
     wpath = wrapper_path(home)
     word = leave.one_word(wpath)
     if leave.reads_as(word, wpath) is not True:
         odd = next((c for c in wpath if c not in leave._PLAIN and not c.isalnum() and c not in " '\"$`\\"), "?")
-        raise ValueError(f"the path of Pit Board's home holds a character this version cannot write as one word: "
-                         f"{odd!r}\n  home: {leave._short(home)}\nNothing changed.")
+        raise ValueError(odd_words(home, odd, "as one word"))
     return word
 
 
@@ -254,7 +508,7 @@ def segment_read_lines(home):
         "sid=; nm=; nok=; hit=; ok=; pb=",
         "case $in in *'\"session_id\":\"'*'\"session_id\":\"'*) ;; *'\"session_id\":\"'*) sid=${in#*'\"session_id\":\"'}; "
         "sid=${sid%%'\"'*} ;; esac",
-        "case $sid in *[!a-z0-9-]*) sid= ;; esac",
+        "case $sid in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) sid= ;; esac",   # P194: listed, no range
         "case $in in *'\"session_name\":\"'*'\"session_name\":\"'*) ;; *'\"session_name\":\"'*) "
         "r=${in#*'\"session_name\":\"'}",
         "  while c=${r%%'\"'*}; [ \"$c\" != \"$r\" ]; do nm=$nm$c; r=${r#*'\"'}; b=${c##*[!\\\\]}",
@@ -283,15 +537,39 @@ def says_none(path):
         return False
 
 
+def windows_wrapper_text(original, home, known=True):
+    """W-SEGMENT: statusline.py, whole: Pit Board's two first lines (the MARK line holds the person's own command, as in
+    statusline.sh), pitboard/winline.py's text, and the call. Nothing of Pit Board's is imported at run time."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "winline.py"), encoding="utf-8") as f:
+        body = f.read()
+    return "\n".join([
+        "# Written by pitboard setup (plan G10.5). Runs your own status line and Pit Board's segment; prints the segment "
+        "first.",
+        MARK + (json.dumps(original or "") if original or known else "null"),
+        body.rstrip("\n"),
+        "",
+        "",
+        f"if __name__ == \"__main__\":\n    sys.exit(main({json.dumps(home)}, {json.dumps(original or '')}))",
+        "",
+    ])
+
+
 def wrapper_text(original, home, known=True):
+    if sys.platform == "win32":
+        return windows_wrapper_text(original, home, known)
+    return sh_wrapper_text(original, home, known)
+
+
+def sh_wrapper_text(original, home, known=True):
     """G10.5: run the operator's status line and Pit Board's segment with the same input, and
     print the segment first: before a one-line status line, joined with ' · ', or on its own
     first line above a status line of several lines, so it is never pushed past the right edge.
     Pit Board's part runs under a cap (P52): a few lines of python3, the one program Pit Board needs anyway, that start
     it in its own process group and stop the whole group at the cap, so a child it left behind cannot hold the line
     either. Before, the cap was timeout or gtimeout when either existed and none at all on a machine with neither
-    (macOS 13 as it comes), and a child left behind held the line past it. On an error or the cap only the operator's
-    line is printed (G10.4). The input is read whole, a trailing newline included (P53), and handed on to both byte for
+    (macOS 13 as it comes), and a child left behind held the line past it. P231 (G10.4): where the part's run ends other
+    than 0 (an error, the cap's 124, or 127 when it could not start), NOT_READ stands in its place, joined as a segment
+    is; a part that ends 0 and prints nothing prints nothing. The input is read whole, a trailing newline included (P53), and handed on to both byte for
     byte. P66: when Pit Board must run and the PATH holds no python3, one short line says so in the segment's place,
     never nothing (`command -v` starts no program); a kept segment that is still true is shown as before."""
     launcher = os.path.join(home, "bin", "pitboard")
@@ -307,7 +585,7 @@ def wrapper_text(original, home, known=True):
         lines.append("own=")
     lines += segment_read_lines(home) + [
         f"cap() {{ python3 -I -c {shlex.quote(CAP_RUNNER)} {STATUS_CAP_SECONDS} \"$@\"; }}",
-        f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=",
+        f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=" + shlex.quote(NOT_READ),
         "[ -n \"$hit\" ] || command -v python3 >/dev/null 2>&1 || pb=" + shlex.quote(NO_PYTHON),
         "nl='\n'",
         'if [ -n "$own" ] && [ -n "$pb" ]; then',
@@ -349,10 +627,31 @@ def _file_item(name, path, content, mode):
     return Item(name, path, action, content, mode)
 
 
+def posix_owners():
+    """P188: Linux and macOS keep each file's owner and mode bits. Windows keeps who may write in access lists (ACLs),
+    and its Python reads every folder as 777 and every file as 666 (444 when read-only), with no owner. There the
+    owner and mode checks would say what is not true (every folder open to every account, a chmod that Windows has
+    not), so they are not made, and the plan says so once (NOT_READ_ON_WINDOWS)."""
+    return sys.platform != "win32"
+
+
+NOT_READ_ON_WINDOWS = ("Windows keeps who may open a file in its access list (ACL).\n"      # short lines: the CLI
+                       "Pit Board reads none and sets none, so it does not say\n"           # cuts a long one
+                       "whether another account can write here. When setup or\n"
+                       "uninstall rewrites your settings file, the file and its\n"            # P214: a rewrite is a new
+                       "backup take its folder's access list in place of a list\n"           # file moved into place
+                       "set on the file itself.")
+
+
 def mode_text(path):
     """P25, P26: what setup does to the settings file's mode and its backup, said before it is done: the file keeps the
-    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600.
+    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600. P188: on Windows no mode is
+    read or named; a new file takes its folder's access list.
     Returns (words for the action line, more lines): short lines, so the CLI's width cut never hides them."""
+    if not posix_owners():
+        if os.path.exists(path):
+            return "backup kept", []
+        return "no settings file before", ["the file is made new; Windows gives it its folder's access list"]
     try:
         now = os.stat(path).st_mode & 0o777
     except FileNotFoundError:
@@ -373,8 +672,9 @@ def _open_mode(path):
 
 
 def own_open(home):
-    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) with group or other write in their mode."""
-    if not os.path.isdir(home) or os.path.islink(home):
+    """P41: Pit Board's own entries (the home is Pit Board's alone, P40) with group or other write in their mode.
+    P188: none on Windows, where no mode says that."""
+    if not posix_owners() or not os.path.isdir(home) or os.path.islink(home):
         return []
     found = [home] if _open_mode(home) is not None else []
     for top, dirs, files in os.walk(home):
@@ -453,7 +753,9 @@ def _once(memo, key, ask, *args):
 def who_can_write(path, memo=None):
     """P41, the family's rule 28 (WHEN A PERSON'S FOLDER IS NAMED): why another account can really reach and write
     the folder at `path`, or None. Write: writable by others, or by its group when the group has a member other than
-    the owner. Reach: every folder above lets that account pass. A link is never followed."""
+    the owner. Reach: every folder above lets that account pass. A link is never followed. P188: None on Windows."""
+    if not posix_owners():
+        return None
     try:
         st = os.lstat(path)
         if stat.S_ISLNK(st.st_mode) or not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)) \
@@ -499,7 +801,10 @@ def _name(uid):
 
 def owned_by_another(path):
     """P42 (the family's rule 28): the folders from `path` up to the root that an account other than this one and
-    root owns, and that account can reach (every folder above lets it pass): (folder, mode, owner's name)."""
+    root owns, and that account can reach (every folder above lets it pass): (folder, mode, owner's name).
+    P188: none on Windows, which has no os.getuid and no POSIX owner."""
+    if not posix_owners():
+        return []
     try:
         chain, p = [], os.path.abspath(path)
         while True:
@@ -555,7 +860,10 @@ def way_open(home, settings_path):
     """P41: folders on the way that are not Pit Board's and that it cannot know it made: the folder above the settings
     file, and the folder above a home that is not the default one. Never changed; named only when another account can
     really reach and write it, with the one command; and (P42) any folder on their way up that another account (not
-    root) owns and can reach, with no command: only an administrator can hand it back. (path, mode, why, command)."""
+    root) owns and can reach, with no command: only an administrator can hand it back. (path, mode, why, command).
+    P188: none on Windows (posix_owners); the plan says that once instead."""
+    if not posix_owners():
+        return []
     way, unread = runs_from(home, settings_path)
     out, seen = [], set()
     if unread:
@@ -582,7 +890,10 @@ READ_FROM = "read from its owner, group and mode; access lists (ACLs) are not re
 
 
 def closing_items(home, settings_path):
-    """P41 (the family's rule 28, a file is only as closed as the folders above it)."""
+    """P41 (the family's rule 28, a file is only as closed as the folders above it). P188: on Windows one item says
+    that no owner or access list was read, once, in place of them all."""
+    if not posix_owners():
+        return [Item("who else can write, on Windows", home, NOT_READ_ON_WINDOWS, name_only=True)]
     items = []
     really, rest, _ = own_read(home)
     for name, own in ((OWN_OPEN, really), (OWN_MODE, rest)):  # P113: named by what was read; closed either way
@@ -595,6 +906,17 @@ def closing_items(home, settings_path):
                           "\n".join([(f"{m:o}: " if m else "") + f"{why}; setup does not change it", READ_FROM]
                                     + ([f"to close it: {fix}"] if fix else [])), name_only=True))
     return items
+
+
+def _unprefixed(target):
+    """P205: on Windows os.readlink gives an absolute link's target in the long-path form (\\\\?\\C:\\..., or
+    \\\\?\\UNC\\server\\share\\...), a form the person never wrote and that no recorded folder is written in: the
+    form Windows' own tools write is read instead. Elsewhere a target starting so is a real relative name: kept."""
+    if _WINDOWS and target.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + target[8:]
+    if _WINDOWS and target.startswith("\\\\?\\"):
+        return target[4:]
+    return target
 
 
 def ask_folder(settings_path, home):
@@ -611,8 +933,8 @@ def ask_folder(settings_path, home):
             break
         if not os.path.islink(at):
             return
-        at = os.path.join(d, os.readlink(at))
-    led = f"  the settings file: {leave._short(settings_path)}\n  the folder's file it leads to: {leave._short(at)}\n"
+        at = os.path.join(d, _unprefixed(os.readlink(at)))
+    led =f"  the settings file: {leave._short(settings_path)}\n  the folder's file it leads to: {leave._short(at)}\n"
     try:
         its = (leave.read_object(rec) or {}).get("home")      # None: a link to nothing; it is never "no record"
         no = not isinstance(its, str) or not its.strip() or b"\0" in os.fsencode(its)
@@ -636,11 +958,14 @@ def ask_folder(settings_path, home):
                        if os.path.realpath(os.path.join(str(f), ".claude")) == d), folder)
     except (leave.Unread, ValueError):
         pass
-    line = f"{leave._shell(copy) if os.path.isabs(its) else 'pitboard'} uninstall --folder {shlex.quote(folder)} --apply"
+    line = leave.person_step(f"{leave._shell(copy) if os.path.isabs(its) else 'pitboard'} uninstall --folder "  # P216
+                             f"{shlex.quote(folder)} --apply",
+                             [leave._again_argv([its] if os.path.isabs(its) else []) + ["uninstall", "--folder",
+                                                                                         os.path.abspath(folder), "--apply"]])
     raise Stop("the settings file leads into a folder that Pit Board is set up in for another home.\n" + led
                + f"  the folder: {leave._short(folder)}\n  that folder's Pit Board home: {leave._short(its)}\n"
                f"  the home of this setup: {leave._short(home)}\n"
-               f"Take Pit Board off that folder first:\n  {line}\nNothing changed.",
+               f"Take Pit Board off that folder first:\n{leave.indented(line, '  ')}\nNothing changed.",
                tell=[f"Pit Board's setup changed nothing: your settings file, {leave.path_in(settings_path)}, leads into "
                      f"{leave.path_in(folder)}, where Pit Board is set up for another home, {leave.path_in(its)}. Take "
                      f"Pit Board off that folder with the command below, {NEXT}\n{line}"])
@@ -654,13 +979,14 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     root = root or _root()
     items = []
     wpath = wrapper_path(home)
-    word = wrapper_word(home)
+    seen = python_on_path() if sys.platform == "win32" else None       # P210: asked once, for the line and the hooks
+    word, pyw = windows_setting(home, seen=seen) if seen else (wrapper_word(home), None)
 
     try:                                                      # P34: a home that is there with another mode is named,
         hm = stat.S_IMODE(os.stat(home).st_mode)              # and setup never makes it 700 (it is not setup's to choose)
     except OSError:
         hm = 0o700
-    if hm != 0o700:
+    if hm != 0o700 and posix_owners():                       # P188: Windows reads every folder as 777: no mode there
         items.append(Item("Pit Board home", home, f"mode {hm:o}, not the 700 of a home Pit Board makes: "
                           + ("setup does not make it 700" if hm & 0o022 else "left as it is"), name_only=True))
 
@@ -740,8 +1066,16 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755))
     if not setting:
         return items + [link_item(home)] + closing_items(home, settings_path)
+    if sys.platform == "win32" and CMD_RUNS:                 # P217: the .cmd, or the one line that says why not
+        sw, odd = speaker_word(home)
+        items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
+                     if sw else Item("status line speaker", speaker_path(home), SPEAKER_LATER, name_only=True)
+                     if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
+    if seen and seen[0] == "no":                             # P210: the hooks try python3, then python, never py
+        items.append(Item(HOOKS_ITEM, os.path.join(root, "hooks", "hooks.json"), hooks_text(seen[1]), name_only=True))
+    older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
 
-    if kind == "ours" and leave.reads_as(current, wpath) is True:
+    if kind == "ours" and leave.reads_as(current, wpath) is True and not older:
         items.append(Item("status line setting", settings_path, "keep (already points at the wrapper)"))
     elif kind == "changed":
         items.append(Item("status line setting", settings_path, "keep (it names the wrapper in a form setup did not "
@@ -752,7 +1086,11 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         new_sl.update({"type": "command", "command": word})
         new["statusLine"] = new_sl
         said, more = mode_text(settings_path)           # short lines: the CLI's width cut never hides them
-        if kind == "ours":                              # the plain path an older setup wrote, not one word here
+        if older and kind == "ours":                    # P217: an older setup's Windows line, in the other form
+            was, more = "in this version's form", [
+                "an older setup's line shows nothing when no Python starts" if leave.win_cmd(word)
+                else "this folder's path cannot be named in the line that says so when no Python starts"] + more
+        elif kind == "ours":                            # the plain path an older setup wrote, not one word here
             was, more = "as one word", ["an older setup wrote it in a form that is not read as one path here"] + more
         elif current:                                   # never the person's command itself: it can hold a secret
             was = "your own status line command is kept"
@@ -922,10 +1260,12 @@ def _apply_one(it, stamp, home, done, fresh):
 
 def must_hear(items, home):
     """P28: what a person must hear before this setup changes anything, each line a fact that stands by itself; the
-    last names the way back, its command alone on a line of its own. [] when no item changes anything."""
+    last names the way back, its command alone on a line of its own. When no item changes anything, only P210's line
+    that the hooks cannot start, or []."""
     changing = [it for it in items if not (it.action.startswith("keep") or it.name_only)]
+    hooks = [f"{it.name} {' '.join(it.action.split())}" for it in items if it.name == HOOKS_ITEM]   # P210
     if not changing:
-        return []
+        return hooks
     st = next((it for it in changing if it.name == "status line setting"), None)
     where = leave.path_in(home)                                # P28: these lines are the block's
     if st is None:
@@ -939,16 +1279,20 @@ def must_hear(items, home):
                     "It shows Pit Board's count of open asks."),
                  ("That file is new: there was none to back up." if "no settings file before" in st.action else
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
-    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
-    return lines + ["The way back is the command below: it takes Pit Board off your account and keeps your asks.\n"
-                    f"{copy} uninstall --apply"]
+    back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
+                             [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
+    return lines + hooks + [
+        "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n" + back]
 
 
 def describe(items, applied=None):
     lines = []
     for n, it in enumerate(items, 1):
-        lines.append(f"{n}. {it.name}: {it.path}")
+        path = leave._short(it.path) if sys.platform == "win32" else it.path   # P189: one form there, from ~
+        lines.append(f"{n}. {it.name}: {path}")
         lines.extend(f"   {ln}" for ln in it.action.split("\n"))
+    if sys.platform == "win32":                               # P217: what is not there yet, said by the tool itself
+        lines.append(WINDOWS_NOT_SEEN)
     if applied is None:
         lines.append("Nothing changed. Run again with --apply to do it.")
     else:

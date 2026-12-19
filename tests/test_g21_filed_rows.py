@@ -55,6 +55,23 @@ def test_G21_14_an_unbuilt_filed_row_is_due_in_no_version():
     assert gate.unproven_problems(world("0.1.2", test="", proven="", filed=WORD)) == []
 
 
+MISS = "By the maintainer's word, 2026-12-08: waits for a real report. A MISS: planted; no machine has shown it."
+
+
+@pytest.mark.parametrize("kind", ["MISS", "no kind", "LOSES", "RUNS", "FALSE"])
+def test_G21_14_an_unbuilt_filed_row_names_miss_and_never_loses_runs_or_false(kind):
+    """Only a MISS is filed, and an unbuilt filed row is due in no version: so such a row's text
+    names MISS, and a text that names LOSES, RUNS or FALSE is refused by that word (a fault of one of those kinds holds
+    a version and is never filed). A built filed row files only its sighting: its test must still pass, and its text
+    is not read for a kind."""
+    text = {"MISS": MISS, "no kind": WORD, "LOSES": MISS.replace("A MISS", "LOSES"),
+            "RUNS": MISS.replace("A MISS", "RUNS"), "FALSE": MISS.replace("A MISS", "FALSE")}[kind]
+    want = {"MISS": [], "no kind": ["PX: an unbuilt filed row names its kind, MISS: only a miss is filed"]}.get(
+        kind, [f"PX: an unbuilt filed row names {kind}: a fault of that kind holds a version, and is never filed"])
+    assert gate.filed_problems(world(test="", proven="", filed=text)) == want
+    assert gate.filed_problems(world(filed=text if kind in ("MISS", "no kind") else WORD)) == []    # built: not read
+
+
 @pytest.mark.parametrize("kind", ["missing", "twice", "no reason", "always", "failed", "wrong codon"])
 def test_G21_14_a_built_filed_rows_test_is_treated_as_any_built_rows(kind):
     how = {"missing": dict(runner={}),
@@ -67,8 +84,10 @@ def test_G21_14_a_built_filed_rows_test_is_treated_as_any_built_rows(kind):
     assert gate.unbuilt_problems(world(filed=WORD)) == []
     plain, with_word = gate.unbuilt_problems(world(**how)), gate.unbuilt_problems(world(filed=WORD, **how))
     assert len(plain) == 1 and with_word == plain
-    on_a_condition = dict(runner={GOOD: ("skipped", "a Mac only")})                     # no gate is tightened
-    assert gate.unbuilt_problems(world(filed=WORD, **on_a_condition)) == []
+    on_a_condition = dict(runner={GOOD: ("skipped", "a Mac only")})          # P240: held elsewhere, not built here
+    plain = gate.unbuilt_problems(world(**on_a_condition))
+    with_word = gate.unbuilt_problems(world(filed=WORD, **on_a_condition))
+    assert len(plain) == 1 and "not counted as built" in plain[0] and with_word == plain
     assert len(gate.not_run_here(world(filed=WORD, **on_a_condition))) == 1
 
 

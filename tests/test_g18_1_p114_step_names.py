@@ -14,7 +14,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
 from pitboard import __version__
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +29,7 @@ RECORD = ".pitboard/setup-record.json"                                     # set
 
 @pytest.fixture
 def home():
-    d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)
     os.chmod(d, 0o755)
     h = os.path.join(d, "home")
     reg = os.path.join(h, ".claude", "plugins", "installed_plugins.json")   # the install, as Claude Code records it
@@ -43,7 +43,7 @@ def home():
 
 def sh(home, line):
     env = {"HOME": home, "PATH": f"{os.path.join(ROOT, 'bin')}{os.pathsep}{NO_CLAUDE_PATH}", "PITBOARD_MACHINE": "studio-1"}
-    return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, timeout=60,
+    return subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True, timeout=60,
                           stdin=subprocess.DEVNULL, cwd=home)
 
 

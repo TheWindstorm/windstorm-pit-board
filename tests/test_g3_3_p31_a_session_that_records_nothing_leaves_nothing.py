@@ -25,6 +25,8 @@ import time
 
 import pytest
 
+from conftest import IS_ROOT, unreadable, make_link
+
 import modes
 from pitboard import cli, lane as L, store as s
 
@@ -32,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A = "00000000-0000-4000-8000-0000000000a1"
 B = "00000000-0000-4000-8000-0000000000b2"
 NAME, KEY, NAMELESS = "API Server", "api-server", "session-00000000"
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 
 
 @pytest.fixture(autouse=True)
@@ -94,13 +96,14 @@ def add(sid, title="Go?"):
 
 
 def listing(home, logs=False):
-    """Every file under the home with its bytes' sum, the hook log left out (it is the record and stays)."""
+    """Every file under the home with its bytes' sum, the hook log left out (it is the record and stays). Each path
+    with "/" between its parts, on every system, as the tests write them."""
     got = {}
     for d, _, files in os.walk(home):
         for n in files:
             p = os.path.join(d, n)
-            rel = os.path.relpath(p, home)
-            if rel.split(os.sep)[0] == "logs" and not logs:
+            rel = os.path.relpath(p, home).replace(os.sep, "/")
+            if rel.split("/")[0] == "logs" and not logs:
                 continue
             try:
                 with open(p, "rb") as f:
@@ -145,7 +148,7 @@ def test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own(home,
     if out != "":
         faults.append(f"the hook printed {out!r}")
     left = sorted(listing(home))
-    if [x for x in left if x not in ("lanes.json", "lanes.json.lock") and x.split(os.sep)[0] in ("lanes", "state")]:
+    if [x for x in left if x not in ("lanes.json", "lanes.json.lock") and x.split("/")[0] in ("lanes", "state")]:
         faults.append(f"in lanes/ or state/ still: {left}")
     try:
         if json.loads((home / "lanes.json").read_text()) != {}:
@@ -229,21 +232,26 @@ def test_G3_3_P31_another_sessions_things_are_never_taken(home):
 @NOT_ROOT
 @pytest.mark.parametrize("world", ["the lanes folder cannot be read", "the lane map is not JSON", "the lane map cannot be opened"])
 def test_G3_3_P31_what_could_not_be_read_takes_nothing_out(home, world):
+    """The product's own words for what it could not read are the test's: a world that was not made cannot pass."""
+    if world == "the lanes folder cannot be read" and os.name == "nt":
+        pytest.skip("not read on Windows: there a program opens a file by its full path in a folder it may not list "
+                    "(every account bypasses the traverse check), so a lanes folder that cannot be listed is no such "
+                    "world for the hook")
     live(A, NAME)
     segment(home, A)
     if world == "the lane map is not JSON":
         (home / "lanes.json").write_text('{"cut sho')
         want = "session-end - nothing taken out: the lane map could not be read (not JSON)"
     before = listing(home)                                # read while everything can still be read
+    give_back = lambda: None                              # noqa: E731
     if world == "the lanes folder cannot be read":
-        os.chmod(home / "lanes", 0)
+        give_back = unreadable(home / "lanes")            # mode 000
         want = f"session-end {KEY} reason=other nothing taken out: the lane's log could not be read (PermissionError) sid=00000000"
     elif world == "the lane map cannot be opened":
-        os.chmod(home / "lanes.json", 0)
+        give_back = unreadable(home / "lanes.json")       # mode 000; on Windows a deny entry on reading its data
         want = "session-end - nothing taken out: the lane map could not be read (PermissionError)"
     out = end(A, NAME)
-    os.chmod(home / "lanes", 0o700)
-    os.chmod(home / "lanes.json", 0o600)
+    give_back()
     after = listing(home)
     faults = []
     if {k: v for k, v in before.items() if not k.endswith(".seg")} != {k: v for k, v in after.items() if not k.endswith(".seg")}:
@@ -321,7 +329,7 @@ def test_G3_3_P31_only_a_segment_of_pit_boards_own_goes(home):
     assert (home / "state" / (A + ".seg")).exists()
     live(B, NAME)
     (home / "state" / "elsewhere").write_text(f"{cli.SEG_MARK} {cli.__version__} 0 0 0 0\nname\n")
-    os.symlink(home / "state" / "elsewhere", home / "state" / (B + ".seg"))     # a link, though its target reads as ours
+    make_link(home / "state" / "elsewhere", home / "state" / (B + ".seg"))     # a link, though its target reads as ours
     end(B, NAME)
     assert os.path.islink(home / "state" / (B + ".seg")) and (home / "state" / "elsewhere").exists()
     bad = "../../outside"                                  # an id that is no file name is never made a path
@@ -370,7 +378,30 @@ def test_G3_3_P31_the_hook_is_wired_for_the_sessions_end(home):
 @pytest.mark.parametrize("again", [False, True], ids=["taken away", "taken away and made again"])
 def test_G3_3_P31_a_lock_file_taken_away_never_leaves_two_holders(home, again):
     """The lane's lock file goes with the session. A program that was waiting for that lock must end up holding the
-    file that is at the path, not the one that was taken away, or two programs could each believe they hold the lane."""
+    file that is at the path, not the one that was taken away, or two programs could each believe they hold the lane.
+    P223: on Windows the lock file goes only after the lock is let go, and Windows removes no file a program has open.
+    There a session's end, while another program has the lane's lock file open, counts in its log only what went and
+    says the lock file stays; the file stays at the path, and a program that waits then locks that same file."""
+    if os.name == "nt":
+        if again:
+            pytest.skip("on Windows a lock file that a program has open cannot be taken away, so it is never made "
+                        "again under a program that waits; the case that is left is the other one")
+        live(A, NAME)                                     # a session of the lane, no ask recorded
+        path = s.lock_path(KEY)
+        held = open(path, "rb")                           # a program that opened the lane's lock file to wait
+        try:
+            assert end(A, NAME) == ""
+            assert log_tail(home) == (f"session-end {KEY} reason=other no ask recorded: row out, 2 file(s) out; the lock "
+                                      "file stays (PermissionError: another program may have it open) sid=00000000")
+            assert os.path.exists(path) and A not in json.loads((home / "lanes.json").read_text())
+            lk = s.LaneLock(KEY, timeout=5).__enter__()
+            try:
+                assert os.fstat(lk.fd).st_ino == os.stat(path).st_ino
+            finally:
+                lk.__exit__(None, None, None)
+        finally:
+            held.close()
+        return
     os.makedirs(home / "lanes")
     path = s.lock_path(KEY)
     first = s.LaneLock(KEY, timeout=0).__enter__()

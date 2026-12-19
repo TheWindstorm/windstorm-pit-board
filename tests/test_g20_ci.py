@@ -115,7 +115,7 @@ def test_G20_6_ci_has_room_for_every_skip_reason(request):
     for a reason, must fit."""
     text = dict(workflows())["tests.yml"]
     steps = list(re.finditer(r"^( +)- run: python -m pytest (.*)\n((?:\1  .*\n)*)", text, re.M))
-    assert len(steps) == 2, "one pytest step in each test job"
+    assert len(steps) == 3, "one pytest step in each test job (Linux, Mac, Windows)"
     longest = max(request.session.items, key=lambda i: len(i.nodeid)).nodeid
     for step in steps:
         assert "-o console_output_style=classic" in step.group(2), "the pytest step must use the classic style"
@@ -220,7 +220,7 @@ def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_p
         with an_unreadable_entry_beside(root):
             r = subprocess.run([sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "--rootdir", str(root),
                                 "-c", os.devnull, "--confcutdir", str(root), str(root / "tests")], cwd=str(root),
-                               capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+                               capture_output=True, text=True, encoding="utf-8", timeout=120, stdin=subprocess.DEVNULL)
         return r.stdout + r.stderr
 
     out = go()
@@ -280,7 +280,7 @@ def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
     text = dict(workflows())["tests.yml"]
     lines = text.splitlines()
     runs = [i for i, ln in enumerate(lines) if re.match(r"^\s+- run: python -m pytest ", ln)]
-    assert len(runs) == 2, runs                                     # the Linux job and the Mac job
+    assert len(runs) == 3, runs                         # the Linux job, the Mac job and the Windows job
     for i in runs:
         assert "--junitxml=report.xml" in lines[i].split(), lines[i]
         after = [ln.strip() for ln in lines[i + 1:] if ln.strip().startswith("- ")]
@@ -295,7 +295,7 @@ def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):
 
     def run(argv):
         return subprocess.run(argv, cwd=str(root), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, text=True, timeout=120)
+                              stderr=subprocess.PIPE, text=True, encoding="utf-8", timeout=120)
 
     def ci():
         report = root / "report.xml"

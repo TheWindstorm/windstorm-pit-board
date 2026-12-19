@@ -24,7 +24,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, make_link
 from pitboard import leave as L, store
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
@@ -149,7 +149,7 @@ def plant(pb, outside, folder, what):
         os.chmod(p, 0 if "listed" in what else 0o500)          # on Windows each is read-only and still listed
         CLOSED.append(str(p))
     else:
-        os.symlink(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
+        make_link(str(outside / {"a link to an empty folder": "empty", "a link to a file": "file.txt",
                                   "a link to a folder with a file in it": "full",
                                   "a link to a folder that cannot be listed": "closed"}[what]), str(p))
     return p

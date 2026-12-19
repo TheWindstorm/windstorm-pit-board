@@ -19,6 +19,8 @@ S = "test_g6_3_p20_one_block.py::test_G6_3_P20_"
 U = "test_g6_3_p20_one_block_uninstall.py::test_G6_3_P20_"
 FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
 P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
+W191 = "test_g10_5_p191_the_status_line_on_windows.py::test_G10_5_P191_"
+P260 = "test_g7_0_p260_no_hook_or_pitboard_line_lets_the_install_manager_install_python.py::test_G7_0_P260_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -29,6 +31,26 @@ PASS = "none: passes on a code whose words were printed where it was made"
 CASES = {
     # ---------------------------------------------------------------- cli.py
     "cli.py error raise Fail 1": ARGS,
+    "cli.py parse_words raise Fail 1": "agent: the encoding line it prints, then the same command again (P295 (c))",
+    "cli.py parse_words raise Fail 2": ARGS,
+    "cli.py parse_words raise Fail 3": "agent: the words saved with no byte order mark, or one at the very start, then the "
+                                       "same command again (P305)",
+    "cli.py parse_words raise Fail 4": ARGS,
+    "cli.py parse_words raise Fail 5": ARGS,
+    "cli.py parse_words raise Fail 6": ARGS,
+    "cli.py parse_words raise Fail 7": ARGS,
+    "cli.py parse_words raise Fail 8": ARGS,
+    "cli.py parse_words raise Fail 9": "agent: the step it prints for the cause it names (the encoding line, the file saved "
+                                       "with a BOM, or both), then the same command again (P295 (c), P305)",
+    "cli.py parse_words raise Fail 10": "agent: the check line first, exactly as printed, then the same command again "
+                                        "(P305)",
+    "cli.py parse_words raise Fail 11": ARGS,
+    "cli.py take_words raise Fail 1": "agent: the same command, its words on standard input in the form it prints, "
+                                      "checked first (P295 (c))",
+    "cli.py take_words raise Fail 2": ARGS,
+    "cli.py take_words raise Fail 3": READ,
+    "cli.py take_words raise Fail 4": ARGS,
+    "cli.py take_words raise Fail 5": ARGS,
     "cli.py _ask_id raise Fail 1": ARGS,
     "cli.py _deadline raise Fail 1": ARGS,
     "cli.py __init__ raise Fail 1": "none: the lane is not known; the lane's own map says which (P103 is the hook's)",
@@ -47,7 +69,11 @@ CASES = {
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
     "cli.py cmd_board raise Fail 1": ARGS,
-    "cli.py _setup_on_windows raise Fail 1": "none: setup is not built for Windows yet; nothing is the person's to do (P180)",
+    "cli.py _home_unread raise Fail 1": "none: on Windows, the words setup's plan says for a character this "
+                                        "version cannot write in the status line setting, naming it (P283)",
+    "cli.py _home_unread raise Fail 2": "test_g18_1_p283_a_home_that_could_not_be_read_is_never_not_pit_boards.py::"
+                                        "test_G18_1_P283_a_home_closed_to_this_user_is_said_as_could_not_be_read_"
+                                        "and_its_step_works",
     "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
     "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 3": ARGS,
@@ -76,6 +102,8 @@ CASES = {
     "folder.py _asked raise Uncounted 1": READ,
     "folder.py _asked raise Uncounted 2": READ,
     "folder.py _ps_lines raise Uncounted 1": READ,
+    "folder.py _ps_lines raise Uncounted 2": READ,
+    "folder.py sessions_in raise Uncounted 1": READ,
     "folder.py _cwd_of raise Uncounted 1": READ,
     "folder.py _cwd_of raise Uncounted 2": READ,
     "folder.py _load raise Refused 1": "none: the folder's settings are not a JSON object; nothing changed, no step named",
@@ -85,18 +113,19 @@ CASES = {
     "folder.py check raise Refused 1": ARGS,
     "folder.py check raise Refused 2": READ,
     "folder.py check raise Refused 3": ARGS,
-    "folder.py check raise Refused 4": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
-    "folder.py check raise Refused 5": READ,
-    "folder.py check raise Refused 6": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
-    "folder.py check raise Refused 7": "agent: undo it first, the agent's own command",
-    "folder.py check raise Refused 8": READ,
-    "folder.py check raise Refused 9": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
-    "folder.py check raise Refused 10": "none: the folder sets its own statusLine; nothing changed, no step named",
-    "folder.py check raise Refused 11": "none: the plugin is already set there; nothing changed",
-    "folder.py check raise Refused 12": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
-    "folder.py check raise Refused 13": READ,
+    "folder.py check raise Refused 4": READ,
+    "folder.py check raise Refused 5": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
+    "folder.py check raise Refused 6": READ,
+    "folder.py check raise Refused 7": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
+    "folder.py check raise Refused 8": "agent: undo it first, the agent's own command",
+    "folder.py check raise Refused 9": READ,
+    "folder.py check raise Refused 10": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
+    "folder.py check raise Refused 11": "none: the folder sets its own statusLine; nothing changed, no step named",
+    "folder.py check raise Refused 12": "none: the plugin is already set there; nothing changed",
+    "folder.py check raise Refused 13": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
     "folder.py check raise Refused 14": READ,
-    "folder.py check raise Refused 15": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
+    "folder.py check raise Refused 15": READ,
+    "folder.py check raise Refused 16": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
                                         "nothing changed, no step named",
     "folder.py precheck raise Refused 1": READ,
     "folder.py apply raise NotUndone 1": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
@@ -115,14 +144,22 @@ CASES = {
     "store.py log_size raise Unread 1": READ,
     "store.py log_there raise Unread 1": READ,
     "store.py lane_keys raise Unread 1": READ,
-    # ---------------------------------------------------------------- launch.py (layer 4, a question to Boss)
+    # ---------------------------------------------------------------- launch.py (layer 4, a question to the coordinator)
     "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
-    "launch.py main return 4": READ,
-    "launch.py main return 5": "agent: P64's line to put the plugin back, a claude command",
-    "launch.py main return 6": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
-    "launch.py main return 7": "none: no installed version found; said",
+    # leave.py nowhere: launch.py's words when no version runs, loaded only then (P232); its returns moved from main
+    "leave.py nowhere return 1": READ,
+    "leave.py nowhere return 2": "agent: P64's line to put the plugin back, a claude command",
+    "leave.py nowhere return 3": "agent: P232's step, the not-whole folder taken away then a claude command, or the version taken off update/bad-versions",
+    "leave.py nowhere return 4": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
+    "leave.py nowhere return 5": ("test_g18_3_p325_a_home_that_could_not_be_read_is_never_said_off.py::"   # P325
+                                  "test_G18_3_P325_the_step_line_is_said_whole"),
+    "leave.py nowhere return 6": "none: no installed version found; said",
+    "launch.py _nowhere return 1": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
+                                    "test_G18_3_P247_no_copy_can_run_and_the_folder_is_pit_boards_alone_the_persons_line_deletes_it"),
+    "launch.py _nowhere return 2": "none: no copy in the home at all and no version: no installed version found; said",
+    "launch.py _nowhere return 3": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
     "launch.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- leave.py (uninstall)
     "leave.py read_bytes raise Unread 1": READ + " (uninstall's census keeps it; its step is in the block below)",
@@ -133,9 +170,13 @@ CASES = {
     "leave.py _leads_nowhere raise Unread 3": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _runs raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _runs raise Unread 2": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
+    "leave.py _bare raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
+    "leave.py _bare raise Unread 2": READ + " (P243: a bare claude on Windows; the census keeps it, and its step is in the line)",
     "leave.py _entries raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _path_folders raise Unread 1": READ + " (P58: a place that cannot be looked at; the census keeps it, and its step is in the line)",
     "leave.py _installs raise Unread 1": READ + " (as above)",
+    "leave.py _staying raise Unread 1": "test_g18_3_p236_the_plugin_cache_on_every_road.py::"
+                                        "test_G18_3_P236_a_plugin_list_that_cannot_be_read_is_said_for_an_unmarked_folder",
     "leave.py listed_after raise Unread 1": READ + " (as above)",
     "leave.py folder_undo raise NoRecord 1": READ + " (as above)",
     "leave.py _original_from_wrapper raise Unread 1": READ + " (as above)",
@@ -147,11 +188,14 @@ CASES = {
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
     "leave.py main return 1": ARGS,
-    "leave.py main return 2": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
-    "leave.py main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
-    "leave.py main return 4": READ,
-    "leave.py main return 5": "none: the person's own no at their terminal; nothing changed",
-    "leave.py main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
+    "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
+                               "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
+    # leave.py _main: main's body, moved so that the claude named by --claude is held only for this call (P247)
+    "leave.py _main return 1": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
+    "leave.py _main return 2": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
+    "leave.py _main return 3": READ,
+    "leave.py _main return 4": "none: the person's own no at their terminal; nothing changed",
+    "leave.py _main return 5": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
     "leave.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- setup.py
     "setup.py ask_first raise Stop 1": BEFORE,
@@ -160,6 +204,11 @@ CASES = {
                                         "never_no_record",
     "setup.py ask_folder raise Stop 2": P144 + "the_accounts_setup_stops_at_a_link_into_a_folder_that_another_home_is_"
                                         "set_up_for",
+    "setup.py python_word raise Stop 1": W191 + "P20_a_python_that_could_not_be_told_ends_with_one_block_and_its_step_works",
+    "setup.py python_word raise Stop 2": W191 + "P20_a_python_setup_cannot_name_ends_with_one_block_and_its_step_works",
+    "setup.py own_python_word raise Stop 1": P260 + "an_alias_setup_runs_under_ends_with_one_block_and_its_step_works",
+    "setup.py own_python_word raise Stop 2": P260 + "a_path_of_its_own_python_no_shell_names_ends_with_one_block_and_its_step_"
+                                             "works",
     "setup.py plan_minimal raise Stop 1": S + "a_copy_of_pit_board_that_is_not_whole_ends_with_one_block",
     "setup.py plan_minimal raise Stop 2": "test_g21_4_p56_account_setup_under_another_config_folder.py::test_G21_4_P56_"
                                           "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"
@@ -171,6 +220,11 @@ CASES = {
     "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
     "setup.py apply raise Stopped 1": AFTER,
 }
+
+
+# The functions whose return is the program's exit code: each file's main (leave.py's body is its _main), and the launcher's answer when no version
+# runs (launch.py's _nowhere, and leave.py's nowhere that it loads, P232).
+MAINS = ("main", "_main", "_nowhere", "nowhere")                 # _main: leave.py main's body (P247)
 
 
 def sites(root):
@@ -200,7 +254,7 @@ def sites(root):
             def visit_Return(self, n):
                 v = n.value
                 called = getattr(v.func, "id", getattr(v.func, "attr", "")) if isinstance(v, ast.Call) else None
-                if stack and stack[-1] == "main" and v is not None and not (
+                if stack and stack[-1] in MAINS and v is not None and not (
                         isinstance(v, ast.Constant) and v.value in (0, None)) and called in (None,) + tuple(STOP_CALLS):
                     found.append((n.lineno, "return"))
                 self.generic_visit(n)

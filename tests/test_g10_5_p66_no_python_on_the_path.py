@@ -11,10 +11,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 
 import pytest
 
+import capped
+from conftest import SH_WRAPPER_ONLY
 from pitboard import __version__, cli, lane as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,6 +36,9 @@ def run(*argv):
 @pytest.fixture
 def world(tmp_path, monkeypatch, request):
     """A home set up with the wrapper; `own` is the person's status line command from before setup, or None."""
+    if sys.platform == "win32":                   # on Windows the line that says it is statusline.cmd's (P217)
+        pytest.skip(SH_WRAPPER_ONLY + "; with no Python at a redraw on Windows, statusline.cmd says so: "
+                    "test_G10_5_P217_on_windows_with_no_python_at_a_redraw_the_status_line_says_so_in_every_shell")
     own = getattr(request, "param", None)
     home, pb = tmp_path / "home", tmp_path / "pb"
     (home / ".claude").mkdir(parents=True)
@@ -87,13 +93,16 @@ def redraw(w, path="whole", shell=("sh",)):
 
 def kept(w):
     """Redraw with the whole PATH until the segment is kept and shown with no Python; returns its bytes."""
+    times = []
     for i in range(6):
+        t = time.monotonic()
         out, starts = redraw(w)
         if "python3" not in starts and "python" not in starts:
             return out
+        times.append(time.monotonic() - t)
         if i:
             time.sleep(1.02 - time.time() % 1)
-    raise AssertionError(f"never quiet: {starts}")
+    raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
 
 
 def past_its_time(w):
@@ -119,9 +128,20 @@ def test_G10_5_P66_after_the_kept_segments_time_no_python_is_said_never_nothing(
     out, starts = redraw(world, "python only", shell)
     if out != LINE:
         faults.append(f"after it, python and no python3: {out!r}")
-    out, starts = redraw(world, "whole", shell)
-    if out != seg or "python3" not in starts:
-        faults.append(f"python3 back: {out!r}, started {starts}")
+    times = []
+
+    def back():
+        t = time.monotonic()
+        got = redraw(world, "whole", shell)
+        times.append(time.monotonic() - t)
+        return got
+    try:                                                          # P142: a run the cap cut is made again, timed
+        out, starts = capped.again_while_cut(back, lambda got: got[0] == seg)
+    except AssertionError as e:
+        faults.append(f"python3 back: {e}")
+    else:
+        if out != seg or "python3" not in starts:
+            faults.append(f"python3 back: {out!r}, started {starts}; {capped.cut_or_not(times)}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
 
@@ -143,6 +163,6 @@ def test_G10_5_P66_the_line_stands_where_the_segment_stands_beside_the_persons_o
 
 
 def test_G10_5_P66_control_with_python3_the_line_is_never_said(world):
-    for _ in range(3):
-        out, starts = redraw(world)
+    for _ in range(3):                    # a redraw the cap cut (a busy machine) shows no count: made again, said
+        out = capped.again_while_cut(lambda: redraw(world)[0], lambda o: b"1 ask" in o)
         assert b"could not start" not in out and b"1 ask" in out, out

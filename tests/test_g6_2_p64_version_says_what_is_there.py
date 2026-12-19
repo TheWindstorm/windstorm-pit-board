@@ -26,7 +26,11 @@ import sys
 
 import pytest
 
-from pitboard import cli, launch, stablecopy
+from conftest import IS_ROOT, code_unreadable, unreadable
+from scratch import scratch_env
+
+import winform as W
+from pitboard import cli, launch, stablecopy, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = cli.__version__
@@ -72,9 +76,25 @@ def by_code(*argv):
 
 def by_copy(home, *argv, stdin=""):
     """The command by the home's launcher copy: what a person types, and what the status line runs."""
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1"}
+    env = scratch_env({"HOME": str(home), "PATH": os.environ["PATH"], "NO_COLOR": "1"})       # P233
     return subprocess.run([sys.executable, "-I", str(home / ".pitboard" / "pitboard" / "launch.py"), *argv],
-                          input=stdin, capture_output=True, text=True, env=env, timeout=60)
+                          input=stdin, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)   # it writes UTF-8 (P195)
+
+
+def unread_line(home):
+    """The status line when the launcher copy cannot read its files: on Windows by P200's rule (ruling B), at 100
+    columns (by_copy hands no COLUMNS)."""
+    head = "Pit Board cannot read its files"
+    if os.name == "nt":
+        return W.status_line(head, home / ".pitboard", "version", cols=100)
+    return head + " · run ~/.pitboard/bin/pitboard version"
+
+
+def gone_line(home):
+    """P231: the status line when the list names a version whose folder is gone, as its two siblings say theirs."""
+    if os.name == "nt":
+        return W.status_line(launch.GONE, home / ".pitboard", "version", cols=100)
+    return launch.GONE + " · run ~/.pitboard/bin/pitboard version"
 
 
 def first(out):
@@ -131,6 +151,20 @@ def test_P64_the_folder_gone_and_the_row_left_the_launcher_copy_says_it_and_runs
         if REMOVED in r.stdout + r.stderr:
             faults.append(f"{cmd}: said as Claude Code's own uninstall")
     check(faults)
+
+
+def test_G10_4_P231_P64_the_folder_gone_the_status_line_names_it_and_its_step_never_the_mark(world):
+    """P231 (G10.4): a cause Pit Board can name is named on the status line, beside its two siblings (files it cannot
+    read, removed by Claude Code): the line, exit 0, nothing on the error stream; never the wrapper's general mark. Its
+    step, `pitboard version`, names the version and the one next step (the test above)."""
+    home, pb, ver, reg = world
+    os.rename(ver, home / "the-version-folder-moved-away")
+    r = by_copy(home, "status", stdin='{"session_id": "s-p231"}')
+    assert (r.returncode, r.stdout, r.stderr) == (0, gone_line(home), ""), r
+    assert len(launch.GONE) == 36 and launch.GONE.isascii(), launch.GONE
+    assert winline.NOT_READ not in r.stdout and REMOVED not in r.stdout
+    r = by_copy(home, "version")
+    assert r.returncode == 1 and f"names {V} and its folder is gone" in r.stderr and r.stderr.endswith(f"{STEP}\n"), r
 
 
 @pytest.mark.parametrize("scope", ["local", "project"])
@@ -245,7 +279,7 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
     check(faults)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 0")
+@pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 0")
 def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_none(world):
     home, pb, ver, reg = world
     os.chmod(reg, 0)
@@ -265,18 +299,34 @@ def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_non
     check(faults)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a folder of mode 0")
+FOLDER_LOOK_PASSES_ON_WINDOWS = (
+    "Windows: an account with the backup privilege on (an elevated PowerShell, an ssh login, CI's runner) is let "
+    "past every deny entry when a folder is looked at, so this state is not made there")
+
+
+@pytest.mark.skipif(IS_ROOT, reason="root reads a folder of mode 0")
+@pytest.mark.skipif(os.name == "nt", reason=FOLDER_LOOK_PASSES_ON_WINDOWS)
 def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as_gone(world):
     """The folder above the version folder is shut: whether the version folder is there cannot be read. That is
-    P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X"."""
+    P108's state for the launcher (its words stay); `version` by another folder's code does not say "installed X".
+    Shut as a person's folder is shut (conftest.unreadable): mode 000 on Linux and macOS.
+
+    Not on Windows (the skill's owner, 2026-12-07). Seen on the Windows test laptop over ssh, Python 3.14.2: no deny
+    entry made os.stat of the version folder fail, whether on that folder, on its parent, or on both (CI's Windows
+    legs tried the parent's alone, the same). The account was in Administrators at high integrity with
+    SeBackupPrivilege enabled, and Python looks at a folder with FILE_FLAG_BACKUP_SEMANTICS, which with that
+    privilege passes the access list; opening a file to read takes no such flag and was refused. A person at their
+    own desktop runs with that privilege off; that sighting is the Windows sitting's to make, from a process that is
+    not elevated. Two facts for any deny a test plants: none holds READ_CONTROL or WRITE_DAC (the entry then blocks
+    its own removal: icacls /remove:d exit 5), and a parent's entry is given back before its child's."""
     home, pb, ver, reg = world
-    os.chmod(ver.parent, 0)
+    give_back = unreadable(ver.parent)
     try:
         code, out, _ = by_code("version")
         d = data("version")
         r = by_copy(home, "board")
     finally:
-        os.chmod(ver.parent, 0o755)
+        give_back()
     faults = []
     want = f"{V} (installed not known: the folder of {V} could not be read{gen_part(first(out))}"
     if code != 0 or first(out) != want:
@@ -289,6 +339,65 @@ def test_P64_a_folder_that_could_not_be_read_is_not_said_as_installed_and_not_as
                                                       "(PermissionError); nothing run\n"):
         faults.append(f"the launcher copy, board: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
     check(faults)
+
+
+# ---------------------------------------------------------------- the folder there, its code not readable (P234)
+
+SHUT = [("every file of it", lambda ver: code_unreadable(ver)),
+        ("its __init__.py alone", lambda ver: unreadable(ver / "pitboard" / "__init__.py")),
+        ("a module cli loads with it, alone", lambda ver: unreadable(ver / "pitboard" / "render.py"))]
+
+
+@pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 0")
+@pytest.mark.parametrize("how,shut", SHUT, ids=[u[0] for u in SHUT])
+def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never_a_traceback(world, how, shut):
+    """P234: the version folder and its files can be looked at, but its code cannot be read: every file of it
+    (conftest.code_unreadable), or one file while its cli.py reads (its __init__.py, or a module cli loads with it).
+    Seen 2026-12-07 on Linux: `version` said "installed 0.1.6", and the launcher's board and status line ran into a
+    traceback. Windows reaches it whenever the backup privilege is on (an elevated PowerShell, an ssh login as an
+    administrator, CI's runner): a look at a folder passes every deny entry, opening a file to read does not.
+    A read that was refused gets the third answer, as a folder that could not be read does (P108's state); the
+    launcher catches the refusal where it happens, at the version's import (the skill's owner, 2026-12-07)."""
+    home, pb, ver, reg = world
+    give_back = shut(ver)
+    try:
+        seen = os.path.isdir(ver) and os.path.isfile(ver / "pitboard" / "cli.py")
+        code, out, _ = by_code("version")
+        d = data("version")
+        board = by_copy(home, "board")
+        status = by_copy(home, "status", stdin="{}")
+    finally:
+        give_back()
+    faults = []
+    if not seen:
+        faults.append("the state was not made: the version folder or its cli.py could not be looked at")
+    want = f"{V} (installed not known: the code of {V} could not be read{gen_part(first(out))}"
+    if code != 0 or first(out) != want:
+        faults.append(f"version: exit {code}; the first line is {first(out)!r}, wanted {want!r}")
+    if d.get("installed") is not None or d.get("plugin_list") != "could not be read":
+        faults.append(f"the JSON says installed={d.get('installed')!r}, plugin_list={d.get('plugin_list')!r}")
+    said = f"pitboard: could not read Pit Board {V} in Claude Code's plugin cache (PermissionError); nothing run\n"
+    if (board.returncode, board.stdout, board.stderr) != (1, "", said):
+        faults.append(f"the launcher copy, board: exit {board.returncode}, out {board.stdout!r}, "
+                      f"error stream {board.stderr[-300:]!r}")
+    if (status.returncode, status.stdout) != (0, unread_line(home)):
+        faults.append(f"the launcher copy, status: exit {status.returncode}, out {status.stdout!r}, "
+                      f"error stream {status.stderr[-300:]!r}")
+    check(faults)
+
+
+@pytest.mark.parametrize("sub", ["board", "status"])
+def test_G6_2_P234_a_refusal_in_a_folder_beside_the_version_is_not_said_as_its_code(world, sub):
+    """P234 (the reviewer's nit, 2026-12-07): the launcher says "could not read Pit Board X" only for a refusal of a
+    file inside X's own folder. A folder whose name starts with X's (X + "0" beside X) is another folder: a refusal
+    there at the version's import is raised as any other error is, never said as X's code."""
+    home, pb, ver, reg = world
+    beside = os.path.join(str(ver) + "0", "pitboard", "cli.py")
+    with open(ver / "pitboard" / "__init__.py", "a", encoding="utf-8") as f:
+        f.write(f"\nraise PermissionError(13, 'planted refusal', {beside!r})\n")
+    r = by_copy(home, sub, stdin="{}")
+    assert "could not read Pit Board" not in r.stderr and "could not read Pit Board" not in r.stdout, r.stderr[-400:]
+    assert r.returncode != 0 and "PermissionError: [Errno 13] planted refusal" in r.stderr, r.stderr[-400:]
 
 
 BY_HAND = [u for u in UNREADABLE if u[2] == NO_FOLDER]
@@ -304,7 +413,7 @@ def test_P64_a_key_with_no_row_that_names_a_folder_is_never_said_as_removed_by_c
     if (r.returncode, r.stdout, r.stderr) != (1, "", f"pitboard: {could}\n"):
         faults.append(f"board: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
     r = by_copy(home, "status", stdin="{}")
-    if (r.returncode, r.stdout) != (0, "Pit Board cannot read its files · run ~/.pitboard/bin/pitboard version"):
+    if (r.returncode, r.stdout) != (0, unread_line(home)):
         faults.append(f"status: exit {r.returncode}, out {r.stdout!r}, error stream {r.stderr!r}")
     log = pb / "logs" / "pitboard.log"
     r = by_copy(home, "hook", "session-start", stdin='{"session_id": "s", "cwd": "/"}')
@@ -325,10 +434,14 @@ def test_P64_control_a_list_read_with_no_key_for_pit_board_is_still_said_as_remo
     listed(reg, [{"scope": "user", "installPath": "/x", "version": "1.0.0"}], key="other@mk")
     shutil.rmtree(ver)                                      # nothing left that could run by the cache alone
     r = by_copy(home, "board")
-    assert (r.returncode, r.stderr) == (1, "pitboard: no installed version found\n"
-                                        f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall\n"), r
+    want = (W.removed_stderr(home / ".pitboard") if os.name == "nt" else          # P200: the builder's whole step
+            "pitboard: no installed version found\n"                   # P247: never "removed" while the folder is there
+            f"{W.still_in(home / '.pitboard')} · run ~/.pitboard/bin/pitboard uninstall\n")
+    assert (r.returncode, r.stderr) == (1, want), r
     r = by_copy(home, "status", stdin="{}")
-    assert (r.returncode, r.stdout) == (0, f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall"), r
+    want = (W.status_line(REMOVED, home / ".pitboard", "uninstall", cols=100) if os.name == "nt"
+            else f"{REMOVED} · run ~/.pitboard/bin/pitboard uninstall")
+    assert (r.returncode, r.stdout) == (0, want), r
     code, out, _ = by_code("version")
     assert code == 0 and first(out) == f"{V} (installed none{gen_part(first(out))}", out
     assert launch._registry(str(home / ".claude")) == []

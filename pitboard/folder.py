@@ -9,6 +9,7 @@ import os
 import shlex
 import stat
 import subprocess
+import sys
 import time
 
 from . import leave
@@ -109,7 +110,10 @@ def _asked(argv, name):
 
 
 def _ps_lines():
-    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read."""
+    """`pid args` for this user's processes (Linux and macOS both have ps -U -o). P60: its exit code is read.
+    Windows has no ps and no os.getuid (W-KILL (c)): said as uncounted, never as "no sessions"."""
+    if sys.platform == "win32":
+        raise Uncounted("on Windows this version of Pit Board does not count them (Windows has no ps)")
     r = _asked(["ps", "-U", str(os.getuid()), "-o", "pid=,args="], "ps")
     if r.returncode != 0:
         raise Uncounted(f"ps ended with exit {r.returncode}")
@@ -120,7 +124,43 @@ def _proc():
     return os.path.isdir("/proc/self")     # Linux; a Mac has no /proc
 
 
+# Windows' own answer to "is process pid there" (W-KILL (b)): OpenProcess, then a wait of no time. Never os.kill there:
+# signal 0 is CTRL_C_EVENT on Windows, sent to every process on the console, so it would interrupt the person's own
+# Claude Code session (the family's rule 52 (g)).
+_SYNCHRONIZE, _QUERY_LIMITED = 0x00100000, 0x1000
+_ERROR_INVALID_PARAMETER = 87          # OpenProcess's answer for a process id that names no process
+_WAIT_OBJECT_0 = 0                     # the process has ended (its handle is signalled)
+
+
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k.WaitForSingleObject.restype = wintypes.DWORD
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k.CloseHandle.restype = wintypes.BOOL
+    return k, ctypes.get_last_error
+
+
+def _lives_on_windows(pid, kernel32=None):
+    """True when process `pid` is there or its state could not be read (the safe side, as an EPERM is on Linux and
+    macOS); False only when Windows says no process has that id, or that it has ended."""
+    k, last_error = kernel32 or _kernel32()
+    h = k.OpenProcess(_SYNCHRONIZE | _QUERY_LIMITED, False, pid)
+    if not h:
+        return last_error() != _ERROR_INVALID_PARAMETER     # access denied and the rest: there, not ours to read
+    try:
+        return k.WaitForSingleObject(h, 0) != _WAIT_OBJECT_0
+    finally:
+        k.CloseHandle(h)
+
+
 def _lives(pid):
+    if sys.platform == "win32":
+        return _lives_on_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -153,6 +193,20 @@ def _cwd_of(pid):
     raise Uncounted(f"lsof did not give the folder of process {pid} (exit {r.returncode})")
 
 
+def same_folder(a, b):
+    """P186, P187: whether two names, each made real, name one folder. The same name does. Where they differ, the disk
+    in the folder itself is asked: on a disk that matches names in any case (a Mac's APFS, Windows), or by a short
+    name (Windows' 8.3), two names of one folder are one file there. Never by the name of the system. A name that
+    is not there is not the same folder; any other OSError or ValueError is raised for the caller to stop on: "could
+    not be read" is never "not the same folder"."""
+    if a == b:
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except FileNotFoundError:              # one of them is not there (a process ended, a name typed wrong)
+        return False
+
+
 def sessions_in(folder, ps_lines=None, cwd_of=None):
     """Claude Code sessions whose folder is `folder` (P6).
 
@@ -167,7 +221,12 @@ def sessions_in(folder, ps_lines=None, cwd_of=None):
             continue
         if os.path.basename(parts[1]) != "claude":
             continue
-        if (cwd_of or _cwd_of)(int(parts[0])) == folder:
+        there = (cwd_of or _cwd_of)(int(parts[0]))
+        try:
+            same = there is not None and same_folder(there, folder)
+        except (OSError, ValueError) as e:  # never counted as elsewhere: that would under-count the folder (P6)
+            raise Uncounted(f"the folder of process {parts[0]} could not be compared with this one ({type(e).__name__})")
+        if same:
             found.append(int(parts[0]))
     return found
 
@@ -216,11 +275,13 @@ def _claude(args, folder, run=None):
     if exe is None:
         return False, leave.NO_CLAUDE
     try:
-        r = run([exe] + args, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                encoding="utf-8", errors="replace",                               # P195: UTF-8 on every system
-                timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())     # P56: the person's own program
+        r, not_run = leave.start_claude(exe, args, run, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True,
+                                        text=True, encoding="utf-8", errors="replace",   # P195: UTF-8 on every system
+                                        timeout=CLAUDE_LIMIT_SECONDS, env=leave.person_env())   # P56: theirs
     except (OSError, subprocess.SubprocessError) as e:
         return False, str(e)
+    if r is None:                                            # P290: never started, said as that
+        return False, not_run
     return r.returncode == 0, ("" if r.returncode == 0 else error_text(r.stdout, r.stderr))
 
 
@@ -264,7 +325,12 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(f"no such folder: {folder}")
     folder = os.path.realpath(folder)
     home = home or store.home()
-    if folder == os.path.realpath(os.path.expanduser("~")):
+    try:
+        home_here = same_folder(folder, os.path.realpath(os.path.expanduser("~")))
+    except (OSError, ValueError) as e:     # P186: a guard that could not be read is never passed
+        raise Refused(f"Pit Board could not tell whether {folder} is the home folder ({type(e).__name__}).\n"
+                      "Nothing changed.")
+    if home_here:
         raise Refused(f"{folder} is the home folder.\nLocal scope there reaches every session started from it.\n"
                       "Nothing changed.", tell=[            # P20: a folder for the lane is the person's to give
                           f"Pit Board's setup for one folder changed nothing: {leave.path_in(folder)} is your home "
@@ -410,8 +476,9 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
-            if not ok:
-                raise RuntimeError(f"claude plugin install failed\n{tail}")
+            if not ok:                                       # P290: a program never started is not "failed"
+                raise RuntimeError(f"claude plugin install {tail}" if tail.startswith(leave.CMD_NOT_RUN)
+                                   else f"claude plugin install failed\n{tail}")
             try:                                             # P56: read what it did (C13); go on only on "as set"
                 listed = installed_here(folder, plugin)
             except leave.Unread as e:                        # P106's own stop for that list, and undone
