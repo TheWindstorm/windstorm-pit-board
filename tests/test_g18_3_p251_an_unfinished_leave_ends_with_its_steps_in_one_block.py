@@ -1,0 +1,98 @@
+"""P251 and P335 (G18.3), with P306 (c) and P20: an uninstall left unfinished ends "Pit Board is not yet off this
+computer", the home it kept named, then one numbered block, printed last, that holds every step that finishes it,
+each step said once and counted.
+
+Seen 2026-12-19 on a stock Linux guest with real Claude Code 2.1.352 (P72's two roads) and on three fresh standard
+Windows accounts: where a home of Pit Board's was kept because a step before it was not finished (Claude Code's own
+uninstall failed, claude was not on the PATH, a lane was busy), the run ended on census lines. It never said "not yet
+off"; the step to finish was said twice or lived inside a reason; there was no numbered block for the person.
+The roads: R1 Claude Code's own uninstall failed (claude on the PATH); R2 claude not on the PATH, found at an install
+place, the plan and --apply; R3 a lane busy (exit 7); R4 the loop's other reasons for keeping a home (a line above
+could not be read; a status line setting still runs the wrapper).
+"""
+import json
+import os
+import re
+import subprocess
+
+import pytest
+
+from claude_list import CLAUDE
+from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
+from pitboard import leave as L
+from test_g18_3_uninstall import _hold, registry, row_off, run, world  # noqa: F401 - world is the fixture
+
+NAME = "windstorm-pit-board@thewindstorm"
+OWN_LINE = f"claude plugin uninstall {NAME} --scope user"
+PASTE = re.compile(r"Give the person the (\d+) numbered lines? below whole, word for word, numbers included:")
+ITEM = re.compile(r"tell the person (\d+) of (\d+): ")
+USER_ROW = [{"scope": "user", "version": "0.1.6", "installPath": "/x"}]
+
+
+def flat(t):
+    return " ".join(t.split())
+
+
+def split(out):
+    """(above, items): the lines above the numbered block, and the block's items, each its lines joined."""
+    lines = out.rstrip("\n").splitlines()
+    at = [i for i, ln in enumerate(lines) if PASTE.fullmatch(ln.strip())]
+    assert at, "no numbered block:\n" + out
+    above, block = lines[:at[-1]], lines[at[-1] + 1:]
+    items = []
+    for ln in block:
+        if ITEM.match(ln):
+            items.append([ln])
+        else:
+            assert items, "a line before the block's first item:\n" + out
+            items[-1].append(ln)
+    assert items and int(PASTE.fullmatch(lines[at[-1]].strip()).group(1)) == len(items), out
+    assert [int(ITEM.match(it[0]).group(1)) for it in items] == list(range(1, len(items) + 1)), out
+    return above, ["\n".join(it) for it in items]
+
+
+def not_yet_off(out, steps, home):
+    """P306 (c) on every road: never off; the last plain line above the block says not yet off, with the count of the
+    steps below, and the home kept is named there."""
+    above, items = split(out)
+    said = flat("\n".join(above))
+    assert "Pit Board is off this computer" not in flat(out), out
+    assert "own files are removed" not in flat(out), out
+    lead = L.NOT_YET_OFF[1] if steps == 1 else L.NOT_YET_OFF_MANY
+    tail = flat("\n".join(above[-3:]))
+    assert lead.strip() in tail, out
+    assert L._short(str(home)) in tail, out
+    assert len(items) == steps, out
+    return said, items
+
+
+def _sh(line, home, tmp_path, path):
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", line.strip()], capture_output=True, text=True,
+                          timeout=60, cwd=str(home), env=with_python({"HOME": str(home), "PATH": path}))
+
+
+# ---------------------------------------------------------------- R1: Claude Code's own uninstall failed
+
+def test_G18_3_P251_claude_codes_uninstall_failed_ends_not_yet_off_with_its_two_steps_counted(world, tmp_path):
+    """R1 (P72's road (a), seen 2026-12-19): step 1 is Claude Code's own line, step 2 Pit Board's uninstall again,
+    each its own counted step, printed once; the census row that keeps the plugin points at the block. Taken in
+    turn, the two steps finish the leave."""
+    home, pb, st = world
+    registry(home, USER_ROW)
+    code, out, _ = run("--apply", fail=True)
+    assert code == L.INCOMPLETE and (pb / "bin" / "pitboard").exists(), out
+    said, items = not_yet_off(out, 2, pb)
+    assert OWN_LINE in items[0].splitlines()[-1], items                              # the line, on its own
+    assert "uninstall --apply" in items[1] and OWN_LINE not in items[1], items
+    assert out.count(OWN_LINE) == 1, out                                             # said once, in the block
+    row = [ln for ln in out.splitlines() if ln.startswith(f"  kept: plugin {NAME} (user scope)")]
+    assert row and "numbered block below" in row[-1] and "run yourself" not in row[-1], out
+    assert out.rstrip().splitlines()[-1] == items[1].splitlines()[-1], out           # the last thing printed
+    row_off(["claude", "plugin", "uninstall", NAME, "--scope", "user"])              # step 1, as Claude Code does it
+    if os.name == "nt":
+        code2, out2, _ = run("--apply")                                              # step 2 (each shell's form: W1)
+        assert code2 == 0, out2
+    else:
+        r = _sh(items[1].splitlines()[-1], home, tmp_path, NO_CLAUDE_PATH)           # step 2, typed as printed
+        assert r.returncode == 0, r.stdout + r.stderr
+    assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
