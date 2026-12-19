@@ -3204,14 +3204,16 @@
    "codon": "G18.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.6",
    "seen": "2026-12-09 on a real Mac (a Mac mini, macOS 27.2.1 arm64, the test account, ssh only), at c93582d, in P58's Mac round. PLANTED: a throwaway home; STEERED: Claude Code's catalog entry for Pit Board pointed at a local copy of the head (a file URL), not at GitHub; Claude Code 2.1.340, not signed in, no session. Set up at user scope with no folder, then uninstall --apply with claude at ~/.local/bin/claude and not on the PATH: it ended 11 and printed the one step twice, in the census row that keeps the plugin and as a plain closing line (\"Pit Board's files stay in ~/.pitboard until Claude Code's own entry for the plugin is taken off. This one line takes both off:\"), with no numbered block for the person. Every word was true, and the step typed as printed finished (exit 0). Typed a second time after it had finished, that step ended 127 (\"No such file or directory\": the copy it names is gone); on the road where Claude Code is not on the account, the handed line typed a second time ended 1 (Claude Code: \"not found in installed plugins\"). Nothing changed either time, but a person reads each as a failure. Cause in the code: the numbered block comes only from next_step, which runs only when the census failed; this road sets exit 11 (INCOMPLETE) without a failure, so only P236's closing line is printed. Logs: the round, sha256 dbc23cc8d72b0a69; the second typing, sha256 26929c2eced72f47.",
-   "promise": "At exit 11 on every road of the uninstall, including the account's own at user scope with no folder, the person's words end with one numbered block (P20's form) that holds the one step, printed once; the census row that keeps the plugin points at that block and does not repeat the step. P20 promises the block at every stop and names two other exceptions, not this road; P158's test of the whole account's road sets up a folder, where the block is printed; P236 added the closing line this road prints instead. Not the same promise as P70 (a stop that says to run again names what is different at the next run) or P115 (the census names a kept thing once).",
+   "promise": "At exit 11 on every road of the uninstall, including the account's own at user scope with no folder, the person's words end with one numbered block (P20's form) that holds the one step, printed once; the census row that keeps the plugin points at that block and does not repeat the step. P20 promises the block at every stop and names two other exceptions, not this road; P158's test of the whole account's road sets up a folder, where the block is printed; P236 added the closing line this road prints instead. Not the same promise as P70 (a stop that says to run again names what is different at the next run) or P115 (the census names a kept thing once). Where the step is Claude Code's own line, Pit Board's uninstall again follows it as a step of its own, counted; on Windows one step shown in two shells is one step.",
    "proof_needed": "CI read by test name on every leg, the test seen red first: at user scope with no folder and claude at its install place, not on the PATH, exit 11 ends with one numbered block holding the step once, and the census row points at it. Then the same on a real Mac or the stock Linux machine.",
-   "test": "",
+   "test": "test_G18_3_P251_claude_codes_uninstall_failed_ends_not_yet_off_with_its_two_steps_counted",
    "proven": "",
    "issue": "399",
-   "filed": "By the maintainer's word, 2026-12-09: waits for a real report. A MISS, due in no version (it does not hold 0.1.6). Every word printed on that road is true and its step finishes; what is missing is the numbered form, and the step is said twice."
+   "moved_why": "Moved from 0.1.7 to 0.1.6 on 2026-12-19 by the maintainer's ruling: found FALSE that day under P306 (c) and P20 in 0.1.6's own release (a stock Linux guest with real Claude Code 2.1.352, its own uninstall failing; three fresh standard Windows accounts, claude off the PATH): a row due in a release is never deferred, so it is built in 0.1.6.",
+   "promise_changed": "Part (c) (its last sentence: the uninstall again as a step of its own, counted; one step in two shells is one) changed on 2026-12-19 by the maintainer's ruling, when the row moved into 0.1.6: it was added.",
+   "systems": ["win32", "darwin", "linux"]
   },
   {
    "id": "P252",
@@ -4251,6 +4253,18 @@
    "test": "test_G21_14_P333_a_row_held_to_its_own_systems_is_not_a_fault_where_it_cannot_run",
    "proven": "",
    "issue": 492
+  },
+  {
+   "id": "P335",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-19 on a stock Linux guest (a throwaway cloud image) with real Claude Code 2.1.352, not signed in, at 6618113: uninstall --apply with a session holding a lane's lock (a holder process, steered) ended 7 with the home whole and the wait's words in a census row only. It never said that Pit Board is not yet off, and it printed no numbered block (P20, P306 (c)). The run after the lane was let go ended 0.",
+   "promise": "When uninstall --apply ends 7 because a session is writing to a lane, its last lines say that Pit Board is not yet off this computer and name the home kept, then one numbered block, printed last, with one step: the wait's own words (P70: run uninstall again in a moment; if the same line comes back, running it again changes nothing, and why) and the home's own uninstall line, printed last. A test holds the lane's lock past the wait, reads the lines and the block, and, with the lane let go, types the printed line and reads the leave finished; seen red first.",
+   "test": "test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block",
+   "proven": "",
+   "issue": 493
   }
  ],
  "declined": [
