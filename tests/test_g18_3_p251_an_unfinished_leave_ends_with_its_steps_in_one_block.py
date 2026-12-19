@@ -17,7 +17,7 @@ import subprocess
 
 import pytest
 
-from claude_list import CLAUDE
+from claude_list import CLAUDE, found_only
 from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
 from pitboard import leave as L
 from test_g18_3_uninstall import _hold, registry, row_off, run, world  # noqa: F401 - world is the fixture
@@ -131,6 +131,54 @@ def test_G18_3_P236_with_claude_off_the_path_the_line_by_its_place_is_the_blocks
     assert len(handed) == (2 if os.name == "nt" else 1), out                         # said once (each shell's form)
     assert out.rstrip().splitlines()[-1] == handed[-1] and handed[-1] in items[0], out
     assert "This one line takes both off" not in said, out                           # its words are in the block
+
+
+# ---------------------------------------------------------------- R5: Claude Code's step, with no home of Pit Board's
+
+@pytest.fixture
+def bare(tmp_path, monkeypatch):
+    """P235's own world (its Windows test red on CI's Windows legs 2026-12-19 at 8b751e4): Claude Code's entry for
+    the plugin, and no home of Pit Board's on the account, so no home is kept and only Claude Code's step is left."""
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PITBOARD_HOME", raising=False)
+    registry(home, USER_ROW)
+    return home
+
+
+@pytest.mark.parametrize("road", ["claude off the PATH, --apply", "claude off the PATH, the plan",
+                                  "Claude Code's own uninstall failed"])
+def test_G18_3_P251_with_no_home_of_pit_boards_claude_codes_step_is_the_blocks_one_step_and_the_last_line(
+        bare, tmp_path, monkeypatch, road):
+    """P251 and P20 where no home of Pit Board's is kept (none on the account): the census row that keeps Claude
+    Code's entry points at the numbered block, so the block is there, printed last, its one step Claude Code's own
+    (the line by its place, P236; or Claude Code's own line, R1), said once; --apply says not yet off and names no
+    files of Pit Board's as kept; the plan keeps "Nothing changed." above the block and never says not yet off."""
+    home = bare
+    apply = road != "claude off the PATH, the plan"
+    if road.startswith("claude off the PATH"):
+        _at_a_place(home, monkeypatch)
+        code, out, _ = run(*(["--apply"] if apply else []))
+        handed = [ln for ln in out.splitlines() if "--claude" in ln and "uninstall --apply" in ln]
+        assert len(handed) == (2 if os.name == "nt" else 1), out                     # said once (each shell's form)
+    else:
+        monkeypatch.setenv("PATH", found_only(tmp_path) + os.pathsep + NO_CLAUDE_PATH)
+        code, out, _ = run("--apply", fail=True)
+        handed = [ln for ln in out.splitlines() if ln.strip() == OWN_LINE]
+        assert len(handed) == 1, out                                                 # said once, in the block
+    assert code == L.INCOMPLETE, out
+    above, items = split(out)
+    assert len(items) == 1 and handed[-1] in items[0], out
+    assert out.rstrip().splitlines()[-1] == handed[-1], out                          # the last thing printed
+    row = [ln for ln in above if ln.startswith(f"  kept: plugin {NAME} (user scope)")]
+    assert row and "numbered block below" in row[-1], out
+    said = flat("\n".join(above))
+    assert "Pit Board is off this computer" not in flat(out) and "Its files stay" not in flat(out), out
+    if apply:
+        assert "not yet off this computer" in flat("\n".join(above[-3:])), out
+    else:
+        assert "Nothing changed." in said and "not yet off" not in flat(out), out
 
 
 # ---------------------------------------------------------------- R3: a lane busy (exit 7)
