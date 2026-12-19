@@ -96,3 +96,28 @@ def test_G18_3_P251_claude_codes_uninstall_failed_ends_not_yet_off_with_its_two_
         r = _sh(items[1].splitlines()[-1], home, tmp_path, NO_CLAUDE_PATH)           # step 2, typed as printed
         assert r.returncode == 0, r.stdout + r.stderr
     assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
+
+
+# ---------------------------------------------------------------- R3: a lane busy (exit 7)
+
+def test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block(world, monkeypatch, tmp_path):
+    """R3 (P72's road (b), seen 2026-12-19): exit 7 with the home whole; not yet off, the home named, and one step in
+    the block: the wait's own words (P70) and the home's uninstall again, its last line; with the lane let go, that
+    line typed as printed finishes the leave."""
+    home, pb, st = world
+    monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)
+    fd = _hold(pb / "lanes" / "api.lock")
+    try:
+        code, out, _ = run("--apply")
+    finally:
+        os.close(fd)
+    assert code == L.BUSY and (pb / "bin" / "pitboard").exists(), out
+    said, items = not_yet_off(out, 1, pb)
+    block = flat(items[0])
+    assert "lane api" in block and "in a moment" in block and "changes nothing" in block, items
+    last = out.rstrip().splitlines()[-1]
+    assert last == items[0].splitlines()[-1] and "uninstall --apply" in last, out
+    if os.name != "nt":
+        r = _sh(last, home, tmp_path, NO_CLAUDE_PATH)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
