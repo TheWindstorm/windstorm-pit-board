@@ -4260,6 +4260,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.6",
+   "systems": ["darwin", "linux"],
    "seen": "Seen 2026-12-19 on a stock Linux guest (a throwaway cloud image) with real Claude Code 2.1.352, not signed in, at 6618113: uninstall --apply with a session holding a lane's lock (a holder process, steered) ended 7 with the home whole and the wait's words in a census row only. It never said that Pit Board is not yet off, and it printed no numbered block (P20, P306 (c)). The run after the lane was let go ended 0.",
    "promise": "When uninstall --apply ends 7 because a session is writing to a lane, its last lines say that Pit Board is not yet off this computer and name the home kept, then one numbered block, printed last, with one step: the wait's own words (P70: run uninstall again in a moment; if the same line comes back, running it again changes nothing, and why) and the home's own uninstall line, printed last. A test holds the lane's lock past the wait, reads the lines and the block, and, with the lane let go, types the printed line and reads the leave finished; seen red first.",
    "test": "test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block",
