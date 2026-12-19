@@ -12,6 +12,7 @@ own record (setup-record.json) is Pit Board's: it goes last, once every step bef
 too when it is empty (P48). `--delete-asks-and-log` deletes the asks and the log, only at a terminal, when the person
 types the count. No line printed is a recursive delete. The last thing printed is a census; a second run is safe.
 """
+import errno
 import hashlib
 import json
 import ntpath
@@ -27,8 +28,12 @@ import time
 
 try:
     import fcntl
-except ImportError:            # not POSIX: no lane locks to wait for
+except ImportError:            # not POSIX: Windows, where Pit Board's writers lock one byte with msvcrt (P336)
     fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 PLUGIN = "windstorm-pit-board"
 FOLDER_RECORD = "pitboard-folder.json"
@@ -2074,12 +2079,17 @@ def count_asks(home):
     return len(status), sum(1 for s in status.values() if s == "open"), len(names)
 
 
+_HELD = {errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK)}   # P336: what msvcrt.locking says of a held byte
+
+
 def lock_holder(home, wait=True):
     """The lane whose lock a writer holds now, after waiting as other commands do; None when none is held.
     P23: Unread when the folder of the locks could not be listed or a lock file could not be opened. With wait
-    false (a plan) each lock file is opened and closed, no lock is taken, and the answer is None."""
-    if fcntl is None:
-        return None
+    false (a plan) each lock file is opened and closed, no lock is taken, and the answer is None. P336: on Windows
+    the lock is read as Pit Board's writers take it there (store.LaneLock: msvcrt.locking on byte 0); a lock that
+    could not be tried for another reason than a lock held is Unread, never "none held"."""
+    if fcntl is None and msvcrt is None:
+        raise Unread("whether a session is writing to a lane could not be read on this system")
     locks = [os.path.join(home, "lanes.json.lock")]
     try:
         locks += [os.path.join(home, "lanes", n) for n in os.listdir(os.path.join(home, "lanes")) if n.endswith(".lock")]
@@ -2097,11 +2107,18 @@ def lock_holder(home, wait=True):
             except OSError as e:
                 raise Unread(f"{path} could not be opened ({type(e).__name__})")
             try:
-                if wait:
+                if wait and fcntl is not None:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     fcntl.flock(fd, fcntl.LOCK_UN)
+                elif wait:                                    # P336: the byte the writer locks, tried, not waited
+                    os.lseek(fd, 0, 0)                        # for, and let go at once
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    os.lseek(fd, 0, 0)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
                 break
-            except OSError:
+            except OSError as e:
+                if fcntl is None and e.errno not in _HELD:
+                    raise Unread(f"{path} could not be read ({type(e).__name__})")
                 if time.monotonic() >= end:
                     return os.path.basename(path)[:-len(".lock")]
                 time.sleep(0.1)

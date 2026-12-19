@@ -185,6 +185,8 @@ CASES = {
     "leave.py count_asks raise Unread 1": READ + " (as above)",
     "leave.py lock_holder raise Unread 1": READ + " (as above)",
     "leave.py lock_holder raise Unread 2": READ + " (as above)",
+    "leave.py lock_holder raise Unread 3": READ + " (as above)",
+    "leave.py lock_holder raise Unread 4": READ + " (P336: Windows' try of a lock byte said something other than held)",
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
     "leave.py main return 1": ARGS,
