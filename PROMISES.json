@@ -4266,6 +4266,19 @@
    "test": "test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block",
    "proven": "",
    "issue": 493
+  },
+  {
+   "id": "P336",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "systems": ["win32"],
+   "seen": "Read 2026-12-19 in the code at 8b751e463d19231076e75bf9d2b4c1375281d7a4, and the same read is in the released v0.1.5 (pitboard/leave.py:1479); not seen on a machine, while P335's test was read on CI's Windows legs (skipped there: \"this test holds a lane lock with fcntl.flock, which Windows does not have; uninstall's lock wait on Windows is not built yet\"). On Windows, uninstall's lock_holder returns at once (fcntl is None), so uninstall --apply never waits for a lane a session is writing and never ends 7: it goes on to take Pit Board's files off while that session's write runs, though Pit Board's writers on Windows lock each lane (store.LaneLock, msvcrt.locking on one byte). With --delete-asks-and-log it deletes the asks and the log a session may be writing at that moment. Kind: LOSES on that road (an ask being recorded can be deleted mid-write); on the default road the asks and the log stay.",
+   "promise": "On Windows, as on Linux and macOS, uninstall --apply waits for a lane a session is writing as other commands do (LOCK_WAIT_SECONDS), reading the lock as Pit Board's writers take it on Windows (one byte, tried without a wait and let go at once); a try that answers anything other than a lock held is said as not read, and nothing in that home is changed (P23); and when the lane is still held it changes nothing there and ends as P335 says: not yet off, the home named, one numbered block, printed last, with the wait's own words (P70) and the home's uninstall line. A test on a Windows leg holds a lane's lock as Pit Board's own writer does, past the wait, reads the lines and the block, and, with the lane let go, runs uninstall --apply again and reads exit 0 and Pit Board's files gone; seen red first.",
+   "test": "test_G18_3_P336_on_windows_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block",
+   "proven": "",
+   "issue": 494
   }
  ],
  "declined": [
