@@ -403,7 +403,9 @@ def unbuilt_problems(w):
     """Plan 1.20: a row's test counts only when the runner collects it and runs it to a pass. Every row that
     names a test is checked at every version; a row due by this version must name one. P240: a test every case of which
     was skipped here for a written reason (held to another system, say) is listed too: it is not counted as built on
-    this leg, so a release head needs it passed, by name, on a leg where it runs."""
+    this leg, so a release head needs it passed, by name, on a leg where it runs. P333: a row whose systems field does
+    not name this leg's system, its test skipped here for a written reason, is not this leg's to build and is no
+    problem here (not_run_here lists it); the join needs it passed on a leg of each system it names."""
     out = []
     for r in w["doc"]["rows"]:
         if "test_on" in r:
@@ -435,11 +437,21 @@ def unbuilt_problems(w):
             out.append(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
             out.append(f"{r['id']}: its test {t} is skipped unconditionally ({got[1]}), so it runs on no machine")
+        elif got[0] == "skipped" and held_elsewhere(r, w):
+            pass                                        # P333: not this system's to build; listed by not_run_here
         elif got[0] == "skipped":                       # P240: every case skipped here, by a mark or in its body
             out.append(f"{r['id']}: its test {t} was skipped here ({got[1]}), so it is not counted as built "
                        f"on {w.get('platform', sys.platform)}")
         out += [f"{r['id']}: {x}" for x in w["twice"] if f" {t} is defined " in x or f".{t} is defined " in x]
     return out
+
+
+def held_elsewhere(r, w):
+    """P333: the row's systems field is a valid list of the systems its claim is about, and this run's is not one of
+    them. Its test skipped here for a written reason is then no fault here: the join after every leg needs it passed,
+    by name, on a leg of each system it names (P266). A row with no systems field is never held elsewhere."""
+    s = r.get("systems")
+    return isinstance(s, list) and not systems_problems(r) and w.get("platform", sys.platform) not in s
 
 
 def not_run_here(w):
