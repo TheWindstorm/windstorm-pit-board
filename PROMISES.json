@@ -4239,6 +4239,18 @@
    "test": "test_G10_2_P198_the_pages_link_names_the_page_on_every_system",
    "proven": "",
    "issue": 490
+  },
+  {
+   "id": "P333",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.6",
+   "ship_in": "0.1.6",
+   "seen": "Seen 2026-12-18 in the release step's own run on Linux at 661811318f034af830173d249313829b0afde30e: the gate listed four rows held to Windows by their systems field (P216, P239, P243, P329) as not built on Linux, though each passed by name on the Windows legs of the same commit's CI run; on macOS a row held to Linux (P245) is listed the same way. The release step runs the suite on one system, so while any such row is due in the version that run can never end clean, and the join after every leg already needs the row passed on a leg of each system it names (P266). Kind: FALSE.",
+   "promise": "A row whose systems field names the systems its claim is about is not a fault on a run of another system when its test is skipped there for a written reason: the gate lists it as not run here, and the join after every leg still needs it passed, by name, on a leg of each system it names. A row with no systems field, or one whose test is skipped on a system it names, or fails anywhere, is a fault as before. A test plants rows held to this run's system and to another, with and without a systems field, and is seen red first.",
+   "test": "test_G21_14_P333_a_row_held_to_its_own_systems_is_not_a_fault_where_it_cannot_run",
+   "proven": "",
+   "issue": 492
   }
  ],
  "declined": [
