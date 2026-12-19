@@ -8,12 +8,15 @@ uninstall failed, claude was not on the PATH, a lane was busy), the run ended on
 off"; the step to finish was said twice or lived inside a reason; there was no numbered block for the person.
 The roads: R1 Claude Code's own uninstall failed (claude on the PATH); R2 claude not on the PATH, found at an install
 place, the plan and --apply; R3 a lane busy (exit 7); R4 the loop's other reasons for keeping a home (a line above
-could not be read; a status line setting still runs the wrapper).
+could not be read; a status line setting still runs the wrapper). P336: R3 on Windows, where uninstall read no lane
+lock.
 """
+import errno
 import json
 import os
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -204,6 +207,104 @@ def test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block(worl
         r = _sh(last, home, tmp_path, NO_CLAUDE_PATH)
         assert r.returncode == 0, r.stdout + r.stderr
         assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
+
+
+_WRITER = """import sys
+from pitboard.store import LaneLock
+with LaneLock("api", timeout=10, path=sys.argv[1]):
+    print("held", flush=True)
+    sys.stdin.readline()
+"""
+
+
+def _held_by_a_writer(path):
+    """A second process holds the lane's lock as Pit Board's own writer takes it (store.LaneLock: msvcrt.locking on
+    one byte on Windows, flock elsewhere), until a line comes on its stdin."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(L.__file__)))
+    p = subprocess.Popen([sys.executable, "-c", _WRITER, str(path)], cwd=root, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True)
+    try:
+        assert p.stdout.readline().strip() == "held"
+    except BaseException:
+        p.kill()
+        p.wait(timeout=30)
+        raise
+    return p
+
+
+def _let_go(p):
+    try:
+        p.communicate("\n", timeout=30)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(timeout=30)
+    assert p.returncode == 0
+
+
+def test_G18_3_P336_on_windows_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block(world, monkeypatch):
+    """P336 (read in the code 2026-12-19): on Windows uninstall --apply read no lane lock, so it never waited for a
+    session writing to a lane. With the lane's lock held past the wait by another process, as Pit Board's writer
+    holds it, the run ends 7 with the home and the lane's asks whole: not yet off, the home named, one step in the
+    block, the wait's own words (P70) and the home's uninstall again, last. With the lane let go, uninstall --apply
+    again ends 0 and Pit Board's files are gone. It runs on every system; only Windows was without the read."""
+    home, pb, st = world
+    monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)
+    asks = (pb / "lanes" / "api.jsonl").read_bytes()
+    writer = _held_by_a_writer(pb / "lanes" / "api.lock")
+    try:
+        code, out, _ = run("--apply")
+    finally:
+        _let_go(writer)
+    assert code == L.BUSY and (pb / "bin" / "pitboard").exists(), out
+    assert (pb / "lanes" / "api.jsonl").read_bytes() == asks, out
+    said, items = not_yet_off(out, 1, pb)
+    block = flat(items[0])
+    assert "lane api" in block and "in a moment" in block and "changes nothing" in block, items
+    last = out.rstrip().splitlines()[-1]
+    assert last == items[0].splitlines()[-1] and "uninstall --apply" in last, out
+    code, out, _ = run("--apply")
+    assert code == 0 and not (pb / "bin" / "pitboard").exists(), out
+
+
+class _OneByte:
+    """A stand-in for msvcrt where `held` is the lock file whose byte another process holds, and `err` what the try
+    says of it; every call is kept as (the position, the mode, the length)."""
+    LK_NBLCK, LK_UNLCK = 2, 0
+
+    def __init__(self, held=None, err=errno.EACCES):
+        self.held, self.err, self.calls = held, err, []
+
+    def locking(self, fd, mode, n):
+        self.calls.append((os.lseek(fd, 0, os.SEEK_CUR), mode, n))
+        if mode == self.LK_NBLCK and self.held and os.path.samestat(os.fstat(fd), os.stat(self.held)):
+            raise OSError(self.err, os.strerror(self.err))
+
+
+def test_G18_3_P336_the_windows_read_of_a_lane_lock_answers_held_free_or_unread(world, monkeypatch):
+    """P336 and P23, the read itself on every system, with Windows' lock call stood in: each lock file's byte 0 is
+    tried without a wait and let go at once (free: None); a byte held past the wait names its lane; any other
+    answer of the try is Unread, never "none held"; and with no lock call at all the read is Unread too."""
+    home, pb, st = world
+    lock = pb / "lanes" / "api.lock"
+    monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)
+    monkeypatch.setattr(L, "fcntl", None)
+    free = _OneByte()
+    monkeypatch.setattr(L, "msvcrt", free, raising=False)
+    assert L.lock_holder(str(pb)) is None
+    files = [p for p in (pb / "lanes.json.lock", lock) if p.exists()]
+    assert free.calls == [(0, 2, 1), (0, 0, 1)] * len(files), free.calls
+    plan = _OneByte(held=lock)
+    monkeypatch.setattr(L, "msvcrt", plan)
+    assert L.lock_holder(str(pb), wait=False) is None and plan.calls == []
+    monkeypatch.setattr(L, "msvcrt", _OneByte(held=lock))
+    assert L.lock_holder(str(pb)) == "api"
+    monkeypatch.setattr(L, "msvcrt", _OneByte(held=lock, err=errno.EINVAL))
+    with pytest.raises(L.Unread, match=re.escape(f"{lock} could not be read (OSError)")):
+        L.lock_holder(str(pb))
+    monkeypatch.setattr(L, "msvcrt", None)
+    with pytest.raises(L.Unread, match="could not be read on this system"):
+        L.lock_holder(str(pb))
 
 
 # ---------------------------------------------------------------- R4: the loop's other reasons for keeping a home
