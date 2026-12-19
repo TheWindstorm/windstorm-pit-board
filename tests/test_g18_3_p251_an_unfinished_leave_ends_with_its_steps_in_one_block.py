@@ -121,3 +121,43 @@ def test_G18_3_P335_a_lane_busy_ends_not_yet_off_with_the_wait_in_the_block(worl
         r = _sh(last, home, tmp_path, NO_CLAUDE_PATH)
         assert r.returncode == 0, r.stdout + r.stderr
         assert not (pb / "bin" / "pitboard").exists() and (pb / "lanes" / "api.jsonl").exists()
+
+
+# ---------------------------------------------------------------- R4: the loop's other reasons for keeping a home
+
+def _claude_failed(world, monkeypatch):
+    home, pb, st = world
+    registry(home, USER_ROW)                                                         # P72's road (a), a stop in
+    return {"fail": True}                                                            # Claude Code's step
+
+
+def _unread_list(world, monkeypatch):
+    home, pb, st = world
+    p = registry(home, USER_ROW)
+    p.write_text("{ not json")                                                       # a made state: the list unread
+    return {}
+
+
+def _wrapper_still_runs(world, monkeypatch):
+    home, pb, st = world
+    raw = json.loads(st.read_text())                                                 # P70's world: a change the
+    raw["statusLine"]["command"] += " --mine"                                        # person makes first
+    st.write_text(json.dumps(raw))
+    return {}
+
+
+@pytest.mark.parametrize("road", [_claude_failed, _unread_list, _wrapper_still_runs],
+                         ids=["a stop in Claude Code's step", "Claude Code's list unread",
+                              "a setting still runs the wrapper"])
+def test_G18_3_P306_every_road_that_keeps_a_home_ends_not_yet_off_with_the_block_last(world, monkeypatch, road):
+    """P306 (c) on the roads its own test did not take (a stop in Claude Code's step, seen 2026-12-19) and R4:
+    whatever keeps a home, the run never ends on census lines: not yet off, the home named, the block last."""
+    home, pb, st = world
+    kw = road(world, monkeypatch)
+    code, out, _ = run("--apply", **kw)
+    assert code == L.INCOMPLETE and (pb / "bin" / "pitboard").exists(), out
+    above, items = split(out)
+    tail = flat("\n".join(above[-3:]))
+    assert "Pit Board is off this computer" not in flat(out), out
+    assert "not yet off this computer" in tail and L._short(str(pb)) in tail, out
+    assert out.rstrip().splitlines()[-1] == items[-1].splitlines()[-1], out
