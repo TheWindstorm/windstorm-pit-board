@@ -202,6 +202,18 @@ def told_to(key):
     return int(m.group(1))
 
 
+def at_a_line_end(key, at):
+    """P338: whether byte `at` of the lane's log is just after a line feed, so reading from it starts a line. A log
+    cut back under a mark and grown past it again leaves the mark inside a line. Unread where it cannot be read."""
+    path = log_path(key)
+    try:
+        with open(path, "rb") as f:
+            f.seek(at - 1)
+            return f.read(1) == b"\n"
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
+
+
 def tell_mark(key, end):
     from . import leave                                  # P41: opened new, 600
     leave.write_atomic(told_path(key), f"told {end}\n", 0o600)

@@ -364,6 +364,8 @@ def _from_outside(key, sid, cfg):
         mark = store.told_to(key)
         if mark is not None and mark > size:
             raise store.Unread("mark of what this lane was told", store.told_path(key), "past the log's end")
+        if mark and not store.at_a_line_end(key, mark):
+            raise store.Unread("mark of what this lane was told", store.told_path(key), "not at a line's end")
     except store.Unread as e:                              # never "nothing was told", never "all was told"
         found, _, end = _standing(key, sid, 0, older=True)
         n = len(found)
