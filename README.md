@@ -184,6 +184,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - Not yet seen on Windows 10: the python.org installer road (seen on Windows 11, 2026-12-18); due at the next Windows 10 machine with a desktop session, by 2026-12-26.
 - The count's link to the page of your asks is read in code and tested, not yet seen on Linux (due 0.1.7).
 - If you give `--lane` or `PITBOARD_LANE` a key this computer does not know, one mistyped letter for example, `pitboard board` says that nothing waits on you, and `list` and `export` print nothing, though the lane you meant may have open asks. `pitboard lanes` shows the keys this computer knows; `pitboard list --all-lanes` shows every lane's open asks (0.1.7, P337).
+- An answer you give with `pitboard ok`, `no` or `answer` at another terminal is recorded, but the agent that asked is not told: type the answer in that agent's own session, or tell that agent to run `pitboard show A12` (0.1.7, P338).
 
 ## Report a problem
 
