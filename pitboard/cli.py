@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import sys
 import time
 from datetime import datetime, timezone
@@ -1476,6 +1477,7 @@ def cmd_hook(args, stdin=None):
         raw = (sys.stdin if stdin is None else stdin).read()
         obj = hooks.handle(args.event, raw)
         if obj is not None:
+            out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
             out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
     except Exception:  # noqa: BLE001
         out.message = ""
@@ -2127,6 +2129,28 @@ def _utf8_streams():
                 pass
 
 
+def _left(stdout, text):
+    """P338: write a hook's words and say whether they reached a reader. The launcher's own stream (QuietStream, P206)
+    says no error for a reader that is gone and gives a run with no stdout the null device, so the stream under it is
+    asked here; asked from here, because an older launcher may start this version."""
+    raw = getattr(stdout, "_stream", stdout)
+    try:
+        raw.write(text)
+        raw.flush()
+    except (OSError, ValueError):
+        stdout.flush()                                  # the launcher's stream points itself away from the reader
+        return False
+    if getattr(raw, "name", None) == os.devnull:
+        return False
+    try:
+        st = os.fstat(raw.fileno())
+        if os.name == "nt":                             # NUL has no identity to compare there: a console is taken for
+            return not stat.S_ISCHR(st.st_mode)         # it too, and a line typed by hand at one is told once more
+        return not os.path.samestat(st, os.stat(os.devnull))
+    except (OSError, ValueError, AttributeError):       # a stream with no file under it took the words
+        return True
+
+
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
@@ -2161,7 +2185,8 @@ def main(argv=None, stdout=None, stderr=None):
             args = parser().parse_args(argv)
             out = cmd_hook(args)
             if out.message:
-                stdout.write(out.message)
+                if _left(stdout, out.message) and out.data.get("told"):         # P338: marked as told only once the
+                    store.tell_mark(*out.data["told"])                         # words have left
         except BaseException:  # noqa: BLE001 - INV6: a hook never fails loudly
             pass
         return 0

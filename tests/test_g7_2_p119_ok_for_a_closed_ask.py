@@ -60,7 +60,8 @@ def last_log(home):
     return (home / "pb" / "logs" / "pitboard.log").read_text().splitlines()[-1]
 
 
-def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_reason(home):
+def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_reason(home, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", SID)           # the lane's own commands: none is told back (P338)
     add("Merge now?", "merge now")                              # A1
     add("Second?")                                              # A2, withdrawn below
     add("Third?")                                               # A3, done below

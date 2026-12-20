@@ -93,7 +93,14 @@ def tch(ch):
 
 
 def world(ch):
-    """Every text field of every event type that takes text holds `ch`. (A deadline is a stored time, not text.)"""
+    """Every text field of every event type that takes text holds `ch`. (A deadline is a stored time, not text.) The
+    commands are the lane's own session's: one run outside it is told to the lane at its start (P338)."""
+    with pytest.MonkeyPatch.context() as m:
+        m.setenv("CLAUDE_CODE_SESSION_ID", SID)
+        _world(ch)
+
+
+def _world(ch):
     t = tch(ch)
     ok("add", "--title", f"t{t}MT1", "--suggested", f"s{ch}MS1", "--why", f"w{ch}MW1", "--detail", f"d{ch}MD1")
     ok("add", "--kind", "hand", "--title", f"h{t}MT2", "--step", f"p{ch}MP2", "--step", "plain", "--yours", "device")

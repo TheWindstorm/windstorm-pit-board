@@ -100,7 +100,7 @@ WHOLE = [
 ]
 
 
-def test_G7_2_P98_pb_with_a_whole_answer_records_it_and_shows_the_board_and_anything_else_reaches_the_agent(homes):
+def test_G7_2_P98_pb_with_a_whole_answer_records_it_and_shows_the_board_and_anything_else_reaches_the_agent(homes, monkeypatch):
     faults = []
     for rest, alone, want in WHOLE:
         home = homes()                                        # the answer typed alone, in a home of its own
@@ -182,6 +182,7 @@ def test_G7_2_P98_pb_with_a_whole_answer_records_it_and_shows_the_board_and_anyt
     # an ID already answered: by the operator (P119's words), and by the agent
     prompt("ok A3")
     refused("pb ok A3 A4", also=["A3 already holds the operator's answer", "for A4 neither"])
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", API[0])      # the lane's own commands: none is told back (P338)
     run("answer", "--lane", API[2], "A5", "--answer", "later", "--by", "agent")
     refused("pb no A5", also=["A5 is answered"])
     run("done", "--lane", API[2], "A3")

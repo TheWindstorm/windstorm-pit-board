@@ -376,11 +376,12 @@ def _take_out(m, sid):
 
 
 def _lane_files_out(key):
-    """The lane's two state files, inside the lane's lock. Off Windows its lock file goes too, while it is held (P31: a
+    """The lane's state files, inside the lane's lock. Off Windows its lock file goes too, while it is held (P31: a
     program waiting for the lock then finds the file at the path is another and locks that one). Windows cannot remove
     a file that is open: there the lock file goes once the lock is let go (_lock_file_out, P223)."""
     out = 0
-    for p in (store.state_path(key), store.activity_path(key)) + (() if store.IS_WINDOWS else (store.lock_path(key),)):
+    for p in (store.state_path(key), store.activity_path(key), store.told_path(key)) + (
+            () if store.IS_WINDOWS else (store.lock_path(key),)):
         try:
             os.unlink(p)
             out += 1

@@ -298,6 +298,119 @@ def _context(event, lines):
                                    "additionalContext": leave.ps_beside("\n".join(lines), store.home())}}
 
 
+# ---------------------------------------------------------------- P338: an answer recorded outside the lane's sessions
+
+TOLD = "pitboard-told"          # in a hook's answer: (lane, end) for the mark; cli.main takes it out and writes it last
+ENDS = {"answered": "answered_at", "done": "done_at", "withdrawn": "withdrawn_at"}
+OUTSIDE = "outside this lane's sessions"
+OLDER_SHOWN, WHOLE_SHOWN, ANSWER_SHOWN = 5, 10, 300
+
+
+def _standing(key, sid, start, older):
+    """(the events from byte `start` of the lane's log that were recorded outside its sessions and still stand, the
+    lane's asks by uid, the log's end). Its sessions: this one, and each the lane map gives this lane. Of older ones
+    (before the mark) also the session that asked: it recorded the answer itself."""
+    events, _, end = store.read_from(key, start)
+    try:
+        own = {s for s, r in lane.read_map().items() if isinstance(r, dict) and r.get("lane") == key} | {sid}
+    except lane.MapUnread:
+        own = {sid}
+    found = [e for e in events if contract.is_valid(e) and e["type"] in ENDS and e["by"] != "hook"
+             and e["session_id"] not in own]
+    if not found:
+        return [], {}, end
+    asks = store.all_asks(key)
+    out, seen = [], set()
+    for e in found:
+        a = asks.get(e["uid"])
+        if not a or a[ENDS[e["type"]]] != e["ts"] or e["event_id"] in seen:
+            continue                                       # taken back, replaced, or never took hold
+        if older and (a["status"] != "answered" or (e["session_id"] and e["session_id"] == a["session_id"])):
+            continue
+        seen.add(e["event_id"])
+        out.append(e)
+    return out, asks, end
+
+
+def _one_line(text):
+    return " ".join(str(text or "").split())
+
+
+def _outside_line(e, a, state, tz):
+    from . import cli
+    d, name = e["data"], cli._label(a, state)
+    what, words = {"answered": ("answered", d.get("answer")), "done": ("marked done", d.get("note")),
+                   "withdrawn": ("withdrawn", d.get("reason"))}[e["type"]]
+    words = _one_line(words)
+    more = ""
+    if len(words) > ANSWER_SHOWN:
+        words, more = words[:ANSWER_SHOWN].rstrip() + "…", f" The whole text: `pitboard show {a['ask']}`."
+    how = ("by a command run in another Claude Code session. Pit Board's log does not show whether a person typed it, "
+           "so do not take it as the operator's word" if e["session_id"] else
+           "by a command run in no Claude Code session (a terminal or a script). Pit Board's log does not show whether "
+           "a person typed it")
+    return (f'Pit Board: {name} ("{_one_line(a["title"])}") was {what} {OUTSIDE}' + (f': "{words}"' if words else "")
+            + f", {timefmt.show(e['ts'], tz)}, {how}.{more}")
+
+
+def _from_outside(key, sid, cfg):
+    """P338: (the lines that tell this lane what was recorded outside its sessions since it was last told, the mark
+    to write once they have left, or None)."""
+    size = store.log_size(key)
+    if not size:
+        return [], None
+    list_all = "`pitboard list --all` shows every ask with its answer"
+    try:
+        mark = store.told_to(key)
+        if mark is not None and mark > size:
+            raise store.Unread("mark of what this lane was told", store.told_path(key), "past the log's end")
+    except store.Unread as e:                              # never "nothing was told", never "all was told"
+        found, _, end = _standing(key, sid, 0, older=True)
+        n = len(found)
+        return [f"Pit Board: {e}. So it is not known which answers recorded {OUTSIDE} you were told: "
+                f"{n} answer{'' if n == 1 else 's'} recorded there stand{'s' if n == 1 else ''} and "
+                f"{'is' if n == 1 else 'are'} not marked done. {list_all}."], end
+    if mark == size:
+        return [], None
+    older = mark is None
+    found, asks, end = _standing(key, sid, mark or 0, older)
+    if not found:
+        return [], None if end == mark else end
+    rest = found[:-OLDER_SHOWN] if older else found[WHOLE_SHOWN:]
+    shown = found[-OLDER_SHOWN:] if older else found[:WHOLE_SHOWN]
+    state, tz = store.peek_state(key, cfg), timefmt.zone(cfg["display_tz"])
+    lines = [_outside_line(e, asks[e["uid"]], state, tz) for e in shown]
+    if older and rest:
+        lines.append(f"Pit Board: {len(rest)} more answer{'' if len(rest) == 1 else 's'} recorded {OUTSIDE}, older "
+                     f"than these, {'is' if len(rest) == 1 else 'are'} not marked done. {list_all}.")
+    elif rest:
+        from . import cli
+        lines.append(f"Pit Board: also recorded {OUTSIDE}: " + ", ".join(
+            f"{cli._label(asks[e['uid']], state)} {e['type']}" for e in rest) + f". {list_all}.")
+    if any(asks[e["uid"]]["status"] == "answered" for e in shown + rest):
+        lines.append("When you have acted on an answer, run: pitboard done <ID>.")
+    return lines, end
+
+
+def _with_outside(event, key, sid, cfg, lines):
+    """The hook's context with what was recorded outside under its own lines, and the mark for cli.main to write after
+    it has been printed. With nothing to tell, the mark is written here. A failure costs neither the other lines nor
+    the answer: it is logged, the mark stays where it was, and the next prompt tries again."""
+    more, end = [], None
+    try:
+        more, end = _from_outside(key, sid, cfg)
+        if end is not None and not more:
+            store.tell_mark(key, end)
+    except Exception as e:  # noqa: BLE001 - not marked: told at the next prompt or start
+        log(event, key, f"answers from outside not told this time: {type(e).__name__}")
+        more = []
+    out = _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event], lines + more)
+    if more and end is not None:
+        log(event, key, f"told {len(more)} line(s) recorded outside")
+        out[TOLD] = (key, end)
+    return out
+
+
 # ---------------------------------------------------------------- G7.1 SessionStart
 
 def _map_unread(event, e, more):
@@ -369,8 +482,8 @@ def session_start(inp, cfg):
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
-    return _context("SessionStart", [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row
-                                              else []))
+    return _with_outside("session-start", key, inp.get("session_id"), cfg,
+                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else []))
 
 
 # ---------------------------------------------------------------- G7.2 UserPromptSubmit
@@ -786,17 +899,17 @@ def user_prompt_submit(inp, cfg):
         log("user-prompt-submit", key,
             f"lane-busy user-prompt-submit {key} {by_prompt}{' not-recorded ' + unrecorded if unrecorded else ''}"
             .rstrip())
-        return _hand(key, sid, told, lines)
+        return _hand(key, sid, told, lines, cfg)
     except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
         if not lines:
             raise
         log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
-        return _hand(key, sid, told, lines)
+        return _hand(key, sid, told, lines, cfg)
     log("user-prompt-submit", key, " ".join(did) or "nothing")                 # step 6 in _hand
-    return _hand(key, sid, told, lines)
+    return _hand(key, sid, told, lines, cfg)
 
 
-def _hand(key, sid, told, lines):
+def _hand(key, sid, told, lines, cfg):
     """P98: the prompt hook's last act. The lane is marked busy and the lines told now are taken out of the map, each
     on its own: a failure of either keeps this turn's lines, and a line not taken out is told once more, never none."""
     try:
@@ -808,7 +921,7 @@ def _hand(key, sid, told, lines):
             lane.untold(sid, told=told)
         except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
             pass
-    return _context("UserPromptSubmit", lines)
+    return _with_outside("user-prompt-submit", key, sid, cfg, lines)
 
 
 # ---------------------------------------------------------------- G7.6 (M1 part) and G7.8

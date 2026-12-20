@@ -177,7 +177,7 @@ All under `PITBOARD_HOME` (default `~/.pitboard`):
   state/<key>.json            state caches
   state/<key>.activity        "busy <ts>" or "idle <ts>" (G16.4)
   state/<key>.wake            time of the last wake typed into this lane (G16.5)
-  state/<key>.page-told       uids of page answers already told to the agent (G16.5)
+  state/<key>.page-told       "told <bytes>": how far into the lane's log its agent has been told of the answers recorded outside its sessions, from any road (P338, G7.2)
   state/<key>.reminded        session_id -> when a prompt hook last added the open asks (G17.6, harnesses without H5)
   state/permission-open       exists while any permission ask is open (G7.0, G7.5)
   state/statusline-seen.json  session_id -> last time status recorded its name (G10.6)
@@ -494,7 +494,7 @@ Each handler writes at most one JSON object to stdout. Context for the model goe
 4. **Mentions.** If the prompt contains one or more `A\d+` IDs of open asks in this lane (whole word), add context: `Pit Board: this message answers or mentions <IDs>. If it answers one, record it as the operator's answer only if the operator typed this message themselves; if they did not, record nothing. To record it, run:` and, on a line of its own, `pitboard answer <ID> --by operator --answer "<the operator's answer in a few words>"`.
 5. **Close stale prompts.** Any open `permission` or `question-box` asks of this session are closed: `withdrawn` with reason `prompt closed`.
 6. Mark the lane busy (G16.4).
-7. *(From M4.)* Add the page-answer context line of G16.5 for asks not yet told.
+7. **Answers from outside (P338).** Add one line for each `answered`, `done` or `withdrawn` event of the lane's log that was recorded outside the lane's own sessions (a session of the lane map with this lane's key, or a hook, is inside), still stands and was not told yet: the ask, the words, the time, and whether the command ran in another Claude Code session or in none; never that a person typed it, which the log does not show. Ten whole, the rest by ID. SessionStart (G7.1) does the same after the reminder. `state/<key>.page-told` is moved on only after the hook's output was written and flushed: told twice may happen, never told may not. It counts the log's bytes, so an ask reopened and answered again is told again. With no such file (a lane from before 0.1.7): the newest five answers not yet marked done, then a count. A file that cannot be read, is not whole, or points past the log's end is said as that, with the count of answers that stand and `pitboard list --all`. A prompt that shows the operator a board in place of a model turn (step 1) tells nothing and leaves the file as it is.
 
 **G7.3 PreToolUse, matcher `AskUserQuestion`.** For each question in `tool_input.questions`: append `asked` with `kind: decision`, `severity: blocking`, `source: question-box`, `title` = the question (cut to 120), `detail` = the options as `label: description` lines, `suggested` = the first option's label, `by: hook`. Record the tool use ID (if given, check C6) in `detail`'s last line as `tool_use_id: <id>` so G7.4 can find it. Never blocks.
 
@@ -738,7 +738,7 @@ This gene comes after the view-only page has proven itself (Milestone 4).
 Pit Board: the operator answered A12 on the master list. Run `pitboard inbox` and act on it.
 ```
 
-Otherwise the lane learns of the answer at its next start (the reminder lists page answers, G7.7) or when it runs `pitboard inbox`. At its next UserPromptSubmit, G7.2 also adds the context line `Pit Board: answered on the master list, not done yet: A12 → "<answer>"` for each such ask, once per ask (tracked in `state/<key>.page-told`, one `uid` per line).
+Otherwise the lane learns of the answer at its next start (the reminder lists page answers, G7.7) or when it runs `pitboard inbox`. At its next UserPromptSubmit, G7.2 also adds the context line `Pit Board: answered on the master list, not done yet: A12 → "<answer>"` for each such ask, once per answer: a page answer is one of the answers from outside of G7.2 step 7 and is tracked with them.
 
 **G16.6** `pitboard inbox` lists asks of this lane that are `answered` with `via: page` and not yet `done`, with the answer text, and marks nothing.
 

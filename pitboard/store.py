@@ -178,6 +178,35 @@ def activity_path(key):
     return os.path.join(home(), "state", key + ".activity")
 
 
+def told_path(key):
+    return os.path.join(home(), "state", key + ".page-told")
+
+
+_TOLD = re.compile(r"told ([0-9]{1,15})\n")
+
+
+def told_to(key):
+    """P338: how many bytes of the lane's log its agent has been told of; None where there is no mark (a lane from
+    before 0.1.7). Unread for a mark that is there and cannot be read or is not whole: never 0 and never the end."""
+    path = told_path(key)
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read(64)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise Unread("mark of what this lane was told", path, type(e).__name__)
+    m = _TOLD.fullmatch(text)
+    if not m:
+        raise Unread("mark of what this lane was told", path, "not whole")
+    return int(m.group(1))
+
+
+def tell_mark(key, end):
+    from . import leave                                  # P41: opened new, 600
+    leave.write_atomic(told_path(key), f"told {end}\n", 0o600)
+
+
 # ---------------------------------------------------------------- config (G2.10)
 
 def clean_machine(name):
@@ -658,6 +687,12 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
         _no_ties(new, stats.get("last_applied"))
         prepared = [contract.prepare(ev, mode=mode) for ev in new]
         lines = [contract.serialize(ev) for ev in prepared]
+        if lines and not os.path.lexists(log_path(key)):     # P338: a log that begins here has told nothing yet, so
+            try:                                             # no answer in it is ever taken for one from before 0.1.7
+                _mkdir(os.path.dirname(told_path(key)))
+                tell_mark(key, 0)
+            except OSError:                                  # the ask is what matters; the lane is then read as older
+                pass
         if lines:
             _write_lines(key, lines)
         state = None
