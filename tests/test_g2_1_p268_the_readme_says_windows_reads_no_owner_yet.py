@@ -1,7 +1,7 @@
 """P268 (G2.1): on Windows setup reads no owner. Where it reads one on Linux and macOS (the folders and files that
 decide what Pit Board runs, and the folders above them), on Windows its plan says once that it reads no access list
 (NOT_READ_ON_WINDOWS, P188). Until the owner is read there by the account's SID, the README's Windows lines say so,
-with the issue and the version it is due in, and no README line says that setup reads a Windows owner."""
+with the issue and that no release is named for it yet, and no README line says that setup reads a Windows owner."""
 import os
 import re
 import sys
@@ -13,7 +13,7 @@ LINE = ("- On Windows, setup does not read who owns the folders and files that d
         "file, Pit Board's installed copy, and the folders above them), so it never names one that another account owns, "
         "as it does on Linux and macOS: its plan says once that it reads no access list and does not say whether another "
         "account can write there. A folder another account owns has not been made on Windows to see this "
-        "(issue #425, 0.1.7).")
+        "(issue #425, planned, no release named yet).")
 
 
 def readme():
