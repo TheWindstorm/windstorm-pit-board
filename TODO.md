@@ -169,6 +169,7 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-20 P337 (G3.4, FALSE, due 0.1.7, stays in it; #495): a lane key this computer does not know, by --lane or PITBOARD_LANE, reads as a lane with no asks (board, list, export: exit 0) and leaves a lock file named after it; every command that takes a lane is read, not only these.
 - [ ] 2026-12-20 P338 (G7.2, LOSES, due 0.1.7, stays in it; #496): an answer recorded outside the lane's own session (ok, no, answer, done, withdraw) is told to the lane once, at its next prompt or start, with how it was recorded as far as the log shows.
 - [ ] 2026-12-20 P126 (#224), P127 (#225), P130 (#226), with P129 (LOSES, due 0.1.7, stay in it): seen again at 0.1.6's head and on 0.1.5; the README and the CHANGELOG of 0.1.6 name them.
+- [ ] 2026-12-20 P63 (#130), P133 (#213), P165 (#239), P227 (#394), P271 (#429) (FALSE, due 0.1.7, stay in it): one red test each; P271 first needs one Windows sighting, whether Claude Code there runs a status line named by a path from `~`.
 
 ## Waiting on
 - [ ] 2026-12-18 Filed, no row: waits for a real report. A refresh of the stable copy whose staging of an old file raises (its stat or its write) stops before any replace, so the copy is as it was; the session start hook's catch (pitboard/hooks.py, around stablecopy.refresh) logs "this hook left the copy as it was" with the error's name, which is true there, and the refresh's own cleanup removes its temporary folder. Read in code, no test holds it; a person who sees it makes it a row the same day.
