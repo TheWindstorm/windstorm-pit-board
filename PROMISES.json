@@ -4082,24 +4082,26 @@
    "codon": "G10.5",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.8",
    "seen": "Seen four times, three in whole suites on one Linux machine and once in a Linux guest, each time the status line's 1 s cap cut a P54 case's run and the wrapper gave its own mark, 'Pit Board: not read this time', in place of the segment: on 2026-12-12 (Python 3.9) two cases at load 20 to 24; on 2026-12-18 (Python 3.9) test_G10_5_P54_each_change_runs_pit_board_once_then_quiet_again[launcher copy] at load about 30, and four runs of the file at the same tree after passed 69 of 69; the same day (Python 3.12) four cases at once at load 20 to 25, and three runs of the file alone after passed 69 of 69; seen again 2026-12-18 in a Linux guest on a loaded host (load 59), 5 tries each cut; and the same day (Python 3.12) the cure head's whole suite at load about 30 to 40 gave the wrapper's mark in a P54 case. The mark a person sees is true; the test's red is the machine's load, not the tree. Kind: says.",
    "promise": "A status line test that meets the cap never reads a cut run as a fault of the tree: where its own run was cut by the cap, it prints the cut in the log by the test's name with its seconds, and runs the step again, up to 3 tries, before it fails; a run cut on every try is a fault. Tests: a planted run cut once is printed and run again and passes; one cut on all 3 tries fails; seen red first on the tests before this change.",
    "test": "",
    "proven": "",
-   "issue": 479
+   "issue": 479,
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
    "id": "P322",
    "codon": "G7.2",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.8",
    "seen": "Read 2026-12-18 in code, against the words Claude Code gives at install (\"A hook reads every prompt you send\"; \"A hook may approve or rewrite every CronCreate / ScheduleWakeup call before you're asked ... Couldn't check what this hook does\"), seen that day on a Mac installing 0.1.5: the hook on CronCreate and ScheduleWakeup returns only a refusal or nothing; the prompt hook's log lines name what it did, never a prompt's text; no part of Pit Board opens a network connection. No test holds any of the three. Kind: none: read in code, not seen.",
    "promise": "Three things the README says of Pit Board's hooks are held by tests: (a) the hook on CronCreate and ScheduleWakeup never approves or rewrites a call: its only answers are a refusal or nothing; (b) the prompt hook writes no prompt's text to Pit Board's log, for any prompt it reads; (c) no part of Pit Board's own code (its hooks and the pitboard tool) opens a network connection; installing or updating it through Claude Code or git is not Pit Board's code. Each test is seen red first against a planted change that breaks it.",
    "test": "",
    "proven": "",
-   "issue": 480
+   "issue": 480,
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
    "id": "P324",
@@ -4184,13 +4186,14 @@
    "codon": "G18.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.8",
    "seen": "Read 2026-12-18 on Linux, in a made home where a folder of Pit Board's own (views) could not be read and Claude Code still lists an install for a repository: `pitboard uninstall` without --apply named the failed read (\"kept: Pit Board's files in ~/.pitboard (.../views could not be read (PermissionError); nothing in this home was changed)\") and exited 11, and then closed with its own sentence: \"With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads Pit Board again ...\". --apply would stop at that read and remove nothing in the home. Kind: UNCLEAR (low): the plan names the failed read and exits 11, but then says what --apply would do as if that read had not failed; the person is told of the failed read in the line above, and nothing is changed. Follows P286 (#445).",
    "promise": "A plan of `pitboard uninstall` whose read of a home failed says what --apply would do only for what it could read: where a home could not be read, its closing sentence says --apply stops there and names the step, never that Pit Board's own files are removed. Tests: a plan with a failed read in each place the census reads, with and without an install Claude Code still lists, on every system (a listing refused at the read, as Windows has no mode-000 folder); seen red first.",
    "test": "",
    "systems": ["darwin", "linux", "win32"],
    "proven": "",
-   "issue": 486
+   "issue": 486,
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
    "id": "P330",
@@ -4210,26 +4213,28 @@
    "codon": "G7.0",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.8",
    "systems": ["darwin", "linux"],
    "seen": "Split from P278 on 2026-12-18 by the maintainer's ruling; P278 holds Windows, seen there on 2026-12-18. On Linux and macOS a PreToolUse hook that fails does not block the call, by Claude Code's own hooks page (read 2026-12-13, quoted in P278's seen line), and on Linux Pit Board's hooks ended 0 and CronCreate ran (Claude Code 2.1.346, seen 2026-12-13, steered: a stand-in for the model). Pit Board's hook failing before a CronCreate or ScheduleWakeup call on Linux or macOS, and the model's own call, are not yet seen. Kind: UNCLEAR (not yet seen).",
    "promise": "On Linux and macOS, Pit Board's PreToolUse hook never takes a person's CronCreate or ScheduleWakeup away: when it fails or times out, the call goes ahead (onFailure \"continue\", as on Windows; P278). Seen in a Claude Code session on each, with the hook made to fail, before this row is proven.",
    "test": "test_G7_0_P278_a_failing_hook_never_takes_a_tool_call_away",
    "proven": "",
-   "issue": 489
+   "issue": 489,
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
    "id": "P332",
    "codon": "G10.2",
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
-   "ship_in": "0.1.7",
+   "ship_in": "0.1.8",
    "systems": ["linux"],
    "seen": "Split from P198 on 2026-12-18 by the maintainer's ruling; P198 holds Windows and macOS. On Linux the count's link to the page of open asks is read in code and by its test on every CI leg (run 50381774951 at 51d03cc), and not yet seen from a status line in a desktop session there, so whether a person's file opener reads it as the page's path is not seen. Kind: UNCLEAR (not yet seen).",
    "promise": "On Linux, the count's link is an address the system's own file opener reads as the page's path: turned back into a path, it names the page Pit Board wrote (P198's promise), seen from Claude Code's status line in a desktop session.",
    "test": "test_G10_2_P198_the_pages_link_names_the_page_on_every_system",
    "proven": "",
-   "issue": 490
+   "issue": 490,
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
    "id": "P333",
