@@ -222,6 +222,29 @@ def test_G7_2_P338_a_mark_that_cannot_be_read_is_said_never_taken_for_nothing_to
     assert len(said(hook("user-prompt-submit"))) == 1         # and the mark works again
 
 
+def test_G7_2_P338_a_mark_that_is_not_at_a_lines_end_is_said_never_read_from_inside_a_line(monkeypatch):
+    """The mark is a byte count of the log. A log cut back under it (an append that failed, P289; a log cut short,
+    P127) and grown past it again leaves the mark inside a line: read from there, that line would be dropped as bad
+    and its answer never told."""
+    a_lane(monkeypatch, asks=3)
+    command(monkeypatch, None, "ok", "A1")
+    assert len(said(hook("user-prompt-submit"))) == 1
+    mark = store.told_to(KEY)
+    assert mark == store.log_size(KEY)
+    with open(store.log_path(KEY), "r+b") as f:               # cut back under the mark, inside A1's answer
+        f.truncate(mark - 10)
+    command(monkeypatch, None, "ok", "A2")                    # and grown past it again
+    assert store.log_size(KEY) > mark and store.told_to(KEY) == mark
+    with open(store.log_path(KEY), "rb") as f:
+        assert f.read()[mark - 1:mark] != b"\n"               # the world: the mark is inside A2's line
+    told = said(hook("user-prompt-submit"))
+    assert len(told) == 1 and "not at a line's end" in told[0], told
+    assert "1 answer recorded there stands" in told[0] and "`pitboard list --all`" in told[0], told
+    assert said(hook("user-prompt-submit")) == []
+    command(monkeypatch, None, "ok", "A3")
+    assert len(said(hook("user-prompt-submit"))) == 1         # and the mark works again
+
+
 def test_G7_2_P338_the_mark_is_of_an_answer_not_of_an_ask(monkeypatch):
     a_lane(monkeypatch)
     command(monkeypatch, None, "ok", "A1")
