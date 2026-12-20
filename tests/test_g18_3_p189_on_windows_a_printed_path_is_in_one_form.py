@@ -68,6 +68,7 @@ def test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_f
     assert named, said
     assert [ln for ln in named if "/" in ln] == [], said
     assert all("~\\pb015-home" in ln for ln in named), named
+    assert run("add", "--title", "Go?", "--suggested", "yes")[0] == 0      # P337: a board is of a lane that is there
     rc, said = run("board", "--plain")
     assert "Pit Board's home here: ~\\pb015-home (set by PITBOARD_HOME)" in said, said
 

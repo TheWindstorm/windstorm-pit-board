@@ -73,7 +73,7 @@ def test_G2_1_P34_a_home_pit_board_makes_is_700_whichever_command_or_hook_writes
         code, out, err = run(*argv, stdin=stdin)
     finally:
         os.umask(old)
-    assert code == 0, (out, err)
+    assert code == (3 if first == "list" else 0), (out, err)    # P337: into no home there is no lane api to list
     if first not in ("list", "status"):                        # those two may write nothing into no home
         assert pb.is_dir(), (first, out, err)
     if pb.exists():

@@ -54,6 +54,9 @@ CASES = {
     "cli.py _ask_id raise Fail 1": ARGS,
     "cli.py _deadline raise Fail 1": ARGS,
     "cli.py __init__ raise Fail 1": "none: the lane is not known; the lane's own map says which (P103 is the hook's)",
+    "cli.py _known raise Fail 1": READ,
+    "cli.py _known raise Fail 2": "agent: the lane's own key, or its first `pitboard add`; the person's `pitboard lanes` "
+                                  "shows the keys (P337)",
     "cli.py _target raise Fail 1": ARGS,
     "cli.py _target raise Fail 2": ARGS,
     "cli.py _target raise Doubled 1": "agent: the same command again with the uid it names",

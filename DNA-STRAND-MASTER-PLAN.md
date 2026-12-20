@@ -360,6 +360,8 @@ A lane must keep the same key across restarts, compactions and resumes, and two 
 3. `CLAUDE_CODE_SESSION_ID` env var (present in commands an agent runs on Claude Code 2.1.326 but not documented; check C2 in [Part 7](#part-7-platform-contracts-to-check-before-coding)), looked up in `lanes.json`.
 4. Otherwise exit code 3 with: `pitboard: which lane? Pass --lane KEY. Lanes on this machine: <keys>`.
 
+A key from step 1 or 2 that this computer does not know (no log, and no session in `lanes.json` has it) is never read as a lane with no asks (P337): every command that takes a lane, `add` apart, says what was read, that a lane begins with its first `pitboard add`, and the step `pitboard lanes`, with exit code 3, and writes no file. The status line says it in the count's place, exit code 0 (G10.4). A lane that could not be looked up is said as that, exit code 1.
+
 ### G4 Time
 
 **G4.1** Stored times: UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ` (INV4).

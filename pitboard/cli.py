@@ -518,6 +518,20 @@ def _busy(ctx):
                 refusal="lane-busy")
 
 
+def _known(key):
+    """P337: a lane key this computer does not know is said as that, never read as a lane with no asks."""
+    try:
+        there = lane.known(key)
+    except lane.MapUnread as e:
+        raise Fail(1, f"pitboard: {e}\nSo it is not known whether this computer has the lane {key}.")
+    if not there:
+        # The words say what was read and no more: a session whose row could not be saved (P287) is in this world too.
+        raise Fail(3, f"pitboard: no asks are on record here for the lane {key},\n"
+                      "and no session in this computer's lane map has it.\n"
+                      "A lane begins with its first `pitboard add`.\n"
+                      "To see the lanes this computer has: `pitboard lanes`", refusal="no-lane")
+
+
 class _Ctx:
     """The lane a command writes to. Hooks pass key, name and session_id from their input."""
 
@@ -534,6 +548,8 @@ class _Ctx:
                 self.key = lane.find(getattr(args, "lane", None))
             except lane.NoLane as e:
                 raise Fail(3, str(e), refusal="no-lane")
+            if getattr(args, "command", None) != "add":       # add makes the lane it names
+                _known(self.key)
         self.name = name or _lane_name(self.key)
         self.session_id = session_id if key else _session_id()
 
@@ -788,8 +804,8 @@ NOT_SELF_UPDATE = "pitboard: update changes an ask: update A12 --title ... (Pit 
 def cmd_update(args):
     if args.id is None or any(getattr(args, f[2:]) is not None for f in UPDATER_FLAGS):
         raise Fail(2, NOT_SELF_UPDATE)                # G6.2: one meaning, never updates Pit Board
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
     data = {k: getattr(args, k) for k in ("severity", "title", "suggested", "why", "detail", "steps")
             if getattr(args, k) is not None}
     if args.deadline is not None:
@@ -821,8 +837,8 @@ def cmd_update(args):
 
 
 def cmd_answer(args):
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
 
     def build(view):
         a = _target(view, ref, ("open", "answered"), "answer", ctx)
@@ -843,6 +859,8 @@ def _ids(raw):
 
 
 def cmd_ok(args):
+    if [i.lower() for i in args.ids] != ["all"]:
+        _ids(args.ids)                                # bad usage first, as in show
     ctx = _Ctx(args)
     picked, skipped, state, asks = approve(ctx, args.ids)
     parts = [f"Approved in lane {ctx.key}: {', '.join(picked)}." if picked    # P82: the lane it was acted on in
@@ -900,6 +918,7 @@ def answer_line(ctx, groups):
 
 
 def cmd_no(args):
+    _ids(args.ids)
     ctx = _Ctx(args)
     ids, state, asks = decline(ctx, args.ids)
     text = "\n".join([f"Declined in lane {ctx.key}: {', '.join(ids)}."] + _apart(asks, state))      # P82
@@ -924,8 +943,8 @@ def decline(ctx, raw_ids):
 
 def _close(etype, word, allowed, data_of):
     def cmd(args):
-        ctx = _Ctx(args)
         ref = _ask_ref(args.id)
+        ctx = _Ctx(args)
 
         def build(view):
             a = _target(view, ref, allowed, args.command, ctx)
@@ -1007,9 +1026,9 @@ def cmd_list(args):
 
 
 def cmd_board(args):
-    ctx = _Ctx(args)
     if args.limit < 0:
         raise Fail(2, "pitboard: --limit must be 0 (all) or more")
+    ctx = _Ctx(args)
     tz = timefmt.zone(ctx.cfg["display_tz"])
     width, plain = render.width_of(args.width), render.plain_wanted(args.plain)
     asks = _lane_asks(ctx, args.all)
@@ -1192,6 +1211,13 @@ def _unread(out, why):
     return out
 
 
+def _no_lane(out, key):
+    """P337: the status line's answer for a lane key this computer does not know. The exit stays 0 (G10.4)."""
+    out.message = f"Pit Board: no lane {key} on this computer"
+    out.ids, out.asks, out.ok, out.data = None, None, False, {"no_lane": key}
+    return out
+
+
 def cmd_status(args, stdin=None):
     """G10: one line, no newline; never fails loudly (G10.4). Nothing only when the reads were made and nothing is
     open (P66): a read that could not be made is said in the segment's place."""
@@ -1221,6 +1247,11 @@ def cmd_status(args, stdin=None):
             except lane.NoLane as e:                      # no lane: nothing; a map that could not be read: said (P66)
                 unread = e.__cause__
                 return _unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread) else out
+            try:
+                if not lane.known(key):                   # P337: said in the count's place, never nothing
+                    return _no_lane(out, key)
+            except lane.MapUnread as e:
+                return _unread(out, "lane map: " + e.why)
         cfg = store.config()
         st = store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
@@ -1452,8 +1483,8 @@ def cmd_hook(args, stdin=None):
 
 
 def cmd_show(args):
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
     found = store.matching(store.all_asks(ctx.key).values(), ref)
     if not found:
         raise Fail(4, f"pitboard: {ref} not found in this lane")

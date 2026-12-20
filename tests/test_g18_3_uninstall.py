@@ -1243,7 +1243,7 @@ def test_G18_3_the_way_back_in_setup_leave_setup_again_and_an_ask_is_added_and_s
     assert json.loads(st.read_text())["statusLine"]["command"] == str(pb / "statusline.sh")
     kept = 0 if leaving == "delete" else 1
     code, out, _ = run_cli("status", "--lane", "circle", "--plain")
-    assert code == 0 and (out == "" if kept == 0 else out.startswith("🔴 RED 1 ask")), out
+    assert code == 0 and (out == "Pit Board: no lane circle on this computer" if kept == 0 else out.startswith("🔴 RED 1 ask")), out
     code, out, _ = run_cli("add", "--lane", "circle", "--title", "second?", "--suggested", "yes")
     assert code == 0 and out.startswith(f"A{kept + 1} recorded"), out
     code, out, _ = run_cli("status", "--lane", "circle", "--plain")

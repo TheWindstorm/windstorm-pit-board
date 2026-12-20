@@ -482,6 +482,13 @@ def which():
             "and the session start set it as PITBOARD_LANE. `pitboard lanes` names them all: the person's to ask.")
 
 
+def known(key):
+    """P337: whether this computer has the lane: a log, or a session in the lane map that has the key. store.Unread or
+    MapUnread where that could not be looked up, never False."""
+    return store.log_there(key) or any(isinstance(row, dict) and row.get("lane") == key
+                                       for row in read_map().values())
+
+
 def find(flag=None, environ=None):
     """G3.7: --lane, then PITBOARD_LANE, then CLAUDE_CODE_SESSION_ID in lanes.json; else NoLane."""
     env = os.environ if environ is None else environ

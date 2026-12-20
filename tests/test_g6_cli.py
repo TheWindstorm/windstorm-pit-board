@@ -181,8 +181,9 @@ def test_G6_3_exit_codes():
     assert run("frobnicate")[0] == 2
     assert run("show", "B7", "--lane", "api")[0] == 2
     assert run("add", "--title", "x", "--suggested", "y")[0] == 3                # lane unknown
-    assert run("done", "A1", "--lane", "api")[0] == 4                            # not found
+    assert run("done", "A1", "--lane", "api")[0] == 3                            # P337: no such lane here
     add()
+    assert run("done", "A9", "--lane", "api")[0] == 4                            # not found
     run("done", "A1", "--lane", "api")
     code, _, err = run("done", "A1", "--lane", "api")                            # transition
     assert code == 5 and "A1 is done" in err

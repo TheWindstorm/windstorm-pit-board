@@ -156,6 +156,8 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
+    run("add", "--lane", "api", "--title", "Old?", "--suggested", "yes")      # P337: a lane this computer knows
+    run("withdraw", "A1", "--lane", "api", "--reason", "planted")
     assert again_while_cut(line, lambda o: o == mine) == mine    # nothing waits: no segment (P142: a cut, again)
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     seg = "🔴 1 ask (word) · oldest under 1 min"

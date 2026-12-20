@@ -108,6 +108,7 @@ def test_G4_5_P230_a_tz_naming_a_zone_this_machine_does_not_have_is_utc_and_said
     for k in ("PITBOARD_HOME", "PITBOARD_TZ", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "CLAUDE_CONFIG_DIR", "COLUMNS"):
         monkeypatch.delenv(k, raising=False)
     out, err = io.StringIO(), io.StringIO()
+    cli.main(["add", "--title", "Go?", "--suggested", "yes"], stdout=io.StringIO(), stderr=io.StringIO())   # P337: a lane
     cli.main(["board", "--plain"], stdout=out, stderr=err)
     shown = out.getvalue() + err.getvalue()
     assert " ".join(shown.split()).count(note) == 1, shown          # said once, on the board, broken between words
@@ -139,6 +140,7 @@ def test_G4_5_P230_the_note_is_broken_between_words_at_every_width(stock_linux, 
     cut = [w for w, ls in anywhere.items() if any(a[-1] != " " and b[0] != " " for a, b in zip(ls, ls[1:]))]
     assert cut, "no width here would cut a word if the note were broken anywhere; the test would hold nothing"
     faults = []
+    cli.main(["add", "--title", "Go?", "--suggested", "yes"], stdout=io.StringIO(), stderr=io.StringIO())   # P337: a lane
     for w in widths:
         out, err = io.StringIO(), io.StringIO()
         cli.main(["board", "--plain", "--width", str(w)], stdout=out, stderr=err)

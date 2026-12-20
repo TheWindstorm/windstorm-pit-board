@@ -21,7 +21,8 @@ SID = "00000000-0000-4000-8000-000000000337"
 TAKES_A_LANE = {
     "board": ["board"], "board --all": ["board", "--all"], "list": ["list"], "list --all": ["list", "--all"],
     "export": ["export"], "export csv": ["export", "--format", "csv"], "lane": ["lane"], "show": ["show", "A1"],
-    "ok": ["ok", "A1"], "no": ["no", "A1"], "answer": ["answer", "A1", "--answer", "yes"],
+    "ok": ["ok", "A1"], "ok all": ["ok", "all"], "no": ["no", "A1"],
+    "answer": ["answer", "A1", "--answer", "yes"],
     "update": ["update", "A1", "--title", "New?"], "done": ["done", "A1"], "reopen": ["reopen", "A1", "--reason", "planted"],
     "withdraw": ["withdraw", "A1", "--reason", "planted"],
 }
@@ -78,7 +79,7 @@ def test_G3_4_P337_a_lane_key_this_computer_does_not_know_is_never_read_as_a_lan
     code, out, err = given(way, WRONG, TAKES_A_LANE[command], monkeypatch)
     said = out + err
     assert code == 3, (code, said)
-    assert f"this computer has no lane {WRONG}" in said and "`pitboard lanes`" in said, said
+    assert f"no asks are on record here for the lane {WRONG}," in said and "first `pitboard add`" in said and "`pitboard lanes`" in said, said
     assert "nothing waits" not in said and "not found" not in said and KEY not in said.replace(WRONG, ""), said
     assert files(home) == before
 
@@ -99,6 +100,12 @@ def test_G3_4_P337_the_status_line_says_it_in_the_counts_place(home, monkeypatch
 def test_G3_4_P337_every_command_that_takes_a_lane_is_in_this_files_table():
     subs = next(a for a in cli.parser()._actions if isinstance(a, argparse._SubParsersAction)).choices
     assert set(subs) - {"add", "status"} - NO_LANE_OF_ITS_OWN == {argv[0] for argv in TAKES_A_LANE.values()}
+
+
+@pytest.mark.parametrize("argv", [[a if a != "A1" else "B7" for a in TAKES_A_LANE[c]] for c in ASKS]
+                         + [["board", "--limit", "-1"]], ids=" ".join)
+def test_G3_4_P337_bad_usage_is_still_exit_2_whatever_the_lane(home, argv):
+    assert run(*argv, "--lane", WRONG)[0] == 2
 
 
 def test_G3_4_P337_the_json_form_says_it_too(home):
@@ -125,7 +132,7 @@ def test_G3_4_P337_a_lane_that_could_not_be_looked_up_is_said_as_that(home, monk
     code, out, err = run(*TAKES_A_LANE[command], "--lane", WRONG)
     said = out + err
     assert code == 1 and "could not be read" in said, (code, said)
-    assert "no lane" not in said and "nothing waits" not in said, said
+    assert "no lane" not in said and "on record" not in said and "nothing waits" not in said, said
     assert files(home) == before
 
 
@@ -144,6 +151,38 @@ def test_G3_4_P337_a_known_lane_with_nothing_open_keeps_its_words(home, monkeypa
         code, out, err = given(way, key, ["board", "--plain"], monkeypatch)
         assert code == 0 and "nothing waits on you" in out, (key, code, out + err)
         assert given(way, key, ["list"], monkeypatch)[0] == 0
+
+
+@pytest.mark.parametrize("command", ["board", "list"])
+def test_G3_4_P337_a_session_whose_row_could_not_be_saved_is_told_only_what_was_read(
+        home, monkeypatch, tmp_path, command):
+    """P287's world: the map could not be saved at the session's start, and the start handed the lane's key on as
+    PITBOARD_LANE. There is no log and no row, so the words must be true of this session's own lane too."""
+    env = tmp_path / "env.sh"
+    monkeypatch.setenv("CLAUDE_ENV_FILE", str(env))
+    real = os.replace
+
+    def refuse(a, b, *more, **kw):
+        if str(b) == lane.map_path():
+            raise PermissionError(13, "Access is denied", str(b))
+        return real(a, b, *more, **kw)
+    with monkeypatch.context() as m:
+        m.setattr(store.os, "replace", refuse)
+        m.setattr("sys.stdin", io.StringIO(json.dumps({"session_id": SID, "hook_event_name": "session-start",
+                                                       "source": "startup", "cwd": "/home/user/project",
+                                                       "session_title": "Map Not Saved"})))
+        code, out, err = run("hook", "session-start")
+    assert code == 0 and "map-not-saved" in out, (code, out, err)
+    assert SID not in lane.read_map() and not store.log_there("map-not-saved")      # the world: no row, no log
+    assert env.read_text(encoding="utf-8") == "export PITBOARD_LANE=map-not-saved\n"
+    monkeypatch.setenv("PITBOARD_LANE", "map-not-saved")
+    code, out, err = run(command)
+    said = out + err
+    assert code == 3 and "no asks are on record here for the lane map-not-saved," in said, (code, said)
+    assert "has no lane" not in said and "A lane begins with its first `pitboard add`." in said, said
+    assert run("add", "--title", "Go?", "--suggested", "yes")[0] == 0           # the next step it names works
+    code, out, err = run(command)
+    assert code == 0 and "A1" in out, (code, out + err)
 
 
 @pytest.mark.parametrize("command", ASKS)
