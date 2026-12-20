@@ -445,7 +445,7 @@ def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
                 with store.LaneLock(key, timeout=0):
                     if not store.log_there(key):         # else recorded while this waited for the map
                         del m[session_id]
-                        store.write_json_atomic(map_path(), m)
+                        _save_at_end(m, row)
                         if any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
                             return key, "no ask recorded: row out, the lane's files stay (another session's too)"
                         out = _lane_files_out(key)
@@ -453,14 +453,24 @@ def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
                     n, stays = _lock_file_out(key)
                     return key, f"no ask recorded: row out, {out + n} file(s) out{stays}"
             row["ended"] = contract.now_ts()              # P80 (A): the next first sight judges it by its asks
-            store.write_json_atomic(map_path(), m)
+            _save_at_end(m, row)
             return key, "lane kept (it has a log)"
         except store.Unread as e:
             return key, f"nothing taken out: the {e.what} could not be read ({e.why})"
         except store.LaneBusy:
             return key, "nothing taken out: the lane is in use"
+        except MapNotSaved as e:                          # P227: an OSError too, so before the lock's own words
+            return key, f"nothing taken out: the lane map could not be saved ({type(e.cause).__name__})"
         except OSError as e:
             return key, f"nothing taken out: the lane's lock could not be opened ({type(e).__name__})"
+
+
+def _save_at_end(m, row):
+    """P227: the map's write at a session's end. Its error is said as the map's, never as the lane's lock."""
+    try:
+        store.write_json_atomic(map_path(), m)
+    except OSError as e:
+        raise MapNotSaved(e, dict(row), True) from e
 
 
 # ---------------------------------------------------------------- G3.7
