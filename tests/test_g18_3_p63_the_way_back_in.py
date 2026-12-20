@@ -24,6 +24,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 
@@ -91,7 +92,9 @@ def census_faults(label, out, want):
 def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after_it_does_and_setup_then_does_it(home):
     faults = []
     pb = home / ".pitboard"
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     code, out, err = run("add", "--title", "may I go on", "--suggested", "yes", "--stops-nothing", "--why", "a trial")
     assert code == 0 and out.startswith("A1 recorded in lane alpha"), (code, out, err)
     before = logs(pb)
@@ -105,8 +108,10 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     faults += census_faults("the leave", out, WITH_ASKS)
     assert logs(pb) == before and sorted(os.listdir(pb)) == ["lanes"]
 
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     code, out, err = run("setup", "--minimal", "--apply")         # and it is true: setup again, the same ask, open
     assert code == 0, (code, out, err)
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     assert logs(pb) == before, "setup after the leave changed a lane log"
     code, out, err = run("list")
     assert code == 0 and out.count("\n") == 1 and out.startswith("A1 ") and "may I go on" in out, (code, out, err)
@@ -118,7 +123,9 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     code, _ = leave("--apply")
     assert code == 0
     shutil.rmtree(pb)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     with open(pb / "logs" / "pitboard.log", "a", encoding="utf-8") as f:
         f.write("2026-11-26T12:00:00.000Z stop - a line of the log\n")
     code, out = leave("--apply")
@@ -127,7 +134,9 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     if "the same open asks" in out:
         faults.append(f"a leave that keeps no ask says 'the same open asks':\n{out[-500:]}")
     shutil.rmtree(pb)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     code, out = leave("--apply")
     assert code == 0 and "kept: " not in out and not os.path.lexists(pb), out
     if BACK in out:

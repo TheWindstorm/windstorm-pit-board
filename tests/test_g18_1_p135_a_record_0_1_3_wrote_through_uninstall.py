@@ -11,6 +11,7 @@ import io
 import json
 import os
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
 
@@ -32,6 +33,7 @@ def test_G18_1_P135_a_record_0_1_3_wrote_keeps_its_names_and_uninstall_keeps_eve
     settings = home / ".claude" / "settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps(MINE, indent=4) + "\n")
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)

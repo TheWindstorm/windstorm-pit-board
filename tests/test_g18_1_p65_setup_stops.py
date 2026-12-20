@@ -24,6 +24,7 @@ import modes
 import winform as W
 from pitboard import cli, leave
 from pitboard import setup as S
+from claude_list import listed_for_the_account
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
@@ -192,6 +193,7 @@ def test_G18_1_P65_a_settings_file_setup_does_not_write_is_not_asked(world):
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home, pb = world
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     os.chmod(home / ".claude" / "settings.json", 0o444)
     os.chmod(home / ".claude", 0o555)

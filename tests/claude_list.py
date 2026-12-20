@@ -36,7 +36,7 @@ def as_claude_code_does():
         sys.stderr.write("stand-in: that plugin is not in the list for this scope here\n")
         sys.exit(1)
     if a[1] == "install":
-        rows.append(dict({"scope": scope, "version": "0.1.5", "installPath": "/x"},
+        rows.append(dict({"scope": scope, "version": "0.1.5", "installPath": INSTALL_PATH},
                          **({} if scope == "user" else {"projectPath": here})))
     if rows:
         d["plugins"][a[2]] = rows
@@ -47,6 +47,66 @@ def as_claude_code_does():
         json.dump(d, f)
 
 '''
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# P63 (c): an install Claude Code records names a copy of Pit Board that runs, this tree, as a real install's
+# version folder does; setup's last act is the launcher's own check, and it finds that copy.
+LIST = LIST.replace("INSTALL_PATH", repr(ROOT))
+
+
+def _list_path(claude_dir):
+    return os.path.join(os.fspath(claude_dir), "plugins", "installed_plugins.json")
+
+
+_MADE = {}      # list path -> the folders listed_for_the_account made for it, deepest first (None: the list was there)
+
+
+def listed_for_the_account(claude_dir, version=None):
+    """P63 (c): the world of the README's road: Claude Code's plugin list names Pit Board for the account, at a copy
+    that runs (this tree). Rows already in the list stay, before the new one; the list is made where there is none."""
+    import json
+    from pitboard import __version__
+    p = _list_path(claude_dir)
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        d = {"version": 2, "plugins": {}}
+        made, up = [], os.path.dirname(p)
+        while not os.path.isdir(up):
+            made.append(up)
+            up = os.path.dirname(up)
+        _MADE.setdefault(p, made)
+    rows = [e for e in d["plugins"].get(PLUGIN_KEY, []) if not (isinstance(e, dict) and e.get("scope") == "user")]
+    d["plugins"][PLUGIN_KEY] = rows + [{"scope": "user", "version": version or __version__, "installPath": ROOT}]
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+
+
+def taken_off_by_claude_code(claude_dir):
+    """P63 (c): after setup, Claude Code's own `claude plugin uninstall` took the account's install off again, as it
+    does: the user row goes and, with no other row, Pit Board's key; a list listed_for_the_account made, with
+    nothing else in it, goes with the folders it made, so a home with no ~/.claude before is one again."""
+    import json
+    p = _list_path(claude_dir)
+    with open(p, encoding="utf-8") as f:
+        d = json.load(f)
+    rows = [e for e in d["plugins"].get(PLUGIN_KEY, []) if not (isinstance(e, dict) and e.get("scope") == "user")]
+    if rows:
+        d["plugins"][PLUGIN_KEY] = rows
+    else:
+        d["plugins"].pop(PLUGIN_KEY, None)
+    made = _MADE.pop(p, None)
+    if made is not None and not d["plugins"]:
+        os.remove(p)
+        for folder in made:
+            os.rmdir(folder)
+        return
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(d, f)
+
+
+PLUGIN_KEY = "windstorm-pit-board@thewindstorm"
 
 
 # P197: the name Claude Code's program has on this system: claude.exe on Windows (a file named claude with no extension

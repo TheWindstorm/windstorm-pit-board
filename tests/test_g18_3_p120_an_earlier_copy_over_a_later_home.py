@@ -23,6 +23,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH, SH_WRAPPER_ONLY, claude_code_shell, with_python
 from pitboard import cli, leave as L
 
@@ -131,6 +132,7 @@ def later_home(root, monkeypatch):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
@@ -143,6 +145,7 @@ def later_home(root, monkeypatch):
         code = cli.main(list(argv), stdout=out, stderr=err)
         assert code == 0, (argv, out.getvalue(), err.getvalue())
     pitboard("setup", "--minimal", "--apply")
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
     pitboard("status", "--lane", "api", stdin="{}")
     pitboard("page")
@@ -371,6 +374,7 @@ def windows_home(root, monkeypatch):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     for k, v in (("HOME", str(home)), ("USERPROFILE", str(home)), ("PITBOARD_MACHINE", "studio-1"),
                  ("PATH", NO_CLAUDE_PATH)):
         monkeypatch.setenv(k, v)
@@ -387,6 +391,7 @@ def windows_home(root, monkeypatch):
         as_windows(m)
         m.setattr(S, "CMD_RUNS", True)                      # P217: as on Windows itself, the .cmd beside the wrapper
         pitboard("setup", "--minimal", "--apply")
+        taken_off_by_claude_code(home / ".claude")    # P63 (c): then Claude Code's own uninstall took the plugin off
         pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
         pitboard("page")
     pb = home / ".pitboard"

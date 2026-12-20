@@ -13,7 +13,7 @@ import sys
 import pytest
 
 import winform
-from claude_list import CLAUDE
+from claude_list import CLAUDE, listed_for_the_account
 from conftest import NO_CLAUDE_PATH, native, make_link
 from scratch import scratch_env
 from pitboard import cli, leave as L
@@ -42,6 +42,7 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setattr(L, "_FOUND", {})
+    listed_for_the_account(h / ".claude")             # P63 (c): Pit Board installed, as on the README's road
     o, e = io.StringIO(), io.StringIO()
     assert cli.main(["setup", "--minimal", "--apply"], stdout=o, stderr=e) == 0, e.getvalue()
     (h / ".pitboard" / "lanes").mkdir(exist_ok=True)

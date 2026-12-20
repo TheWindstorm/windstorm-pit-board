@@ -447,6 +447,31 @@ reads_as = leave.reads_as                # P99: how a shell takes a statusLine.c
 OWN_KEPT = "the backup made beside this file"            # the plan's words; --apply puts the backup's own path here
 
 
+INSTALL_LINES = ("claude plugin marketplace add TheWindstorm/windstorm-pit-stop",    # P63: the README's two lines
+                 "claude plugin install windstorm-pit-board@thewindstorm")
+
+
+def commands_run(home):
+    """P63 (c): setup's last act, the check the commands themselves make: the version the home's launcher copy, which
+    the status line setting calls, picks. Three answers: ("found", ""), ("none", ""), or ("unread", what could not be
+    read), as that copy itself would read them."""
+    root, _ = launch.choose(home=home, own_root=home)
+    if root is not None:
+        return "found", ""
+    unread = "; ".join(dict.fromkeys(f"{leave._short(p)} ({why})" for p, why in launch.UNREAD))
+    return ("unread", unread) if unread else ("none", "")
+
+
+def not_running_text(state, unread):
+    """P63 (c): after the steps were applied, why setup does not say Done, and the step; its last line is the same."""
+    if state == "unread":
+        return ("Setup made its changes, but whether Pit Board's commands will run could not be read:\n"
+                f"  {unread}\nPut that right first.\nThen run setup again.")
+    return ("Setup made its changes, but Pit Board's commands will not run yet:\nClaude Code has no installed copy of "
+            "Pit Board.\n" + "".join(f"  {ln}\n" for ln in INSTALL_LINES) + "Then run setup again.")     # short lines:
+    # none is cut at the command line's width
+
+
 def read_back(settings_path, wpath):
     """P99 (b): the status line setting read again from the file, the way it will be read: True when a shell takes it
     as the wrapper's path, False when it does not, None when the file or the setting could not be read."""

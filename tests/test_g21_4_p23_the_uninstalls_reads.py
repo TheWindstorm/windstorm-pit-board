@@ -28,6 +28,7 @@ import shutil
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
 from pitboard import cli, folder as F, leave as L
 from told import step_line
@@ -78,6 +79,7 @@ class Tty(io.StringIO):
 def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)
@@ -221,6 +223,7 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
     faults = []
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     pbh, lp = home / ".pitboard", home / ".claude" / "plugins" / "installed_plugins.json"
     assert json.loads(lp.read_text())["plugins"][KEY][0]["projectPath"] == str(a)
     n = len(calls(home))
@@ -489,6 +492,7 @@ def test_G21_4_P23_a_folders_status_line_setting_that_could_not_be_read_is_never
     faults = []
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     ls, wrapper = ls_of(a), str(home / ".pitboard" / "statusline.sh")
     as_set_up, n = ls.read_text(), len(calls(home))
     d = json.loads(as_set_up)

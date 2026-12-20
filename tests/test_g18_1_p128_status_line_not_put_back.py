@@ -17,7 +17,7 @@ import sys
 import pytest
 
 from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link
-from claude_list import found_only
+from claude_list import found_only, listed_for_the_account
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -48,6 +48,7 @@ def world(root, monkeypatch, record="gone", own=True):
     (home / ".claude" / "settings.json").write_text(MINE_TEXT if own else json.dumps({"model": "kept"}) + "\n")
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(root / "nowhere"), "version": "0"}]}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", found_only(root) + os.pathsep + NO_CLAUDE_PATH)       # P56: a claude to be found; the
@@ -653,6 +654,7 @@ def two_homes(root, monkeypatch, how):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     acct = home / ".claude" / "settings.json"
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", found_only(root) + os.pathsep + NO_CLAUDE_PATH)
 

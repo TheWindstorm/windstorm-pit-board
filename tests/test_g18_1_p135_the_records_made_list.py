@@ -12,6 +12,7 @@ import os
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
 
@@ -31,6 +32,7 @@ def test_G18_1_P135_the_records_made_list_holds_only_what_setup_made_in_pit_boar
     settings.write_text(json.dumps(MINE, indent=4) + "\n")
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(tmp_path / "nowhere"), "version": "0"}]}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)

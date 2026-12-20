@@ -13,7 +13,7 @@ import pytest
 import modes
 from capped import again_while_cut
 from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
-from claude_list import LIST
+from claude_list import LIST, listed_for_the_account
 from pitboard import __version__, cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +29,7 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)                 # P41: the fixture's own folder, not the runner's umask
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     old = os.umask(0)                                 # P116: put back what was found, not 0
     os.umask(old | 0o022)                             # what the launcher does first (P41): these tests skip it
     yield home, pb
@@ -242,6 +243,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")                     # P63 (c): Pit Board installed, as on the README's road
     env = {"HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PITBOARD_MACHINE": "studio-1"}
     launcher = os.path.join(root, "bin", "pitboard")
 
@@ -327,6 +329,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
     claude = home / ".claude"
     claude.mkdir(parents=True)
     (claude / "mine.txt").write_text("mine")
+    listed_for_the_account(claude)                               # P63 (c): Pit Board installed, as on the README's road
     os.chmod(claude / "mine.txt", 0o666)
     os.chmod(claude, 0o777)                                      # any account can write it...
     os.chmod(home, 0o755)

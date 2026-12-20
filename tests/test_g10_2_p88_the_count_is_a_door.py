@@ -24,6 +24,7 @@ from urllib.request import url2pathname
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import IS_ROOT, make_link
 
 from pitboard import cli, lane, leave, page as page_module
@@ -611,6 +612,7 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
             faults.append(f"outside tmux with {env}: {said}")
 
     # through the command: the plan holds the item, and nothing is made for it, with --apply too
+    listed_for_the_account(os.path.join(os.environ["HOME"], ".claude"))   # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.delenv("TMUX", raising=False)
     monkeypatch.setenv("TMUX_PANE", "%7")
     monkeypatch.setattr(cli, "_tmux", tmux_of("3.4", "bpaste,title"))

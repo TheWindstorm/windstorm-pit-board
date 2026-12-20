@@ -23,7 +23,7 @@ import time
 import pytest
 
 from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python
-from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
+from claude_list import LIST, listed_for_the_account, taken_off_by_claude_code   # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -196,6 +196,7 @@ def no_terminal(argv, cwd=None, stdin_terminal=False):
 def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal_goes_on_only_on_a_key(world):
     home, tmp = world
     faults = []
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     start = tree(home)
 
     # ---- (a) setup at the person's own terminal: each way of not going on changes nothing; Enter alone goes on
@@ -224,10 +225,11 @@ def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal
         elif tree(home) != start or NOT_GONE_ON not in shown:
             faults.append(f"setup --apply at a terminal, {what}: it changed something, or does not say that "
                           f"nothing changed: {shown[-4:]}")
-    set_up = tree(home)
 
     # ---- (b) nothing to change: no block, no question, at a terminal too
     before, shown, code, asked = at_terminal(["setup", "--minimal", "--apply"], b"\n")
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
+    set_up = tree(home)
     if asked or code != 0 or "Nothing to change." not in shown or any(NUMBERED.match(ln) for ln in shown):
         faults.append(f"setup --apply with nothing to change: it asks, or prints a block: exit {code}, {shown[-6:]}")
 
@@ -260,7 +262,9 @@ def test_G18_1_P28_apply_prints_what_the_person_must_hear_and_at_a_real_terminal
     # ---- (d) no terminal: no wait, no hang, the change is made, and the block is the last thing printed
     for stdin_terminal in (False, True):
         how = "stdin a terminal, stdout a pipe" if stdin_terminal else "no terminal"
+        listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
         out, code, hung = no_terminal(["setup", "--minimal", "--apply"], stdin_terminal=stdin_terminal)
+        taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
         at, body, fault = block_in(out, PASTE)
         if hung or code != 0 or setting(home) in (None, "echo mine"):
             faults.append(f"setup --apply, {how}: it waited, or did not make the change: exit {code}, {out[-4:]}")
@@ -304,6 +308,7 @@ def test_G18_1_P28_the_json_answer_carries_the_lines_and_never_waits(world):
     """`--json` is read by a program: no question even at a terminal, and the lines stand in data.tell as well as at
     the end of the message."""
     home, tmp = world
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     for argv in (["setup", "--minimal", "--apply", "--json"], ["uninstall", "--apply", "--json"]):
         code, out = run(*argv, stdin=Tty(""), stdout=Tty())
         d = json.loads(out[0])
@@ -321,6 +326,7 @@ def test_G18_1_P28_with_the_delete_flag_the_block_stands_before_the_count_and_th
     """`uninstall --apply --delete-asks-and-log` already goes on only when the person types the count of their asks
     at their own terminal. The block is shown above that question, and no second key is asked for."""
     home, tmp = world
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     lanes = home / ".pitboard" / "lanes"
     lanes.mkdir(exist_ok=True)

@@ -16,6 +16,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave, setup as S
 
@@ -25,6 +26,7 @@ def windows(tmp_path, monkeypatch):
     home, pb = tmp_path / "home", tmp_path / "home" / ".pitboard"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     for p in (home, home / ".claude"):
         os.chmod(p, 0o777)                                # as Windows' Python reads every folder
     os.chmod(home / ".claude" / "settings.json", 0o666)  # and every file

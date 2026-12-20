@@ -15,6 +15,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave, setup as S
 
@@ -60,8 +61,10 @@ def run(*argv):
 
 
 def test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_from_home(windows):
+    listed_for_the_account(windows / ".claude")       # P63 (c): Pit Board installed, as on the README's road
     rc, said = run("setup", "--minimal", "--apply")
     assert rc == 0, said
+    taken_off_by_claude_code(windows / ".claude")     # P63 (c): then Claude Code's own uninstall took the plugin off
     rc, said = run("uninstall")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]
@@ -77,8 +80,10 @@ def test_G18_3_P189_a_name_inside_one_of_pit_boards_folders_is_said_in_the_one_f
     """Read 2026-12-13 in the code, beside GitHub's Windows runners' P121 test: the kept line names its folder
     ~\\...\\state and the person's entry in it as state/persons-own. The names the home's read gives keep "/" (other code compares them); the
     separator is turned where the line is said."""
+    listed_for_the_account(windows / ".claude")       # P63 (c): Pit Board installed, as on the README's road
     rc, said = run("setup", "--minimal", "--apply")
     assert rc == 0, said
+    taken_off_by_claude_code(windows / ".claude")     # P63 (c): then Claude Code's own uninstall took the plugin off
     pb = windows / "pb015-home"
     (pb / "state").mkdir(exist_ok=True)
     (pb / "state" / "persons-own").write_text("mine\n")

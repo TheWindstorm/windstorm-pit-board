@@ -161,7 +161,6 @@ What is left is Pit Board's home: the folder `~/.pitboard`, or the folder `PITBO
 Each line is something this version does today, and when that is wrong. The fix is due in the version named.
 
 - Uninstall on an account where Claude Code is gone takes Pit Board's own files off by its record; Claude Code's plugin entry and cache stay, and the line names what to do the day Claude Code comes back. Seen on Linux, not yet on a Mac (no version named yet).
-- Setup run from a clone, with the plugin not installed, ends with "Done", and the commands then do not run. Install the plugin first (0.1.7, P63).
 - The status line and each hook start more slowly than in 0.1.4: measured once on one Linux machine, the status line started about 17% and the session hook about 23% slower, as the code compiled at each start grew (planned, no release named yet).
 - On one shared machine where a team keeps another list for you, lanes were seen sending your steps to that list over a shared board and recording no ask (no version named yet).
 - Pit Board reads Claude Code's default config folder, `~/.claude`. Where `CLAUDE_CONFIG_DIR` names another one, setup, for the whole account and for one folder, refuses with nothing changed, and uninstall leaves the plugin's entry in Claude Code's list, with the line to run yourself (no version named yet).

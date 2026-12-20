@@ -8,6 +8,7 @@ import os
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import IS_ROOT
 
 from pitboard import cli
@@ -19,6 +20,7 @@ SAID = "could not be read"
 def made(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_TZ", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):

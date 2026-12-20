@@ -17,6 +17,7 @@ import subprocess
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import STAND_IN, ls_of, rec_of, run
@@ -39,6 +40,7 @@ def made(tmp_path, monkeypatch, name, pb="other-pb", folder=False, at_uninstall=
     top = tmp_path / name
     home = top / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     (top / "bin").mkdir()
     stand_in_claude(top / "bin", STAND_IN)
     path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"

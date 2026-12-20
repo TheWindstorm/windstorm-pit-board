@@ -18,6 +18,7 @@ import subprocess
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, with_python
 from pitboard import cli, leave as L
 from told import step_line
@@ -45,7 +46,9 @@ def world(root, monkeypatch):
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     out, err = io.StringIO(), io.StringIO()
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     pb = home / ".pitboard"
     (pb / "lanes").mkdir(exist_ok=True)
     (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "asked", "uid": "u1"}) + "\n")

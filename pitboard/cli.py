@@ -1414,9 +1414,23 @@ def cmd_setup(args):
                              + (f"{leave._again_said([store.home()])} uninstall shows how to take them back."
                                 if os.name == "nt" else              # P200 (P184): the home's own copy, in words
                                 "`pitboard uninstall` shows how to take them back.")])
+        _commands_run(setup_mod, setup_mod.describe(items, applied).rsplit("\n", 1)[0])    # P63 (c): the last act
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
+
+
+def _commands_run(setup_mod, said):
+    """P63 (c): setup's last act is the check the commands themselves make; "Done" and exit 0 only where it passes.
+    The steps above were applied either way, as in P99 (b)."""
+    state, unread = setup_mod.commands_run(store.home())
+    if state == "found":
+        return
+    why = (f"whether its commands will run could not be read ({unread}). Put that right, then run setup again."
+           if state == "unread" else "its commands will not run yet: Claude Code has no installed copy of Pit Board. "
+           "Install it with the two lines above, then run setup again.")
+    raise Fail(6, said + "\nThe steps above were applied.\n" + setup_mod.not_running_text(state, unread),
+               tell=[f"Pit Board's setup applied its steps, but {why}"])
 
 
 def _own_eyes(args, shown, tell):
@@ -1457,6 +1471,7 @@ def _setup_folder(args):
                 tell = []
             _make_home(setup_mod)
             lines = folder_mod.apply(args.folder, plugin=plugin)
+            _commands_run(setup_mod, "\n".join(lines))         # P63 (c): for one folder too
         else:
             lines = folder_mod.plan(args.folder, plugin=plugin) + ["Nothing changed. Run again with --apply to do it."]
     except folder_mod.Refused as e:

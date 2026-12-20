@@ -20,6 +20,7 @@ import os
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import IS_ROOT, NO_CLAUDE_PATH
 from pitboard import cli
 
@@ -31,6 +32,7 @@ SHUT = []                                       # (path, the mode it had): every
 def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
     (h / ".claude").mkdir(parents=True)
+    listed_for_the_account(h / ".claude")             # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)

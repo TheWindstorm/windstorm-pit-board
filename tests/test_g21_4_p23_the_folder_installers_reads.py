@@ -21,7 +21,7 @@ import os
 import pytest
 
 from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, make_link
-from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
+from claude_list import LIST, listed_for_the_account   # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -57,6 +57,7 @@ if sys.argv[2] == "install" and how.startswith("shut"):      # the file cannot b
 def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)

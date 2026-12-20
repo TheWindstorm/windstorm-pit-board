@@ -19,6 +19,7 @@ import time
 import pytest
 
 from capped import again_while_cut
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH
 from pitboard import __version__, cli, lane as L, leave, setup as S, winline as W
 
@@ -45,6 +46,7 @@ def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
@@ -72,6 +74,7 @@ def test_G10_5_P191_setup_on_windows_writes_the_python_wrapper_and_the_one_line_
         assert "Nothing changed" in out and not pb.exists()
         rc, out, err = run("setup", "--minimal", "--apply")
         assert rc == 0, err
+        taken_off_by_claude_code(home / ".claude")    # P63 (c): then Claude Code's own uninstall took the plugin off
         w = pb / "statusline.py"
         assert w.exists() and not (pb / "statusline.sh").exists()
         if S.CMD_RUNS:                                         # P217: where cmd.exe runs, the .cmd beside it

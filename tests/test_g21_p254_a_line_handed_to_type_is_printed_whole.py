@@ -18,6 +18,7 @@ import sys
 import pytest
 
 import winform as W
+from claude_list import listed_for_the_account
 from pitboard import cli, contract, leave as L, setup
 from test_g21_p200_every_line_handed_to_type_is_one_form import _home, _nt
 
@@ -28,6 +29,7 @@ LONG = "pb-" + "h" * 90                         # a home whose own path alone is
 def long_home(tmp_path, monkeypatch):
     user, home = tmp_path / "user", _home(tmp_path / LONG)
     (user / ".claude").mkdir(parents=True)
+    listed_for_the_account(user / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(user))
     monkeypatch.setenv("USERPROFILE", str(user))
     monkeypatch.setenv("PITBOARD_HOME", str(home))

@@ -22,6 +22,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import IS_ROOT, NO_CLAUDE_PATH, NOT_ON_WINDOWS_SH
 from pitboard import cli, leave as L
 import winform as W
@@ -93,9 +94,11 @@ def _two_homes(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     for pb, u in ((default, user), (a, user_a)):
         (u / ".claude").mkdir(parents=True)
+        listed_for_the_account(u / ".claude")         # P63 (c): Pit Board installed, as on the README's road
         _as(monkeypatch, u, pb)
         err = io.StringIO()
         assert cli.main(["setup", "--minimal", "--apply"], stdout=io.StringIO(), stderr=err) == 0, err.getvalue()
+        taken_off_by_claude_code(u / ".claude")       # P63 (c): then Claude Code's own uninstall took the plugin off
         assert (pb / "pitboard" / "launch.py").is_file()
     _as(monkeypatch, user, default)
     for n in (1, 2):

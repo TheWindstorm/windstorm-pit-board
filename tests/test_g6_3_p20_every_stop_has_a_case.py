@@ -89,6 +89,7 @@ CASES = {
     "cli.py _own_eyes raise Fail 1": "none: the person's own no at their terminal; nothing changed",
     "cli.py _setup_folder raise Fail 1": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
     "cli.py _setup_folder raise Fail 2": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
+    "cli.py _commands_run raise Fail 1": S + "a_setup_whose_commands_will_not_run_ends_with_one_block",
     "cli.py cmd_show raise Fail 1": ARGS,
     "cli.py cmd_page Out(code) 1": FP + "a_page_that_cannot_be_written_over_what_is_not_pit_boards_ends_with_one_block",
     "cli.py cmd_page Out(code) 2": "agent: the same asks read in this terminal, pitboard list --all-lanes",

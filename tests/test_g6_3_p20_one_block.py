@@ -17,6 +17,7 @@ import pytest
 from conftest import IS_ROOT, unreadable
 
 import modes
+from claude_list import listed_for_the_account
 from pitboard import cli, leave, setup as S, store
 from test_g18_1_p65_setup_stops import (CASES, permission_goes_at_the_write, run, tmp_is_a_folder,  # noqa: F401
                                         world)
@@ -69,6 +70,7 @@ def mended(home, pb):
 
 def settled(home, pb, argv=("setup", "--minimal", "--apply")):
     """The step's last words, taken as printed: setup once more ends 0."""
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     code, out, err = run(*argv)
     return [] if code == 0 else [f"setup once more after the step: exit {code}\n{out}{err}"]
 
@@ -109,6 +111,7 @@ def test_G6_3_P20_a_status_line_that_is_not_an_object_ends_with_one_block(armed)
 
 def test_G6_3_P20_a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block(armed):
     home, pb = armed
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     own = pb / "pitboard" / "leave.py"
     give_back = unreadable(own)
@@ -171,6 +174,7 @@ def test_G6_3_P20_a_home_that_cannot_be_made_ends_with_one_block(armed, monkeypa
 
 def test_G6_3_P20_a_record_setup_cannot_read_ends_with_one_block(armed):
     home, pb = armed
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     rec = pb / leave.SETUP_RECORD
     rec.write_text("{ not json")
@@ -200,6 +204,14 @@ def test_G6_3_P20_a_setting_not_read_back_ends_with_one_block(armed, monkeypatch
     code, out, more = run("uninstall", "--apply")             # the step: the way back it names, taken
     faults += [] if code == 0 and not pb.exists() else [f"uninstall after the stop: exit {code}\n{out}{more}"]
     assert not faults, "\n".join(faults) + "\n" + err
+
+
+def test_G6_3_P20_a_setup_whose_commands_will_not_run_ends_with_one_block(armed):
+    home, pb = armed                                          # P63 (c): no installed copy of Pit Board in this home
+    code, out, err = run("setup", "--minimal", "--apply")
+    faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err, first="1. config file: ")   # what it applied
+    faults += [f"the install line is not printed: {ln}" for ln in S.INSTALL_LINES if f"\n  {ln}\n" not in err]
+    assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err    # the step: installed, setup once more
 
 
 def test_G6_3_P20_a_read_for_the_plan_that_fails_ends_with_one_block(armed, monkeypatch):

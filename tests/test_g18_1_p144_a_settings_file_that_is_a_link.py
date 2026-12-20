@@ -28,7 +28,7 @@ import sys
 
 import pytest
 
-from claude_list import LIST
+from claude_list import LIST, listed_for_the_account
 from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, stand_in_claude, with_python, make_link
 from pitboard import cli
 from pitboard import folder as F
@@ -48,6 +48,7 @@ def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude" / "plugins").mkdir(parents=True)
     (home / "dots").mkdir()
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)
