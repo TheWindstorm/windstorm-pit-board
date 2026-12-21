@@ -4,6 +4,7 @@ Exit codes (G6.3): 0 ok, 1 unexpected error, 2 bad usage, 3 lane unknown, 4 ask 
 5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed,
 10 Python older than the floor, 11 uninstall incomplete, 12 Pit Board's own code in its home is damaged,
 13 uninstall stopped part way, 14 the lane's log could not be read or written. One meaning each (P129).
+Held, so that nothing else takes them: 15 and 16, for `pitboard check` in 0.1.8 (RED; could not read).
 Standard library only.
 """
 import argparse

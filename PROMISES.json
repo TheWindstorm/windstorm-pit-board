@@ -4301,6 +4301,19 @@
    "test": "test_G7_2_P338_an_answer_recorded_outside_is_told_once_at_the_lanes_next_prompt_or_start",
    "proven": "",
    "issue": 496
+  },
+  {
+   "id": "P339",
+   "codon": "G6.8",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Seen 2026-12-20 on Linux, in the release gate's own run of a test under a long temp folder: `pitboard add`'s line naming the lane's log was cut at 100 columns partway through the file's name. Read in the code the same night: every message the CLI prints passes through one function that cuts any line over 100 columns, and the stop lines that can put a path, a name or an ask's title there were counted; with a lane key of 64 characters, `pitboard add`'s line and the step it hands are cut at 100 columns, on the release head of 0.1.6 too. Kind: LOSES.",
+   "promise": "Every line that stops a command, or that the person or the agent must act on, is printed whole: wrapped by whole words, never cut at the width with the mark; a path or a name longer than the width is printed whole and the terminal wraps it. P153 holds the lines of a plan and P157 the commands a person types; this row holds every other such line. A view (the board, the list) may still cut a line with the mark. A test runs each such line under a home folder and a lane key at their longest, reads every character of each path and each listed name, and is seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 497
   }
  ],
  "declined": [

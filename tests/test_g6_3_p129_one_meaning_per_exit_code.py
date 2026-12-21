@@ -54,8 +54,8 @@ def test_G6_3_P129_the_code_that_ends_with_a_code_names_it_with_the_plans_number
     assert launch.STOPPED_PART_WAY == 13 and cli.LOG_UNWRITTEN == 14
     assert re.search(r"^DAMAGED = 12$", _read("bin", "pitboard"), re.M), "bin/pitboard's damaged code is not 12"
     assert launch.floor_refusal.__code__.co_consts.count(10) >= 1        # G21.15's code, made in one place
-    # a literal 9, or 11 to 14, where a run ends would be a second meaning, or a number the plan does not hold
-    ends = re.compile(r"(?:\breturn\s+|\bexit\(\s*|^\s*exit\s+|\bFail\(\s*)(9|1[1-4])\b")
+    # a literal 9, or 11 to 16, where a run ends would be a second meaning, or a number the plan does not hold
+    ends = re.compile(r"(?:\breturn\s+|\bexit\(\s*|^\s*exit\s+|\bFail\(\s*)(9|1[1-6])\b")  # 15, 16: held
     faults = []
     for rel in [("bin", "pitboard")] + [("pitboard", n) for n in sorted(os.listdir(os.path.join(ROOT, "pitboard")))
                                          if n.endswith(".py")]:
@@ -63,3 +63,15 @@ def test_G6_3_P129_the_code_that_ends_with_a_code_names_it_with_the_plans_number
             if ends.search(ln.split("#", 1)[0]):
                 faults.append(f"{'/'.join(rel)}:{i}: {ln.strip()}")
     assert not faults, "\n".join(faults)
+
+
+def test_G6_3_P129_15_and_16_are_held_for_check_in_0_1_8():
+    """The ruling of 2026-12-21: `pitboard check` (0.1.8) ends 15 RED and 16 could not read. Both are held now, in the
+    plan and in cli.py's list, so that no cure of 0.1.7 gives either one another meaning (the line above reads every
+    place a run ends)."""
+    held = "15 RED and 16 could not read, for `pitboard check` in 0.1.8"
+    plan = next(ln for ln in _read("DNA-STRAND-MASTER-PLAN.md").splitlines() if ln.startswith("**G6.3 Exit codes.**"))
+    assert "Held, so that nothing else takes them: " + held in plan, plan
+    assert "Held, so that nothing else takes them: 15 and 16, for `pitboard check` in 0.1.8 (RED; could not read)" \
+        in " ".join(cli.__doc__.split()), cli.__doc__
+    assert 15 not in dict(plan_codes()) and 16 not in dict(docstring_codes())
