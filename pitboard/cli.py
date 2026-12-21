@@ -118,6 +118,33 @@ def _wrapped(text, width=WIDTH):
     return "\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
 
 
+def by_words(text, width=WIDTH):
+    """P339: a line that stops a command, or that the person or the agent must act on, is printed whole. A line over
+    `width` is wrapped by whole words at its spaces, its indent kept on each line it becomes. A path (a word with a
+    slash or a backslash in it) never leaves the line it follows, so "record: <path>" stays one line, and nor does a
+    word no line could hold: each stays whole, and the terminal wraps it.
+    A line handed to type (leave.KEPT, P254) is never wrapped. Nothing is cut: cutting with the mark is a view's (fit,
+    render.cut)."""
+    kept = getattr(sys.modules.get(__package__ + ".leave"), "KEPT", ())
+    out = []
+    for ln in text.split("\n"):
+        if len(ln) <= width or ln.strip() in kept:
+            out.append(ln)
+            continue
+        pad = ln[: len(ln) - len(ln.lstrip(" "))]
+        words = ln[len(pad):].split(" ")
+        line = pad + words[0]
+        for w in words[1:]:
+            if (len(line) + 1 + len(w) <= width or len(pad) + len(w) > width or "/" in w or "\\" in w
+                    or not line.strip()):
+                line += " " + w                        # it fits; or a path, or too long for any line: with its label
+            else:
+                out.append(line)
+                line = pad + w
+        out.append(line)
+    return "\n".join(out)
+
+
 def _pipe_changed(why):
     lv = leave_mod()
     return (_wrapped(f"pitboard: the pipe changed your words: set $OutputEncoding first ({why}), so nothing was "
@@ -847,10 +874,10 @@ def _unsaid_lines(ctx, a):
                 f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):']
         options.append(f'--stops "{STOPS_PLACE}"')
     if options:
-        out.append(line + " ".join(options))
+        out.append(leave_mod().kept(line + " ".join(options)))            # P157: a step to type is never cut
     if a.get("severity") == "can-wait" and level in ("all", "one"):
         out += [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
-                "If nothing is stopped yet:", line + "--stops-nothing"]
+                "If nothing is stopped yet:", leave_mod().kept(line + "--stops-nothing")]
     return out
 
 
@@ -2022,9 +2049,10 @@ def _open_lines(home):
     """P41: said again while it stays open: a folder on the way (with its command), Pit Board's own entries.
     P113: the own entries are counted by what was read: "other accounts" only where another account can write."""
     from . import setup as setup_mod
+    lv = leave_mod()
     try:
         lines = [ln for w, m, why, fix in setup_mod.way_open(home, setup_mod.claude_settings_path())
-                 for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([f"  to close it: {fix}"] if fix else [])]
+                 for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([lv.kept(f"  to close it: {fix}")] if fix else [])]
         really, rest, unread = setup_mod.own_read(home)
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
@@ -2035,7 +2063,7 @@ def _open_lines(home):
         own += [f"{setup_mod.OWN_MODE}: {len(rest)}",
                 f"  who else is in their group could not be read: {len(unread)}" if unread else
                 "  read from their group's members and the folders above: only you and root can write them"]
-    return lines + own + ([f"  to close them: {copy}{STEP}"] if own else [])
+    return lines + own + ([lv.kept(f"  to close them: {copy}{STEP}")] if own else [])
 
 
 RUNS_CAP = 2        # P252: seconds the child below may take, then the third answer; under stablecopy.CHECK_SECONDS
@@ -2215,6 +2243,7 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
 # in such a line is shown as a mark. Not here: `export` (data, as stored), `status` (no text of an ask), and `setup`,
 # `version` and `self-update`, whose lines hold paths and commands a person runs as printed. `board`, `show` and
 # `page` print whole (raw) and mark their own lines.
+WHOLE_COMMANDS = ("add", "update", "setup")      # P339, P153: every line they print is acted on: none is cut
 ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show", "lane",
                      "lanes")
 
@@ -2250,7 +2279,8 @@ def _emit(out, as_json, code, stdout, stderr):
         return
     if not out.message:
         return
-    text = (out.message if getattr(out, "raw", False) else fit(out.message)) + block
+    text = (out.message if getattr(out, "raw", False)
+            else by_words(out.message) if getattr(out, "whole", False) else fit(out.message)) + block
     text = leave.ps_beside(text, store.home())                     # P298: PowerShell's line in place of `pitboard`
     if not getattr(out, "nonl", False) and not text.endswith("\n"):
         text += "\n"
@@ -2345,8 +2375,10 @@ def main(argv=None, stdout=None, stderr=None):
     except Fail as e:
         out, code = Out(str(e)), e.code
         out.tell = e.tell                                  # P20
+        out.whole = True                                   # P339: a stop is printed whole, by words
     except store.Unread as e:                              # P66: said in the command's own line, by what and where
         out, code = Out(f"pitboard: {e}"), 1
+        out.whole = True                                   # P339: its path is never cut
         if e.what == "lane's log":                         # P126: one code for one fault; nothing was written yet
             code, out = LOG_UNWRITTEN, _whole(f"pitboard: {e}")             # the file is never cut
             if argv[:1] and argv[0] in WRITES:
@@ -2361,6 +2393,9 @@ def main(argv=None, stdout=None, stderr=None):
             code = LOG_UNWRITTEN
         else:
             out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
+            out.whole = True                               # P339: the file it was about is never cut
+    if argv[:1] and argv[0] in WHOLE_COMMANDS:
+        out.whole = True                                   # P339, P153: what they say is acted on, never a view
     if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):
         out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words,
                                                        # and the paths setup names of the person's (it prints no colour)

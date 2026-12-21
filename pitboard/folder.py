@@ -410,7 +410,7 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
         else:                                                # P109: what that install leaves outside the folder
             gi = leave._short(leave.git_ignore())
             exe = leave.claude_path()                        # P56: the claude it runs, named
-            lines += [f"   {leave._shell(exe)} plugin install --scope local" if exe else
+            lines += [leave.kept(f"   {leave._shell(exe)} plugin install --scope local") if exe else   # P157
                       f"   claude plugin install --scope local: {leave.NO_CLAUDE}, so --apply stops at this step",
                       f"   Claude Code's own install for one folder makes {gi}, or adds a line to it,",
                       "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",

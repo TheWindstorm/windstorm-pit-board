@@ -115,7 +115,9 @@ def test_G3_4_P103_a_lane_map_that_cannot_be_read_is_never_taken_for_an_empty_on
     code, out, err = run("add", "--title", "Ship it?", "--suggested", "yes")
     same("add with no lane given")
     # it names `pitboard lanes`, so on Windows PowerShell's lines follow, whole (P254): test_G7_7_P298_on_windows_a_refusals_way_on_carries_it
-    if code != 3 or SAID not in err or "--lane" not in err or max(len(ln) for ln in before_windows_lines(err).splitlines()) > 100:
+    # P339: a stop is printed whole: the map's path in full, no line cut with the mark (a path may run past 100)
+    if code != 3 or SAID not in err or "--lane" not in err or str(path) not in err \
+            or any(ln.endswith("…") for ln in before_windows_lines(err).splitlines()):
         faults.append(f"add with no lane given: exit {code}, {err!r}")
     code, out, err = run("add", "--lane", keys[SIDS[0]], "--title", "Ship it?", "--suggested", "yes")
     same("add with its lane given")

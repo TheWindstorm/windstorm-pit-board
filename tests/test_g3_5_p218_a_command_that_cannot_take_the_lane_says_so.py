@@ -160,7 +160,8 @@ def test_G3_5_P218_a_command_that_cannot_take_the_lane_says_nothing_was_recorded
 
 
 def test_G3_5_P218_a_long_list_of_ids_keeps_the_verdict_where_the_line_is_cut(world):
-    """A line over the width is cut at its end (G6.8): the verdict stands first, so the cut takes IDs, never it."""
+    """The verdict stands first. Since P339 a stop is never cut: the line is wrapped by whole words, so every ID is
+    there, and the verdict still leads (before P339 the cut at the width took IDs, never the verdict)."""
     ids = [f"A{n}" for n in range(1, 41)]
     holder = Holder(world, os.path.join(str(world["tmp"]), "never"))
     try:
@@ -168,11 +169,13 @@ def test_G3_5_P218_a_long_list_of_ids_keeps_the_verdict_where_the_line_is_cut(wo
     finally:
         holder.end()
     lines = r.stderr.split("\n")
-    assert r.returncode == 7 and len(lines) == 4 and lines[3] == "", r
-    assert lines[0] == f"pitboard: lane busy: {world['key']}" and lines[2] == AGAIN, lines
+    assert r.returncode == 7 and len(lines) > 4 and lines[-1] == "", r
+    assert lines[0] == f"pitboard: lane busy: {world['key']}" and lines[-2] == AGAIN, lines
     full = "NOT recorded: your answers to " + ", ".join(ids) + "."
-    assert len(full) > 100 and lines[1] != full, "the list of IDs is not long enough to be cut: the case reads nothing"
-    assert lines[1].startswith("NOT recorded: your answers to A1, A2, A3") and len(lines[1]) <= 100, lines[1]
+    assert len(full) > 100, "the list of IDs is not longer than the width: the case reads nothing"
+    verdict = lines[1:-2]
+    assert verdict[0].startswith("NOT recorded: your answers to A1, A2, A3") and " ".join(verdict) == full, verdict
+    assert all(len(ln) <= 100 and not ln.endswith("…") for ln in verdict), verdict                      # P339
 
 
 def test_G3_5_P218_a_command_waits_once_more_before_it_stops(world):
