@@ -188,7 +188,6 @@ Each line is something this version does today, and when that is wrong. The fix 
 - If a lane's log cannot be opened, `pitboard add` and `pitboard ok` record nothing and end with `unexpected error`, and the board still shows the asks it last knew, without saying so. `pitboard version` says how many logs could not be read and `pitboard list --all-lanes` names the lane; its log is `lanes/LANE.jsonl` in Pit Board's home: make that file readable and writable for your account again, then run the command again (0.1.7, P126).
 - If a lane's log is cut short, by a crash or another program, the asks it lost are not named, and the next ask can get a number that was already given out. No command shows this today (0.1.7, P127).
 - If `pitboard/launch.py` in Pit Board's home is empty, `pitboard add` run from that home prints nothing and records nothing, yet ends as if it had worked: an ask that was recorded always prints its ID (0.1.7, P129).
-- If Pit Board's status line wrapper is empty or damaged, setup writes a new one without your own status line and does not say so. Your own line is still in the backup setup made, `~/.claude/settings.json.bak-DATE`, and `pitboard uninstall --apply` puts it back (0.1.7, P130).
 
 ## Report a problem
 

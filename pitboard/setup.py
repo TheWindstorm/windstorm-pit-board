@@ -554,6 +554,41 @@ def segment_read_lines(home):
     ]
 
 
+def original_from_record(home, settings_path, wpath):
+    """P130: the person's own status line command as setup's record holds the settings file before setup: (command,
+    True), (None, True) when there was none (no file, or no status line in it), (None, False) when the record does
+    not tell (no record, no entry for that file, a before that is not JSON, or one that names Pit Board's wrapper)."""
+    try:
+        rec = leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}
+    except leave.Unread:
+        return None, False
+    want = os.path.normcase(os.path.abspath(settings_path))
+    entry = next((e for e in rec.get("files") or [] if isinstance(e, dict) and isinstance(e.get("path"), str)
+                  and os.path.normcase(os.path.abspath(e["path"])) == want and "before" in e), None)
+    if entry is None:
+        return None, False
+    if entry["before"] is None:
+        return None, True
+    try:
+        before = json.loads(entry["before"])
+    except (TypeError, ValueError):
+        return None, False
+    sl = before.get("statusLine") if isinstance(before, dict) else None
+    if sl is None:
+        return None, True
+    cmd = sl.get("command") if isinstance(sl, dict) else None
+    if not isinstance(cmd, str) or leave.setting_kind(cmd, wpath) != "other":
+        return None, False
+    return (cmd, True) if cmd.strip() else (None, True)
+
+
+def not_shown_lines(settings_path):
+    """P130: where setup has neither the old wrapper's line for the person's command nor its record's, the plan and
+    the apply say so, and the one way back. Short lines: the CLI's width cut never hides them."""
+    return [f"your own status line, {leave.IF_ONE}, is not shown after this:",
+            f"put your command back as statusLine.command in {leave._short(settings_path)}, then run setup again"]
+
+
 def says_none(path):
     """P128: does our wrapper there record that the person had no status line of their own?"""
     try:
@@ -1086,9 +1121,14 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
     if kind in ("ours", "changed"):
         original = original_from_wrapper(wpath)       # already wrapped: keep the recorded original
         known = bool(original) or says_none(wpath)    # P128: a wrapper that does not tell is never read as "none"
+        if not known:                                 # P130: then setup's own record of the file before it
+            original, known = original_from_record(home, settings_path, wpath)
     else:
         original, known = (current if isinstance(current, str) and current.strip() else None), True
-    items.append(_file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755))
+    wrap = _file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755)
+    if not known and not wrap.action.startswith("keep"):     # P130: said before the write, never in silence
+        wrap.action += "\n" + "\n".join(not_shown_lines(settings_path))
+    items.append(wrap)
     if not setting:
         return items + [link_item(home)] + closing_items(home, settings_path)
     if sys.platform == "win32" and CMD_RUNS:                 # P217: the .cmd, or the one line that says why not
