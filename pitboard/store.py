@@ -509,20 +509,22 @@ def _state(key, asks, stats, size, cfg, now=None, carried=None):
     return st
 
 
-def remembered(key):
+def remembered(key, top):
     """P127: what the lane's state file last held: (the highest ask number given, the asks named as lost, the IDs of
-    the asks it held). Nothing when there is no state file, or one that cannot be read."""
+    the asks it held). Nothing when there is no state file, or one that cannot be read. `top` is the highest number
+    the log itself holds: a number given more than LOST_RANGE past it is a state file set by hand, and is not read
+    here, so every road (the next ID, the cache carried, the state made anew) reads the same figure."""
     old = read_json(state_path(key))
     if not isinstance(old, dict):
         return 0, [], []
     given = max([v for v in (old.get("max_given"), old.get("max_ask")) if isinstance(v, int) and v > 0] or [0])
+    given = given if given - top <= LOST_RANGE else 0
     lost = [x for x in old.get("lost") or [] if contract.ask_number(x)] if isinstance(old.get("lost"), list) else []
     held = ([a.get("ask") for a in old["asks"] if isinstance(a, dict) and contract.ask_number(a.get("ask"))]
             if isinstance(old.get("asks"), list) else [])
     return given, lost, held
 
 
-LOST_RANGE = 100000                       # a number past this over the log's own is a state file set by hand: not read
 
 
 def _memory(key, asks, stats, carried=None):
@@ -532,8 +534,7 @@ def _memory(key, asks, stats, carried=None):
     top = stats.get("max_ask", 0)
     if carried is not None:
         return max(carried[0], top), list(carried[1])
-    given, lost, held = remembered(key)
-    given = given if given - top <= LOST_RANGE else top
+    given, lost, held = remembered(key, top)
     have = {a.get("ask") for a in asks.values()}
     lacking = set(lost) | set(held) | {f"A{n}" for n in range(top + 1, given + 1)}
     return max(given, top), sorted(lacking - have, key=contract.ask_number)
@@ -639,6 +640,9 @@ def all_asks(key):
     return contract.fold(events)[0]
 
 
+LOST_RANGE = 100000                       # a number past this over the log's own is a state file set by hand: not read
+
+
 # ---------------------------------------------------------------- writing (G2.3 to G2.5, G2.11)
 
 def _write_lines(key, lines):
@@ -725,7 +729,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             stats = dict(cache["stats"], max_ask=cache["max_ask"], last_applied=cache["last_applied"],
                          lane_name=cache["lane_name"], doubled=cache["doubled"])
             view = View(asks, cache["max_ask"], doubled=cache["doubled"])
-            carried = (max(remembered(key)[0], cache["max_ask"]), cache.get("lost") or [])
+            carried = (max(remembered(key, cache["max_ask"])[0], cache["max_ask"]), cache.get("lost") or [])
             end = cache["log_bytes"]
         else:
             if pre is None:
@@ -735,7 +739,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             view = View(asks, stats.get("max_ask", 0), events=pre.events, full=True)
             carried = None
             end = pre.end
-        view.given = remembered(key)[0]       # P127: a number the state file knew as given is never given again
+        view.given = remembered(key, view.max_ask)[0]   # P127: a number the state file knew is never given again
         new = build(view)
         if isinstance(new, dict):
             new = [new]
