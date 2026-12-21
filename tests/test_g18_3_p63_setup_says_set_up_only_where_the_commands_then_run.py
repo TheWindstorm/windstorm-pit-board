@@ -97,3 +97,10 @@ def test_G18_3_P63_for_one_folder_too(home, tmp_path, listed):
         assert r.returncode == 0 and NOT_YET not in said, said
     else:
         assert r.returncode == 6 and in_order(said, APPLIED, NOT_YET, NO_COPY, AGAIN), said
+
+
+def test_G18_3_P63_the_install_lines_setup_prints_are_the_readmes_own():
+    """One text in every place: the two lines setup prints where the commands will not run are the README's two
+    install lines for every project, word for word, so the two can never drift apart."""
+    from pitboard import setup as S
+    assert list(S.INSTALL_LINES) == install_lines(), (S.INSTALL_LINES, install_lines())
