@@ -1,0 +1,214 @@
+"""P339 (G6.8), with P153 and P157 (G18.1): a line that stops a command, or that the person or the agent must act on,
+is printed whole; a view may still cut a line with the mark.
+
+Seen 2026-12-20 on Linux, in the release gate's own run of a test under a long temp folder: `pitboard add`'s line
+naming the lane's log was cut at 100 columns partway through the file's name. Read in the code the same night: every
+message the CLI prints passes through one function that cuts any line over 100 columns (cli.fit). With a lane key of
+64 characters, `pitboard add`'s line and the step it hands are cut at 100 columns, on the release head of 0.1.6 too.
+P153 (seen 2026-11-30 on a Mac runner, whose temp folder is long): the line of setup's plan for one folder that names
+the record file was cut. P157: a line that shows a command a person could type was cut where the home is long.
+
+The maintainer's rulings, 2026-12-21: every stop, need-you or step line is wrapped by whole words, never cut with the
+mark; a path or a name longer than the width is printed whole and the terminal wraps it. A command to type is printed
+whole and never wrapped (P254). A view (the board, the list) may still cut a line. The lines are read here under a
+home folder and a lane key at their longest, and every character of each path, name and command is looked for.
+"""
+import errno
+import io
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from pitboard import cli, contract, store
+
+KEY = "k" * 64                                  # the longest lane key there is (lane.key_of keeps 64)
+LONG = "pb-" + "h" * 90                         # a home whose own path alone is longer than the width
+TITLE = "Should the release wait for the long run of the whole suite on every system we have? " + "x" * 30
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    user, pb = tmp_path / "user", tmp_path / LONG
+    (user / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(user))
+    monkeypatch.setenv("USERPROFILE", str(user))
+    monkeypatch.setenv("PITBOARD_HOME", str(pb))
+    for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE", "NO_COLOR", "CLAUDE_CONFIG_DIR", "COLUMNS",
+              "PITBOARD_HUB_URL"):
+        monkeypatch.delenv(k, raising=False)
+    return pb
+
+
+def run(*argv):
+    out = io.StringIO()
+    real = cli.sys.stdin
+    cli.sys.stdin = io.StringIO("")
+    try:
+        code = cli.main(list(argv), stdout=out, stderr=out)
+    finally:
+        cli.sys.stdin = real
+    return code, out.getvalue()
+
+
+def cut_lines(said):
+    return [ln for ln in said.split("\n") if ln.rstrip().endswith(contract.CUT_MARK)]
+
+
+def faults(said, *whole):
+    """Each piece is printed unbroken (a path, a name or a command: never split across lines, never cut), and no line
+    of a stop or a step ends with the cut mark."""
+    out = [f"not printed whole: {w!r}" for w in whole if w not in said]
+    return out + [f"cut with the mark: {ln!r}" for ln in cut_lines(said)]
+
+
+def an_ask(key=KEY, title="Merge it now?"):
+    code, said = run("add", "--lane", key, "--title", title, "--suggested", "yes")
+    assert code == 0, said
+    return said
+
+
+def short(path):
+    from pitboard import lane
+    return lane._short(str(path))
+
+
+# ---------------------------------------------------------------- the cases
+
+def any_stop_from_the_one_place_a_stop_is_printed(home, monkeypatch):
+    """Every stop (cli.Fail) becomes output in one place; a long path in it is printed whole there (P339)."""
+    where = str(home / "lanes" / ("a-file-with-a-long-name-" + "n" * 60 + ".jsonl"))
+
+    def stop(args):
+        raise cli.Fail(3, f"pitboard: the lane could not be read here: {where}. Give your user read on it, then "
+                          "run the same command again.")
+    an_ask()
+    monkeypatch.setitem(cli.COMMANDS, "board", stop)
+    code, said = run("board", "--lane", KEY)
+    return code == 3, said, faults(said, where, "then run the same command again.")
+
+
+def a_command_that_is_not_one_names_every_command(home, monkeypatch):
+    """Bad usage (exit 2) lists the commands there are: the list is what to type next (P339)."""
+    code, said = run("no-such-command")
+    names = sorted(cli.parser()._subparsers._group_actions[0].choices)
+    return code == 2, said, faults(said, *[repr(n) for n in names])
+
+
+def add_hands_its_chat_line_and_its_step_whole_under_the_longest_key(home, monkeypatch):
+    """add's "Ask it in chat as" line (P339) and the update step it hands (P157), with a 64-character lane key."""
+    said = an_ask()
+    step = [ln for ln in said.split("\n") if ln.startswith("  pitboard update A1 --lane " + KEY)]
+    return True, said, faults(said, f"A1 recorded in lane {KEY}", 'Ask it in chat as: "A1: Merge it now?"',
+                              f"  pitboard update A1 --lane {KEY} ") + ([] if step and step[0].rstrip().endswith('"')
+                                                                         else [f"the step is not one whole line: {step}"])
+
+
+def update_hands_its_step_whole_under_the_longest_key(home, monkeypatch):
+    an_ask()
+    code, said = run("update", "A1", "--lane", KEY, "--title", "Merge it now, or after the run?")
+    return code == 0, said, faults(said, f"  pitboard update A1 --lane {KEY} ")
+
+
+def doubled(title):
+    """Two asks under A1, as an older copy of Pit Board could leave them (P76's own way of writing them)."""
+    store.ensure_home()
+    now = datetime.now(timezone.utc) - timedelta(seconds=60)
+    lines = []
+    for n in (1, 2):
+        ev = contract.make_event("asked", uid=contract.new_id(), ask="A1", lane=KEY, lane_name=KEY, machine="studio-1",
+                                 session_id=None, by="agent", ts=contract.ts_of(now + timedelta(milliseconds=n)),
+                                 data={"kind": "question", "severity": "blocking", "source": "agent",
+                                       "title": f"{title} {n}", "suggested": "yes"})
+        lines.append(json.dumps(contract.prepare(ev), ensure_ascii=False, separators=(",", ":")) + "\n")
+    with open(store.log_path(KEY), "ab") as f:
+        f.write("".join(lines).encode("utf-8"))
+
+
+def a_stop_names_an_asks_whole_title(home, monkeypatch):
+    """A stop that lists asks (`_who`, when one ID names two asks: "give the same command again with the uid of the one
+    you mean") shows each title whole: it is the person's way to choose (P339)."""
+    doubled(TITLE)
+    code, said = run("done", "A1", "--lane", KEY)
+    return code == 4, said, faults(said, f"{TITLE} 1", f"{TITLE} 2")
+
+
+def the_lanes_folder_that_cannot_be_read_is_named_whole(home, monkeypatch):
+    """store.Unread for the lanes folder (P339): `list --all-lanes` names the folder, whole."""
+    an_ask()
+    lanes = os.path.dirname(store.log_path(KEY))
+    os.chmod(lanes, 0)
+    try:
+        code, said = run("list", "--all-lanes")
+    finally:
+        os.chmod(lanes, 0o700)
+    return code != 0, said, faults(said, short(lanes))
+
+
+def an_unexpected_error_with_a_path_says_the_path_whole(home, monkeypatch):
+    """The last stop: "unexpected error" carries the file it was about (P339)."""
+    where = str(home / ("a-file-with-a-long-name-" + "n" * 70))
+
+    def broken(args):
+        raise OSError(errno.EACCES, "Permission denied", where)
+    an_ask()
+    monkeypatch.setitem(cli.COMMANDS, "board", broken)
+    code, said = run("board", "--lane", KEY)
+    return code == 1, said, faults(said, where)
+
+
+def setups_plan_names_every_path_whole(home, monkeypatch):
+    """P153: setup's plan, under a home longer than the width: each path in it is whole."""
+    code, said = run("setup", "--minimal")
+    return code == 0, said, faults(said, str(home))
+
+
+def a_folders_plan_names_its_record_and_hands_its_command_whole(home, monkeypatch, tmp_path):
+    """P153 (the line that names the record file) and P157 (the install command), in setup's plan for one folder."""
+    folder = tmp_path / ("a-project-folder-with-a-long-name-" + "p" * 70)
+    folder.mkdir()
+    code, said = run("setup", "--folder", str(folder))
+    return True, said, faults(said, str(folder), "plugin install --scope local")
+
+
+def versions_step_for_a_home_open_to_others_is_whole(home, monkeypatch):
+    """P157: version's "to close them: <the home's own pitboard> setup --minimal --apply" for a home that its group can
+    write, whole on its line."""
+    from pitboard import leave
+    an_ask()
+    os.chmod(home, 0o775)
+    try:
+        code, said = run("version")
+    finally:
+        os.chmod(home, 0o700)
+    want = "  to close them: " + leave._shell(os.path.join(str(home), "bin", "pitboard")) + cli.STEP
+    step = [ln for ln in said.split("\n") if "to close them: " in ln]
+    return True, said, (faults(said, want) + ([] if step else ["no step was handed"]))
+
+
+def the_board_may_still_cut_a_view_line(home, monkeypatch):
+    """A view keeps G6.8: an ask's row in the board may end with the mark; the board cuts with its own cutter
+    (render.cut), not the CLI's, and a view's cut is for 0.1.8. Here so that a cure that stops every cut is seen,
+    and asked about, not taken in silence."""
+    an_ask(title=TITLE)
+    code, said = run("board", "--lane", KEY, "--plain")
+    return code == 0, said, ([] if cut_lines(said) else ["no view line was cut: a view's cut is 0.1.8's, not this"])
+
+
+CASES = {f.__name__.replace("_", " "): f for f in (
+    any_stop_from_the_one_place_a_stop_is_printed, a_command_that_is_not_one_names_every_command,
+    add_hands_its_chat_line_and_its_step_whole_under_the_longest_key, update_hands_its_step_whole_under_the_longest_key,
+    a_stop_names_an_asks_whole_title, the_lanes_folder_that_cannot_be_read_is_named_whole,
+    an_unexpected_error_with_a_path_says_the_path_whole, setups_plan_names_every_path_whole,
+    a_folders_plan_names_its_record_and_hands_its_command_whole, versions_step_for_a_home_open_to_others_is_whole,
+    the_board_may_still_cut_a_view_line)}
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_G6_8_P339_a_line_to_act_on_is_printed_whole(home, monkeypatch, tmp_path, name):
+    """P339's row, with P153's and P157's: each stop, need-you or step line under the longest home and key."""
+    case = CASES[name]
+    args = (home, monkeypatch, tmp_path) if "tmp_path" in case.__code__.co_varnames[:3] else (home, monkeypatch)
+    ended_right, said, found = case(*args)
+    assert ended_right and not found, f"{name}:\n" + "\n".join(found) + "\n--- what was printed:\n" + said
