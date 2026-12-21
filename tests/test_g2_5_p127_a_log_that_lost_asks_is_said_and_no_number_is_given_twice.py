@@ -155,6 +155,32 @@ def the_state_taken_before_the_log_as_uninstall_does_says_no_loss(home, monkeypa
         assert code == 0 and LOST not in words(said), (name, said)
 
 
+def a_number_set_by_hand_far_past_the_log_is_not_read_on_any_road(home, monkeypatch, past):
+    """A state file whose max_given was set by hand far past the log's own top: one meaning on every road. Past
+    store.LOST_RANGE it is not read (add gives the log's top + 1, no ask is named as lost, and the state file written
+    after holds no such number); at the border itself it is read (add gives the number above it)."""
+    key = a_lane_with_open_asks(2)
+    store.read_state(key)                                          # a cache true for the log
+    path = store.state_path(key)
+    with open(path, encoding="utf-8") as f:
+        st = json.load(f)
+    st["max_given"] = 2 + past
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(st, f)
+    read = past <= store.LOST_RANGE
+    want = f"A{2 + past + 1}" if read else "A3"
+    code, said, got = add(key)
+    faults = [] if code == 0 and got == [want] else [f"the next add: exit {code}, numbered {got}, not {want}: {said!r}"]
+    for name, (code, said) in views(key).items():
+        if LOST in words(said) and not read:
+            faults.append(f"{name}: asks are named as lost: {said!r}")
+    with open(path, encoding="utf-8") as f:
+        kept = json.load(f).get("max_given")
+    if not read and kept > 3:
+        faults.append(f"the state file written after the add still holds max_given {kept}")
+    assert not faults, f"max_given set by hand to the log's top + {past}:\n" + "\n".join(faults)
+
+
 CASES = (
     [pytest.param(a_log_cut_at_a_line_names_what_it_lost_and_the_next_add_takes_a_new_number, {"keep": keep},
                   id=f"the log cut to its first {keep} line(s)") for keep in (2, 1, 0)]
@@ -162,7 +188,10 @@ CASES = (
        pytest.param(lines_that_are_no_events_are_counted_with_the_file, {}, id="four lines that are no events"),
        pytest.param(a_half_line_a_write_closed_is_counted, {}, id="a half line a write closed"),
        pytest.param(a_write_cut_back_by_pit_board_itself_says_no_loss, {}, id="a write P289 cut back"),
-       pytest.param(the_state_taken_before_the_log_as_uninstall_does_says_no_loss, {}, id="uninstall's order")])
+       pytest.param(the_state_taken_before_the_log_as_uninstall_does_says_no_loss, {}, id="uninstall's order")]
+    + [pytest.param(a_number_set_by_hand_far_past_the_log_is_not_read_on_any_road, {"past": past}, id=f"max_given "
+                    f"set by hand to the log's top + {what}") for past, what in ((store.LOST_RANGE + 1, "LOST_RANGE + 1"),
+                                                                              (store.LOST_RANGE, "LOST_RANGE"))])
 
 
 @pytest.mark.parametrize("case, given", CASES)
