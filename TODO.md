@@ -221,6 +221,7 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-18 self-update --unpin removes the pin file wherever an update junction leads (by design, the person moved Pit Board's own folder; the maintainer's word of 2026-12-18: not a row).
 
 ## Done
+- [x] 2026-12-21 P240's rule for a test run as several cases is held: one name planted in the join's legs with a passed case and then a failed one is read as failed on that leg, and its row as not passed (test_G21_14_P240_one_failed_case_fails_the_test_on_its_leg_whatever_passed_before_it).
 - [x] 2026-11-22 Release 0.1.1 (G18.1 folder mode, P7): tag v0.1.1 at dc80189 (#47), the GitHub release, and the marketplace entry pinned to `ref` v0.1.1 and its `sha` (merged in the marketplace's own repository after the skill's owner's install in a clean test account). The code is the candidate cf0391e, which was installed from its commit on an Intel Mac and a Linux laptop and held through clean reboots, a sudden reset and a reinstall in another order; each undo put the folder back byte for byte. A fresh clone of the tag differs from it in PROMISES.json and TODO.md only.
 - [x] 2026-11-22 Overnight stress test with the skill family's other two skills on two machines, with real reboots: rows P7 to P10 (#43 to #46), each with its issue the same night; P2, P5, P6 and P7 seen on real machines. P9 also names the no-GitHub-key case (#48).
 - [x] 2026-11-22 P5 and P6 (#38) in PROMISES.json; P4 and docs/PILOT.md name roles, not lanes (#39).
