@@ -8,6 +8,7 @@ user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.
 it (P201) every handler only logs its line.
 Standard library only.
 """
+import errno
 import json
 import os
 import re
@@ -442,6 +443,10 @@ def _unwritten(e):
     """P287: why an answer was not recorded when the lane's own files could not be written (a home that cannot be
     written, a full disk), and its next step."""
     path = getattr(e, "filename", None)
+    if getattr(e, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):    # P126 (a)
+        return (f"Pit Board could not write this lane's files: the disk that holds them is full"
+                + (f" ({lane._short(path)})" if path else "") + ". Tell the operator so, and that it can be typed "
+                "again once there is room: make room on that disk first.")
     return (f"Pit Board could not write this lane's files ({type(e).__name__}"
             + (f": {lane._short(path)}" if path else "") + "). Tell the operator so, and that it can be typed again "
             "once Pit Board's home can be written.")

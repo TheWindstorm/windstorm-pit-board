@@ -35,14 +35,15 @@ def docstring_codes():
 
 def test_G6_3_P129_each_exit_code_has_one_meaning_in_the_plan_and_in_cli_py():
     plan = plan_codes()
-    assert [c for c, _ in plan] == list(range(14)), plan                  # each once, 0 to 13, none skipped
+    assert [c for c, _ in plan] == list(range(15)), plan                  # each once, 0 to 14, none skipped
     meaning = dict(plan)
     assert meaning[9].startswith("update failed (update only"), meaning[9]
     assert meaning[11].startswith("uninstall incomplete"), meaning[11]
     assert meaning[12].startswith("Pit Board's own code in its home is damaged: nothing ran"), meaning[12]
     assert meaning[13].startswith("uninstall stopped part way"), meaning[13]
+    assert meaning[14].startswith("the lane's log could not be read or written"), meaning[14]       # P126
     own = docstring_codes()
-    assert [c for c, _ in own] == list(range(14)), own
+    assert [c for c, _ in own] == list(range(15)), own
     faults = [f"{c}: cli.py says {m!r}, the plan {meaning[c]!r}" for c, m in own
               if not meaning[c].lower().startswith(m.lower())]
     assert not faults, "\n".join(faults)
@@ -50,11 +51,11 @@ def test_G6_3_P129_each_exit_code_has_one_meaning_in_the_plan_and_in_cli_py():
 
 def test_G6_3_P129_the_code_that_ends_with_a_code_names_it_with_the_plans_number():
     assert leave.INCOMPLETE == 11 and leave.BUSY == 7 and leave.USAGE == 2
-    assert launch.STOPPED_PART_WAY == 13
+    assert launch.STOPPED_PART_WAY == 13 and cli.LOG_UNWRITTEN == 14
     assert re.search(r"^DAMAGED = 12$", _read("bin", "pitboard"), re.M), "bin/pitboard's damaged code is not 12"
     assert launch.floor_refusal.__code__.co_consts.count(10) >= 1        # G21.15's code, made in one place
-    # a literal 9, 11, 12 or 13 where a run ends would be a second meaning, or a number the plan does not hold
-    ends = re.compile(r"(?:\breturn\s+|\bexit\(\s*|^\s*exit\s+|\bFail\(\s*)(9|1[1-3])\b")
+    # a literal 9, or 11 to 14, where a run ends would be a second meaning, or a number the plan does not hold
+    ends = re.compile(r"(?:\breturn\s+|\bexit\(\s*|^\s*exit\s+|\bFail\(\s*)(9|1[1-4])\b")
     faults = []
     for rel in [("bin", "pitboard")] + [("pitboard", n) for n in sorted(os.listdir(os.path.join(ROOT, "pitboard")))
                                          if n.endswith(".py")]:

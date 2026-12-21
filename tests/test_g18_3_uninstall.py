@@ -1493,6 +1493,12 @@ AGAIN = {
     ("setup.py", "Then run setup again."): "change first",           # P63 (c): Pit Board installed, or the read put right
     ("cli.py", "then run setup again."): "change first",             # P63 (c): the same, in the block
     ("setup.py", ", then run setup again"): "change first",           # P130: the command put back first
+    ("cli.py", "give your user read and write on that file, then run the same command again"): "change first",  # P126
+    ("cli.py", "make room on that disk, then run the same command again"): "change first",   # P126: room made first
+    ("cli.py", "put that right, then run the same command again"): "change first",   # P126: the cause it names first
+    ("cli.py", "before you run the same command again"): "change first",   # P126: pitboard list looked at first
+    ("cli.py", "and the folder it is in, then run the same command again"): "change first",   # P126: read given first
+    ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
 }
 
 

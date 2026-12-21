@@ -3,10 +3,11 @@
 Exit codes (G6.3): 0 ok, 1 unexpected error, 2 bad usage, 3 lane unknown, 4 ask not found,
 5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed,
 10 Python older than the floor, 11 uninstall incomplete, 12 Pit Board's own code in its home is damaged,
-13 uninstall stopped part way. One meaning each (P129).
+13 uninstall stopped part way, 14 the lane's log could not be read or written. One meaning each (P129).
 Standard library only.
 """
 import argparse
+import errno
 import importlib.util
 import json
 import os
@@ -610,6 +611,72 @@ def _append(ctx, build, full):
         return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full, lock_timeout=ctx.lock_timeout)
 
 
+LOG_UNWRITTEN = 14       # G6.3, P126: the lane's log could not be read or written; the line says whether anything was
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))               # recorded, and the one next step
+
+
+def _a_lanes_log(e):
+    """P126: an error of a lane's log: store names the log's path in every error of reading or writing it (NotKnown
+    keeps it as its path). Told apart by where it is: a .jsonl in the home's lanes folder."""
+    path = getattr(e, "path", None) or getattr(e, "filename", None)
+    try:
+        path = os.path.abspath(os.fspath(path))
+        return path.endswith(".jsonl") and os.path.dirname(path) == os.path.dirname(
+            os.path.abspath(store.log_path("x")))
+    except (TypeError, ValueError):
+        return False
+
+
+WRITES = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen")
+
+
+def _log_failed(e, writes=True):
+    """P126: the line for a command whose write to the lane's log failed, true by case. The log is written before
+    the state file, and a write that fails is cut back to the length the log had (P289): so where it was cut back,
+    or could not be opened or read at all, nothing was recorded. Where the cutting back failed too (NotKnown), a cut
+    line may stand at the end of the log: said as not known, never as nothing."""
+    if isinstance(e, store.NotKnown):
+        where = lane._short(e.path)
+        return (f"pitboard: a write to the lane's log failed and the log could not be cut back ({e}: {where}), so "
+                f"it is not known whether it was recorded: a cut line may stand at the end of {where}. Run "
+                "`pitboard list` to see whether it is there before you run the same command again.")
+    where = lane._short(e.filename)
+    if not writes:                    # a view: it writes nothing, so its line is of the read alone
+        return (f"pitboard: the lane's log could not be read ({type(e).__name__}: {where}): give your user read and "
+                "write on that file, then run the same command again.")
+    if e.errno in FULL:
+        return (f"pitboard: the disk that holds the lane's log is full ({where}), so nothing was recorded: make "
+                "room on that disk, then run the same command again.")
+    if isinstance(e, PermissionError):
+        return (f"pitboard: the lane's log could not be read or written (PermissionError: {where}), so nothing was "
+                "recorded: give your user read and write on that file, then run the same command again.")
+    return (f"pitboard: the lane's log could not be read or written ({type(e).__name__}: "
+            f"{e.strerror or e}: {where}), so nothing was recorded: put that right, then run the same command again.")
+
+
+def _whole(text):
+    """P126: a line that names the lane's log, wrapped by whole words where it is made and printed whole (P39: a path
+    that is cut says less than no path); marked as every printed line is (P123)."""
+    out = Out(contract.shown(_wrapped(text)))
+    out.raw = True
+    return out
+
+
+def _log_unread_line(key, width):
+    """P126: a view shows the asks of the state file, as Pit Board last saw them; where the lane's log cannot be
+    opened to read, a line of its own says so (P66 holds the status line's part)."""
+    path = store.log_path(key)
+    try:
+        with open(path, "rb"):
+            return None
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        return contract.shown("\n".join(render.wrap(
+            f"The lane's log could not be read ({type(e).__name__}: {lane._short(path)}): the asks here are as "
+            "Pit Board last saw them. Give your user read and write on that file.", width)))
+
+
 def _write(ctx, build, full=False):
     """store.append with the G6.3 exit codes; retries with every ask when a target is closed."""
     try:
@@ -1023,6 +1090,9 @@ def cmd_list(args):
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
                              plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
+    unread = _log_unread_line(ctx.key, render.width_of())
+    if unread:                                    # P126: in a line of its own, after the asks
+        text += ("\n" if text and not text.endswith("\n") else "") + unread
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True  # render cut it to the terminal width already
     return out
@@ -1041,6 +1111,9 @@ def cmd_board(args):
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
                                  lane=ctx.key if args.lane else None,
                                  elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg))       # P297
+    unread = _log_unread_line(ctx.key, width)
+    if unread:                            # P126: in a line of its own
+        text += "\n" + unread
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     note = timefmt.zone_note(ctx.cfg["display_tz"])
@@ -2221,10 +2294,18 @@ def main(argv=None, stdout=None, stderr=None):
         out.tell = e.tell                                  # P20
     except store.Unread as e:                              # P66: said in the command's own line, by what and where
         out, code = Out(f"pitboard: {e}"), 1
+        if e.what == "lane's log":                         # P126: one code for one fault; nothing was written yet
+            code, out = LOG_UNWRITTEN, _whole(f"pitboard: {e}")             # the file is never cut
+            if argv[:1] and argv[0] in WRITES:
+                out = _whole(f"pitboard: {e}, so nothing was recorded: give your user read and write on that file "
+                             "and the folder it is in, then run the same command again.")
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
             _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
             out, code = Out(""), 0
+        elif isinstance(e, OSError) and _a_lanes_log(e):  # P126: said with its file and step, never "unexpected"; the
+            out = _whole(_log_failed(e, writes=argv[:1] and argv[0] in WRITES))  # the hook keeps its own (P287)
+            code = LOG_UNWRITTEN
         else:
             out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
     if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):

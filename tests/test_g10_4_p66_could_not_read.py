@@ -421,11 +421,11 @@ def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monk
     check("list --all-lanes", run("list", "--all-lanes"), (1, "", f"pitboard: {folder}\n"))
     monkeypatch.setenv("PITBOARD_LANE", KEY)
     log = "pitboard: the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl\n"
-    check("the board, its lane known", run("board", "--plain"), (1, "", log))
-    check("list, its lane known", run("list"), (1, "", log))
+    check("the board, its lane known", run("board", "--plain"), (14, "", log))      # P126: 14, the lane's log's
+    check("list, its lane known", run("list"), (14, "", log))
     code, out, err = run("board", "--json")
     d = json.loads(out or "{}")
-    if (code, d.get("ok"), d.get("message")) != (1, False, log.strip()):
+    if (code, d.get("ok"), d.get("message")) != (14, False, log.strip()):
         faults.append(f"board --json: exit {code}, {d!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 

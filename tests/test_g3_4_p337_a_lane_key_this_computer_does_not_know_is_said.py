@@ -131,7 +131,8 @@ def test_G3_4_P337_a_lane_that_could_not_be_looked_up_is_said_as_that(home, monk
     before = files(home)
     code, out, err = run(*TAKES_A_LANE[command], "--lane", WRONG)
     said = out + err
-    assert code == 1 and "could not be read" in said, (code, said)
+    # P126 (the maintainer's ruling, 2026-12-20): the lane's log that could not be read ends 14; the map stays 1
+    assert code == (14 if what == "log" else 1) and "could not be read" in said, (code, said)
     assert "no lane" not in said and "on record" not in said and "nothing waits" not in said, said
     assert files(home) == before
 
