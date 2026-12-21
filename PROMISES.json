@@ -1955,11 +1955,12 @@
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.7",
    "seen": "Seen 2026-11-30 in the project's CI on a Mac runner, whose temp folder has a long path: in the plan of setup for one folder, the line that names the record file was cut at 100 columns with an ellipsis, so the plan did not show the whole path.",
-   "promise": "A line of a plan that a person says yes to never cuts a path: a path longer than the width wraps onto lines of its own and is shown whole. A test plants a path longer than the width and reads every character of it in the plan, seen red first.",
+   "promise": "A line of a plan that a person says yes to never cuts a path: each path is shown whole on the line of its label, however long, so such a line may run past the width, for the terminal to wrap. A test plants a path longer than the width and reads every character of it in the plan, seen red first.",
    "test": "test_G18_1_P153_a_plan_never_cuts_a_path",
    "proven": "",
    "issue": 231,
-   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole.",
+   "promise_changed": "Part (a) (its first sentence) changed on 2026-12-21 by the maintainer's ruling, with the build: a path stays whole on the line of its label, for the terminal to wrap, and is never moved onto lines of its own, because a plan is read as a label and its path on one line."
   },
   {
    "id": "P154",
@@ -4310,10 +4311,11 @@
    "ship_in": "0.1.7",
    "systems": ["win32", "darwin", "linux"],
    "seen": "Seen 2026-12-20 on Linux, in the release gate's own run of a test under a long temp folder: `pitboard add`'s line naming the lane's log was cut at 100 columns partway through the file's name. Read in the code the same night: every message the CLI prints passes through one function that cuts any line over 100 columns, and the stop lines that can put a path, a name or an ask's title there were counted; with a lane key of 64 characters, `pitboard add`'s line and the step it hands are cut at 100 columns, on the release head of 0.1.6 too. Kind: LOSES.",
-   "promise": "Every line that stops a command, or that the person or the agent must act on, is printed whole: wrapped by whole words, never cut at the width with the mark; a path or a name longer than the width is printed whole and the terminal wraps it. P153 holds the lines of a plan and P157 the commands a person types; this row holds every other such line. A view (the board, the list) may still cut a line with the mark. A test runs each such line under a home folder and a lane key at their longest, reads every character of each path and each listed name, and is seen red first.",
+   "promise": "Every line that stops a command, or that the person or the agent must act on, is printed whole: wrapped by whole words, never cut at the width with the mark; a path never leaves the line it follows, and a word too long for any line stays whole where it is, so such a line may run past the width, for the terminal to wrap. P153 holds the lines of a plan and P157 the commands a person types; this row holds every other such line. A view (the board, the list) may still cut a line with the mark. A test runs each such line under a home folder and a lane key at their longest, reads every character of each path and each listed name, and is seen red first.",
    "test": "test_G6_8_P339_a_line_to_act_on_is_printed_whole",
    "proven": "",
-   "issue": 497
+   "issue": 497,
+   "promise_changed": "Part (a) (its first sentence) changed on 2026-12-21 by the maintainer's ruling, with the build: a path stays on the line it follows at any length, so a line can run past the width where only a path longer than the width did before."
   }
  ],
  "declined": [
