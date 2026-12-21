@@ -223,6 +223,90 @@ def test_G6_8_P339_a_line_to_act_on_is_printed_whole(home, monkeypatch, tmp_path
     assert ended_right and not found, f"{name}:\n" + "\n".join(found) + "\n--- what was printed:\n" + said
 
 
+# ---------------------------------------------------------------- P153 and P157, each under its own row's name
+
+def a_folders_plan_hands_its_install_command_whole(home, monkeypatch, tmp_path):
+    """P157 as first seen: the line of the folder's plan that installs the plugin names the `claude` it runs, here one
+    in a folder whose path alone is longer than the width (this run's own stand-in, put first on PATH)."""
+    import shutil
+    folder = tmp_path / "project"
+    folder.mkdir()
+    bin_dir = tmp_path / ("a-folder-that-holds-claude-" + "c" * 80)
+    bin_dir.mkdir()
+    stand_in = shutil.which("claude")
+    shutil.copy2(stand_in, bin_dir / os.path.basename(stand_in))
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ["PATH"])
+    code, said = run("setup", "--folder", str(folder))
+    step = [ln for ln in said.split("\n") if ln.rstrip().endswith("plugin install --scope local")]
+    return True, said, [] if step and str(bin_dir) in step[0] else [f"the install line is not one whole line: {step}"]
+
+
+def the_step_add_and_update_hand_is_one_whole_line(home, monkeypatch):
+    """P157: the update step that add and update hand, under the longest key: one line, whole."""
+    step = f'  pitboard update A1 --lane {KEY} --stops "{cli.STOPS_PLACE}"'
+    said = an_ask()
+    code, again = run("update", "A1", "--lane", KEY, "--title", "Merge it now, or after the run?")
+    return code == 0, said + again, [f"not one whole line in {n}: {step!r}" for n, t in (("add", said), ("update", again))
+                                      if step not in t.split("\n")]
+
+
+def the_step_at_the_width_itself(home, monkeypatch):
+    """P157, at the edge itself: the same step at exactly the width (100 columns) and one past it (101)."""
+    found, said = [], ""
+    for n in (56, 57):
+        key = "e" * n
+        step = f'  pitboard update A1 --lane {key} --stops "{cli.STOPS_PLACE}"'
+        assert len(step) == cli.WIDTH + n - 56, len(step)
+        out = an_ask(key)
+        said += out
+        if step not in out.split("\n"):
+            found.append(f"{len(step)} columns: not one whole line: {step!r}")
+    return True, said, found
+
+
+def versions_close_step_is_one_whole_line(home, monkeypatch):
+    """P157: version's step for a home its group can write, in a home where the launcher's copy finds no installed
+    version: one line, whole."""
+    from pitboard import leave
+    an_ask()
+    os.chmod(home, 0o775)
+    try:
+        code, said = run("version")
+    finally:
+        os.chmod(home, 0o700)
+    step = "  to close them: " + leave._shell(os.path.join(str(home), "bin", "pitboard")) + cli.STEP
+    return True, said, ([] if "installed not known" in said else ["an installed version was found"]) + (
+        [] if step in said.split("\n") else [f"not one whole line: {step!r}"])
+
+
+P153_CASES = {f.__name__.replace("_", " "): f for f in (setups_plan_names_every_path_whole,
+                                                         a_folders_plan_names_its_record_and_hands_its_command_whole)}
+P157_CASES = {f.__name__.replace("_", " "): f for f in (the_step_add_and_update_hand_is_one_whole_line,
+                                                         the_step_at_the_width_itself,
+                                                         versions_close_step_is_one_whole_line,
+                                                         a_folders_plan_hands_its_install_command_whole)}
+
+
+def _run_case(case, home, monkeypatch, tmp_path, name):
+    args = (home, monkeypatch, tmp_path) if "tmp_path" in case.__code__.co_varnames[:3] else (home, monkeypatch)
+    ended_right, said, found = case(*args)
+    assert ended_right and not found, f"{name}:\n" + "\n".join(found) + "\n--- what was printed:\n" + said
+
+
+@pytest.mark.parametrize("name", sorted(P153_CASES))
+def test_G18_1_P153_a_plan_never_cuts_a_path(home, monkeypatch, tmp_path, name):
+    """P153's row: setup's plan, and the plan for one folder, under a home and a folder longer than the width: every
+    character of each path is in the plan."""
+    _run_case(P153_CASES[name], home, monkeypatch, tmp_path, name)
+
+
+@pytest.mark.parametrize("name", sorted(P157_CASES))
+def test_G18_1_P157_a_line_that_shows_a_command_is_never_cut(home, monkeypatch, tmp_path, name):
+    """P157's row: each line that shows a command to type, under the longest key and a home longer than the width,
+    at the width itself and one past it, and in a home where the launcher's copy finds no installed version (version
+    says "installed not known"). The other lines that show a command were read once, with the build."""
+    _run_case(P157_CASES[name], home, monkeypatch, tmp_path, name)
+
 def test_G6_8_P339_the_words_check_takes_a_wrap_at_a_space_and_nothing_less():
     """The check of prose itself: a sentence broken at a space, the next line indented, is said whole; the same
     sentence with one word dropped, a doubled space, or a word broken inside is not."""
