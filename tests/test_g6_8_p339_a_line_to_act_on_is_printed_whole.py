@@ -22,8 +22,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pitboard import cli, contract, store
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, with_python
+from pitboard import cli, contract, launch, store
 
+ON_WINDOWS = os.name == "nt"
+NO_MODE_HERE = "a folder's mode does not stop this account reading it here (Windows, or root)"
 KEY = "k" * 64                                  # the longest lane key there is (lane.key_of keeps 64)
 LONG = "pb-" + "h" * 90                         # a home whose own path alone is longer than the width
 TITLE = "Should the release wait for the long run of the whole suite on every system we have? " + "x" * 30
@@ -145,6 +148,8 @@ def a_stop_names_an_asks_whole_title(home, monkeypatch):
 
 def the_lanes_folder_that_cannot_be_read_is_named_whole(home, monkeypatch):
     """store.Unread for the lanes folder (P339): `list --all-lanes` names the folder, whole."""
+    if ON_WINDOWS or IS_ROOT:
+        pytest.skip(NO_MODE_HERE)
     an_ask()
     lanes = os.path.dirname(store.log_path(KEY))
     os.chmod(lanes, 0)
@@ -185,6 +190,8 @@ def versions_step_for_a_home_open_to_others_is_whole(home, monkeypatch):
     """P157: version's "to close them: <the home's own pitboard> setup --minimal --apply" for a home that its group can
     write, whole on its line."""
     from pitboard import leave
+    if ON_WINDOWS or IS_ROOT:
+        pytest.skip(NO_MODE_HERE)
     an_ask()
     os.chmod(home, 0o775)
     try:
@@ -268,6 +275,8 @@ def versions_close_step_is_one_whole_line(home, monkeypatch):
     """P157: version's step for a home its group can write, in a home where the launcher's copy finds no installed
     version: one line, whole."""
     from pitboard import leave
+    if ON_WINDOWS or IS_ROOT:
+        pytest.skip(NO_MODE_HERE)
     an_ask()
     os.chmod(home, 0o775)
     try:
@@ -279,12 +288,64 @@ def versions_close_step_is_one_whole_line(home, monkeypatch):
         [] if step in said.split("\n") else [f"not one whole line: {step!r}"])
 
 
+def the_launchers_own_stop_hands_its_commands_whole(home, monkeypatch, tmp_path):
+    """P157: where the launcher's copy finds no installed version (Claude Code's plugin list has no Pit Board, and Pit
+    Board's files are still in its home), the launcher's own stop hands commands, written by launch.py and leave.py
+    themselves, not through the CLI's printer. Under a home folder longer than the width, run as a person runs it:
+    with no copy in Pit Board's home, uninstall's line to delete the folder (launch.left_words); with the copy there,
+    the step to run it (leave.nowhere), handed by any command but uninstall (uninstall runs the copy itself). Each
+    form of the delete line on Windows is read from the same builder."""
+    if ON_WINDOWS:
+        pytest.skip("Windows: each shell's form is typed on the test laptop (W1); bash here")
+    import shutil
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found, said = [], ""
+    for copy in (False, True):
+        user = tmp_path / ("copy-" if copy else "bare-") / ("a-home-folder-with-a-long-name-" + "u" * 80)
+        v = user / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / "0.1.6"
+        for part in ("pitboard", "bin", "hooks", ".claude-plugin"):
+            shutil.copytree(os.path.join(root, part), str(v / part), ignore=shutil.ignore_patterns("__pycache__"))
+        (v / ".orphaned_at").write_text("1765245000000")
+        (user / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {}}))
+        pb = user / ".pitboard"
+        pb.mkdir()
+        (pb / "config.json").write_text("{}\n")
+        if copy:
+            for part in ("pitboard", "bin"):
+                shutil.copytree(os.path.join(root, part), str(pb / part), ignore=shutil.ignore_patterns("__pycache__"))
+        env = with_python({"HOME": str(user), "USERPROFILE": str(user), "PATH": NO_CLAUDE_PATH})
+        cmd = "list" if copy else "uninstall --apply"
+        r = subprocess.run([claude_code_shell("bash"), "-c", f"'{v}/bin/pitboard' {cmd}"], env=env,
+                           capture_output=True, text=True, encoding="utf-8", timeout=120)
+        out = r.stdout + r.stderr
+        said += out
+        want = ("· run ~/.pitboard/bin/pitboard uninstall" if copy else f"    rm -r -- '{pb}'")  # ~: the copy's own
+        if r.returncode != 1 or "no installed version found" not in out:                          # way of naming it
+            found.append(f"not the launcher's stop ({'copy' if copy else 'no copy'}): exit {r.returncode}")
+        elif not any(ln.rstrip().endswith(want) for ln in out.split("\n")) or str(pb) not in out:
+            found.append(f"not handed whole ({'copy' if copy else 'no copy'}): {want!r}, in {pb}")
+    long_home = "C:\\Users\\" + "w" * 90 + "\\.pitboard"
+    real = launch.os.name
+    launch.os.name = "nt"                                       # for this one call only: the builder's Windows forms
+    try:
+        forms = launch._delete_lines(long_home)
+    finally:
+        launch.os.name = real
+    for form in ("Remove-Item -LiteralPath '" + long_home + "' -Recurse -Force", 'rmdir /s /q "' + long_home + '"',
+                 "rm -r -- '" + long_home.replace("\\", "/") + "'"):
+        if ("    " + form) not in forms.split("\n"):
+            found.append(f"a Windows form not whole on its line: {form!r}")
+    return True, said + forms, found
+
+
 P153_CASES = {f.__name__.replace("_", " "): f for f in (setups_plan_names_every_path_whole,
                                                          a_folders_plan_names_its_record_and_hands_its_command_whole)}
 P157_CASES = {f.__name__.replace("_", " "): f for f in (the_step_add_and_update_hand_is_one_whole_line,
                                                          the_step_at_the_width_itself,
                                                          versions_close_step_is_one_whole_line,
-                                                         a_folders_plan_hands_its_install_command_whole)}
+                                                         a_folders_plan_hands_its_install_command_whole,
+                                                         the_launchers_own_stop_hands_its_commands_whole)}
 
 
 def _run_case(case, home, monkeypatch, tmp_path, name):
