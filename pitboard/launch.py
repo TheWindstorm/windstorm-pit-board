@@ -90,6 +90,7 @@ def _claude_dir():
     return os.path.join(os.path.expanduser("~"), ".claude")
 
 
+STOPPED_PART_WAY = 13   # P129 (G6.3): uninstall stopped part way, after it began; a second run is safe
 UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not make, as (path, error name)
 REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed folder is gone"    # GONE: P231 (P64)
 
@@ -288,10 +289,44 @@ def _leave(argv, name="main"):
             code = compile(f.read(), path, "exec")
     except OSError:                                    # P247: not there, or not read: _nowhere says which, never
         return None                                    # a traceback
+    except (SyntaxError, ValueError):                  # P129: damaged, so nothing of it ran: as not there
+        return None
     ns = {"__name__": "pitboard_leave", "__file__": path}
-    exec(code, ns)
-    return ns["main"](list(argv[1:])) if name == "main" else ns[name](*argv)    # P200: another, with argv as its arguments
+    try:                                               # P129: its top level defines and changes nothing: one that
+        exec(code, ns)                                 # fails there, or has no such function, is as not there
+        run = ns[name]
+    except Exception:  # noqa: BLE001 - a damaged copy, before it began
+        return None
+    try:
+        return run(list(argv[1:])) if name == "main" else run(*argv)    # P200: another, with argv as its arguments
+    except Exception as e:  # noqa: BLE001 - P129: after it began, one line and the step, never a second leave
+        sys.stderr.write("pitboard: uninstall stopped part way: Pit Board's copy of its uninstall failed as it ran: "
+                         "{} ({})\n{}\n".format(_tilde(path), type(e).__name__, _own_uninstall(argv)))
+        return STOPPED_PART_WAY
 
+
+def _tilde(path):
+    p, u = os.path.abspath(path), os.path.expanduser("~")
+    return "~" + p[len(u):] if p.startswith(u + os.sep) else p
+
+
+def _own_uninstall(argv):
+    """P129: the installed version's own uninstall by its full path, from Claude Code's plugin list (three answers);
+    never a guessed path, never the copy that failed. Words as sh reads them back (shlex's rule; no import, G21.4)."""
+    del UNREAD[:]
+    rows, nt = _registry(_claude_dir()), os.name == "nt"
+    if rows is None:
+        where, why = (UNREAD or [(os.path.join(_claude_dir(), "plugins", "installed_plugins.json"), "?")])[-1]
+        return ("Claude Code's plugin list could not be read: {} ({}), so the installed version's own uninstall cannot "
+                "be named. Put that right, then run the installed version's own uninstall.".format(_tilde(where), why))
+    for folder, _ in rows:
+        run = [sys.executable, "-I", os.path.join(folder, "pitboard", "launch.py")] if nt else \
+            [os.path.join(folder, "bin", "pitboard")]
+        if os.path.isfile(run[-1]):
+            return "A second run is safe: run the installed version's own uninstall:\n  " + " ".join(
+                ('"{}"'.format(a) if " " in a else a) if nt else a if re.match(r"^[\w@%+=:,./-]+$", a) else
+                "'" + a.replace("'", "'\"'\"'") + "'" for a in run + list(argv))
+    return "Claude Code's plugin list names no installed copy of Pit Board: install it as its README says, then uninstall."
 
 def _nowhere(argv, unread, is_hook):
     """P232: no folder runs. Each cause's words are in leave.py, loaded only on rare roads; where it cannot be loaded,
@@ -660,3 +695,4 @@ if __name__ == "__main__":
     keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
     quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
     sys.exit(end_with(main()))
+# P129: the last line of launch.py. The home's launcher runs this file only when it ends with this line and compiles.

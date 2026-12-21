@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAUNCHER = os.path.join(ROOT, "bin", "pitboard")
 ON_WINDOWS = sys.platform == "win32"
 WORDS = ["/login", "/clear", "//x", "C:\\x"]
+START = ["-I", "-c", 'import os; exec(os.environ.pop("PITBOARD_BOOT"))']   # P129: launch.py runs only whole
 
 
 def stand_ins(tmp_path, system):
@@ -32,7 +33,7 @@ def stand_ins(tmp_path, system):
     seen = tmp_path / "seen.json"
     (fake / "python3").write_text(
         "#!/bin/sh\n"
-        f'[ "$1" = -I ] && [ "$2" = -c ] && exit 0\n'
+        f'[ "$1" = -I ] && [ "$2" = -c ] && [ "$3" = pass ] && exit 0\n'
         f"printf '%s\\0' \"${{MSYS_NO_PATHCONV-unset}}\" \"${{MSYS2_ARG_CONV_EXCL-unset}}\" \"$@\" > \"{seen}\"\n")
     (fake / "uname").write_text(f"#!/bin/sh\necho '{system}'\n")
     (fake / "cygpath").write_text('#!/bin/sh\n[ "$1" = -m ] && echo "C:/w/$2"\n')
@@ -56,8 +57,8 @@ def test_G6_1_P296_in_git_bash_every_command_but_two_has_the_rewriting_off_and_t
     fake, seen = stand_ins(tmp_path, "MINGW64_NT-10.0-26100")
     off, excl, argv = hand(fake, seen, command, "--step", *WORDS)
     assert (off, excl) == ("1", "*"), (off, excl)
-    assert argv[0] == "-I" and argv[1] == "C:/w/" + os.path.join(os.path.dirname(LAUNCHER), "../pitboard/launch.py")
-    assert argv[2:] == [command, "--step", *WORDS]
+    assert argv[:3] == START and argv[3] == "C:/w/" + os.path.join(os.path.dirname(LAUNCHER), "../pitboard/launch.py")
+    assert argv[4:] == [command, "--step", *WORDS]
 
 
 @pytest.mark.skipif(ON_WINDOWS, reason="stand-ins as sh scripts on the PATH: Linux and macOS legs")
@@ -66,7 +67,7 @@ def test_G6_1_P296_setup_and_uninstall_keep_the_rewriting_for_the_folder_the_per
     fake, seen = stand_ins(tmp_path, "MSYS_NT-10.0-26100")
     off, excl, argv = hand(fake, seen, command, "--folder", "/c/Users/you/proj")
     assert (off, excl) == ("unset", "unset")
-    assert argv == ["-I", os.path.dirname(LAUNCHER) + "/../pitboard/launch.py", command, "--folder", "/c/Users/you/proj"]
+    assert argv == [*START, os.path.dirname(LAUNCHER) + "/../pitboard/launch.py", command, "--folder", "/c/Users/you/proj"]
 
 
 @pytest.mark.skipif(ON_WINDOWS, reason="stand-ins as sh scripts on the PATH: Linux and macOS legs")
@@ -75,7 +76,7 @@ def test_G6_1_P296_elsewhere_nothing_changes_even_where_a_cygpath_is_on_the_path
     fake, seen = stand_ins(tmp_path, system)
     off, excl, argv = hand(fake, seen, "add", "--step", *WORDS)
     assert (off, excl) == ("unset", "unset")
-    assert argv == ["-I", os.path.dirname(LAUNCHER) + "/../pitboard/launch.py", "add", "--step", *WORDS]
+    assert argv == [*START, os.path.dirname(LAUNCHER) + "/../pitboard/launch.py", "add", "--step", *WORDS]
 
 
 @pytest.mark.skipif(not ON_WINDOWS, reason="Git Bash: the Windows leg")

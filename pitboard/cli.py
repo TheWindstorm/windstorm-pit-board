@@ -1,7 +1,9 @@
 """The pitboard command (plan G6): argument parsing and dispatch.
 
 Exit codes (G6.3): 0 ok, 1 unexpected error, 2 bad usage, 3 lane unknown, 4 ask not found,
-5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed.
+5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed,
+10 Python older than the floor, 11 uninstall incomplete, 12 Pit Board's own code in its home is damaged,
+13 uninstall stopped part way. One meaning each (P129).
 Standard library only.
 """
 import argparse

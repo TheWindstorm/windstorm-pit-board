@@ -164,7 +164,6 @@ Each line is something this version does today, and when that is wrong. The fix 
 - The status line and each hook start more slowly than in 0.1.4: measured once on one Linux machine, the status line started about 17% and the session hook about 23% slower, as the code compiled at each start grew (planned, no release named yet).
 - On one shared machine where a team keeps another list for you, lanes were seen sending your steps to that list over a shared board and recording no ask (no version named yet).
 - Pit Board reads Claude Code's default config folder, `~/.claude`. Where `CLAUDE_CONFIG_DIR` names another one, setup, for the whole account and for one folder, refuses with nothing changed, and uninstall leaves the plugin's entry in Claude Code's list, with the line to run yourself (no version named yet).
-- Where Pit Board's own copy of `leave.py` in its home (`~/.pitboard/pitboard/leave.py`) is damaged, `pitboard uninstall` ends in a Python error, the plan and `--apply` alike, with nothing changed. How to finish from there: #210 (0.1.7, P129). Seen in made homes with a stand-in for Claude Code's own command, not on a real one.
 - A clone of the tag `v0.1.3` fails one test of its own suite, the release check: five promises built and tested in 0.1.3 (P67, P68, P72, P73, P75) had no proven line in the record when the tag was made. The code is the tested code. Their proofs, taken after the tag on the tag's own code, are written in `PROMISES.json` on `main`.
 - If you change a folder's status line setting by hand to a wrapper in another Pit Board home, uninstall can finish and say nothing of Pit Board is here while that setting still runs (0.1.7, P133).
 - If only `PITBOARD_HOME` led to a Pit Board home, uninstall run without that variable says `nothing of Pit Board is here` while that home is still there: run it again with the variable set as you had it (0.1.7, P133).
@@ -187,7 +186,6 @@ Each line is something this version does today, and when that is wrong. The fix 
 - The count's link to the page of your asks is read in code and tested, not yet seen on Linux (due 0.1.8, P332).
 - If a lane's log cannot be opened, `pitboard add` and `pitboard ok` record nothing and end with `unexpected error`, and the board still shows the asks it last knew, without saying so. `pitboard version` says how many logs could not be read and `pitboard list --all-lanes` names the lane; its log is `lanes/LANE.jsonl` in Pit Board's home: make that file readable and writable for your account again, then run the command again (0.1.7, P126).
 - If a lane's log is cut short, by a crash or another program, the asks it lost are not named, and the next ask can get a number that was already given out. No command shows this today (0.1.7, P127).
-- If `pitboard/launch.py` in Pit Board's home is empty, `pitboard add` run from that home prints nothing and records nothing, yet ends as if it had worked: an ask that was recorded always prints its ID (0.1.7, P129).
 
 ## Report a problem
 

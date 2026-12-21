@@ -135,10 +135,15 @@ def test_G21_4_same_files_get_the_marker_only(world):
     assert not (pb / "pitboard" / "launch.py.prev").exists()
 
 
+with open(os.path.join(ROOT, "pitboard", "launch.py"), "rb") as _f:
+    END = _f.read().rstrip(b"\n").rsplit(b"\n", 1)[-1] + b"\n"     # P129: the home's launcher runs a whole file only
+
+
 @pytest.mark.parametrize("broken, limit, why", [
-    (b"raise SystemExit(3)\n", 120, "answered exit 3"),
-    (b"print('not a version line')\n", 120, "answered exit 0"),
-    (b"import time\ntime.sleep(30)\n", 1, "did not answer in 1 s"),
+    (b"raise SystemExit(3)\n" + END, 120, "answered exit 3"),
+    (b"print('not a version line')\n" + END, 120, "answered exit 0"),
+    (b"import time\ntime.sleep(30)\n" + END, 1, "did not answer in 1 s"),
+    (b"raise SystemExit(3)\n", 120, "answered exit 12"),        # P129: not whole, so it never ran (G6.3)
 ])
 def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch, broken, limit, why):
     home, pb, ver = world
