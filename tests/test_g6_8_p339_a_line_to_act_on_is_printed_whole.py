@@ -17,6 +17,7 @@ import errno
 import io
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -56,10 +57,18 @@ def cut_lines(said):
     return [ln for ln in said.split("\n") if ln.rstrip().endswith(contract.CUT_MARK)]
 
 
-def faults(said, *whole):
-    """Each piece is printed unbroken (a path, a name or a command: never split across lines, never cut), and no line
-    of a stop or a step ends with the cut mark."""
+def folded(said):
+    """What was printed, with each line break and the indent of the line after it read as one space: the words of a
+    sentence wrapped by whole words, and nothing more (a doubled space or a dropped word is still not them)."""
+    return re.sub(r"\n *", " ", said)
+
+
+def faults(said, *whole, words=()):
+    """Each piece in `whole` is printed unbroken (a path, a name or a command: never split across lines, never cut);
+    each piece in `words` is prose, printed whole by words: it may be broken at a space, never cut, never short of a
+    word. No line of a stop or a step ends with the cut mark."""
     out = [f"not printed whole: {w!r}" for w in whole if w not in said]
+    out += [f"not said whole by words: {w!r}" for w in words if w not in folded(said)]
     return out + [f"cut with the mark: {ln!r}" for ln in cut_lines(said)]
 
 
@@ -86,7 +95,7 @@ def any_stop_from_the_one_place_a_stop_is_printed(home, monkeypatch):
     an_ask()
     monkeypatch.setitem(cli.COMMANDS, "board", stop)
     code, said = run("board", "--lane", KEY)
-    return code == 3, said, faults(said, where, "then run the same command again.")
+    return code == 3, said, faults(said, where, words=("then run the same command again.",))
 
 
 def a_command_that_is_not_one_names_every_command(home, monkeypatch):
@@ -100,8 +109,8 @@ def add_hands_its_chat_line_and_its_step_whole_under_the_longest_key(home, monke
     """add's "Ask it in chat as" line (P339) and the update step it hands (P157), with a 64-character lane key."""
     said = an_ask()
     step = [ln for ln in said.split("\n") if ln.startswith("  pitboard update A1 --lane " + KEY)]
-    return True, said, faults(said, f"A1 recorded in lane {KEY}", 'Ask it in chat as: "A1: Merge it now?"',
-                              f"  pitboard update A1 --lane {KEY} ") + ([] if step and step[0].rstrip().endswith('"')
+    return True, said, faults(said, KEY, f"  pitboard update A1 --lane {KEY} ",
+                              words=(f"A1 recorded in lane {KEY}", 'Ask it in chat as: "A1: Merge it now?"')) + ([] if step and step[0].rstrip().endswith('"')
                                                                          else [f"the step is not one whole line: {step}"])
 
 
@@ -131,7 +140,7 @@ def a_stop_names_an_asks_whole_title(home, monkeypatch):
     you mean") shows each title whole: it is the person's way to choose (P339)."""
     doubled(TITLE)
     code, said = run("done", "A1", "--lane", KEY)
-    return code == 4, said, faults(said, f"{TITLE} 1", f"{TITLE} 2")
+    return code == 4, said, faults(said, words=(f"{TITLE} 1", f"{TITLE} 2"))
 
 
 def the_lanes_folder_that_cannot_be_read_is_named_whole(home, monkeypatch):
@@ -212,3 +221,15 @@ def test_G6_8_P339_a_line_to_act_on_is_printed_whole(home, monkeypatch, tmp_path
     args = (home, monkeypatch, tmp_path) if "tmp_path" in case.__code__.co_varnames[:3] else (home, monkeypatch)
     ended_right, said, found = case(*args)
     assert ended_right and not found, f"{name}:\n" + "\n".join(found) + "\n--- what was printed:\n" + said
+
+
+def test_G6_8_P339_the_words_check_takes_a_wrap_at_a_space_and_nothing_less():
+    """The check of prose itself: a sentence broken at a space, the next line indented, is said whole; the same
+    sentence with one word dropped, a doubled space, or a word broken inside is not."""
+    said = "pitboard: Give your user read on it, then\n  run the same command again."
+    want = "then run the same command again."
+    assert faults(said, words=(want,)) == []
+    for bad in ("pitboard: Give your user read on it, then\n  run the command again.",
+                "pitboard: Give your user read on it, then\n  run the  same command again.",
+                "pitboard: Give your user read on it, then\n  run the sa\nme command again."):
+        assert faults(bad, words=(want,)) == [f"not said whole by words: {want!r}"], bad
