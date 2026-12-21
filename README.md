@@ -184,7 +184,7 @@ Each line is something this version does today, and when that is wrong. The fix 
 - On Windows, a Pit Board home first made from an elevated window by 0.1.5 stays closed to your ordinary windows. To open it, run `icacls "%USERPROFILE%\.pitboard" /reset /t /c` in an elevated Command Prompt, or run uninstall from an elevated window (issue #487).
 - Not yet seen on Windows 10: the python.org installer road (seen on Windows 11, 2026-12-18); due at the next Windows 10 machine with a desktop session, by 2026-12-26.
 - The count's link to the page of your asks is read in code and tested, not yet seen on Linux (due 0.1.8, P332).
-- If a lane's log is cut short, by a crash or another program, the asks it lost are not named, and the next ask can get a number that was already given out. No command shows this today (0.1.7, P127).
+- Pit Board repairs nothing in a lane's log: where the log was cut short, the board and the list name the asks it lost until it holds them again. Where the lane's state file is gone too, a log that lost asks is not noticed. A copy of Pit Board older than 0.1.7 that rebuilds the state forgets which asks were lost, and from then on numbering after an emptied log is as before 0.1.7.
 
 ## Report a problem
 

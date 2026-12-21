@@ -112,9 +112,9 @@ def _stdin_bytes():
     return sys.stdin.buffer.read()
 
 
-def _wrapped(text):
+def _wrapped(text, width=WIDTH):
     import textwrap
-    return "\n".join(textwrap.fill(p, WIDTH, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
+    return "\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
 
 
 def _pipe_changed(why):
@@ -662,6 +662,44 @@ def _whole(text):
     return out
 
 
+LOST_WORDS = "these asks were in the log and are not now:"
+
+
+def _id_runs(ids):
+    """P127: IDs in order, a run of four or more said as its first and last with its count ("A4 to A9 (6 asks)", never
+    read as two asks), so the line stays a line."""
+    nums = sorted(contract.ask_number(i) for i in ids)
+    runs, out = [], []
+    for n in nums:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    for a, b in runs:
+        out += [f"A{a} to A{b} ({b - a + 1} asks)"] if b - a >= 3 else [f"A{n}" for n in range(a, b + 1)]
+    return ", ".join(out)
+
+
+def _log_said_lines(key, width):
+    """P127: what the lane's log holds that is not as it should be, each in a line of its own, for the board and the
+    list (the status line and the hooks say nothing of it): the lines that are not events, counted, with the file;
+    and the asks the state file knew that the log does not hold now. Pit Board repairs nothing in a log."""
+    try:
+        st = store.read_state(key)
+    except Exception:  # noqa: BLE001                  # a log that cannot be read is said by P126's line
+        return None
+    path = lane._short(store.log_path(key))
+    said = []
+    n = sum(v for k, v in (st.get("stats") or {}).items() if k in ("bad", "invalid") and isinstance(v, int))
+    if n:
+        kind = "line of the lane's log is not an event" if n == 1 else "lines of the lane's log are not events"
+        said.append(f"{n} {kind}: {path}")
+    if st.get("lost"):
+        said.append(f"{LOST_WORDS} {_id_runs(st['lost'])}. Pit Board repairs nothing; the file is {path}. If you have "
+                    "a copy of it, putting it back ends this line.")
+    return contract.shown(_wrapped("\n".join(said), width)) if said else None
+
+
 def _log_unread_line(key, width):
     """P126: a view shows the asks of the state file, as Pit Board last saw them; where the lane's log cannot be
     opened to read, a line of its own says so (P66 holds the status line's part)."""
@@ -1090,9 +1128,9 @@ def cmd_list(args):
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
                              plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
-    unread = _log_unread_line(ctx.key, render.width_of())
-    if unread:                                    # P126: in a line of its own, after the asks
-        text += ("\n" if text and not text.endswith("\n") else "") + unread
+    for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of())):
+        if said:                                  # P126, P127: each in a line of its own, after the asks
+            text += ("\n" if text and not text.endswith("\n") else "") + said
     out = Out(text, [a["ask"] for a in asks], asks)
     out.raw = True  # render cut it to the terminal width already
     return out
@@ -1111,9 +1149,9 @@ def cmd_board(args):
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
                                  lane=ctx.key if args.lane else None,
                                  elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg))       # P297
-    unread = _log_unread_line(ctx.key, width)
-    if unread:                            # P126: in a line of its own
-        text += "\n" + unread
+    for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width)):
+        if said:                          # P126, P127: each in a line of its own
+            text += "\n" + said
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     note = timefmt.zone_note(ctx.cfg["display_tz"])
@@ -1904,6 +1942,11 @@ def _unread_lines(home):
             lines.append(str(e))
             keys = []
         n = sum(1 for k in keys if not store.can_read(store.log_path(k)))          # P313
+        bad = sum(1 for k in keys if store.can_read(store.log_path(k)) and _not_events(k))
+        if bad:                                                                     # P127
+            whose = "1 lane's log holds" if bad == 1 else f"{bad} lanes' logs hold"
+            lines.append(f"{whose} lines that are not events: pitboard board in {'that lane' if bad == 1 else 'each'} "
+                         "names the file")
         if n:
             lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
                          f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
@@ -1913,6 +1956,15 @@ def _unread_lines(home):
     except Exception:  # noqa: BLE001                  # never fails `version`
         pass
     return lines
+
+
+def _not_events(key):
+    """P127: how many lines of a lane's log are not events, read without a write (version changes nothing)."""
+    try:
+        st = store.peek_state(key)
+    except Exception:  # noqa: BLE001
+        return 0
+    return sum(v for k, v in (st.get("stats") or {}).items() if k in ("bad", "invalid") and isinstance(v, int))
 
 
 def _config_lines(home):

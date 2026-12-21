@@ -26,7 +26,8 @@ LOCK_WAIT_COMMAND = 3.0
 LOCK_WAIT_HOOK = 1.0
 BIG_LOG_BYTES = 20 * 1024 * 1024
 LIVE = ("open", "answered")
-READER = 2   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
+READER = 3   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
+             # P127: 3 keeps max_given, lost and the count of lines that are not events
 
 DEFAULTS = {
     "machine": None,              # filled from the host name
@@ -457,11 +458,12 @@ class View:
 
     def __init__(self, asks, max_ask, events=None, full=False, doubled=None):
         self.asks, self.max_ask, self.events, self.full = asks, max_ask, events, full
+        self.given = 0                    # P127: the highest number the state file knew as given
         # P75: IDs that name two asks; a full view counts them itself, a cache view takes the cache's list
         self.doubled = contract.doubled_ids(asks.values()) if full else list(doubled or [])
 
     def next_ask_id(self):
-        return f"A{self.max_ask + 1}"
+        return f"A{max(self.max_ask, self.given) + 1}"
 
     def find(self, ask_id):
         for a in self.asks.values():
@@ -487,10 +489,10 @@ def _key(ev):
     return (ev["ts"], ev["event_id"])
 
 
-def _state(key, asks, stats, size, cfg, now=None):
+def _state(key, asks, stats, size, cfg, now=None, carried=None):
     live = [a for a in asks.values() if a["status"] in LIVE]
     open_rows = [a for a in live if a["status"] == "open"]
-    return {
+    st = {
         "v": contract.V, "lane": key, "lane_name": stats.get("lane_name") or key,
         "machine": cfg["machine"], "built_at": contract.now_ts(), "log_bytes": size,
         "open": len(open_rows),
@@ -499,9 +501,42 @@ def _state(key, asks, stats, size, cfg, now=None):
                                   urgent_deadline_hours=cfg["urgent_deadline_hours"]),
         "max_ask": stats.get("max_ask", 0), "last_applied": stats.get("last_applied"),
         "reader": READER, "doubled": list(stats.get("doubled") or []),
-        "stats": {k: v for k, v in stats.items() if k in ("duplicate", "invalid", "skipped", "ignored", "applied")},
+        "stats": {k: v for k, v in stats.items()
+                  if k in ("duplicate", "invalid", "skipped", "ignored", "applied", "bad")},
         "asks": live,
     }
+    st["max_given"], st["lost"] = _memory(key, asks, stats, carried)
+    return st
+
+
+def remembered(key):
+    """P127: what the lane's state file last held: (the highest ask number given, the asks named as lost, the IDs of
+    the asks it held). Nothing when there is no state file, or one that cannot be read."""
+    old = read_json(state_path(key))
+    if not isinstance(old, dict):
+        return 0, [], []
+    given = max([v for v in (old.get("max_given"), old.get("max_ask")) if isinstance(v, int) and v > 0] or [0])
+    lost = [x for x in old.get("lost") or [] if contract.ask_number(x)] if isinstance(old.get("lost"), list) else []
+    held = ([a.get("ask") for a in old["asks"] if isinstance(a, dict) and contract.ask_number(a.get("ask"))]
+            if isinstance(old.get("asks"), list) else [])
+    return given, lost, held
+
+
+LOST_RANGE = 100000                       # a number past this over the log's own is a state file set by hand: not read
+
+
+def _memory(key, asks, stats, carried=None):
+    """P127: (max_given, lost). The state file keeps the highest number ever given, so no number is given twice; and
+    before it is made anew from a log, the asks the old state file knew that the log no longer holds are named, until
+    the log holds them again. `carried`: (max_given, lost) of a cache still true for the log it was built from."""
+    top = stats.get("max_ask", 0)
+    if carried is not None:
+        return max(carried[0], top), list(carried[1])
+    given, lost, held = remembered(key)
+    given = given if given - top <= LOST_RANGE else top
+    have = {a.get("ask") for a in asks.values()}
+    lacking = set(lost) | set(held) | {f"A{n}" for n in range(top + 1, given + 1)}
+    return max(given, top), sorted(lacking - have, key=contract.ask_number)
 
 
 def _cache_fresh(cache, size):
@@ -517,11 +552,13 @@ class _Fold:
         self.key = key
         self.events, self.bad, self.end = read_from(key)
         self.asks, self.stats = contract.fold(self.events)
+        self.stats["bad"] = self.bad                                  # P127: lines that are no event, counted
 
     def catch_up(self):
         """Inside the lock: apply only lines added since the first read; refold if one sorts earlier."""
         more, bad, end = read_from(self.key, self.end)
         self.bad += bad
+        self.stats["bad"] = self.bad
         self.end = end
         if not more:
             return
@@ -535,6 +572,7 @@ class _Fold:
                 self._apply(ev)
         else:
             self.asks, self.stats = contract.fold(self.events)
+            self.stats["bad"] = self.bad
 
     def _apply(self, ev):
         k = "applied" if contract.apply_event(self.asks, ev) else "ignored"
@@ -609,7 +647,8 @@ def _write_lines(key, lines):
     lines are one piece, written in a loop that reads each answer. On any error of a write or of fsync the log is cut
     back to the length it had and the error is raised, with the log's path; a log that cannot be cut back raises
     NotKnown. A log whose last byte is not a line feed (a half line an earlier version left) gets one first, so the
-    half line never takes the new one with it."""
+    half line never takes the new one with it. P127: returns True when it closed such a half line (the log then holds
+    one more line than the writer read: the state is made from the whole log)."""
     path = log_path(key)
     fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
     try:
@@ -636,6 +675,7 @@ def _write_lines(key, lines):
             raise
     finally:
         os.close(fd)
+    return torn
 
 
 TIE_WINDOW = timedelta(seconds=1)
@@ -685,6 +725,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             stats = dict(cache["stats"], max_ask=cache["max_ask"], last_applied=cache["last_applied"],
                          lane_name=cache["lane_name"], doubled=cache["doubled"])
             view = View(asks, cache["max_ask"], doubled=cache["doubled"])
+            carried = (max(remembered(key)[0], cache["max_ask"]), cache.get("lost") or [])
             end = cache["log_bytes"]
         else:
             if pre is None:
@@ -692,7 +733,9 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             pre.catch_up()
             asks, stats = pre.asks, pre.stats
             view = View(asks, stats.get("max_ask", 0), events=pre.events, full=True)
+            carried = None
             end = pre.end
+        view.given = remembered(key)[0]       # P127: a number the state file knew as given is never given again
         new = build(view)
         if isinstance(new, dict):
             new = [new]
@@ -705,14 +748,13 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
                 tell_mark(key, 0)
             except OSError:                                  # the ask is what matters; the lane is then read as older
                 pass
-        if lines:
-            _write_lines(key, lines)
+        closed = bool(lines) and _write_lines(key, lines)
         state = None
         try:
             end = log_size(key)
             known = set(asks)
             last = stats.get("last_applied")
-            incremental = all(
+            incremental = not closed and all(
                 (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
                 for ev in prepared)
             if incremental:
@@ -724,9 +766,10 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
                     if ev["type"] == "asked":
                         stats["max_ask"] = max(stats.get("max_ask", 0), contract.ask_number(ev["ask"]))
             else:  # rare: an old timestamp, or an event for a closed ask the cache does not hold
-                events, _, end = read_from(key)
+                events, bad, end = read_from(key)
                 asks, stats = contract.fold(events)
-            state = _state(key, asks, stats, end, cfg)
+                stats["bad"], carried = bad, None
+            state = _state(key, asks, stats, end, cfg, carried=carried)
             _mkdir(os.path.dirname(state_path(key)))
             write_json_atomic(state_path(key), state)
             if lines:                                    # P88: the page of every lane's open asks is written anew on
