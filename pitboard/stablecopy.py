@@ -14,6 +14,7 @@ Standard library only.
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -234,21 +235,55 @@ def _from_installed_version(root, claude_dir, version):
     return r.startswith(cache + os.sep) and os.path.basename(r) == version
 
 
+def _writable(path):
+    """P327: on Windows a read-only file cannot be removed: the mark off each plain file in the refresh's own folder
+    `path` and its two; never through a link."""
+    from . import leave
+    for d in (path, os.path.join(path, "bin"), os.path.join(path, "pitboard")):
+        try:
+            for n in [] if leave._linked(d) else os.listdir(d):
+                st = os.lstat(os.path.join(d, n))
+                if stat.S_ISREG(st.st_mode) and not st.st_mode & stat.S_IWRITE:
+                    os.chmod(os.path.join(d, n), stat.S_IMODE(st.st_mode) | stat.S_IWRITE)
+        except OSError:
+            pass
+
+
+def _remove(home, name):
+    """P327: a refresh's folder away with all that is in it. The words for the log where it could not be, once for each
+    folder; else None."""
+    path = os.path.join(home, name)
+    shutil.rmtree(path, ignore_errors=True)
+    if not os.path.lexists(path):
+        return None
+    _writable(path)
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        if os.path.lexists(path) and _once(home, "kept" + name):
+            return f"{name} in Pit Board's home could not be removed ({type(e).__name__}); a later session start tries again"
+    return None
+
+
 def _clear_leftovers(home):
-    """Temporary folders left by a hook that was killed mid-refresh."""
-    now = time.time()
+    """Temporary folders left by a hook that was killed mid-refresh, or by a release that could not remove them. P327:
+    the words for each that stays, not said before."""
+    from . import leave
+    now, said = time.time(), []
     try:
         names = os.listdir(home)
     except OSError:
-        return
+        return []
     for n in names:
         p = os.path.join(home, n)
-        if n.startswith(".refresh-") and os.path.isdir(p):
+        if n.startswith(".refresh-") and os.path.isdir(p) and not leave._linked(p):       # P324: never through a link
             try:
                 if now - os.stat(p).st_mtime > LEFTOVER_SECONDS:
-                    shutil.rmtree(p, ignore_errors=True)
+                    said.append(_remove(home, n))
             except OSError:
                 pass
+    _forget(home, lambda note: os.path.lexists(os.path.join(home, note[len("kept"):])), "kept.refresh-")
+    return [s for s in said if s]
 
 
 def _staging_folder(home):
@@ -295,8 +330,14 @@ def _answers(folder, home):
 
 def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=None):
     """Refresh the stable copy if plan 1.16 says so. Returns one log text, or None when nothing was done. P317: `tell`,
-    a list, gets the line for the person, if there is one."""
-    tell = [] if tell is None else tell
+    a list, gets the line for the person, if there is one. P327: a folder of a refresh that could not be removed is in
+    the log text."""
+    kept = []
+    said = _refresh(home, cfg, root, claude_dir, version, [] if tell is None else tell, kept)
+    return "; ".join([said or "stable launcher: " + kept.pop(0)] + kept) if said or kept else None
+
+
+def _refresh(home, cfg, root, claude_dir, version, tell, kept):
     claude_dir = claude_dir or launch._claude_dir()
     if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
         return None
@@ -326,6 +367,7 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
     if was is not None and launch._vkey(was) > launch._vkey(version):
         return None                                          # never older over newer
     same = cur == new
+    kept += _clear_leftovers(home)
     if same:
         _forget(home)                                        # P317: whoever wrote the files, the refusal is over
     if was == version and same:
@@ -336,7 +378,6 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
         return None
     if held(home, version):                                  # P317: told; not tried again until it can be replaced
         return None
-    _clear_leftovers(home)
     tmp = _staging_folder(home)
     try:
         for rel, mode in FILES:
@@ -353,7 +394,9 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
                 return LEFT.format(rel.replace(os.sep, "/"), why)
         for rel, _ in FILES:                                 # P314: each old file staged whole, its own mode kept,
             if olds[rel] is not None:                        # before the first replace, so a cut can be put back
-                _write_whole(os.path.join(tmp, rel + ".old"), olds[rel], os.stat(os.path.join(home, rel)).st_mode & 0o7777)
+                keep = stat.S_IWRITE if os.name == "nt" else 0       # P327: never read-only on Windows, where a file
+                _write_whole(os.path.join(tmp, rel + ".old"), olds[rel],      # so marked is never replaced, so never
+                             os.stat(os.path.join(home, rel)).st_mode & 0o7777 | keep)                    # put back
         done = []
         for rel, _ in FILES:
             try:
@@ -373,4 +416,4 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
         _forget(home)
         return f"stable launcher {was_text} -> {version}, backup kept"
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        kept += [w for w in [_remove(home, os.path.basename(tmp))] if w]

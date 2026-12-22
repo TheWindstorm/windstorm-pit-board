@@ -4195,7 +4195,7 @@
    "ship_in": "0.1.7",
    "seen": "Read 2026-12-18 by the maintainer on a Windows 11 test machine (Python 3.14.11), at the head after release 0.1.6's head (9cce4bc), in a scratch home whose copy was from 0.1.5 and whose pitboard/launch.py was read-only: each SessionStart's refresh was refused at that file as P314 promises (the copy left as it was, its log line true), but left one more .refresh-* folder holding a read-only launch.py.old (34,839 bytes): the staged copy keeps the old file's read-only mode, and the folder and the next start's clean up remove it with errors ignored. Three starts, three folders. uninstall --apply names each as kept (PermissionError) and stops, exit 11; never gone. Nothing of the person's is lost.",
    "promise": "A refused refresh leaves no folder behind: its staged copies are written so that they can be removed (on Windows, never read-only), and the folder and any older one are removed with what is in them; a folder that still cannot be removed is said once in the log, never silently kept. Tests: on Windows a read-only file of the copy and a refused refresh leave no .refresh-* folder; on every system a staged copy that cannot be removed is said in the log line. Seen red first on the code before this change.",
-   "test": "",
+   "test": "test_G21_4_P327_on_windows_a_read_only_file_and_a_refused_refresh_leave_no_folder",
    "systems": ["win32"],
    "proven": "",
    "issue": 485
