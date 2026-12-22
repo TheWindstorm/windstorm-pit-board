@@ -120,6 +120,36 @@ def test_G21_14_P320_the_gate_at_a_tag_is_red_until_what_is_due_is_built_and_pro
     assert G.release_gate(w, root) == got
 
 
+def test_G21_14_P320_a_tag_that_could_not_be_read_is_not_taken_for_a_branch(ran, tmp_path, monkeypatch):
+    """Three answers at the release gate: a tag, no tag, and "could not be read". In a git checkout whose tags git does
+    not give, the gate is red and says so; where there is no git checkout at all (a copied tree) it asks nothing."""
+    monkeypatch.delenv(G.RELEASE_WORD, raising=False)
+    root = tmp_path / "tree"
+    root.mkdir()
+    w = _w(ran, BUILT, _row("DUE", ""))
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    assert G.release_gate(w, str(root)) == []                                    # no .git: not a checkout
+    subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True, timeout=30)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                    "--allow-empty", "-m", "a branch"], check=True, capture_output=True, timeout=30)
+    assert G.release_gate(w, str(root)) == []                                    # read, and no tag: a branch
+    want = "the tags on this commit could not be read"
+    if os.name != "nt":                                                          # a git that fails, whatever it is asked
+        bad = tmp_path / "bad"
+        bad.mkdir()
+        (bad / "git").write_text("#!/bin/sh\nexit 1\n")
+        (bad / "git").chmod(0o755)
+        with monkeypatch.context() as m:
+            m.setenv("PATH", str(bad))
+            assert G.release_gate(w, str(root)) == [want + ": git answered with exit code 1"]
+    with monkeypatch.context() as m:
+        m.setenv("PATH", str(tmp_path / "nothing"))
+        assert G.release_gate(w, str(root)) == [want + ": no git on the PATH"]
+    (root / ".git" / "HEAD").unlink()                                            # a checkout git does not read
+    got = G.release_gate(w, str(root))
+    assert len(got) == 1 and got[0].startswith(want + ": git answered with exit code "), got
+
+
 def test_G21_14_P320_a_red_first_mark_names_a_row_not_yet_due_and_is_strict(ran):
     ok = [("t.py:1", f"red first: {LATER}", True)]
     assert G.faults(_w(dict(ran, red_first=ok), RED_FIRST)) == []
