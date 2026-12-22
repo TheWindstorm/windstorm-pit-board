@@ -3420,7 +3420,7 @@
    "systems": ["win32"],
    "seen": "Seen 2026-12-12 in the Windows legs of run 48961301633 (c1ed3ec; jobs 150590894834 and 150590895086): the tests that check Pit Board's own modes (a home at 700, files at 600, a page that is not 666) fail on Windows, where a file has no POSIX mode bits; what keeps Pit Board's home and files the account's own there is its access list, and no test or code of Pit Board's reads it. Kind: not yet known (nothing has read what Pit Board's home on Windows lets other accounts do).",
    "promise": "On Windows, Pit Board's home and the files it writes are the account's own by their access list, and Pit Board reads that list where it reads modes on Linux and macOS: a home or file other accounts may write is said the same way. Until this is built, each test that checks Pit Board's own modes is skipped on Windows by name, its reason naming this row. Until then, the README's Windows sentence on who can open Pit Board's files says that reading the access list is planned, no release named yet (test_G2_1_P267_the_readme_says_windows_reads_no_access_list_yet).",
-   "test": "",
+   "test": "test_G2_1_P267_on_windows_the_real_lists_are_read_and_the_command_named_closes_them",
    "proven": "",
    "issue": 424,
    "promise_changed": "Part (c) (its third sentence, what the README says until this is built: planned, no release named yet, where it said due 0.1.7) changed on 2026-12-20 by the maintainer's ruling: the README names a release only beside a limit whose row is in that release's scope."

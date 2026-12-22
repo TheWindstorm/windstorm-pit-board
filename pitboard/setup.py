@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from . import __version__, launch, leave, stablecopy, store, winline
+from . import __version__, launch, leave, stablecopy, store, winacl, winline
 
 MARK = "# pitboard-original-command: "
 _WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
@@ -714,11 +714,28 @@ def posix_owners():
 
 
 NOT_READ_ON_WINDOWS = ("Windows keeps who may open a file in its access list (ACL).\n"      # short lines: the CLI
-                       "Pit Board reads none and sets none, so it does not say\n"           # cuts a long one
-                       "whether another account can write here. When setup or\n"
-                       "uninstall rewrites your settings file, the file and its\n"            # P214: a rewrite is a new
-                       "backup take its folder's access list in place of a list\n"           # file moved into place
-                       "set on the file itself.")
+                       "Of its installed copy, and of the folders above it and\n"           # cuts a long one
+                       "above your settings file, Pit Board reads none and sets\n"           # P267: its home's and the
+                       "none, so it does not say whether another account can\n"              # settings file's are read
+                       "write there. When setup or uninstall rewrites your\n"
+                       "settings file, the file and its backup take its folder's\n"          # P214: a rewrite is a new
+                       "access list in place of a list set on the file itself.")             # file moved into place
+
+
+def windows_lists(home, settings_path):
+    """P267: who else may write in Pit Board's home and in the settings file, by their access lists, in lines; [] when
+    nobody else may, None off Windows. Setup changes no list: the one command that closes it is said."""
+    if posix_owners():
+        return None
+    out = []
+    for what, top in (("Pit Board's home", home), ("your settings file", settings_path)):
+        paths, who, unread = winacl.others(top)
+        if paths:
+            out += [f"{what}: others may write, by access list: {len(paths)}", f"  who: {', '.join(map(winacl.name, who))}",
+                    "  to close it, in Command Prompt or PowerShell:", "  " + leave.kept(winacl.closing(top, who))]
+        if unread:
+            out += [f"{what}: access list could not be read: {len(unread)}", f"  the first: {leave._short(unread[0])}"]
+    return out
 
 
 def mode_text(path):
@@ -968,10 +985,14 @@ READ_FROM = "read from its owner, group and mode; access lists (ACLs) are not re
 
 
 def closing_items(home, settings_path):
-    """P41 (the family's rule 28, a file is only as closed as the folders above it). P188: on Windows one item says
-    that no owner or access list was read, once, in place of them all."""
+    """P41 (the family's rule 28, a file is only as closed as the folders above it). P188: on Windows one item in place
+    of them all: what was not read, then what the lists of the home and the settings file say (P267)."""
     if not posix_owners():
-        return [Item("who else can write, on Windows", home, NOT_READ_ON_WINDOWS, name_only=True)]
+        there = [n for n, p in (("Pit Board's home", home), ("your settings file", settings_path)) if os.path.exists(p)]
+        read = windows_lists(home, settings_path) or (
+            ["In " + " and ".join(there) + ", by their lists,", "only your account and this computer's administrators",
+             "may write."] if there else [])
+        return [Item("who else can write, on Windows", home, "\n".join([NOT_READ_ON_WINDOWS] + read), name_only=True)]
     items = []
     really, rest, _ = own_read(home)
     for name, own in ((OWN_OPEN, really), (OWN_MODE, rest)):  # P113: named by what was read; closed either way
