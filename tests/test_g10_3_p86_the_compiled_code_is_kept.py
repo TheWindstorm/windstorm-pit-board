@@ -13,7 +13,7 @@ import sys
 import pytest
 
 from conftest import NO_CLAUDE_PATH, with_python
-from pitboard import compiled as C, launch, leave
+from pitboard import compiled as C, launch, leave, page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAG = sys.implementation.cache_tag
@@ -81,6 +81,41 @@ def test_G10_3_P86_the_second_start_compiles_none_of_pit_boards_modules(tree):
         seen.append(re.search(r"^COMPILED (.*)$", r.stderr, re.M).group(1).split())
     assert "cli.py" in seen[0] and "store.py" in seen[0]
     assert set(seen[1]) <= {"launch.py", "__init__.py", "compiled.py"}      # what runs before the kept code can be read
+
+
+def test_G10_3_P86_a_redraw_with_its_link_loads_nothing_only_a_page_or_a_notice_needs(tree):
+    """`pitboard status` came out slower than 0.1.4's on Linux (56 against 50 ms, 2026-12-22): it loaded what only the
+    writing of a page, a notice or a sum over a file needs. With one ask open and the page as it should be, none is."""
+    tree.run("add", "--lane", "api", "--words", "-", stdin="check: \u00e9\u2713\ntitle: Venue\nsuggested: yes\n")
+    given = '{"session_id":"s1","session_name":"api"}'
+    tree.run("hook", "session-start", stdin=given)
+    assert "1 ask" in tree.run("status", "--lane", "api", stdin=given).stdout
+    r = tree.run("status", "--lane", "api", stdin=given, py=("-X", "importtime"))
+    loaded = {ln.split("|")[-1].strip() for ln in r.stderr.splitlines() if ln.startswith("import time:")}
+    assert "1 ask" in r.stdout and "asks.html" in r.stdout and {"pitboard.page", "pitboard.alarm"} <= loaded
+    assert not loaded & {"pathlib", "html", "urllib.parse", "textwrap", "_hashlib"}
+
+
+@pytest.mark.parametrize("path,url", [
+    ("/home/jo/.pitboard/views/asks.html", "/home/jo/.pitboard/views/asks.html"),
+    ("/home/jo smith/%41\u00e9/a~b.html", "/home/jo%20smith/%2541%C3%A9/a~b.html"),
+    ("/home/jo/a\nb", "/home/jo/a%0Ab"), ("/home/jo/a:b", "/home/jo/a%3Ab"),
+], ids=["plain", "space-percent-letter", "line-end", "colon"])
+def test_G10_3_P86_the_links_address_is_what_it_was(monkeypatch, path, url):
+    monkeypatch.setattr(page.store, "IS_WINDOWS", False)
+    monkeypatch.setattr(page.os.path, "abspath", lambda p: p)
+    monkeypatch.setattr(page.socket, "gethostname", lambda: "studio-1")
+    assert page.url(path) == "file://studio-1" + url
+
+
+@pytest.mark.parametrize("path", ["C:\\Users\\jo\\.pitboard\\views\\asks.html", "c:/Users/jo/x.html", "C:\\Users\\jo smith\\x.html",
+                                  "C:\\Users\\jos\u00e9\\x.html", "\\\\server\\share\\jo\\x.html"],
+                         ids=["plain", "slashes", "space", "letter", "share"])
+def test_G10_3_P86_the_links_address_on_windows_is_the_systems_own_form(monkeypatch, path):
+    from pathlib import PureWindowsPath
+    monkeypatch.setattr(page.store, "IS_WINDOWS", True)
+    monkeypatch.setattr(page.os.path, "abspath", lambda p: p)
+    assert page.url(path) == PureWindowsPath(path).as_uri()
 
 
 @pytest.mark.parametrize("argv", [["setup", "--minimal"], ["version"], ["list", "--all-lanes"], ["uninstall"], []])
