@@ -2115,7 +2115,7 @@
    "ship_in": "0.1.7",
    "seen": "Seen 2026-12-01 in a made home with a stand-in for Claude Code (the code of 0.1.5): the plugin had been installed for a folder by hand, then setup --folder ran there. The uninstall of that folder took the plugin's install off too, and its line for the person counted that install as a part of what setup changed in the folder. Setup had not made it. Read again 2026-12-20, the line printed by the code of the released 0.1.5 and of 0.1.6's release head: it says the same for every folder, with no word for an install that was there before. Kind: FALSE.",
    "promise": "The line for the person before a folder's uninstall tells apart what setup made in that folder and a plugin install that was there before it, and says that the second is taken off too. Not holding: what is taken off does not change.",
-   "test": "",
+   "test": "test_G18_1_P165_the_words_before_a_folders_uninstall_tell_apart_an_install_setup_found",
    "proven": "",
    "issue": 239
   },

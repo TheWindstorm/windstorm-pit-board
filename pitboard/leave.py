@@ -1429,9 +1429,18 @@ def must_hear(census, folder=None, delete=False):
     if not any(state in ("gone", "would go") for state, _, _ in census.rows):
         return []
     if folder:
+        try:                                                  # P165: whose the install is, by the folder's own record
+            rec = read_object(os.path.join(os.path.realpath(folder), ".claude", FOLDER_RECORD)) or {}
+        except Unread:
+            rec = {}
+        before = rec.get("installed_before")
+        setups = "what setup changed in that folder (the {}folder's status line setting)"
+        install = {False: setups.format("plugin's install for it and the "),
+                   True: setups.format("") + "; the plugin's install for that folder was there before setup, and it is "
+                   "taken off too"}.get(before if isinstance(before, bool) else None, setups.format("") + "; the plugin's install for "
+                                        "that folder is taken off too: its record does not say whether setup made it")
         return [f"Pit Board's uninstall for one folder takes Pit Board off {path_in(os.path.realpath(folder))} only: "
-                "it takes back what setup changed in that folder (the plugin's install for it and the folder's "
-                "status line setting).",
+                f"it takes back {install}.",
                 "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
     plugin = any(state != "kept" and what.startswith("plugin ") for state, what, _ in census.rows)
     lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
