@@ -2005,8 +2005,12 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    from . import newer                                      # P276
-    said = (newer.version_lines(store.config()) + _self_update_lines() + _config_lines(store.home())
+    from . import newer
+    try:                                                     # P276: nor does the catalog's line fail it
+        said = newer.version_lines(store.config())
+    except Exception:  # noqa: BLE001 - the settings' own line below says what is wrong with them
+        said = []
+    said = (said + _self_update_lines() + _config_lines(store.home())
             + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home()))
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")

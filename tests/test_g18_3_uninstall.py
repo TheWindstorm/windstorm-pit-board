@@ -1494,6 +1494,8 @@ AGAIN = {
     ("cli.py", "Encoding: UTF-8 with BOM), then run it again."): "change first",   # P305: the file saved with a BOM
     ("cli.py", "also save that file as UTF-8 with BOM; then run the same command again:"): "change first",   # P305
     ("leave.py", "once it opens, run the same uninstall command again"): "change first",   # P325: the home readable
+    ("stablecopy.py", "no session start tries again until it can be replaced"): "no stop",       # P317: a log line
+    ("stablecopy.py", "the next session start tries again"): "no stop",      # P317: the same line, the other case
     ("setup.py", "Then run setup again."): "change first",           # P63 (c): Pit Board installed, or the read put right
     ("cli.py", "then run setup again."): "change first",             # P63 (c): the same, in the block
     ("setup.py", ", then run setup again"): "change first",           # P130: the command put back first
