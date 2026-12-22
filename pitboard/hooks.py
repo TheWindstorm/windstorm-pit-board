@@ -489,15 +489,16 @@ def session_start(inp, cfg):
     nosave = "" if unsaved is None else f" map-not-saved {type(unsaved.cause).__name__}" + (
         " (row kept, last seen not)" if unsaved.had_row else "")
     log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
+    told = []
     try:                                                     # G7.1 step 5: never stops the reminder (INV6)
-        what = stablecopy.refresh(store.home(), cfg)
+        what = stablecopy.refresh(store.home(), cfg, tell=told)              # P317: told gets the person's line
     except Exception as e:  # noqa: BLE001
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
     return _with_outside("session-start", key, inp.get("session_id"), cfg,
                          [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
-                         + _alarm_line(key))
+                         + told + _alarm_line(key))
 
 
 def _alarm_line(key):

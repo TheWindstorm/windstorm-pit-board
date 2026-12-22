@@ -2269,8 +2269,9 @@ def _copy_line(home, pin):
         return "launcher copy: no start refreshes it: {} could not be read ({})".format(*unread)
     if was is not None and launch._vkey(was) >= launch._vkey(newest):
         return None
+    stuck = stablecopy.held(home, newest)
     how = ("self_update is off, so no start refreshes it" if store.config().get("self_update") is False
-           else "the next session start refreshes it")
+           else f"no start can replace {stuck}" if stuck else "the next session start refreshes it")          # P317
     return f"launcher copy from {was or 'before-0.1.2'}; {how}"
 
 

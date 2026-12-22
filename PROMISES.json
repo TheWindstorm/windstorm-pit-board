@@ -4054,7 +4054,7 @@
    "systems": ["win32", "darwin", "linux"],
    "seen": "Read in code 2026-12-17 with P314: where a file of the stable copy cannot be replaced (on Windows a file with the read-only flag; elsewhere, read in code and not seen, a folder of the copy that cannot be written), each session start tries the refresh again and writes its line to the hook log only, so the person is never told and never given the step that ends it. Already shipped in 0.1.2. Due at most 7 days after 0.1.6 is tagged. Kind: FALSE.",
    "promise": "A file of the stable copy that stays refused is named once to the person, with its one next step, and never retried silently at every session start.",
-   "test": "",
+   "test": "test_G21_4_P317_a_file_that_stays_refused_is_told_once_with_its_step_and_not_tried_again_in_silence",
    "proven": "",
    "issue": 473
   },
