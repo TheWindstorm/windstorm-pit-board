@@ -234,13 +234,30 @@ def every_lane_way(width=DEFAULT_WIDTH):
     return "\n".join(ln for part in EVERY_LANE_WAY for ln in wrap(part, width))
 
 
+def session_lines(also, shared, width):
+    """P299: what a session's own board says of its name: the other lane its name now gives, with that lane's open
+    count and its board's command; and, once, that other running sessions share this lane."""
+    out = []
+    if also:
+        other, n = also
+        held = "its open asks could not be read" if n is None else f"{n} open"
+        out += wrap(contract.shown(f"This session recorded in this lane and keeps it. Its name now gives another lane, "
+                                   f"{other}: {held}."), width) + wrap(f"Its board: pitboard board --lane {other}",
+                                                                       width)
+    if shared:
+        out += wrap(f"This session took its name's lane, and shares it with {shared} other running "
+                    f"session{'' if shared == 1 else 's'}: one name, one lane.", width)
+    return out
+
+
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
-               lane=None, elsewhere=None):
+               lane=None, elsewhere=None, also=None, shared=0):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
     lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
-    that a cut line's way and the line for the asks not shown name it too."""
+    that a cut line's way and the line for the asks not shown name it too. `also`, `shared`: session_lines."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
+    own = session_lines(also, shared, width)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks and elsewhere:                           # P297: never "nothing waits" for a lane its name is not
@@ -249,10 +266,10 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         return "\n".join(wrap(contract.shown(
             f"PIT BOARD · {lane_name} · not this name's lane: this session's lane holds nothing, and the lane its "
             f"name gives, {other}, has {held} · {clock}"), width) + wrap(f"Its board: pitboard board --lane {other}",
-                                                                         width))
+                                                                         width) + own)
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
-            "\n" + every_lane_way(width) if every_lane else "")
+            "\n" + every_lane_way(width) if every_lane else "") + "".join("\n" + ln for ln in own)
     ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
     word, hands = two_lists(ordered)                          # P92: never mixed in one list
@@ -285,6 +302,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list" + (f" --lane {lane})" if lane else ")")))
     if every_lane:                                            # P88: whole within the width, above the answer line
         rows += [_Row(ln) for part in EVERY_LANE_WAY for ln in wrap(part, width)]
+    rows += [_Row(ln) for ln in own]                          # P299
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
         rows.append(_Row(shared_line(open_asks)))
     rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))

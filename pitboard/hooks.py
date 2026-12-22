@@ -211,6 +211,12 @@ def _row(inp, refresh=False, reminded=None):
     if refresh or not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
         name = lane.lane_name(inp.get("session_title"), inp.get("transcript_path"))
         row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK, reminded=reminded)
+    elif lane.may_move(row, inp.get("session_title")):              # P299: its name may give another lane now
+        name = lane.lane_name(inp.get("session_title"), inp.get("transcript_path"))
+        if name:
+            row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK)
+        else:
+            lane.settle_unnamed(sid, row.get("lane_name"))
     return row
 
 
@@ -495,7 +501,7 @@ def session_start(inp, cfg):
 
 # ---------------------------------------------------------------- G7.2 UserPromptSubmit
 
-def _board(key, name, every, cfg):
+def _board(key, name, every, cfg, sid=None):
     tz = timefmt.zone(cfg["display_tz"])
     plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
@@ -504,7 +510,9 @@ def _board(key, name, every, cfg):
         return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
     return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
-                             elsewhere=lane.elsewhere(key, name, cfg)) + note                      # P297
+                             elsewhere=lane.elsewhere(key, name, cfg),                             # P297
+                             also=lane.also(key, name, sid, cfg) if sid else None,                 # P299
+                             shared=lane.shared_once(sid) if sid else 0) + note
 
 
 def _close_stale(ctx, sid):
@@ -684,7 +692,7 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
         foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".", left,
                 "No turn ran for this message: the agent is told with your next one in this session."]
     try:
-        board = _board(key, name, False, cfg)
+        board = _board(key, name, False, cfg, sid)
         if done:
             when = timefmt.show(contract.now_ts(), timefmt.zone(cfg["display_tz"]))
             lane.untold(sid, add=[f'Pit Board: before this message the operator typed "{typed}" ({when}). It was '
@@ -767,7 +775,7 @@ def user_prompt_submit(inp, cfg):
     every = BOARD_PROMPTS.get(prompt.strip().lower())
     if every is not None:                                                   # step 1
         log("user-prompt-submit", key, "board" + (" all" if every else ""))
-        return {"decision": "block", "reason": _board(key, name, every, cfg),
+        return {"decision": "block", "reason": _board(key, name, every, cfg, sid),
                 "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}
 
     where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in

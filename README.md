@@ -98,7 +98,7 @@ None is needed. Each one is an environment variable, read when Pit Board runs:
 - `PITBOARD_MACHINE`: the machine name asks are recorded with (default: this computer's name).
 - `PITBOARD_TZ`: the time zone times are shown in, such as `America/New_York` (default: the computer's own). On Windows it is read only where Python has a time zone list (the `tzdata` package); python.org's Python for Windows has none, and there times are shown in Windows' own zone and the board says the zone was not read.
 - `PITBOARD_SELF_UPDATE`: `0` stops Pit Board updating itself, `1` lets it (default: on).
-- `PITBOARD_LANE`: the lane a `pitboard` command writes to. Each Claude Code session sets it for its own commands, so set it yourself only outside a session. A lane begins with its first `pitboard add`: before that, every other command that takes a lane says that no asks are on record for it and ends with exit code 3, and the status line says `Pit Board: no lane KEY on this computer`. The same words show a mistyped key.
+- `PITBOARD_LANE`: the lane a `pitboard` command writes to. Each Claude Code session sets it for its own commands, so set it yourself only outside a session. Inside one, the lane Pit Board keeps for that session is used, whatever this variable says. A lane begins with its first `pitboard add`: before that, every other command that takes a lane says that no asks are on record for it and ends with exit code 3, and the status line says `Pit Board: no lane KEY on this computer`. The same words show a mistyped key.
 
 ## Uninstall
 

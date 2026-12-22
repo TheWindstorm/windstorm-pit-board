@@ -1164,6 +1164,14 @@ def cmd_list(args):
     return out
 
 
+def _own_session(ctx, args):
+    """P299: what the board says of this session's own name; nothing on a board asked for by --lane."""
+    sid = _session_id()
+    if not sid or args.lane:
+        return {}
+    return {"also": lane.also(ctx.key, ctx.name, sid, ctx.cfg), "shared": lane.shared_once(sid)}
+
+
 def cmd_board(args):
     if args.limit < 0:
         raise Fail(2, "pitboard: --limit must be 0 (all) or more")
@@ -1176,7 +1184,8 @@ def cmd_board(args):
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
                                  lane=ctx.key if args.lane else None,
-                                 elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg))       # P297
+                                 elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg),       # P297
+                                 **_own_session(ctx, args))                                  # P299
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
@@ -1332,7 +1341,7 @@ def _note_session_name(sid, name, row):
     if isinstance(last, str) and contract.TS.match(last):
         if (contract.parse_ts(now) - contract.parse_ts(last)).total_seconds() < STATUSLINE_SEEN_SECONDS:
             return int(contract.parse_ts(last).timestamp()) + STATUSLINE_SEEN_SECONDS
-    lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05)
+    lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05, given=False)       # P299
     seen[sid] = now
     store.own_dir(os.path.dirname(seen_path))
     store.write_json_atomic(seen_path, seen)

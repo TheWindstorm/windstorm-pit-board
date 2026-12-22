@@ -46,6 +46,40 @@ def key_of(name, session_id):
     return "session-" + short
 
 
+def name_key(name):
+    """The key a lane's name gives, or None where it gives none (no name, or no letter or digit in it)."""
+    return key_of(name, "") if re.search(r"[a-z0-9]", (name or "").lower()) else None
+
+
+def recorded(key, session_id):
+    """P299: whether this session recorded anything in the lane's log. None when that cannot be told (a log that could
+    not be read whole): the caller then moves nothing."""
+    try:
+        if not store.log_there(key):
+            return False
+        events, bad = store.read_log(key)
+    except (store.Unread, OSError, ValueError):
+        return None
+    if any(isinstance(e, dict) and e.get("session_id") == session_id for e in events):
+        return True
+    return None if bad else False
+
+
+def also(key, name, session_id, cfg=None):
+    """P299: for a session that recorded under its key and whose name now gives another lane that has a log: (that
+    key, its open count; None when it could not be read); else None. Its own asks stay on its board."""
+    other = name_key(name)
+    if not other or other == key or not recorded(key, session_id):
+        return None
+    try:
+        if not store.log_there(other):
+            return None
+        st = store.read_state(other, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+        return other, sum(1 for a in st["asks"] if a.get("status") == "open")
+    except Exception:  # noqa: BLE001 (a read that fails is said as that, never as nothing)
+        return other, None
+
+
 def elsewhere(key, name, cfg=None):
     """P297's floor: where nothing is recorded under this key and the lane's name gives another key whose log is
     there, (that key, its open count; None when its asks could not be read); else None. A session keyed at first
@@ -155,9 +189,98 @@ def _short(path):
     return leave._short(path)
 
 
-def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminded=None):
+def may_move(row, title):
+    """P299: whether a hook has to ask if this session's lane is still its name's. `title`: the name in the hook's own
+    input, which a person gave; without it the row's lane_name, which the status line keeps and Claude Code may have
+    made up (G3.2), so the transcript is then read for a name a person gave. What was settled once for a name ("stays")
+    is not asked again at every prompt."""
+    name = title if isinstance(title, str) and title.strip() else None
+    want = name_key(name or row.get("lane_name"))
+    if not want or want == row["lane"]:
+        return False
+    stays = row.get("stays") if isinstance(row.get("stays"), dict) else {}
+    if stays.get("key") != want:
+        return True
+    return name is not None and stays.get("why") == "no name given"
+
+
+def _move(m, session_id, row, name):
+    """P299 (G3.4): a session whose key came from a name it no longer has, and that recorded nothing under that key,
+    takes its present name's key. One that recorded there keeps it. A log that could not be read moves nothing and
+    settles nothing. The agent was told the first key, so its reminder is owed again. Where other running sessions
+    recorded under the new key, their number is kept for the board to say once (shared)."""
+    want = name_key(name)
+    if not want or want == row["lane"]:
+        return
+    had = recorded(row["lane"], session_id)
+    if had is None:
+        return
+    if had:
+        row["stays"] = {"key": want, "why": "recorded"}
+        return
+    row["lane"] = want
+    row["reminded"] = False
+    row.pop("stays", None)
+    n = _sharing(m, session_id, want)
+    if n:
+        row["shared"] = n
+
+
+def _sharing(m, session_id, key):
+    """How many other running sessions recorded under the key. Running by Claude Code's own list where it can be read
+    (Linux); elsewhere a session whose end was not seen and that was seen in the last hour."""
+    others = {s: r for s, r in m.items() if s != session_id and isinstance(r, dict) and r.get("lane") == key
+              and not r.get("ended")}
+    others = {s: r for s, r in others.items() if recorded(key, s)}
+    if not others:
+        return 0
+    try:
+        return len(running(os.path.join(_config_dir(), "sessions"), set(others)))
+    except _Unread:
+        now, n = datetime.now(timezone.utc), 0
+        for r in others.values():
+            try:
+                n += (now - contract.parse_ts(r.get("last_seen"))).total_seconds() < FLOOR_SECONDS
+            except ValueError:
+                pass
+        return n
+
+
+def shared_once(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P299: the number _move kept for the board, taken out of the row: said once. Where the map cannot be written the
+    number stays and is said again: twice may happen, never is a fault."""
+    row = read_map().get(session_id)
+    n = row.get("shared") if isinstance(row, dict) else None
+    if not isinstance(n, int) or n < 1:
+        return 0
+    try:
+        with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+            m = read_map()
+            if isinstance(m.get(session_id), dict):
+                m[session_id].pop("shared", None)
+                store.write_json_atomic(map_path(), m)
+    except (OSError, store.LaneBusy, MapUnread):
+        pass
+    return n
+
+
+def settle_unnamed(session_id, name, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P299: the transcript holds no name a person gave: the row's name is Claude Code's own, and the transcript is not
+    read again for it. A map that cannot be written now is asked again at the next prompt."""
+    try:
+        with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+            m = read_map()
+            if isinstance(m.get(session_id), dict):
+                m[session_id]["stays"] = {"key": name_key(name), "why": "no name given"}
+                store.write_json_atomic(map_path(), m)
+    except (OSError, store.LaneBusy, MapUnread):
+        pass
+
+
+def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminded=None, given=True):
     """G3.4/G3.5: the lane key for a session. First sight computes and stores the key;
-    after that the key never changes and a new name updates lane_name only.
+    after that the key changes only as P299 says (_move), and only for a name a person gave: `given` is False for the
+    status line's name, which updates lane_name only.
     Returns the map row {"lane", "lane_name", "first_seen", "last_seen", "reminded"}.
     P35: `reminded` says whether the session's model was given the reminder. reminded=True (session-start, or the
     prompt hook once it gave it) sets it; a row made at first sight by anything else holds False, which the first
@@ -174,11 +297,11 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     try:
         lock.__enter__()
     except OSError as e:          # P287: the map's lock cannot be made or opened (a home that cannot be written):
-        row, first = _seen(read_map(), session_id, name, reminded, now, mark)  # the lane, from the map as it reads
+        row, first = _seen(read_map(), session_id, name, reminded, now, mark, given)  # the lane, from the map as read
         raise MapNotSaved(e, dict(row), not first) from e
     try:
         m = read_map()
-        row, first = _seen(m, session_id, name, reminded, now, mark)
+        row, first = _seen(m, session_id, name, reminded, now, mark, given)
         if first:
             sweep(m)                                      # before the new row is in the map: never judged
         m[session_id] = row
@@ -191,7 +314,7 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     return dict(row)
 
 
-def _seen(m, session_id, name, reminded, now, mark):
+def _seen(m, session_id, name, reminded, now, mark, given=True):
     """(the session's row as resolve writes it, whether this is its first sight). The map's own row is changed in
     place; a first sight's row is new."""
     row = m.get(session_id)
@@ -200,6 +323,8 @@ def _seen(m, session_id, name, reminded, now, mark):
         row["last_seen"] = now
         if name:
             row["lane_name"] = name
+            if given:
+                _move(m, session_id, row, name)
         if reminded:
             row["reminded"] = True
         row.pop("ended", None)
@@ -501,13 +626,11 @@ def known(key):
 
 
 def find(flag=None, environ=None):
-    """G3.7: --lane, then PITBOARD_LANE, then CLAUDE_CODE_SESSION_ID in lanes.json; else NoLane."""
+    """G3.7: --lane, then the map's row for CLAUDE_CODE_SESSION_ID, then PITBOARD_LANE; else NoLane. P299: the variable
+    is set at the session's start and cannot follow a later move, so it counts only where the map has no row."""
     env = os.environ if environ is None else environ
-    for value in (flag, env.get("PITBOARD_LANE")):
-        if value:
-            if not contract.LANE_KEY.match(value):
-                raise NoLane(f"pitboard: not a lane key: {value}")
-            return value
+    if flag:
+        return _a_key(flag)
     sid = env.get("CLAUDE_CODE_SESSION_ID")
     if sid:
         try:
@@ -517,4 +640,12 @@ def find(flag=None, environ=None):
                          + which()) from e
         if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
             return row["lane"]
+    if env.get("PITBOARD_LANE"):
+        return _a_key(env["PITBOARD_LANE"])
     raise NoLane(which())
+
+
+def _a_key(value):
+    if not contract.LANE_KEY.match(value):
+        raise NoLane(f"pitboard: not a lane key: {value}")
+    return value
