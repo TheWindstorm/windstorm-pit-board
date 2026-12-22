@@ -120,11 +120,20 @@ def load(path, none=None):
     return got
 
 
+def own_folder(path):
+    """A folder of the alarm's, 700. On Windows no mode is asked, so it takes the list of the folder it is made in:
+    newer Pythons turn 700 there into a list that shuts an elevated window's folder to the person's ordinary ones."""
+    if WINDOWS:
+        os.makedirs(path, exist_ok=True)
+    else:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+
+
 def save(path, data, mode=0o600):
     """Whole or not at all: a temporary file beside it, then a rename."""
     if not isinstance(data, bytes):
         data = (json.dumps(data, ensure_ascii=True, sort_keys=True) + "\n").encode("ascii")
-    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    own_folder(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), mode)
     try:
@@ -428,7 +437,7 @@ def send(title, text, own):
 class Lock:
     """One run at a time; the system lets go of it when a program dies."""
     def __enter__(self):
-        os.makedirs(here(), mode=0o700, exist_ok=True)
+        own_folder(here())
         self.f = open(here("lock"), "a+b")
         for n in range(100):
             try:
