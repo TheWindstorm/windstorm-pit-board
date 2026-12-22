@@ -179,6 +179,7 @@ All under `PITBOARD_HOME` (default `~/.pitboard`):
   state/<key>.activity        "busy <ts>" or "idle <ts>" (G16.4)
   state/<key>.wake            time of the last wake typed into this lane (G16.5)
   state/<key>.page-told       "told <bytes>": how far into the lane's log its agent has been told of the answers recorded outside its sessions, from any road (P338, G7.2)
+  state/newer-release.reminded  the machine-day, and which sessions and the board were told of a newer release in it (P276, G21.9)
   state/<key>.reminded        session_id -> when a prompt hook last added the open asks (G17.6, harnesses without H5)
   state/permission-open       exists while any permission ask is open (G7.0, G7.5)
   state/statusline-seen.json  session_id -> last time status recorded its name (G10.6)
@@ -975,6 +976,8 @@ Any number of hooks refreshing the same home at the same second leave one whole 
 **G21.8 Page update.** `/v1/health` returns the hub's `version`. The page remembers the version it loaded with; when a refresh (G15.6) sees a different version, it reloads itself, keeping its tab, sort and filters (they are in the URL, G15.5).
 
 **G21.9 Telling the operator.** After a version change on a machine, the first SessionStart there shows one line to the operator (not to the model): `Pit Board updated to 0.3.1: <the first line of that version's CHANGELOG entry>`. Once per machine per version, never in every lane. `pitboard version` and the page footer show the running version.
+
+A newer release (P276): where the entry for Pit Board, in Claude Code's own copy of the catalog this install came from, names a release (its version tag, never a branch or a `-dev` version) newer than the one running, one line says so with the one step that moves it: at the top of `pitboard board` while it holds, and as `systemMessage` once per session per machine-day at SessionStart. When that copy was last refreshed more than 7 days ago, the board says so once per machine-day. `pitboard version` names the release the catalog names and when it was refreshed; a catalog that could not be read is said there as that, never as no newer release. No network call, and nothing of Claude Code's is changed. What was told is kept in `state/newer-release.reminded`.
 
 **G21.10 Rolling back.** When a version fails its self-check (G21.5) or a hub migration (G21.7), or when its hook errors on one machine pass 20 in an hour (each handler's exception is counted in `logs/pitboard.log`; `pitboard self-update` reads the count), that version goes into `update/bad-versions` on that machine. The launcher never picks a bad version (G21.4), so the machine is back on its newest good version at the next call; if the bad version was the pinned one, the pin is removed. A rollback by itself writes no pin. When a newer release passes its self-check, the machine moves to it as usual. `pitboard self-update --pin VER` and `--unpin` let the operator choose by hand, and they come before the rest of the updater (P10): `--pin VER` refuses a version with no runnable folder in the plugin cache or one in `update/bad-versions` (exit 2, nothing changed), and otherwise writes `update/pin` (G21.4 step 1); `--unpin` removes it. Both work on this Pit Board home only, and print the `version` line, which names the pin; the status line and the hooks follow at their next call.
 

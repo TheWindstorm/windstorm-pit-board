@@ -1209,6 +1209,9 @@ def cmd_board(args):
         text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
+    from . import newer                   # P276: a newer release, above everything
+    above = contract.shown("\n".join(newer.on_the_board(ctx.cfg, width)))
+    text = above + "\n" + text if above else text
     note = timefmt.zone_note(ctx.cfg["display_tz"])
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
         text += "\n" + contract.shown("\n".join(render.wrap(note, width)))
@@ -1993,8 +1996,9 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    said = (_self_update_lines() + _config_lines(store.home()) + _unread_lines(store.home())
-            + _open_lines(store.home()) + _setting_lines(store.home()))
+    from . import newer                                      # P276
+    said = (newer.version_lines(store.config()) + _self_update_lines() + _config_lines(store.home())
+            + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home()))
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))

@@ -496,9 +496,17 @@ def session_start(inp, cfg):
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
-    return _with_outside("session-start", key, inp.get("session_id"), cfg,
-                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
-                         + told + _alarm_line(key))
+    out = _with_outside("session-start", key, inp.get("session_id"), cfg,
+                        [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
+                        + told + _alarm_line(key))
+    try:                                                     # P276: the operator's own line, never the model's
+        from . import leave, newer
+        line = newer.at_start(inp.get("session_id"), cfg)
+        if line:
+            out["systemMessage"] = leave.ps_beside(line, store.home())
+    except Exception as e:  # noqa: BLE001 - INV6
+        log("session-start", key, f"catalog not read ({type(e).__name__})")
+    return out
 
 
 def _alarm_line(key):
@@ -521,13 +529,15 @@ def _board(key, name, every, cfg, sid=None):
     plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
     note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
+    from . import newer
+    above = "".join(ln + "\n" for ln in newer.on_the_board(cfg, render.DEFAULT_WIDTH))                   # P276
     if every:
-        return render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
+        return above + render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
-    return render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
-                             elsewhere=lane.elsewhere(key, name, cfg),                             # P297
-                             also=lane.also(key, name, sid, cfg) if sid else None,                 # P299
-                             shared=lane.shared_once(sid) if sid else 0) + note
+    return above + render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
+                                     elsewhere=lane.elsewhere(key, name, cfg),                             # P297
+                                     also=lane.also(key, name, sid, cfg) if sid else None,                 # P299
+                                     shared=lane.shared_once(sid) if sid else 0) + note
 
 
 def _close_stale(ctx, sid):
