@@ -1175,7 +1175,8 @@ class Census:
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
-        self.apart = None          # P133: a home the account's status line setting names and this run does not undo
+        self.apart = None          # P133: a home a status line setting names and this run does not undo, and the
+        self.apart_in = None       # settings file that names it: the account's, or a folder's setup --folder set up
         self.in_use = False        # P236: Claude Code still lists an install that loads Pit Board's code from its cache
         self.claude_line = None    # P236: the line naming claude by its place (--claude), as handed in the census
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
@@ -2336,7 +2337,7 @@ def next_step(census, homes, apply):
                 found.append((h, line))
             continue
         if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
-            settings = path_in(os.path.join(claude_dir(), "settings.json"))          # P28: said in the block
+            settings = path_in(census.apart_in)               # P28: said in the block
             return lines, [f"Pit Board's uninstall changed nothing: the status line setting in {settings} runs the "
                            f"wrapper of {path_in(h)}, and nothing of Pit Board's that runs is left there. Take that "
                            f"wrapper out of statusLine.command in {settings} yourself, then run uninstall once more."], \
@@ -2717,6 +2718,10 @@ def _setting_names(path):
     return _runs_home(sl)
 
 
+def _folder_settings(folder):
+    return os.path.join(folder, ".claude", "settings.local.json")
+
+
 def _runs_home(sl):
     """_setting_names, of a statusLine already in hand."""
     command = sl.get("command") if isinstance(sl, dict) else None
@@ -2736,10 +2741,11 @@ def _runs_home(sl):
     return home if name == wrapper_name() and os.path.isabs(home) and marked(home, wrapper_name()) else None
 
 
-def _apart(homes):
-    """P133: a Pit Board home the account's status line setting names that is none of these: (the home, whether its
-    own record names that settings file as one its setup set). (None, False) where there is none."""
-    acct = os.path.join(claude_dir(), "settings.json")
+def _apart(homes, acct=None):
+    """P133: a Pit Board home that a status line setting (the account's, or that of the settings file given) names and
+    that is none of these: (the home, whether its own record names that settings file as one its setup set). (None,
+    False) where there is none."""
+    acct = acct or os.path.join(claude_dir(), "settings.json")
     home = _setting_names(acct)
     if not home or os.path.realpath(home) in [os.path.realpath(h) for h in homes]:
         return None, False
@@ -2813,13 +2819,16 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         rows = None
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
     homes = _homes()
-    apart, _ = _apart(homes)                                  # P133: in every other case that home is named, with the
-    if apart:                                                 # one line; neither closing sentence is said
-        census.apart, census.failed = apart, True
-        census.kept(f"Pit Board in {_short(apart)}", "the status line setting in "
-                    f"{_short(os.path.join(claude_dir(), 'settings.json'))} runs its wrapper, and this run does not "
-                    "act for that home: PITBOARD_HOME does not name it, and its own record does not say that its "
-                    "setup set that file. Nothing in that home was changed", INCOMPLETE)
+
+    def set_apart(at):                                        # P133: in every other case that home is named, with the
+        apart, _ = _apart(homes, at)                          # one line; neither closing sentence is said
+        if not apart or census.apart:
+            return
+        census.apart, census.apart_in, census.failed = apart, at, True
+        census.kept(f"Pit Board in {_short(apart)}", f"the status line setting in {_short(at)} runs its wrapper, and "
+                    "this run does not act for that home: PITBOARD_HOME does not name it, and its own record does not "
+                    "say that its setup set that file. Nothing in that home was changed", INCOMPLETE)
+    set_apart(os.path.join(claude_dir(), "settings.json"))
     records = {}
 
     def record_of(h):
@@ -2867,8 +2876,15 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 record_of(h)                                  # P23: a home that only a folder's record names: its
                 folders += named_in(records[h])               # setup record is read too, before anything changes;
                                                               # P131: and the folders it names are gone through
+            h, its = _apart(homes, _folder_settings(real))    # P133: a home whose own record names this file is a
+            if its:                                           # home found, as the account's is in _homes
+                homes.append(h)
+                record_of(h)
+                folders += named_in(records[h])
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
+    for real in sorted(seen_folders):                         # P133: with every home of this run known: what a folder's
+        set_apart(_folder_settings(real))                     # setting, changed by hand since setup, still runs
     settings_ok, plan, said = {}, None if apply else {}, {}
 
     def back(p, h, e):                                        # P139: one census line for one file, the last answer
@@ -2888,6 +2904,11 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue                                          # this run takes off, that home's own step answers
         files = {e["path"]: e for e in rec.get("files", []) if isinstance(e, dict) and isinstance(e.get("path"), str)}
         files.setdefault(os.path.join(claude_dir(), "settings.json"), None)
+        for f in sorted(seen_folders):                        # P133: a folder's setting changed by hand to run this
+            at = _folder_settings(f)                          # home's wrapper: taken out before the wrapper goes
+            named = _setting_names(at)
+            if named and os.path.realpath(named) == os.path.realpath(h):
+                files.setdefault(at, None)
         files_of[h] = files
         settings_ok[h] = all([back(p, h, e) for p, e in files.items()])
     for h in homes:                                           # P139: the backups, once every step has answered
@@ -3846,7 +3867,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                     "deleted", INCOMPLETE)
     text = list(out)
     if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
-        text.append("nothing of Pit Board is here")
+        text.append(f"nothing of Pit Board is here in {' or '.join(_short(h) for h in homes)}; a home PITBOARD_HOME "
+                    "named is found only with that variable set")             # P133: which home it looked at
     if not apply:
         text.append("pitboard uninstall: the plan (nothing changes without --apply)")
     if census.rows:
