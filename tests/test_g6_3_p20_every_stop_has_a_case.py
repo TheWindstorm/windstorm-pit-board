@@ -108,15 +108,16 @@ CASES = {
     "cli.py _home_unread raise Fail 3": "test_g18_1_p283_a_home_that_could_not_be_read_is_never_not_pit_boards.py::"
                                         "test_G18_1_P283_a_home_closed_to_this_user_is_said_as_could_not_be_read_"
                                         "and_its_step_works",
-    "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 3": ARGS,
+    "cli.py cmd_setup raise Fail 1": ARGS,                                        # P349: --no-auto-update with --folder
+    "cli.py cmd_setup raise Fail 2": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 3": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 4": ARGS,
-    "cli.py cmd_setup raise Fail 5": BEFORE,
-    "cli.py cmd_setup raise Fail 6": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 7": AFTER,
-    "cli.py cmd_setup raise Fail 8": S + "a_home_that_cannot_be_made_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 9": S + "a_setting_not_read_back_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 5": ARGS,
+    "cli.py cmd_setup raise Fail 6": BEFORE,
+    "cli.py cmd_setup raise Fail 7": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 8": AFTER,
+    "cli.py cmd_setup raise Fail 9": S + "a_home_that_cannot_be_made_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 10": S + "a_setting_not_read_back_ends_with_one_block",
     "cli.py _own_eyes raise Fail 1": "none: the person's own no at their terminal; nothing changed",
     "cli.py _setup_folder raise Fail 1": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
     "cli.py _setup_folder raise Fail 2": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
@@ -229,6 +230,8 @@ CASES = {
     "leave.py lock_holder raise Unread 4": READ + " (P336: Windows' try of a lock byte said something other than held)",
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
+    "leave.py neighbours raise Unread 1": READ + " (P349: the switch stays on, and its line says how to turn it off)",
+    "leave.py neighbours raise Unread 2": READ + " (P349: the switch stays on, and its line says how to turn it off)",
     "leave.py main return 1": ARGS,
     "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
@@ -261,6 +264,20 @@ CASES = {
     "setup.py plan_minimal raise Stop 6": BEFORE,
     "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
     "setup.py apply raise Stopped 1": AFTER,
+    "setup.py _switch_on raise Unread 1": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
+    "setup.py _switch_on raise Unread 2": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
+    # ---------------------------------------------------------------- updates.py (P348: the state is "could not be read"; P349: setup leaves the switch)
+    "updates.py _object raise Unread 1": READ,
+    "updates.py _part raise Unread 1": READ,
+    "updates.py _company raise Unread 1": READ,
+    "updates.py _company raise Unread 2": READ,
+    "updates.py _company raise Unread 3": READ,
+    "updates.py _set raise Unread 1": READ,
+    "updates.py source_of raise Unread 1": READ,
+    "updates.py state raise Unread 1": READ,
+    "updates.py _answer raise Unread 1": READ,
+    "updates.py _answer raise Unread 2": READ,
+    "updates.py _answer raise Unread 3": READ,
 }
 
 

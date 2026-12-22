@@ -58,7 +58,7 @@ def test_G18_1_plan_changes_nothing(world):
     assert [ln.split(":")[0] for ln in out.splitlines() if ln[:1].isdigit()] == [
         "1. config file", "2. stable launcher copy", "3. stable launcher copy", "4. stable launcher copy",
         "5. stable launcher copy", "6. status line wrapper", "7. status line setting",          # 4: leave.py (G18.3)
-        "8. the count as a link"]                                                               # P88 (c): only said
+        "8. Claude Code's automatic update", "9. the count as a link"]            # P349; P88 (c): only said, both here
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 

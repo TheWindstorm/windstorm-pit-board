@@ -116,7 +116,8 @@ def test_G18_1_P99_setup_says_done_only_after_it_read_the_setting_back(made, mon
 
 def _args(apply=False):
     import argparse
-    return argparse.Namespace(folder=None, undo=False, minimal=True, apply=apply, plugin=None, lane=None, json=False)
+    return argparse.Namespace(folder=None, undo=False, minimal=True, apply=apply, plugin=None, lane=None, json=False,
+                              no_auto_update=False)
 
 
 def _no_guard(plan):
