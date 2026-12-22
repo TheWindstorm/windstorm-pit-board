@@ -16,12 +16,14 @@ import shutil
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+import winform as W
+from conftest import NO_CLAUDE_PATH, stand_in_claude
 from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave
 
 PLUGIN = "windstorm-pit-board@thewindstorm"
+ENDS_0 = "#!/usr/bin/env python3\n"          # a claude that does nothing and ends 0
 
 
 def fresh():
@@ -35,8 +37,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude" / "plugins").mkdir(parents=True)
     lane.mkdir(parents=True)
     bindir.mkdir()
-    (bindir / "claude").write_text("#!/bin/sh\nexit 0\n")
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, ENDS_0)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
@@ -68,13 +69,15 @@ class Run:
 def test_G21_4_P56_claude_runs_by_its_full_path_found_once_in_the_folder_it_is_for(world, monkeypatch):
     home, lane, bindir = world
     looked = []
-    real = shutil.which
-    monkeypatch.setattr(leave.shutil, "which", lambda *a, **k: looked.append(a) or real(*a, **k))
+    real, real_on_path = shutil.which, leave.on_path
+    # P294: claude is looked for through leave's own on_path on every system (shutil.which inside it off Windows,
+    # the PATH's rooted folders with PATHEXT on Windows), so the count is read there
+    monkeypatch.setattr(leave, "on_path", lambda *a, **k: looked.append(a) or real_on_path(*a, **k))
     fresh()
     run = Run(home)
     leave.claude(["plugin", "list"], str(lane), run=run)
     F._claude(["plugin", "list"], str(lane), run=run)
-    assert [a for a, _ in run.calls] == [[str(bindir / "claude"), "plugin", "list"]] * 2
+    assert [a for a, _ in run.calls] == [[real("claude", path=str(bindir)), "plugin", "list"]] * 2
     assert [c for _, c in run.calls] == [str(lane)] * 2
     assert len([a for a in looked if a[:1] == ("claude",)]) == 1
 
@@ -165,7 +168,7 @@ def test_G21_4_P56_setup_for_a_folder_whose_install_is_not_read_back_says_it_and
     what Claude Code did as the one step: the list command, last on its line, no value of the person's in it."""
     home, lane, bindir = world
     if lists == "unreadable":
-        (bindir / "claude").write_text(f"#!/bin/sh\nprintf '{{not json' > '{home}/.claude/plugins/installed_plugins.json'\n")
+        stand_in_claude(bindir, ENDS_0 + f"open({str(home / '.claude' / 'plugins' / 'installed_plugins.json')!r}, 'w').write('{{not json')\n")
     fresh()
     out, err = io.StringIO(), io.StringIO()
     code = cli.main(["setup", "--folder", str(lane), "--apply"], stdout=out, stderr=err)
@@ -210,7 +213,12 @@ def test_G21_4_P56_uninstall_of_a_folder_under_another_config_folder_runs_no_cla
     run, census = Run(home), leave.Census(apply)
     leave.folder_undo(str(lane), run=run, census=census, apply=apply)
     kept = [r for r in rows(census) if r.startswith("kept: plugin ")]
-    assert run.calls == [] and len(kept) == 1 and "run it yourself:\ncd " in kept[0], rows(census)
+    # P169: the line runs claude without CLAUDE_CONFIG_DIR (its run in each shell: test_g18_1_p169_...)
+    by_hand = ("In PowerShell:\n$pitboardKept = $env:CLAUDE_CONFIG_DIR; try { Remove-Item Env:CLAUDE_CONFIG_DIR; "
+               if os.name == "nt" else "cd ")
+    assert run.calls == [] and len(kept) == 1 and "run it yourself:\n" + by_hand in kept[0], rows(census)
+    if os.name != "nt":
+        assert f"&& env -u CLAUDE_CONFIG_DIR claude plugin uninstall {PLUGIN} --scope local" in kept[0], kept
     assert "CLAUDE_CONFIG_DIR" in " ".join(rows(census)) and "failed" not in " ".join(rows(census))
     if apply:                                         # the folder's settings still go back (there were none)
         assert not (lane / ".claude" / "settings.local.json").exists()
@@ -236,7 +244,8 @@ def test_G21_4_P56_the_whole_uninstall_under_another_config_folder_runs_no_claud
     _, _, census, _ = leave.uninstall(apply=apply, run=run)
     kept = [r for r in rows(census) if r.startswith(f"kept: plugin {PLUGIN} (user scope)")]
     assert run.calls == [] and len(kept) == 1 and "CLAUDE_CONFIG_DIR" in kept[0], rows(census)
-    assert f"run it yourself:\nclaude plugin uninstall {PLUGIN} --scope user" in kept[0]
+    assert (f"run it yourself:\nenv -u CLAUDE_CONFIG_DIR claude plugin uninstall {PLUGIN} --scope user" in kept[0]
+            if os.name != "nt" else "Remove-Item Env:CLAUDE_CONFIG_DIR" in kept[0]), kept    # P169
 
 
 def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world):
@@ -279,7 +288,7 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
         _, _, census, _ = leave.uninstall(apply=True, run=run)
         what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
     got = rows(census)
-    assert calls == [[str(bindir / "claude")] + step.split(" && ")[-1].split()[1:]], calls
+    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]], calls
     kept = [r for r in got if r.startswith(f"kept: {what} (")]
     assert len(kept) == 1 and not any(r.startswith(f"gone: {what}") for r in got), got
     if lists == "unreadable":

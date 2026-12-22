@@ -6,9 +6,11 @@ import shutil
 
 import pytest
 
+from conftest import IS_ROOT
+
 from test_g21_launch import LAUNCH, _run, world  # noqa: F401  (the fixture)
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file with mode 000")
 SAID = "could not read Claude Code's plugin cache (PermissionError); nothing run\n"
 
 
@@ -23,6 +25,7 @@ def test_G21_4_P108_a_cache_folder_that_cannot_be_read_is_said_never_no_installe
     stable.mkdir()
     launch = str(stable / "launch.py")
     shutil.copy(LAUNCH, launch)
+    shutil.copy(os.path.join(os.path.dirname(LAUNCH), "leave.py"), str(stable / "leave.py"))   # as setup leaves it (P232)
     (world.pb / "bin").mkdir()
     (world.pb / "bin" / "pitboard").write_text("#!/bin/sh\n")
     (world.pb / "logs").mkdir()

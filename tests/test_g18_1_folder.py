@@ -11,10 +11,10 @@ import tempfile
 
 import modes
 import pytest
-from conftest import _short_root
+from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
-from pitboard import cli, folder as F, setup as S
+from pitboard import cli, folder as F, launch as L, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = F.PLUGIN
@@ -50,8 +50,9 @@ if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
 @pytest.fixture
 def short_tmp():
     """A short folder at any --basetemp, so a plan line with a path in it is not cut at the CLI's width (P106: the gate
-    runs a named test under a longer folder than the suite's own)."""
-    d = tempfile.mkdtemp(prefix="pb", dir=_short_root())
+    runs a named test under a longer folder than the suite's own). On Windows the temp folder is inside the home the
+    suite's guard watches: there, this run's own folder (SHORT_TMP), as the width-bound tests take."""
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP if os.name == "nt" else _short_root())
     yield pathlib.Path(d)
     modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)
@@ -74,8 +75,7 @@ def _world(tmp_path, monkeypatch):
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "my-line"}}')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("STAND_IN_LOG", str(tmp_path / "calls.log"))
     monkeypatch.setenv("HOME", str(home))
@@ -319,7 +319,10 @@ def test_G18_1_folder_names_a_key_github_refused():
 def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp_path, monkeypatch, name):
     """P99 on the one-folder road: with a Pit Board home whose path holds a space, a percent sign, a dollar sign, a
     quote of either kind or a backslash, the folder's statusLine.command is one shell word. Run the way Claude Code
-    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out."""
+    runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out.
+    In this world the plugin list names a version whose folder is gone (P64), so Pit Board's part says so, with its
+    step to the home's own copy, quoted as one word (P231, G10.4): a cause it can name, never nothing and never the
+    wrapper's general mark."""
     home, pb, lane = world
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "printf mine"}}')
     other = str(tmp_path / name)
@@ -329,9 +332,10 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)
     cmd = json.loads(ls_of(lane).read_text())["statusLine"]["command"]
-    r = subprocess.run(["/bin/sh", "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
                        cwd=str(lane), env={"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other})
-    assert (r.returncode, r.stdout, r.stderr) == (0, b"mine", b"")
+    step = " · run '" + os.path.join(other, "bin", "pitboard").replace("'", "'\\''") + "' version"
+    assert (r.returncode, r.stdout, r.stderr) == (0, (L.GONE + step + " · mine").encode(), b"")
     assert "   set statusLine.command to the wrapper, as one word\n   the wrapper: " in out
     assert S.leave.reads_as(cmd, os.path.join(other, "statusline.sh")) is True
     monkeypatch.delenv("PITBOARD_HOME")                 # the undo reads the home from the record
@@ -346,7 +350,7 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb home"))
     with monkeypatch.context() as m:
         m.setattr(S.leave, "one_word", lambda path: path)
-        with pytest.raises(F.Refused, match="cannot write as one word"):
+        with pytest.raises(F.Refused, match="cannot write\n  as one word[.]"):
             F.apply(str(lane), root=ROOT)
         assert not (lane / ".claude").exists()
     with monkeypatch.context() as m:
@@ -364,7 +368,7 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
     A list that is there and cannot be read is said in a line of its own, in the plan and at --apply, and --apply
     then changes nothing: not the folder, not Pit Board's home, and `claude` is not run. A list that is not there is
     still "not installed"."""
-    if fault == "no read permission" and os.geteuid() == 0:
+    if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     home, pb, lane = short_world
     tmp_path = short_tmp

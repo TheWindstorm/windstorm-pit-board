@@ -14,6 +14,8 @@ import tempfile
 
 import pytest
 
+from conftest import SHORT_TMP
+
 from pitboard import cli, setup as S
 
 REALLY = "Pit Board's own, open to other accounts"
@@ -24,7 +26,7 @@ BY_MODE = "Pit Board's own, group or everyone may write by mode"
 def place(monkeypatch):
     """A short folder under /tmp that any account can pass (pytest's own folder lets nobody else in), with a home
     folder and a Pit Board home that setup made, then left as an older version left them under umask 002."""
-    d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)
     os.chmod(d, 0o755)
     home, pb = os.path.join(d, "home"), os.path.join(d, "pb")
     os.makedirs(os.path.join(home, ".claude"))

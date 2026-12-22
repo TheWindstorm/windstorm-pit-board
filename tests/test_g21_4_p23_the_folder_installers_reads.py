@@ -20,12 +20,12 @@ import os
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, make_link
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -59,8 +59,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude").mkdir(parents=True)
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     for k in ("PITBOARD_HOME", "XDG_CONFIG_HOME", "P23_STAND_IN"):
@@ -163,7 +162,7 @@ def test_G21_4_P23_a_settings_file_that_is_a_link_to_nothing_or_a_folder_is_neve
     faults = []
     a = lane("a")
     (a / ".claude").mkdir()
-    os.symlink(str(home / "elsewhere" / "settings.json"), ls_of(a))
+    make_link(str(home / "elsewhere" / "settings.json"), ls_of(a))
     for more in ((), ("--apply",)):
         label = f"setup --folder {' '.join(more)}".strip()
         refused(faults, label, run("setup", "--folder", str(a), *more), "~/work/a/.claude/settings.local.json",
@@ -222,7 +221,7 @@ def test_G21_4_P23_control_no_settings_file_and_an_empty_one_are_set_up_and_put_
         assert code == 0 and how in said, said
         assert (ls_of(d).read_text() if ls_of(d).exists() else None) == before and not rec_of(d).exists()
     e = lane("e", MINE)                          # a record that is a link to nothing: no record, as it was before
-    os.symlink(str(home / "elsewhere" / "record.json"), rec_of(e))
+    make_link(str(home / "elsewhere" / "record.json"), rec_of(e))
     code, plan = run("setup", "--folder", str(e))
     assert code == 0 and plan.startswith("1. record: "), plan
 
@@ -303,7 +302,7 @@ def test_G21_4_P23_a_look_after_the_undo_that_fails_is_never_undone(world, monke
     code, text = run("setup", "--folder", str(a), "--apply")
     lines = text.splitlines()
     assert code == 6 and lines[0] == "pitboard: setup --folder: claude plugin install failed; NOT undone", text
-    assert "  the record: ~/work/a/.claude/pitboard-folder.json" in lines, text
+    assert native("  the record: ~/work/a/.claude/pitboard-folder.json") in lines, text
 
 
 # ---------------------------------------------------------------- the folder's record, and the folder
@@ -396,7 +395,7 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
     (home / "shut").mkdir()
     (home / "shut" / "statusline.sh").write_bytes(wrapper.read_bytes())
     wrapper.unlink()
-    os.symlink(str(home / "shut" / "statusline.sh"), wrapper)
+    make_link(str(home / "shut" / "statusline.sh"), wrapper)
     close(home / "shut")
     # the command itself stops earlier at such a link (a home that is not Pit Board's alone, nothing changed), so
     # the look is asked of the folder road's own steps: the plan, and the apply

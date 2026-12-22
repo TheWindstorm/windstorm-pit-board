@@ -14,6 +14,8 @@ import re
 
 import pytest
 
+from conftest import IS_ROOT, unreadable
+
 import modes
 from pitboard import cli, leave, setup as S, store
 from test_g18_1_p65_setup_stops import (CASES, permission_goes_at_the_write, run, tmp_is_a_folder,  # noqa: F401
@@ -74,7 +76,7 @@ def settled(home, pb, argv=("setup", "--minimal", "--apply")):
 @pytest.fixture
 def armed(world):
     home, pb = world
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
                                                                                 "command": "echo mine"}}))
@@ -109,10 +111,10 @@ def test_G6_3_P20_a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block(ar
     home, pb = armed
     assert run("setup", "--minimal", "--apply")[0] == 0
     own = pb / "pitboard" / "leave.py"
-    os.chmod(own, 0o000)
+    give_back = unreadable(own)
     code, out, err = run("setup", "--minimal", "--apply")
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
-    os.chmod(own, 0o644)                                      # the step: read permission on that file
+    give_back()                                               # the step: read permission on that file
     assert not faults + settled(home, pb), "\n".join(faults) + "\n" + err
 
 

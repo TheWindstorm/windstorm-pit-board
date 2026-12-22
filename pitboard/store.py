@@ -4,11 +4,13 @@ Lane logs are append-only (INV1) and the only truth (INV2); the state cache
 is rebuilt from the log after every write and whenever it looks stale.
 Standard library only.
 """
+import errno
 import json
 import os
 import re
 import socket
 import stat
+import sys
 import time
 from datetime import timedelta
 
@@ -72,6 +74,16 @@ class Recorded(Exception):
         self.written, self.state, self.what, self.cause = written, state, what, cause
 
 
+class NotKnown(OSError):
+    """P289: a write to a lane's log failed and the log could not be cut back to the length it had, so a part of the
+    lines may be in it. Said as not known whether it was recorded, never as not recorded. An OSError, so no caller
+    that does not know it takes it for a success."""
+
+    def __init__(self, path, cause, cut):
+        super().__init__(f"{type(cause).__name__}, then {type(cut).__name__} cutting it back")
+        self.path, self.cause, self.cut = path, cause, cut
+
+
 class LaneBusy(RuntimeError):
     """The lane lock was not free in time (exit code 7)."""
 
@@ -113,6 +125,9 @@ def home_note():
     h = home()
     if os.path.abspath(h) == os.path.abspath(os.path.join(os.path.expanduser("~"), ".pitboard")):
         return None
+    if IS_WINDOWS or sys.platform == "win32":             # P189: in one form there, from ~ (Git Bash exports the
+        from . import leave                                # variable with forward slashes)
+        h = leave._short(h)
     return f"Pit Board's home here: {h} (set by PITBOARD_HOME)"
 
 
@@ -128,7 +143,10 @@ def _mkdir(path):
         os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
     for d in reversed(todo):
         try:
-            os.mkdir(d, 0o700)
+            if os.name == "nt":                          # P329: no mode there. Python with the CVE-2024-4030 fix
+                os.mkdir(d)                              # turns 700 into a protected access list, which an elevated
+            else:                                        # window's folder closes to the same person's ordinary ones
+                os.mkdir(d, 0o700)
         except FileExistsError:
             pass
     return path
@@ -255,11 +273,19 @@ def config():
 # ---------------------------------------------------------------- lock (G2.3)
 
 class LaneLock:
-    """Exclusive lock on lanes/<key>.lock; waits up to `timeout` seconds, then LaneBusy."""
+    """Exclusive lock on lanes/<key>.lock; waits up to `timeout` seconds, then LaneBusy.
 
-    def __init__(self, key, timeout=LOCK_WAIT_COMMAND, path=None):
+    `offset` (P212) is the byte that is locked on Windows, where msvcrt.locking locks a byte range from the file's
+    position: the lane map's lock holds byte 0 of lanes.json.lock and the log's rotation byte 1 of the same file, so
+    the two never stop each other, and every sign-in of the person meets the same byte. Byte 1 of an empty file is
+    past its end, which Windows allows: "You can lock bytes that are beyond the end of the current file." (LockFile,
+    https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfile). Off Windows the offset does
+    nothing (flock locks the whole file); there the rotation uses flock on the logs folder, never this file."""
+
+    def __init__(self, key, timeout=LOCK_WAIT_COMMAND, path=None, offset=0):
         self.path = path or lock_path(key)
         self.timeout = timeout
+        self.offset = offset
         self.fd = None
 
     def _at_path(self):
@@ -278,7 +304,7 @@ class LaneLock:
         while True:
             try:
                 if IS_WINDOWS:  # pragma: no cover
-                    os.lseek(self.fd, 0, 0)
+                    os.lseek(self.fd, self.offset, 0)
                     msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
                     return self
                 fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -299,7 +325,7 @@ class LaneLock:
         if self.fd is not None:
             try:
                 if IS_WINDOWS:  # pragma: no cover
-                    os.lseek(self.fd, 0, 0)
+                    os.lseek(self.fd, self.offset, 0)       # the same byte it locked: nothing is written in between
                     msvcrt.locking(self.fd, msvcrt.LK_UNLCK, 1)
                 else:
                     fcntl.flock(self.fd, fcntl.LOCK_UN)
@@ -506,6 +532,17 @@ def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
         return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
+def can_read(path):
+    """P313: whether a file can be read, answered by opening it for reading, never by os.access: on Windows os.access
+    does not read an access list, so a lane's log whose reading was denied passed as read and the lane was answered
+    from its cache. False when it is not there, as os.access said, or when it could not be opened."""
+    try:
+        with open(path, "rb"):
+            return True
+    except OSError:
+        return False
+
+
 def peek_state(key, cfg=None):
     """P82: a lane's state read without a write and without its lock: the cache when it is fresh, else the log
     folded here. For a reader that looks into lanes that are not its own."""
@@ -526,11 +563,36 @@ def all_asks(key):
 # ---------------------------------------------------------------- writing (G2.3 to G2.5, G2.11)
 
 def _write_lines(key, lines):
-    fd = os.open(log_path(key), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    """P289: the lines go into the lane's log whole or not at all (called under the lane's lock). A write may put
+    down a part of what it was given and say so only by the number it returns (a disk that fills inside a line): the
+    lines are one piece, written in a loop that reads each answer. On any error of a write or of fsync the log is cut
+    back to the length it had and the error is raised, with the log's path; a log that cannot be cut back raises
+    NotKnown. A log whose last byte is not a line feed (a half line an earlier version left) gets one first, so the
+    half line never takes the new one with it."""
+    path = log_path(key)
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
     try:
-        for raw in lines:
-            os.write(fd, raw)
-        os.fsync(fd)
+        size = os.fstat(fd).st_size
+        torn = False
+        if size:
+            os.lseek(fd, size - 1, os.SEEK_SET)
+            torn = os.read(fd, 1) != b"\n"
+        left = memoryview((b"\n" if torn else b"") + b"".join(lines))
+        try:
+            while left:
+                n = os.write(fd, left)
+                if n <= 0:                                  # never a loop that does not move
+                    raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+                left = left[n:]
+            os.fsync(fd)
+        except OSError as e:
+            try:
+                os.ftruncate(fd, size)
+            except OSError as cut:
+                raise NotKnown(path, e, cut) from e
+            if e.filename is None and e.errno:              # said with the log's path, as every other refusal
+                raise OSError(e.errno, e.strerror, path) from e
+            raise
     finally:
         os.close(fd)
 

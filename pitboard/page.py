@@ -11,6 +11,7 @@ import re
 import socket
 import time
 from datetime import datetime, timezone
+from pathlib import PureWindowsPath
 from urllib.parse import quote
 
 from . import contract, flags, leave, render, store, timefmt
@@ -210,9 +211,14 @@ def stranger_lines(found, width):
 
 def url(p=None):
     """The page's address for a link: file://<this computer's name><the path, encoded>. The name lets a terminal on
-    another computer (over SSH) tell that the file is not its own; a name of an unusual shape is left out."""
+    another computer (over SSH) tell that the file is not its own; a name of an unusual shape is left out. P198: on
+    Windows the address is the system's own form, file:///C:/<the path, encoded, with "/">, and carries no name:
+    there a name before the path names another computer's share."""
+    p = os.path.abspath(p or path())
+    if store.IS_WINDOWS:
+        return PureWindowsPath(p).as_uri()
     host = socket.gethostname() or ""
-    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(os.path.abspath(p or path())), safe="/")
+    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(p), safe="/")
 
 
 def text(value):
@@ -231,7 +237,7 @@ def collect(cfg):
     names, asks, unread = cli.lane_names(), [], []
     for key in names:
         try:
-            if not os.access(store.log_path(key), os.R_OK):
+            if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
             asks += [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"]
         except Exception:  # noqa: BLE001 - named on the page, never left out in silence
@@ -242,6 +248,9 @@ def collect(cfg):
 def _to_answer(a, shared):
     ref = a["ask"]
     if ref in shared:
+        if os.name == "nt":                                   # P200: the home's own step, whole, after the sentence
+            return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
+                    "this tells them apart:\n" + leave.home_steps(store.home(), "show", ref, "--lane", str(a.get("lane"))))
         return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
                 f"pitboard show {ref} --lane {a.get('lane')} tells them apart.")
     if a.get("kind") == "hand":
@@ -277,7 +286,7 @@ def _ask(a, names, tz, now, cfg, shared):
     rows.append(("to answer", text(_to_answer(a, shared))))
     return (f'<section class="ask {f}">\n<h3><span class="lane">{text(name)}</span> · <span class="id">{text(a["ask"])}'
             f'</span><span class="flag">{flags.WORD[f]}</span><span class="age">waiting '
-            f'{timefmt.age(a["asked_at"], now)}</span><span class="stops">{text(contract.stops_said(a))}</span></h3>\n'
+            f'{timefmt.waited(a["asked_at"], now)}</span><span class="stops">{text(contract.stops_said(a))}</span></h3>\n'
             f'<p class="title">{text(title)}</p>\n<dl>\n'
             + "".join(f"<dt>{k}</dt><dd>{v}</dd>\n" for k, v in rows) + "</dl>\n</section>\n")
 
@@ -433,12 +442,20 @@ def door():
     if behind() and not rebuild_quietly():
         old = age_text()
         note = (f"asks page not written anew, {old} old" if old else
-                "asks page could not be looked at: pitboard page" if seen()[1] else
-                "asks page not written: pitboard page")
+                _page_step("asks page could not be looked at") if seen()[1] else
+                _page_step("asks page not written"))
     n = len(strangers()) if note is None else 0
     if n:
-        note = f"{n} entr{'y' if n == 1 else 'ies'} beside the asks page not known as Pit Board's own: pitboard page"
+        note = _page_step(f"{n} entr{'y' if n == 1 else 'ies'} beside the asks page not known as Pit Board's own")
     return (url() if written() is not None else None), note
+
+
+def _page_step(head):
+    """P200: a door's note with the page's step, by the status line's rule (on Windows ruling B: PowerShell's whole
+    line where it fits, else the pointer; a Windows terminal has no bare `pitboard`)."""
+    if os.name == "nt":
+        return leave.launcher_step(head, "page", store.home())
+    return head + ": pitboard page"
 
 
 TMUX_LINE = 'set -as terminal-features ",*:hyperlinks"'
@@ -486,7 +503,9 @@ def passing(env=None, tmux=None):
             lines += ["here: a terminal Claude Code's documentation names neither way; for one it does not detect,",
                       "that documentation gives a setting of Claude Code's own (not tried by Pit Board):",
                       "  FORCE_HYPERLINK=1"]
-    return lines + ["without a link, the page's address for a browser is printed by:", "  pitboard page"]
+    # P200: on Windows the home's own step, whole
+    return lines + ["without a link, the page's address for a browser is printed by:"] + leave.indented(
+        leave.own_step("pitboard page", store.home(), "page"), "  ").split("\n")
 
 
 def text_plain(value):

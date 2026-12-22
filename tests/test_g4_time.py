@@ -5,6 +5,7 @@ import pytest
 
 from pitboard import contract as c
 from pitboard import timefmt as t
+from conftest import make_link
 
 NY = t.zone("America/New_York")
 NOW = datetime(2026, 11, 17, 19, 30, tzinfo=timezone.utc)  # Tue 2:30 PM ET
@@ -85,7 +86,7 @@ def test_G4_5_system_zone_by_name_from_localtime_link(monkeypatch, tmp_path):
     fake.parent.mkdir(parents=True)
     fake.write_bytes(b"")
     link = tmp_path / "localtime"
-    link.symlink_to(fake)
+    make_link(fake, link)
     monkeypatch.setattr(t, "LOCALTIME", str(link))
     assert t.label(NOW.astimezone(t.zone())) == "ET"
     monkeypatch.setattr(t, "LOCALTIME", str(tmp_path / "missing"))

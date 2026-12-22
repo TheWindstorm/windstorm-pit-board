@@ -9,6 +9,7 @@ description: "Keep every ask you need from the operator out of the scroll. Use w
 You keep a list of everything you need from the operator (the person you work for), so nothing you ask gets lost in the scroll, a compaction or a restart.
 
 If `command -v pitboard` finds nothing, use `~/.pitboard/bin/pitboard` wherever this skill says `pitboard`.
+On Windows, `pitboard` runs only in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's note at the session's start gives in its place. There an ask's words go on standard input (`--words -`), one `name: value` line each under the check line, as the note shows: never as arguments, since PowerShell changes their double quotes, and Pit Board refuses them.
 
 ## When you need the operator
 
@@ -21,6 +22,7 @@ Before you ask the operator anything that you need an answer or an action for (a
    - Say what the ask stops, in a few words of your own: `--stops '<the one piece of work that waits on it>'`, or `--stops-all '<the work>'` when all of your lane's work waits on it. That decides where it stands on the operator's list: what stops the most stands first, and each line shows your words. An ask that does not say it is still recorded, and shows "stops: not said".
    - You can carry on without it for now: `--severity can-wait`, and neither option (it stops nothing yet). It truly cannot wait (a deadline today, something breaking): `--severity urgent`. Otherwise leave the default (blocking).
    - A real deadline: `--deadline "YYYY-MM-DD HH:MM"` or `--deadline +2d`. A deadline is your own statement: one that has passed marks the ask urgent, and it stands first among the asks that stop as much of your work as it does, until you move it (`pitboard update A12 --deadline +1d`) or take it off (`pitboard update A12 --deadline none`).
+   - `pitboard add` prints the ask's ID. No ID printed means nothing was recorded: ask in the chat as usual.
 2. Ask in chat, starting with the ID it printed: "A12: Merge #651 now? I suggest merging now because ..."
 3. One ask per decision. Do not bundle three questions into one.
 4. If the answer is the operator's to give but you send the ask somewhere else instead of the chat (another agent, such as a coordinator or a reviewer, or a shared board), record it first all the same, and put its ID and this line in your message: "A12 is recorded on the Pit Board for the operator. Answer under A12, or say 'not mine to answer' under A12."
@@ -35,6 +37,8 @@ Do not record: questions to yourself, questions to other agents that they can an
 - The operator types `ok A12` or `no A12`: it is already recorded; just act on it.
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.
+
+Exit 7 (lane busy) means nothing was recorded: run the same command again.
 
 ## Never
 

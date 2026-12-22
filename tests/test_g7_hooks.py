@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import before_windows_lines
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -101,7 +102,8 @@ def test_G7_0_every_command_has_the_exact_shape():
         (cmd,) = entry["hooks"]
         assert cmd["type"] == "command"
         assert entry.get("matcher") == ("CronCreate|ScheduleWakeup" if name == "pre-tool-use" else None)   # P136
-        assert cmd["command"] == ('R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; '
+        assert cmd["command"] == ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; '         # P260
+                                  'R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; '
                                   'python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python; '
                                   'exec "$P" -I "$R/pitboard/launch.py" hook ' + name)
         assert cmd["timeout"] == (10 if name == "session-start" else 5)
@@ -111,7 +113,7 @@ def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(tmp_path / "gone"), HOME=str(tmp_path / "home"))   # P51
-    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, env=env, timeout=30)
+    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
@@ -120,7 +122,7 @@ def test_G7_0_command_runs_through_the_launcher(home):
         cmd = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(home / "h"))
     r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
-                       capture_output=True, text=True, env=env, timeout=60)
+                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     assert json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 
@@ -197,7 +199,9 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
 # The hooks.json each generation was released with. Changing hooks.json means raising
 # hooks/generation.json and adding its hash here (G21.6).
 GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
-               2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d"}        # P31: SessionEnd; P136: PreToolUse
+               2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d",        # P31: SessionEnd; P136: PreToolUse
+               3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f",        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
+               4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc"}        # P278: onFailure continue on PreToolUse
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
@@ -261,12 +265,14 @@ def test_G7_7_reminder_with_and_without_asks(home):
         deadline="2026-12-31 17:00")
     lines = ctx_of(start(home)).splitlines()
     assert lines[0].endswith("on studio-1. 2 asks wait on the operator:")
-    assert "- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now." in lines
-    assert any(ln.startswith("- A2 [BLUE, waiting under 1 min, stops: not said] create a Stripe account. Due Dec 31 5:00 PM ET.")
-               for ln in lines)
+    asked = r"asked \d{2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2} \d{1,2}:\d{2} [AP]M \S+"   # P155
+    a1 = [i for i, ln in enumerate(lines) if re.fullmatch(
+        rf"- A1 \[RED, {asked}, waiting under 1 min, stops: not said\] Merge #651 now\? Suggested: merge now\.", ln)]
+    assert len(a1) == 1, lines
+    assert any(re.match(rf"- A2 \[BLUE, {asked}, waiting under 1 min, stops: not said\] create a Stripe account\. "
+                        r"Due Dec 31 5:00 PM ET\.", ln) for ln in lines), lines
     assert lines.index("The operator's word · 1 (you go to work the moment they answer):") \
-        < lines.index("- A1 [RED, waiting under 1 min, stops: not said] Merge #651 now? Suggested: merge now.") \
-        < lines.index("The operator's hands · 1 (only a person can do these):")           # P92: two lists, never mixed
+        < a1[0] < lines.index("The operator's hands · 1 (only a person can do these):")    # P92: two lists, never mixed
     assert lines[-1].startswith("If the operator has answered one, run `pitboard answer <ID> --by operator")
 
 
@@ -332,8 +338,8 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server")
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
-    out = prompt("OK A1, A2.")
-    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+    out = prompt("OK A1, A2.")                                     # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
+    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
                            "Carry them out now. "
                            "When each is finished, run: pitboard done <ID>.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}

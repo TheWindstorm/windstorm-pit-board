@@ -18,13 +18,20 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python, make_link
 from pitboard import cli, launch, leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
-STAND_IN = """#!/bin/sh
-[ -z "$STAND_IN_FAILS" ] || { echo "stand-in: failed on purpose" >&2; exit 1; }
-{ printf 'cwd=%s\\n' "$(pwd -P)"; for a in "$@"; do printf 'arg=%s\\n' "$a"; done; echo end; } >> "$STAND_IN_LOG"
+STAND_IN = """#!/usr/bin/env python3
+import os, sys
+if os.environ.get("STAND_IN_FAILS"):
+    sys.stderr.write("stand-in: failed on purpose\\n")
+    sys.exit(1)
+with open(os.environ["STAND_IN_LOG"], "a", encoding="utf-8") as f:
+    f.write("cwd=%s\\n" % os.path.realpath(os.getcwd()))
+    for a in sys.argv[1:]:
+        f.write("arg=%s\\n" % a)
+    f.write("end\\n")
 """
 # what a shell would do with each of these if it read them: make the file MARK in the folder it runs in
 SHELL = ["$(touch MARK)", "`touch MARK`", "; touch MARK", "x' ; touch MARK ; '", "| touch MARK", "a b", "&touch MARK"]
@@ -37,8 +44,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude" / "settings.json").write_text('{"model": "x"}\n')
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     with_claude = f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
@@ -79,8 +85,8 @@ def typed(line, world, cwd):
     log = tmp / "calls.log"
     if log.exists():
         log.unlink()
-    r = subprocess.run(["/bin/sh", "-c", line], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                       timeout=60, env=dict(os.environ, PATH=with_claude, STAND_IN_LOG=str(log)))
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", line], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       timeout=60, env=with_python(dict(os.environ, PATH=with_claude, STAND_IN_LOG=str(log))))
     calls, cur = [], None
     for ln in (log.read_text().splitlines() if log.exists() else []):
         if ln.startswith("cwd="):
@@ -100,7 +106,7 @@ def test_G18_3_P96_every_printed_line_typed_as_printed_does_what_it_says_and_an_
         world, monkeypatch):
     home, tmp, with_claude = world
     (home / ".local" / "bin").mkdir(parents=True)             # P58: whether Claude Code is here cannot be told
-    os.symlink(tmp / "nowhere", home / ".local" / "bin" / "claude")
+    make_link(tmp / "nowhere", home / ".local" / "bin" / "claude")
     faults = []
 
     # ---- (a) values Pit Board did not write, of the usual shape for the name and of every shape for a path
@@ -170,7 +176,7 @@ def test_G18_3_P96_every_printed_line_typed_as_printed_does_what_it_says_and_an_
 
 def words(text, home):
     """The words a shell makes of the text, with HOME as given (so a ~ is opened as a shell opens it)."""
-    r = subprocess.run(["/bin/sh", "-c", "printf '%s\\n' " + text], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH},
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", "printf '%s\\n' " + text], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH},
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return r.stdout.splitlines()
@@ -184,7 +190,7 @@ def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(
     copy = str(home / ".pitboard" / "bin" / "pitboard")
     registry(home, {NAME: [{"scope": "user"}]})
     (home / ".local" / "bin").mkdir(parents=True)             # P58: whether Claude Code is here cannot be told
-    os.symlink(tmp / "nowhere", home / ".local" / "bin" / "claude")
+    make_link(tmp / "nowhere", home / ".local" / "bin" / "claude")
     code, text = leave("--apply")                              # no claude on the PATH
     m = re.search(r"on the PATH and run (.*) uninstall --apply ", text)
     assert m and words(m.group(1), home) == [copy], text[-700:]
@@ -192,17 +198,17 @@ def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(
         (other / "bin").mkdir(parents=True)
         (other / "bin" / "pitboard").write_text("")
         monkeypatch.setenv("PITBOARD_HOME", str(other))
-        hint = launch._copy_cmd("version")
+        hint = L._copy_cmd(launch._home(), "version")
         assert hint.startswith(" · run "), hint
         assert words(hint[len(" · run "):], home) == [str(other / "bin" / "pitboard"), "version"], hint
         assert words(L._shell(str(other / "bin")), home) == [str(other / "bin")], L._shell(str(other / "bin"))
     assert not marks(tmp)
-    assert launch._copy_cmd("version") == f" · run {tmp}/plain/bin/pitboard version"      # no quoting where none is needed
+    assert L._copy_cmd(launch._home(), "version") == f" · run {tmp}/plain/bin/pitboard version"      # no quoting where none is needed
     monkeypatch.setenv("HOME", str(tmp / "plain"))
     monkeypatch.setenv("PITBOARD_HOME", str(tmp / "plain" / ".pitboard"))
     (tmp / "plain" / ".pitboard" / "bin").mkdir(parents=True)
     (tmp / "plain" / ".pitboard" / "bin" / "pitboard").write_text("")
-    assert launch._copy_cmd("version") == " · run ~/.pitboard/bin/pitboard version"
+    assert L._copy_cmd(launch._home(), "version") == " · run ~/.pitboard/bin/pitboard version"
 
 
 def test_G18_3_P96_setup_for_one_folder_refuses_a_plugin_name_of_another_shape_before_anything_changes(world):

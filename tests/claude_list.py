@@ -6,6 +6,8 @@ LIST is Python source a stand-in script carries; it calls as_claude_code_does() 
 done its work. The row of that scope (for a folder: of that folder) is put in by an install and taken out by an
 uninstall; an uninstall of a row the list does not hold is refused with exit 1, as Claude Code's own (P160). A list that cannot be read is left as it is, as a test that made it so wants.
 """
+import os
+
 LIST = r'''
 def as_claude_code_does():
     import json, os, sys
@@ -47,12 +49,17 @@ def as_claude_code_does():
 '''
 
 
+# P197: the name Claude Code's program has on this system: claude.exe on Windows (a file named claude with no extension
+# is not taken there, and the PATH does not find it), claude elsewhere.
+CLAUDE = "claude.exe" if os.name == "nt" else "claude"
+
+
 def found_only(tmp_path):
     """A folder that holds a `claude` to be found by its full path and never started: the test's own stand-in for
     subprocess.run answers in its place. P56: Pit Board runs only a claude it found on the PATH."""
     d = tmp_path / "claude-found-only"
     d.mkdir(exist_ok=True)
-    p = d / "claude"
+    p = d / CLAUDE
     p.write_text("#!/bin/sh\necho 'a claude that is only to be found: the test runs its own stand-in' >&2\nexit 97\n")
     p.chmod(0o755)
     return str(d)

@@ -20,9 +20,11 @@ import time
 
 import pytest
 
+from conftest import IS_ROOT
+
 from pitboard import cli, lane
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and lists any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and lists any folder")
 A = ("00000000-0000-4000-8000-000000000231", "Alpha")
 B = ("00000000-0000-4000-8000-000000000232", "Beta")
 C = ("00000000-0000-4000-8000-000000000233", "Gamma")

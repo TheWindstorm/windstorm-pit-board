@@ -9,7 +9,6 @@ import io
 import json
 import os
 import sys
-import subprocess
 import re
 import shlex
 
@@ -60,11 +59,11 @@ def test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_ther
             f"so that {said} uninstall can run again)") in text.splitlines()
     if place[0] is None:
         assert f"run {said} uninstall --apply again" in text
-    elif os.name != "nt":
-        assert f"{place[0]} plugin uninstall {KEY} --scope user && {copy} uninstall --apply" in text
-    else:                                            # P184: one command a line, nothing joined
-        steps = {f"{place[0]} plugin uninstall {KEY} --scope user", f"{line} uninstall --apply"}
-        assert steps <= {ln.strip() for ln in text.splitlines()}, text   # the census says a step's lines indented
+    elif os.name != "nt":                            # P247: one command, told which claude (the census sets it in)
+        assert f"{copy} uninstall --apply --claude {place[0]}" in {ln.strip() for ln in text.splitlines()}, text
+        assert "&&" not in text, text
+    else:                                            # P184, P247: one command, told which claude
+        assert f"{line} uninstall --apply --claude {place[0]}" in {ln.strip() for ln in text.splitlines()}, text
         assert "&&" not in text, text
     assert " pitboard uninstall" not in text, text   # a bare name leans on a PATH that may not hold it (Windows: never)
     named = re.findall(r"(\S*bin[/\\]pitboard)\b", text)
@@ -72,7 +71,11 @@ def test_G18_3_P182_with_no_stable_copy_uninstall_names_no_copy_that_is_not_ther
 
 
 def test_G18_3_P182_on_windows_the_running_copy_is_python_on_its_launch_py_by_full_path(monkeypatch):
-    monkeypatch.setattr(L.os, "name", "nt")          # a sh launcher is not run by a Windows shell
-    line = L._running_copy()
-    assert line.startswith(subprocess.list2cmdline([sys.executable])) and " -I " in line, line
-    assert line.endswith(subprocess.list2cmdline([os.path.join(ROOT, "pitboard", "launch.py")])), line
+    with monkeypatch.context() as m:                 # Windows stood in around the call only: a red's report is built
+        m.setattr(L.os, "name", "nt")                # after the test, and Python 3.9/3.10 refuse a WindowsPath on POSIX
+        line = L._running_copy()                     # a sh launcher is not run by a Windows shell
+    # P216: one command, said in each Windows shell's own form; the words are kept as an argument list
+    launch = os.path.join(ROOT, "pitboard", "launch.py")
+    assert line.cmds == [[sys.executable, "-I", launch]], line.cmds
+    said = [s.strip() for s in str(line).splitlines() if not s.endswith(":")]
+    assert said and all(sys.executable in s and launch in s and " -I " in s for s in said), line

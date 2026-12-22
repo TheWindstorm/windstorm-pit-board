@@ -113,7 +113,7 @@ OLDER = next((shutil.which(n) for n in ("python3.8", "python3.7", "python3.6") i
 def test_G21_15_a_real_older_python_is_refused_before_anything(tmp_path):
     env = dict(os.environ, HOME=str(tmp_path / "home"), PITBOARD_HOME=str(tmp_path / "pb"))
     for argv, code in ((["hook", "session-start"], 0), (["status"], 0), (["setup", "--minimal", "--apply"], 10)):
-        p = subprocess.run([OLDER, "-I", LAUNCH] + argv, input=json.dumps({}), capture_output=True, text=True,
+        p = subprocess.run([OLDER, "-I", LAUNCH] + argv, input=json.dumps({}), capture_output=True, text=True, encoding="utf-8",
                            env=env, timeout=60)
         assert p.returncode == code, (argv, p.stderr)
         assert "Pit Board needs Python 3.9 or newer" in (p.stdout + p.stderr), argv

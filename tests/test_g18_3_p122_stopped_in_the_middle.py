@@ -18,7 +18,7 @@ import subprocess
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, with_python
 from pitboard import cli, leave as L
 from told import step_line
 
@@ -83,7 +83,7 @@ def step_of(text):
 
 def take(line, home):
     """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH."""
-    r = subprocess.run(["bash", "-c", line], env={"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"},
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
     return r.returncode, r.stdout + r.stderr
 
@@ -102,7 +102,7 @@ LISTINGS = (".", "bin", "pitboard", "state", "update", "update/generation-shown"
 @pytest.mark.parametrize("folder", LISTINGS)
 def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_lines_and_a_step_that_finishes(
         tmp_path, monkeypatch, folder, mode):
-    if os.geteuid() == 0:
+    if IS_ROOT:
         pytest.skip("root lists every folder")
     home, pb = world(tmp_path, monkeypatch)
     p = str(pb) if folder == "." else str(pb / folder)
@@ -284,8 +284,8 @@ def test_G18_3_P122_an_error_it_does_not_know_after_a_removal_says_what_went_and
         m.setattr(L, "_remove", third)
         code, done = run("--apply")
     assert code != 0 and len(n) == 3 and not os.path.lexists(n[0]) and not os.path.lexists(n[1]), (n, done)
-    assert "  gone: ~/.pitboard/config.json\n" in done and "  gone: status line setting in " in done, done
-    assert "  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know" in done, done
+    assert native("  gone: ~/.pitboard/config.json\n") in done and "  gone: status line setting in " in done, done
+    assert native("  kept: Pit Board's files in ~/.pitboard (uninstall was stopped there by an error it does not know") in done, done
     assert "Stopped by an error uninstall does not know; it went no further:\n  RuntimeError: " in done, done
     assert step_of(done) == "~/.pitboard/bin/pitboard uninstall --apply", done
     rc, said = take(step_of(done), home)

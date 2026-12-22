@@ -48,7 +48,7 @@ def stable(pb, *args):
     """The stable copy as the status line wrapper runs it."""
     env = dict(os.environ)
     r = subprocess.run([sys.executable, "-I", str(pb / "pitboard" / "launch.py"), *args], capture_output=True,
-                       text=True, env=env, timeout=60)
+                       text=True, encoding="utf-8", env=env, timeout=60)
     return r.stdout.strip()
 
 
@@ -96,7 +96,7 @@ def test_G21_4_unpin_through_the_stable_copy_from_an_old_pin_prints_the_version_
     (pb / "update" / "pin").write_text("0.1.0\n")
     env = dict(os.environ, HOME=str(home), PITBOARD_HOME=str(pb))
     env.pop("PITBOARD_SELF_UPDATE", None)
-    sh = lambda *a: subprocess.run([str(pb / "bin" / "pitboard"), *a], capture_output=True, text=True, env=env,
+    sh = lambda *a: subprocess.run([str(pb / "bin" / "pitboard"), *a], capture_output=True, text=True, encoding="utf-8", env=env,
                                    timeout=60)
     r = sh("version")
     assert r.stdout.startswith("0.1.0 has no")                                  # pinned: the status line runs 0.1.0

@@ -9,7 +9,8 @@ import sys
 
 import pytest
 
-from pitboard import cli, contract as c, lane as L, store as s
+from conftest import before_windows_lines
+from pitboard import cli, contract as c, lane as L, store as s, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "0f3a9c2e-1b2c-4d5e-8f90-123456789abc"
@@ -49,7 +50,7 @@ def add(*extra, title="Merge #651 now?", lane="api"):
 def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
     env = dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home"))
     r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
-                        "--suggested", "yes"], capture_output=True, text=True, env=env, timeout=60)
+                        "--suggested", "yes"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith("A1 recorded"), r.stderr
     with open(os.path.join(ROOT, "bin", "pitboard"), encoding="utf-8") as f:
         src = f.read()
@@ -60,8 +61,8 @@ def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
 # ---------------------------------------------------------------- G6.2
 
 def test_G6_2_add_text_and_defaults():
-    code, out, _ = add()
-    assert code == 0 and out == (                                   # P94: recorded, and how to say what it stops
+    code, out, _ = add()                                            # on Windows PowerShell's lines follow: test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
+    assert code == 0 and before_windows_lines(out) == (                                   # P94: recorded, and how to say what it stops
         'A1 recorded in lane api (RED). Ask it in chat as: "A1: Merge #651 now?"\n'
         'A1 does not say what work it stops, so every list shows "stops: not said". To say it\n'
         '(or --stops-all "WORDS" for all of this lane\'s work, or --stops-nothing):\n'
@@ -263,8 +264,9 @@ def test_G6_7_tmux_lookup_has_a_1s_limit(monkeypatch):
         seen.update(kw, cmd=cmd)
         raise subprocess.TimeoutExpired(cmd, kw["timeout"])
     monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(winline, "on_path", lambda name, *a, **kw: "/usr/bin/" + name)    # P294: by its full path
     assert cli._tmux("%1", "#{session_name}") is None
-    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["tmux", "-u", "display", "-p", "-t", "%1"]
+    assert seen["timeout"] == 1 and seen["cmd"][:6] == ["/usr/bin/tmux", "-u", "display", "-p", "-t", "%1"]
 
 
 TMUX_STAND_IN = r"""#!/bin/sh
@@ -320,7 +322,8 @@ def test_G6_8_text_fits_in_100_columns():
     """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py); a command's own line is
     still cut at 100 columns."""
     code, out, _ = add("--detail", "word " * 300, title="Merge " + "the long branch " * 7)
-    assert code == 0 and max(len(ln) for ln in out.splitlines()) == 100 and out.splitlines()[0].endswith("…")
+    # on Windows PowerShell's lines follow, whole however long their paths (P254): test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
+    assert code == 0 and max(len(ln) for ln in before_windows_lines(out).splitlines()) == 100 and out.splitlines()[0].endswith("…")
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and max(len(ln) for ln in out.splitlines()) <= 100
     assert not any(ln.endswith("…") for ln in out.splitlines()) and out.count("word") == 600   # the field and its event

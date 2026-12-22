@@ -31,6 +31,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from conftest import IS_ROOT, make_link
+
 import modes
 from pitboard import cli, contract, lane as L, store as s
 
@@ -38,7 +40,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "claude_sessions", "2.1.332-linux.json")
 LINUX = sys.platform.startswith("linux")
 ON_LINUX = pytest.mark.skipif(not LINUX, reason="the only form recorded (C19) is Linux's; elsewhere B reads nothing")
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 NEW = "00000000-0000-4000-8000-0000000000ff"
 
 
@@ -143,6 +145,14 @@ def session_file(sid, pid, start, name=None, form=None, key=True):
         os.chmod(k, 0)
 
 
+def another_process():
+    """The number of a living process that is not the session's, for the case where a session's number now names
+    another process: (its number, the process to stop afterwards, or None). P245: a child this test starts, never
+    pid 1: a /proc that hides other users' processes (hidepid) does not show this account pid 1."""
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL)
+    return p.pid, p
+
+
 def a_pid_that_is_gone():
     p = subprocess.Popen([sys.executable, "-c", ""])
     p.wait()
@@ -186,15 +196,46 @@ def test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep
     ask("session-r2")
     me, dead = os.getpid(), a_pid_that_is_gone()
     session_file(killed, dead, "12345")               # killed: its file stayed, its process is gone
-    session_file(reused, 1, str(int(start_of(1)) + 1))  # its number now names another process
-    session_file(run_none, me, start_of(me))
-    session_file(run_open, os.getppid(), start_of(os.getppid()))
-    before = logs()
-    first_sight()
+    other, child = another_process()
+    try:
+        session_file(reused, other, str(int(start_of(other)) + 1))  # its number now names another process
+        session_file(run_none, me, start_of(me))
+        session_file(run_open, os.getppid(), start_of(os.getppid()))
+        before = logs()
+        first_sight()
+    finally:
+        if child is not None:
+            child.kill()
+            child.wait()
     assert keys() == {ended_open, answered, run_none, run_open, NEW}
     assert not any(os.path.exists(p) for p in e1 + e2), "a lane with no log: its files go with its entry"
     assert all(os.path.exists(p) for p in e3[1:]), "a lane with a log keeps its state files"
     assert logs() == before, "no lane log is touched"
+
+
+@ON_LINUX
+def test_G3_3_P245_where_proc_hides_other_users_processes_the_reused_number_case_still_runs(monkeypatch):
+    """P245: on a Linux machine whose /proc hides other users' processes (hidepid=invisible), an account sees only its
+    own: pid 1's entry and every other account's are absent. P80's case of a number that now names another process is
+    built from a process this account can see, so it runs there as everywhere. Planted: a /proc with pid 1 and every
+    process of another account absent; the test above runs through it."""
+    def seen(pid):
+        if int(pid) == 1:
+            return False
+        try:
+            with open(f"/proc/{pid}/status") as f:
+                uid = next(int(line.split()[1]) for line in f if line.startswith("Uid:"))
+        except FileNotFoundError:
+            return False
+        return uid == os.getuid()
+    real = start_of
+
+    def hidden(pid):
+        if not seen(pid):
+            raise FileNotFoundError(2, "No such file or directory", f"/proc/{pid}/stat")
+        return real(pid)
+    monkeypatch.setitem(globals(), "start_of", hidden)
+    test_G3_3_P80_ended_sessions_entries_go_running_ones_stay_and_open_asks_keep_theirs()
 
 
 @ON_LINUX
@@ -293,7 +334,7 @@ def test_G3_3_P80_a_list_that_could_not_be_read_whole_takes_nothing_out(fault):
             session_file(sid_of(9), 4242, "1", key=False)
             at = os.path.join(sessions_dir(), "4242.json")
             os.rename(at, os.path.join(os.environ["HOME"], "4242.json"))
-            os.symlink(os.path.join(os.environ["HOME"], "4242.json"), at)
+            make_link(os.path.join(os.environ["HOME"], "4242.json"), at)
         elif fault == "name not its pid":
             session_file(sid_of(9), 4242, "1", name="4243.json")
         elif fault == "another file there":

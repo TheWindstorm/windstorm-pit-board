@@ -12,6 +12,8 @@ import os
 
 import pytest
 
+from conftest import IS_ROOT, unreadable
+
 from pitboard import cli, store
 
 LANES = {"alpha": ("Alpha", 3), "beta": ("Beta", 4), "gamma": ("Gamma", 1)}
@@ -109,12 +111,12 @@ def test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every
     if logs() != then:
         faults.append("ok A1, A4 in gamma: a lane log was written")
 
-    os.chmod(store.log_path("beta"), 0o000)                    # a lane that cannot be read is never "none there"
+    give_back = unreadable(store.log_path("beta"))           # a lane that cannot be read is never "none there"
     try:
-        said = typed("gamma", "no A4") if os.geteuid() else ""
+        said = typed("gamma", "no A4") if not IS_ROOT else ""
     finally:
-        os.chmod(store.log_path("beta"), 0o600)
-    if os.geteuid() and "No other lane on this machine that could be read holds an open A4 (1 could not be read).\n" \
+        give_back()
+    if not IS_ROOT and "No other lane on this machine that could be read holds an open A4 (1 could not be read).\n" \
             not in said:
         faults.append(f"no A4 in gamma with beta unread:\n{said}")
 

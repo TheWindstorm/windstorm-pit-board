@@ -12,7 +12,7 @@ import pytest
 
 import modes
 from capped import again_while_cut
-from conftest import NO_CLAUDE_PATH
+from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
 from claude_list import LIST
 from pitboard import __version__, cli, setup as S
 
@@ -120,6 +120,7 @@ def test_G18_1_existing_config_is_kept(world):
     assert json.loads((pb / "config.json").read_text()) == {"operator_name": "Sam"}
 
 
+@NOT_ON_WINDOWS_SH                                         # on Windows P65's not_json and not_an_object hold the rest
 def test_G18_1_no_settings_file_and_bad_settings(world):
     home, pb = world
     assert run("setup", "--minimal", "--apply")[0] == 0
@@ -151,11 +152,11 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
     wrap = str(pb / "statusline.sh")
 
     def line():
-        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, env=env,
+        return subprocess.run([wrap], input='{"session_id": "x"}', capture_output=True, text=True, encoding="utf-8", env=env,
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
-    assert line() == mine                                         # nothing waits: no segment
+    assert again_while_cut(line, lambda o: o == mine) == mine    # nothing waits: no segment (P142: a cut, again)
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     seg = "🔴 1 ask (word) · oldest under 1 min"
     out = again_while_cut(line, lambda o: seg in o)               # P142: a run cut at the cap is made again
@@ -174,7 +175,7 @@ def _bare_path(tmp_path):
     for name in ("sh", "bash", "cat", "sleep", "python3"):
         found = shutil.which(name)
         if found:
-            os.symlink(found, bare / name)
+            make_link(found, bare / name)
     assert not shutil.which("timeout", path=str(bare)) and not shutil.which("gtimeout", path=str(bare))
     return str(bare)
 
@@ -184,7 +185,7 @@ def _bare_path(tmp_path):
 def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp_path):
     """G10.5 and P52 (seen on a real Mac with neither timeout nor gtimeout: an 8 s hang held the status line 8.1 s):
     a slow, broken or half-detached Pit Board part is cut at the cap whether or not the machine has a timeout
-    program; the operator's own line prints alone."""
+    program; the operator's own line prints whole, after the wrapper's mark in the part's place (P231, G10.4)."""
     home, pb = world
     settings(home, {"statusLine": {"type": "command", "command": "printf 'MINE'"}})
     run("setup", "--minimal", "--apply")
@@ -194,9 +195,9 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
     import time
     t = time.monotonic()
     out = subprocess.run([str(pb / "statusline.sh")], input='{"session_id": "x"}', capture_output=True,
-                         text=True, env=env, timeout=30).stdout
-    assert out == "MINE"                                         # the operator's line alone
-    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # the cap held (the slow one sleeps 5 s)
+                         text=True, encoding="utf-8", env=env, timeout=30).stdout   # one try on purpose: the
+    assert out == S.NOT_READ + " · MINE"                         # planted part is the cut; P231: the mark, then the
+    assert time.monotonic() - t < S.STATUS_CAP_SECONDS + 2       # operator's line; the cap held (the slow one sleeps 5 s)
 
 
 @pytest.mark.parametrize("before, words", [
@@ -233,6 +234,9 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     000: setup twice, a session's hooks, one ask, the status line. Every entry it made is read back: none writable by
     group or others (bin/ and pitboard/ were 777 and state/*.activity 666 before). The second setup is not refused,
     nor is a third in a home an older start left with 777 folders (P40's guard counts names, never modes)."""
+    if os.name == "nt":
+        pytest.skip("umask and mode bits have no meaning on Windows (another account's access is by ACL): held on "
+                    "Linux and macOS")
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
@@ -240,7 +244,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     launcher = os.path.join(root, "bin", "pitboard")
 
     def go(*argv, stdin="", script=None):
-        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True,
+        return subprocess.run(["sh", script or launcher, *argv], input=stdin, env=env, capture_output=True, text=True, encoding="utf-8",
                               timeout=60, preexec_fn=lambda: os.umask(0))
 
     for n in (1, 2):
@@ -255,7 +259,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     for ev in ("user-prompt-submit", "stop"):
         assert go("hook", ev, stdin=hook_in).returncode == 0
     subprocess.run([str(pb / "statusline.sh")], input=json.dumps({"session_id": "s1", "cwd": str(tmp_path)}), env=env,
-                   capture_output=True, text=True, timeout=60, preexec_fn=lambda: os.umask(0))
+                   capture_output=True, text=True, encoding="utf-8", timeout=60, preexec_fn=lambda: os.umask(0))
     made = [p for p in home.rglob("*") if p != home / ".claude"]
     assert len(made) > 15 and (pb / "state").is_dir() and any((pb / "state").glob("*.activity"))
     loose = sorted(f"{stat.S_IMODE(p.lstat().st_mode):o} {p.relative_to(home)}" for p in made
@@ -304,7 +308,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
 def short_tmp():
     """A short folder, so a plan line with a path is not cut at the CLI's width (pytest's own paths are long)."""
     import tempfile
-    d = tempfile.mkdtemp(prefix="pb", dir="/tmp")
+    d = tempfile.mkdtemp(prefix="pb", dir=SHORT_TMP)
     yield __import__("pathlib").Path(d)
     modes.chmod_folders(d, 0o700)                                # P79: real folders only, never through a link
     shutil.rmtree(d)
@@ -329,7 +333,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
 
     def go(*argv, **extra):
         return subprocess.run(["sh", os.path.join(root, "bin", "pitboard"), *argv], env={**env, **extra},
-                              capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                              capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
 
     assert go("setup", "--minimal", "--apply").returncode == 0
     pb = home / ".pitboard"
@@ -566,11 +570,11 @@ def test_G2_the_walk_covers_what_decides_what_runs(short_tmp, monkeypatch):
     os.chmod(home, 0o700)                                                             # a 700 home keeps everyone out
     assert S.way_open(str(home / ".pitboard"), str(settings_file)) == []
     os.chmod(home, 0o755)
-    os.chmod(reg, 0o000)
+    give_back = unreadable(reg)
     try:
         out = S.way_open(str(home / ".pitboard"), str(settings_file))
     finally:
-        os.chmod(reg, 0o644)
+        give_back()
     assert out[0][2] == ("Claude Code's plugin registry could not be read, so the installed copy's folders were not "
                          "walked") and out[0][3] is None
 
@@ -593,7 +597,7 @@ def test_G18_1_every_setup_line_pit_board_prints_runs_as_printed(short_tmp):
         {"scope": "user", "version": __version__, "installPath": root}]}}))
 
     def sh(line):
-        return subprocess.run(["bash", "-c", line], env=env, capture_output=True, text=True, timeout=60,
+        return subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(env), capture_output=True, text=True, encoding="utf-8", timeout=60,
                               stdin=subprocess.DEVNULL, cwd=str(home))
 
     readme = open(os.path.join(root, "README.md"), encoding="utf-8").read()
@@ -655,7 +659,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     printed = []
 
     def sh(argv, cwd=home, given=None, **more):
-        r = subprocess.run(argv, env=dict(env, **more), cwd=str(cwd), input=given, capture_output=True, text=True,
+        r = subprocess.run(argv, env=with_python(dict(env, **more)), cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)
         assert r.returncode == 0, (argv, r.stdout, r.stderr)
@@ -667,7 +671,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     sh([pb, "setup", "--folder", str(proj), "--apply"])
     hook = json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     event = {"session_id": "s-p68", "cwd": str(proj), "hook_event_name": "SessionStart", "source": "startup"}
-    sh(["bash", "-c", hook], cwd=proj, given=json.dumps(event))
+    sh([claude_code_shell("bash"), "-c", hook], cwd=proj, given=json.dumps(event))
     sh([pb, "add", "--title", "Pick a name", "--suggested", "api"], cwd=proj, PITBOARD_LANE="api")
     sh([str(home / ".pitboard" / "statusline.sh")], cwd=proj,
        given=json.dumps({"session_id": "s-p68", "cwd": str(proj), "session_name": "api"}))
@@ -699,4 +703,5 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
         assert must in read, (must, sorted(read))
     for event_hooks in json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"].values():
         for h in event_hooks[0]["hooks"]:                          # Claude Code names the folder at each run
-            assert h["command"].startswith('R="${CLAUDE_PLUGIN_ROOT}"; '), h["command"]
+            assert h["command"].startswith('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), \
+                h["command"]                                       # P260: the variable first, then the folder

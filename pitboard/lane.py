@@ -46,6 +46,26 @@ def key_of(name, session_id):
     return "session-" + short
 
 
+def elsewhere(key, name, cfg=None):
+    """P297's floor: where nothing is recorded under this key and the lane's name gives another key whose log is
+    there, (that key, its open count; None when its asks could not be read); else None. A session keyed at first
+    sight from a temporary name (a branched session, or one moved to another login) keeps that key after a rename
+    (G3.4), so its board would else say nothing waits while the lane of its name holds open asks."""
+    other = key_of(name, "") if name else ""
+    if not other or other == key or other.startswith("session-"):
+        return None
+    try:
+        if os.path.lexists(store.log_path(key)) or not os.path.isfile(store.log_path(other)):
+            return None
+    except (OSError, ValueError):
+        return None
+    try:
+        st = store.read_state(other, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+        return other, sum(1 for a in st["asks"] if a.get("status") == "open")
+    except Exception:  # noqa: BLE001 (a read that fails is said as that, never as nothing)
+        return other, None
+
+
 # ---------------------------------------------------------------- G3.2
 
 def title_from_transcript(path):
@@ -99,6 +119,16 @@ class MapUnread(Exception):
         self.why = why
 
 
+class MapNotSaved(OSError):
+    """P287: the lane map could not be written (any OSError of the write: refused, disk full). `row` is the session's
+    row as this call would have written it, so its lane is known and a hook goes on with it; `had_row`: the map
+    already held the session's row, so only what this call changed in it (last seen, a new name) is lost."""
+
+    def __init__(self, cause, row, had_row):
+        super().__init__(f"the lane map could not be saved ({type(cause).__name__}): {_short(map_path())}")
+        self.cause, self.row, self.had_row = cause, row, had_row
+
+
 def _load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -140,30 +170,49 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     store.ensure_home()
     now = contract.now_ts()
     mark = _config_mark()
-    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+    lock = store.LaneLock(None, timeout=lock_timeout, path=map_lock_path())
+    try:
+        lock.__enter__()
+    except OSError as e:          # P287: the map's lock cannot be made or opened (a home that cannot be written):
+        row, first = _seen(read_map(), session_id, name, reminded, now, mark)  # the lane, from the map as it reads
+        raise MapNotSaved(e, dict(row), not first) from e
+    try:
         m = read_map()
-        row = m.get(session_id)
-        first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
-        if not first:
-            row["last_seen"] = now
-            if name:
-                row["lane_name"] = name
-            if reminded:
-                row["reminded"] = True
-            row.pop("ended", None)
-            if mark:
-                row["claude_config"] = mark
-            else:
-                row.pop("claude_config", None)
-        else:
-            row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
-                   "reminded": bool(reminded)}
-            if mark:
-                row["claude_config"] = mark
+        row, first = _seen(m, session_id, name, reminded, now, mark)
+        if first:
             sweep(m)                                      # before the new row is in the map: never judged
         m[session_id] = row
-        store.write_json_atomic(map_path(), m)
+        try:
+            store.write_json_atomic(map_path(), m)
+        except OSError as e:                              # P287: the lane is known; the caller goes on with it
+            raise MapNotSaved(e, dict(row), not first) from e
+    finally:
+        lock.__exit__(None, None, None)
     return dict(row)
+
+
+def _seen(m, session_id, name, reminded, now, mark):
+    """(the session's row as resolve writes it, whether this is its first sight). The map's own row is changed in
+    place; a first sight's row is new."""
+    row = m.get(session_id)
+    first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
+    if not first:
+        row["last_seen"] = now
+        if name:
+            row["lane_name"] = name
+        if reminded:
+            row["reminded"] = True
+        row.pop("ended", None)
+        if mark:
+            row["claude_config"] = mark
+        else:
+            row.pop("claude_config", None)
+    else:
+        row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
+               "reminded": bool(reminded)}
+        if mark:
+            row["claude_config"] = mark
+    return row, first
 
 
 # ---------------------------------------------------------------- P80: an ended session's row does not stay
@@ -310,26 +359,50 @@ def _take_out(m, sid):
                 return False
             del m[sid]
             return True
+        last = False
         with store.LaneLock(key, timeout=0):
             if store.log_there(key):
                 return False
             del m[sid]
             if not any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
                 _lane_files_out(key)
-            return True
+                last = True
+        if last:
+            _lock_file_out(key)                       # P223: on Windows, once the lock is let go; one that stays is
+                                                      # a program's that waits for the lane
+        return True
     except (store.Unread, store.LaneBusy, OSError):
         return False
 
 
 def _lane_files_out(key):
+    """The lane's two state files, inside the lane's lock. Off Windows its lock file goes too, while it is held (P31: a
+    program waiting for the lock then finds the file at the path is another and locks that one). Windows cannot remove
+    a file that is open: there the lock file goes once the lock is let go (_lock_file_out, P223)."""
     out = 0
-    for p in (store.state_path(key), store.activity_path(key), store.lock_path(key)):
+    for p in (store.state_path(key), store.activity_path(key)) + (() if store.IS_WINDOWS else (store.lock_path(key),)):
         try:
             os.unlink(p)
             out += 1
         except OSError:
             pass
     return out
+
+
+def _lock_file_out(key):
+    """P223: on Windows, the lane's lock file after the lock is let go. Windows removes a file only when no program has
+    it open, so a program that opened it to wait for the lane keeps it there (the removal fails, the file stays), and
+    no two programs ever hold two files of one lane. (1, "") when it went; (0, "") when it was not there or off
+    Windows (it went while held); (0, the words for the log) when it stays."""
+    if not store.IS_WINDOWS:
+        return 0, ""
+    try:
+        os.unlink(store.lock_path(key))
+        return 1, ""
+    except FileNotFoundError:
+        return 0, ""
+    except OSError as e:
+        return 0, f"; the lock file stays ({type(e).__name__}: another program may have it open)"
 
 
 def untold(session_id, add=None, told=None, lock_timeout=store.LOCK_WAIT_HOOK):
@@ -367,13 +440,17 @@ def leave_nothing(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
         key = row["lane"]
         try:
             if not store.log_there(key):
+                out = None
                 with store.LaneLock(key, timeout=0):
                     if not store.log_there(key):         # else recorded while this waited for the map
                         del m[session_id]
                         store.write_json_atomic(map_path(), m)
                         if any(isinstance(r, dict) and r.get("lane") == key for r in m.values()):
                             return key, "no ask recorded: row out, the lane's files stay (another session's too)"
-                        return key, f"no ask recorded: row out, {_lane_files_out(key)} file(s) out"
+                        out = _lane_files_out(key)
+                if out is not None:                      # P223: on Windows the lock file once the lock is let go
+                    n, stays = _lock_file_out(key)
+                    return key, f"no ask recorded: row out, {out + n} file(s) out{stays}"
             row["ended"] = contract.now_ts()              # P80 (A): the next first sight judges it by its asks
             store.write_json_atomic(map_path(), m)
             return key, "lane kept (it has a log)"

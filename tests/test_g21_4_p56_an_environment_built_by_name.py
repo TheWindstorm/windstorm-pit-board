@@ -25,6 +25,7 @@ import sys
 
 import pytest
 
+import capped
 import test_g2_settings as settings
 from pitboard import launch, setup
 
@@ -102,11 +103,25 @@ def bin_place(root, env):
                           timeout=60, stdin=subprocess.DEVNULL)
 
 
+SEEN = ("code", "tmux", "ps", "claude-leave", "claude-folder")
+
+
 def wrapper_place(root, env):
+    """The status line runs Pit Board under its 1 s cap (G10.5), never changed for a test. A redraw the cap cut leaves
+    some or none of the names files and keeps no segment; under load that is the cap at work, not this row's fault. So
+    each redraw starts with no names files, and it is made again only while it was cut (P142's capped helper), which
+    fails after its tries with words that say every try was cut at the cap, and each try's time."""
     w = root / "statusline.sh"
     w.write_text(setup.wrapper_text(None, str(root)))
-    return subprocess.run(["/bin/sh", str(w)], input='{"session_id": "s"}', env=env, capture_output=True, text=True,
-                          timeout=60)
+
+    def redraw():
+        for name in SEEN:
+            p = root / "seen" / (name + ".json")
+            if p.exists():
+                p.unlink()
+        return subprocess.run(["/bin/sh", str(w)], input='{"session_id": "s"}', env=env, capture_output=True,
+                              text=True, timeout=60)
+    return capped.again_while_cut(redraw, lambda r: all((root / "seen" / (n + ".json")).exists() for n in SEEN))
 
 
 def seen(root, name):

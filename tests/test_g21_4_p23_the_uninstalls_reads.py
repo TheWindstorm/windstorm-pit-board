@@ -21,7 +21,6 @@ Each test fails one read and asks: nothing removed, nothing started, and the thi
 (the key is taken off the list with its last install). What Claude Code's own uninstall does in a folder whose
 .claude it cannot enter is not seen.
 """
-import fcntl
 import io
 import json
 import os
@@ -29,11 +28,11 @@ import shutil
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root opens a file of mode 000 and searches any folder")
+NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 KEY = "windstorm-pit-board@thewindstorm"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -81,8 +80,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude").mkdir(parents=True)
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "claude").write_text(STAND_IN)
-    (bindir / "claude").chmod(0o755)
+    stand_in_claude(bindir, STAND_IN)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{NO_CLAUDE_PATH}")
     for k in ("PITBOARD_HOME", "XDG_CONFIG_HOME", "P23_STAND_IN"):
@@ -154,7 +152,9 @@ def goes(text):
 # ---------------------------------------------------------------- a lane's lock
 
 @NOT_ROOT
+@pytest.mark.skipif(os.name == "nt", reason="the test holds the lane's lock with fcntl.flock, which Windows' Python does not have")
 def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
+    import fcntl                                         # Unix only: imported here, so the file is collected on Windows
     home, lane, close = world
     faults = []
     pbh = whole(home)
@@ -165,7 +165,7 @@ def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)                   # a session is writing to lane api
         code, text = run("uninstall")                    # the controls: a plan takes no lock and waits for none;
-        assert code == 0 and "a session is writing" not in text and "  would go: ~/.pitboard/bin" in text.splitlines(), text
+        assert code == 0 and "a session is writing" not in text and native("  would go: ~/.pitboard/bin") in text.splitlines(), text
         code, text = run("uninstall", "--apply")         # and a lock that is read as held is a wait
         assert code == L.BUSY and "a session is writing to lane api now" in text and launcher.exists(), text
         close(lock)
@@ -210,7 +210,7 @@ def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
     assert L.lock_holder(str(pbh)) is None               # the controls: read, and none held; and no lock at all
     assert L.lock_holder(str(home / "nowhere")) is None
     code, text = run("uninstall", "--apply")
-    assert code == 0 and "  gone: ~/.pitboard/bin" in text.splitlines() and not launcher.exists(), text
+    assert code == 0 and native("  gone: ~/.pitboard/bin") in text.splitlines() and not launcher.exists(), text
 
 
 # ---------------------------------------------------------------- a folder's record
@@ -361,7 +361,7 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
 
     rec.write_bytes(good)                                # the control: read, and setup made that home
     code, text = run("uninstall", "--apply")
-    assert code == 0 and "  gone: ~/other-pb (Pit Board's home, empty)" in text.splitlines() and not other.exists(), text
+    assert code == 0 and native("  gone: ~/other-pb (Pit Board's home, empty)") in text.splitlines() and not other.exists(), text
 
 
 # ---------------------------------------------------------------- what a person is told of their asks
@@ -375,7 +375,7 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
     assert code == 0 and "Pit Board holds no ask of yours here, so nothing of yours goes with it." in flat(text), text
     assert run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")[0] == 0
     code, text = at_terminal("--apply")
-    assert code == 0 and "Your asks and the log of what Pit Board did stay where they are" in flat(text), text
+    assert code == 0 and "Your asks stay where they are" in flat(text), text     # P161: its logs/ is empty, so it goes
     assert L.NOT_GONE_ON in text and (pbh / "bin" / "pitboard").exists()
 
     log, lp = pbh / "lanes" / "api.jsonl", home / ".claude" / "plugins" / "installed_plugins.json"
@@ -392,7 +392,7 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
         code, text = at_terminal("--apply")
         if "holds no ask of yours" in flat(text):
             faults.append(f"{state}: 'holds no ask of yours' is said: {text!r}")
-        if ("Any asks of yours and the log of what Pit Board did stay where they are: this run did not count them, "
+        if ("Any asks of yours and any log of what Pit Board did stay where they are: this run did not count them, "
                 "and the census says why.") not in flat(text):
             faults.append(f"{state}: not said that the asks were not counted: {text!r}")
         if L.NOT_GONE_ON not in text:
@@ -412,8 +412,8 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
     deep.mkdir(parents=True)                             # nothing is asked of it, and it stops nothing
     close(deep)
     code, text = run("uninstall")
-    assert code == 0 and "could not be read" not in text and ("  kept: ~/.pitboard/state (Pit Board's, left because "
-            "state/deep in it is not; yours to delete after looking inside)") in text.splitlines(), text
+    assert code == 0 and "could not be read" not in text and (native("  kept: ~/.pitboard/state (Pit Board's, left because "
+            "state/deep in it is not; yours to delete after looking inside)")) in text.splitlines(), text
     os.chmod(deep, 0o700)
     deep.rmdir()
     for rel, own in (("state", "held.json"), ("update", "pin"), (os.path.join("update", "generation-shown"), "0.1.3")):
@@ -442,7 +442,7 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
         assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
     code, text = run("uninstall", "--apply")             # the control: every folder listed: they go
     assert code == 0 and not (pbh / "state").exists() and not (pbh / "update").exists(), text
-    assert {"  gone: ~/.pitboard/state", "  gone: ~/.pitboard/update"} <= set(text.splitlines()), text
+    assert {native("  gone: ~/.pitboard/state"), native("  gone: ~/.pitboard/update")} <= set(text.splitlines()), text
 
 
 # ---------------------------------------------------------------- the backups beside a settings file
@@ -460,7 +460,7 @@ def test_G21_4_P23_no_backup_beside_it_is_never_said_of_a_folder_that_could_not_
     baks = sorted(p.name for p in cd.iterdir() if ".bak-" in p.name)
     assert len(baks) == 1, baks
     code, text = run("uninstall")
-    assert code == 0 and f"Look for a statusLine entry in ~/.claude/{baks[0]}," in flat(text), text      # the control
+    assert code == 0 and native(f"Look for a statusLine entry in ~/.claude/{baks[0]},") in flat(text), text      # the control
     close(cd, 0o300)                                     # can be searched by name, cannot be listed
     code, text = run("uninstall")
     if "No backup of that file is beside it." in flat(text):
@@ -579,12 +579,12 @@ def test_G21_4_P23_a_git_ignore_file_that_could_not_be_looked_at_is_never_passed
     gi.parent.mkdir(parents=True)
     gi.write_text("**/.claude/settings.local.json\n")
     code, text = run("uninstall", "--folder", str(a))
-    assert code == 0 and "  kept: ~/.config/git/ignore (Claude Code's own install for one folder makes this file" in text, text
+    assert code == 0 and native("  kept: ~/.config/git/ignore (Claude Code's own install for one folder makes this file") in text, text
     close(gi.parent)
     code, text = run("uninstall", "--folder", str(a))
     os.chmod(gi.parent, 0o700)
-    assert ("  kept: ~/.config/git/ignore (whether it is there could not be seen (PermissionError); Claude Code's own "
-            "install for one folder makes this file") in text, text
+    assert (native("  kept: ~/.config/git/ignore (whether it is there could not be seen (PermissionError); Claude Code's own "
+            "install for one folder makes this file")) in text, text
     assert code == 0 and f"  would go: Pit Board in {a} (" in text, text
     gi.unlink()                                          # the control: looked at, and not there: not named
     code, text = run("uninstall", "--folder", str(a))
