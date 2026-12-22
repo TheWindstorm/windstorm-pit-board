@@ -2750,6 +2750,38 @@ def _homes(extra=()):
     return out + [home] if its_setup_set_it else out          # is a home found, as one found through a folder (P131)
 
 
+ALARM = os.path.join(".windstorm", "alarm")                   # P340: the family's one alarm, outside Pit Board's home
+
+
+def alarm_off(census, apply, homes):
+    """P340 (h): Pit Board leaves the family's alarm, by the alarm's own command: its timer, its line in the file a
+    terminal reads and its folder go with the last tool, and stay while another tool uses them. Nothing when Pit
+    Board never joined it, or joined it from a home this run does not take off."""
+    d = os.path.join(_home_dir(), ALARM)
+    prog = os.path.join(d, "alarm.py")
+    try:
+        mine = read_object(os.path.join(d, "tools", "pit-board.json"))
+        if mine is None:
+            return
+        at = (mine.get("env") or {}).get("PITBOARD_HOME")
+        if isinstance(at, str) and not any(os.path.realpath(at) == os.path.realpath(h) for h in homes):
+            return
+        r = subprocess.run([sys.executable, "-I", prog, "leave", "pit-board"] + ([] if apply else ["--plan"]),
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=CLAUDE_LIMIT_SECONDS)
+        got = json.loads(r.stdout.decode("utf-8", "replace"))
+        said, left = got["said"], got["left"]
+    except (Unread, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+        census.kept(f"Windstorm's alarm in {_short(d)}", f"it could not be asked to go ({type(e).__name__}); its own "
+                    "command takes it off:\n" + person_step(f"python3 -I {_shell(prog)} off",
+                                                            [_python_argv(prog) + ["off"]]), INCOMPLETE)
+        return
+    for x in said:
+        (census.kept if " stays: " in x else census.gone)(*(x.split(": ", 1) if " stays: " in x else (x, "")))
+    for x in left:
+        census.kept(f"Windstorm's alarm: {x}", "could not be taken away for the reason beside it; put that right, then run "
+                                                    "uninstall again", INCOMPLETE)
+
+
 def uninstall(apply=True, folder=None, run=None, census=None):
     """G18.3. Returns (lines to print before the census, kept lines, census, homes)."""
     census = census or Census(apply)
@@ -2963,6 +2995,9 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                             f"an error, as said above; {BLOCK_HOLDS}", INCOMPLETE)       # P251: the step said once,
                 census.steps.append(("Claude Code's own uninstall of the plugin ended with an error, as said above. "
                                      "Run it yourself:", cmd))                            # in the block
+
+    if not census.unread:
+        alarm_off(census, apply, homes)
 
     def after_plugins():
         if went:

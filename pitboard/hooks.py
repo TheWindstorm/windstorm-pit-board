@@ -496,7 +496,21 @@ def session_start(inp, cfg):
     if what:
         log("session-start", key, what)
     return _with_outside("session-start", key, inp.get("session_id"), cfg,
-                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else []))
+                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
+                         + _alarm_line(key))
+
+
+def _alarm_line(key):
+    """P340 (b), (d), (h): what waits on the person outside this lane, or that the alarm has not run, in one line; and a
+    higher copy of the alarm in place of a lower one, where setup joined it. Never stops the reminder; makes no timer."""
+    try:
+        from . import alarm
+        alarm.refresh()
+        said = alarm.staying()[0]
+        return [f"{said}. Tell the operator this once, in your next message. To see all of it: {alarm.see()}"] if said else []
+    except Exception as e:  # noqa: BLE001 - INV6
+        log("session-start", key, f"alarm not read ({type(e).__name__})")
+        return []
 
 
 # ---------------------------------------------------------------- G7.2 UserPromptSubmit

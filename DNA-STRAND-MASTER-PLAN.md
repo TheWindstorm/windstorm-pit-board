@@ -1021,7 +1021,14 @@ A test replays the fixtures of every earlier release (`tests/fixtures/releases/<
 
 ### G22 The alarm
 
-**G22.1** (P340, due 0.1.7, not built yet) One plain program, run by a timer of the person's own account, tells the person what has waited on them for 24 hours, or is due within 24, with no agent running. It reads one folder of hold files, one for each wait of any Windstorm tool, and Pit Board's own urgent and blocking asks. Each tool carries the same program, byte for byte; the highest version present runs.
+**G22.1** (P340, 0.1.7) One plain program, run by a timer of the person's own account, tells the person what has waited on them for 24 hours, or is due within 24, with no agent running. It reads one folder of hold files, one for each wait of any Windstorm tool, and Pit Board's own urgent and blocking asks. Each tool carries the same program, byte for byte; the highest version present runs.
+
+- **The program** is `pitboard/alarm.py`, one file that needs nothing else of Pit Board. The copy that runs is `~/.windstorm/alarm/alarm.py`; its memory, its list of tools (`tools/<tool>.json`) and its record of whole runs (`runs.log`) are beside it. It never writes in the folder of hold files.
+- **A tool joins** in a setup the person agreed to, and names a command that prints what waits in it as marks and times: `{"waits": [{"id", "since", "deadline"}], "one", "many", "see", "unread"}`. No title leaves the tool. Pit Board's is `pitboard alarm --waits`.
+- **The timer** runs every 20 minutes: a systemd timer of the user, a launch agent, or a Windows task of the account. It is made only in the account's own home.
+- **One notice a day** holds every wait. Two cases come sooner: a `later` that is over, and an ask whose deadline would pass before the next notice, told once. A notice that no desktop took is tried again at each run until one does.
+- **Late is said at the second look:** a hold's stamp is old when it was late at one read and is still late at a read at least 15 minutes later, so a computer that wakes is not said to have stopped. The status line and the session start do the same for the alarm itself, over one whole round of its timer.
+- **The last tool out** takes away the timer, the line in the file a terminal reads, and the folder. A `later` or an `off` is the person's alone.
 
 ---
 

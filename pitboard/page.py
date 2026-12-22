@@ -336,8 +336,33 @@ def build(now=None, cfg=None, seen=None):
                               (f"{render.YOUR_HANDS} · {len(hands)} · only you can do these", hands)):
             out.append(f"<h2>{text(heading)}</h2>\n")
             out += [_ask(a, names, tz, now, cfg, shared.get(a.get("lane"), ())) for a in part]
+    out += _holds(now)
     out.append("</body>\n</html>\n")
     return "".join(out)
+
+
+HOLDS = '<h2 id="holds">'
+
+
+def holds_shown():
+    """Whether the page that stands now shows hold files: then it is written anew when they end."""
+    try:
+        with open(path(), encoding="utf-8", errors="replace") as f:
+            return HOLDS in f.read()
+    except OSError:
+        return False
+
+
+def _holds(now):
+    """P340 (b): what other tools of the family wait for on this computer, until it ends; nothing where nothing waits."""
+    from . import alarm
+    rows, unread = alarm.others(now.timestamp())
+    if not rows and not unread:
+        return []
+    out = [f"{HOLDS}ALSO WAITING ON YOU · other tools on this computer</h2>\n"]
+    for line, more in rows:
+        out.append(f"<p>{text(line)}</p>\n" + "".join(f"<p>{text(d)}</p>\n" for d in more))
+    return out + [f'<p class="warn">Could not be read: {text(u)}</p>\n' for u in unread]
 
 
 def _lanes_now():

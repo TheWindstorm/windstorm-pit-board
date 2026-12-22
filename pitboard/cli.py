@@ -419,6 +419,9 @@ def parser():
     p = sub.add_parser("page", help="write the page of every lane's open asks anew and say where it is")
     _common(p)
 
+    p = sub.add_parser("alarm", help="what has waited on you for a day, and the alarm that tells you: later, off, on, send")
+    _common(p)                                         # main() hands alarm to cmd_alarm before this parser
+
     p = sub.add_parser("export", help="every event (jsonl) or every ask (csv)")
     _common(p)
     p.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
@@ -1172,6 +1175,19 @@ def _own_session(ctx, args):
     return {"also": lane.also(ctx.key, ctx.name, sid, ctx.cfg), "shared": lane.shared_once(sid)}
 
 
+NO_ALARM = "Pit Board can tell you what waits, on your desktop and with no session open: pitboard setup --minimal shows how"
+
+
+def _no_alarm(asks):
+    """P340 (b): an urgent or blocking ask here has waited a day and no alarm was ever set up. Where the person said off,
+    its folder is still there: not offered again. Never in a home that would get no timer."""
+    from . import alarm
+    now = time.time()
+    return (any(a.get("status") == "open" and a.get("severity") in ("urgent", "blocking")
+                and now - (alarm._epoch(a.get("asked_at")) or now) >= alarm.DAY for a in asks)
+            and not os.path.isdir(alarm.here()) and alarm.own_home())
+
+
 def cmd_board(args):
     if args.limit < 0:
         raise Fail(2, "pitboard: --limit must be 0 (all) or more")
@@ -1189,6 +1205,8 @@ def cmd_board(args):
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
+    if not args.all and _no_alarm(asks):  # P340 (b)
+        text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     note = timefmt.zone_note(ctx.cfg["display_tz"])
@@ -1221,7 +1239,7 @@ def segment_path(sid):
     return os.path.join(store.home(), "state", sid + ".seg")
 
 
-def _keep_segment(t0_ns, inp, sid, key, segment, until, plain):
+def _keep_segment(t0_ns, inp, sid, key, segment, until, plain, more=()):
     """P54: the finished segment for the status line wrapper to show without starting Python. Kept only when the
     wrapper handed over the session id and session name it found in the input (PITBOARD_WRAPPER_SID and
     PITBOARD_WRAPPER_NAME; the file stores exactly that name, so one text decides) and its id is this session's. It
@@ -1245,7 +1263,8 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain):
     h = store.home()
     deps = [lane.map_path(), os.path.join(h, "config.json"), store.log_path(key),
             os.path.join(launch._claude_dir(), "plugins", "installed_plugins.json"),
-            os.path.join(h, "update"), os.path.join(h, "pitboard", "launch.py"), os.path.join(h, "bin", "pitboard")]
+            os.path.join(h, "update"), os.path.join(h, "pitboard", "launch.py"), os.path.join(h, "bin", "pitboard"),
+            *more]
     lines = [f"{SEG_MARK} {__version__} {until} {t0_ns // 10**9} {1 if plain else 0} {len(deps)}".encode(), name,
              segment.encode("utf-8")]
     lines += [(b"+ " if os.path.exists(d) else b"- ") + os.fsencode(d) for d in deps]
@@ -1410,6 +1429,8 @@ def cmd_status(args, stdin=None):
         out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg)
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
+        from . import alarm                               # P340 (b), (d): what waits elsewhere, or that it has not run
+        told, told_until, told_files = alarm.staying(now.timestamp())
         note = None
         if out.message and not plain:                     # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
@@ -1422,12 +1443,16 @@ def cmd_status(args, stdin=None):
                 out.message = page.link(out.message, address)
             if note:                                      # a page that could not be written anew: said, never kept
                 out.message += " · " + note
-        if mapped and t0 is not None and not args.plain and not note:
+        if told:
+            out.message += (" · " if out.message else "") + told
+        if mapped and t0 is not None and not args.plain and not note and (not told or told_until):
             try:
                 until = render.segment_until(st, now, cfg)
+                if until is not None and told_until:
+                    until = min(until, int(told_until))
                 if until is not None and name_due is not None:
                     until = min(until, name_due)          # a rename waiting for its minute is noted when it is due
-                _keep_segment(t0, inp, sid, key, out.message, until, plain)
+                _keep_segment(t0, inp, sid, key, out.message, until, plain, told_files)
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
     except store.Unread as e:                             # P66: an error is never shown as nothing
@@ -1521,7 +1546,7 @@ def cmd_setup(args):
         raise Fail(2, "pitboard: this release has setup --minimal only (config, stable launcher, "
                       "status line); the full setup comes in 0.2.0")
     try:
-        items = setup_mod.plan_minimal()
+        items = setup_mod.plan_minimal() + setup_mod.alarm_item()
         setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
     except ValueError as e:
         raise Fail(6, f"pitboard: setup: {e}", tell=getattr(e, "tell", None))
@@ -1541,7 +1566,7 @@ def cmd_setup(args):
             _make_home(setup_mod)
             made = True
             if any(i.action == setup_mod.SPEAKER_LATER for i in items):   # P217: named now that the home is made
-                items = setup_mod.plan_minimal()
+                items = setup_mod.plan_minimal() + setup_mod.alarm_item()
             applied = setup_mod.apply(items)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)
@@ -1568,6 +1593,60 @@ def cmd_setup(args):
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
+
+
+ALARM_TOOL = "pit-board"                                      # P340: Pit Board's name in the alarm's list of tools
+
+
+def alarm_waits(cfg=None):
+    """P340 (a), (i): what the alarm asks Pit Board for: every lane's open urgent and blocking asks, each a mark, a time
+    asked and a deadline; how many lanes could not be read; and how to see them. No title, lane or name leaves here.
+    Read as the list of every lane reads: no lock, no write in a lane."""
+    import hashlib
+    from . import page
+    _, asks, unread = page.collect(cfg or store.config())
+    home = store.home()
+    if os.path.realpath(home) != os.path.realpath(os.path.join(os.path.expanduser("~"), ".pitboard")):
+        see = "type /board in a Claude Code session"          # its path is the person's own: it can hold a name
+    else:
+        see = r"%USERPROFILE%\.pitboard\views\asks.html" if os.name == "nt" else "~/.pitboard/bin/pitboard list --all-lanes"
+    return {"waits": [{"id": hashlib.sha256(f"{a.get('lane')} {a.get('uid')}".encode()).hexdigest()[:16],
+                       "since": a.get("asked_at"), "deadline": a.get("deadline")}
+                      for a in asks if a.get("severity") in ("urgent", "blocking")],
+            "unread": len(unread), "one": "ask waits on you", "many": "asks wait on you", "see": see}
+
+
+def alarm_join():
+    """P340 (g): only from a setup the person agreed to."""
+    from . import alarm
+    env = {"PITBOARD_HOME": store.home()}
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        env["CLAUDE_CONFIG_DIR"] = os.environ["CLAUDE_CONFIG_DIR"]
+    return alarm.join(ALARM_TOOL, __version__, [sys.executable, "-I", os.path.join(store.home(), "pitboard", "launch.py"),
+                                                "alarm", "--waits"], env)
+
+
+def cmd_alarm(argv, stdout, stderr):
+    """P340: `pitboard alarm ...` is the alarm's own command line, run by the copy that is installed (the highest any
+    tool brought). --waits is Pit Board's answer to it; it also writes the page anew where hold files show on it."""
+    import subprocess
+    from . import alarm, page
+    if argv == ["--waits"]:
+        stdout.write(json.dumps(alarm_waits()) + "\n")
+        try:
+            if page.holds_shown() or alarm.others() != ([], []):
+                page.rebuild_quietly()
+        except Exception:  # noqa: BLE001 - the answer is out; the page is written anew at the next ask
+            pass
+        return 0
+    there = alarm.here("alarm.py")
+    if not os.path.isfile(there):
+        stdout.write("Windstorm's alarm is not set up here. Setup makes it: its plan names it first.\n")
+        return 0 if not argv else 1
+    r = subprocess.run([sys.executable, "-I", there] + argv, stdin=subprocess.DEVNULL, capture_output=True)
+    stdout.write(r.stdout.decode("utf-8", "replace").replace("\r\n", "\n"))
+    stderr.write(r.stderr.decode("utf-8", "replace").replace("\r\n", "\n"))
+    return r.returncode
 
 
 def _commands_run(setup_mod, said):
@@ -2347,6 +2426,8 @@ def main(argv=None, stdout=None, stderr=None):
     if argv[:1] == ["uninstall"]:                      # G18.3: the one way of leaving, also for a launcher copy
         from . import leave                            # from before 0.1.3, which calls cli.main() for every command
         return leave.main(argv[1:], stdout=stdout, stderr=stderr)
+    if argv[:1] == ["alarm"] and "--help" not in argv and "-h" not in argv:       # P340
+        return cmd_alarm(argv[1:], stdout, stderr)
     if argv[:1] == ["setup"] and "--undo" in argv:     # G18.3 point 1: the old spelling, kept (P163)
         try:
             a = parser().parse_args(argv)

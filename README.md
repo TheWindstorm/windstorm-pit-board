@@ -90,6 +90,21 @@ claude plugin uninstall windstorm-pit-board@thewindstorm
 claude plugin install windstorm-pit-board@thewindstorm
 ```
 
+## The alarm: what has waited on you for a day
+
+From 0.1.7, setup also makes a small timer of your own account, and its plan names it first. Every 20 minutes a plain program reads what waits on you. It uses no agent, no model and no tokens, so it works when every session is closed.
+
+- **What it tells you of:** your urgent and blocking asks, in every lane of this computer, once they have waited 24 hours or their deadline is less than 24 hours away; and what other tools by The Windstorm wait for on this computer, each with its cause and one next step.
+- **How it tells you:** one notice a day on your desktop, with every wait in it, the longest first. If no desktop is open then, it comes after you next sign in. On a Mac it goes from the screen after a few seconds and stays in Notification Center (click the clock); to keep it on the screen until you close it, choose System Settings > Notifications > Script Editor > Alert Style: Persistent (so named in macOS 27). Script Editor is the Mac's own program that shows it. macOS also tells you once, by itself, that "python3" can run in the background: that is this alarm. Switched off there (System Settings > General > Login Items & Extensions), it tells you nothing. Until a wait ends it also shows in places that stay: Pit Board's page, the status line, the start of a new session and a new terminal.
+- **What a notice holds:** numbers, causes and next steps. It can show on a locked screen, so it holds no ask's title and no name.
+- **Away from this computer:** `pitboard alarm send --command PROGRAM` or `pitboard alarm send --address https://...` sends the same words to one place you choose. Nothing is sent anywhere until you set it; `pitboard alarm send --nothing` takes it away.
+- **Quiet for now:** `pitboard alarm later` is a day, `pitboard alarm later 3h` three hours. Then what still waits is in the notice again.
+- **Off:** `pitboard alarm off`, and `pitboard alarm on` again. Uninstall takes the timer away too, unless another tool by The Windstorm still uses it.
+
+`pitboard alarm` shows all of it, and when the alarm last ran. When it has not run, the status line and the start of a new session say so. Its files are in `~/.windstorm/alarm`, one folder for all tools by The Windstorm. It adds one line to the file a new terminal reads (`~/.bashrc`, `~/.zshrc`, on a Mac with bash `~/.bash_profile`, on Windows your PowerShell profile), marked `# windstorm-alarm`; uninstall takes exactly that line out. Windows laptops often come with a policy that runs no profile, so there a new terminal says nothing; setup's plan says that.
+
+It runs while you are signed in to this computer (on Linux also when you are not, where your account's services stay on). On a computer with no desktop no notice can reach you: setup says so, and the places that stay are what is left until you choose a command or an address. Setup for one folder (`--folder`) makes no timer.
+
 ## Settings
 
 None is needed. Each one is an environment variable, read when Pit Board runs:

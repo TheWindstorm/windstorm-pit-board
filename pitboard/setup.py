@@ -1190,6 +1190,18 @@ def link_item(home):
     return Item("the count as a link", os.path.join(home, *page.PLACE), "\n".join(page.passing()), name_only=True)
 
 
+ALARM = "alarm"
+
+
+def alarm_item():
+    """P340 (g): the timer is made only here, in a setup the person agreed to. Nothing in a home that is not the
+    account's own: a timer belongs to the account."""
+    from . import alarm, cli
+    if not alarm.own_home():
+        return []
+    return [Item(ALARM, alarm.here(), "\n".join(alarm.plan(cli.ALARM_TOOL)))]
+
+
 def record_fault(home):
     """P128: why setup's own record in this home cannot hold what setup is about to change: "" when it is not there
     or reads as an object; else the reason, a record of 0 bytes included (a whole record is never empty)."""
@@ -1292,6 +1304,11 @@ def apply(items, home=None):
 
 
 def _apply_one(it, stamp, home, done, fresh):
+    if it.name == ALARM:                                 # P340: its files, its timer and its line are its own to undo
+        from . import cli
+        it.action = "\n".join(cli.alarm_join())
+        done.append(it)
+        return
     if it.close is not None:                             # P41: Pit Board's own, closed where they are
         for p in it.close:
             m = _open_mode(p)
@@ -1346,11 +1363,20 @@ def must_hear(items, home):
     hooks = [f"{it.name} {' '.join(it.action.split())}" for it in items if it.name == HOOKS_ITEM]   # P210
     if not changing:
         return hooks
+    alarm = next((it for it in changing if it.name == ALARM), None)
+    changing = [it for it in changing if it is not alarm]
+    rows = [] if alarm is None else alarm.action.split("\n")
+    none = [ln[len("NO timer: "):] for ln in rows if ln.startswith("NO timer: ")]
+    told_alarm = [] if alarm is None else [
+        f"Pit Board's setup made no timer, so nothing tells you on your desktop what waits: {none[0]}" if none else
+        "Pit Board's setup makes a timer of your account: every 20 minutes a small program looks at what waits on you, "
+        "with no agent and no tokens, and once a day it tells you what has waited for 24 hours."] + [
+        ln for ln in rows if ln.startswith(("No notice would reach you", "macOS shows a notice"))]
     st = next((it for it in changing if it.name == "status line setting"), None)
     where = leave.path_in(home)                                # P28: these lines are the block's
     if st is None:
         lines = [f"Pit Board's setup changes Pit Board's own files only, in {where}: no setting of Claude Code "
-                 "changes."]
+                 "changes."] if changing else []
     else:
         lines = [f"Pit Board's setup sets one Claude Code setting for your account: the status line, in "
                  f"{leave.path_in(st.path)}. "
@@ -1361,7 +1387,7 @@ def must_hear(items, home):
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
     back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
                              [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
-    return lines + hooks + [
+    return lines + told_alarm + hooks + [
         "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n" + back]
 
 
