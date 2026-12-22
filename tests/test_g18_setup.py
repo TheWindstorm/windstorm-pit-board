@@ -206,7 +206,7 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
 
 @pytest.mark.parametrize("before, words", [
     (0o664, ["set statusLine.command to the wrapper (no status line before; backup kept)",
-             "the file keeps its mode (664); the backup has it too"]),
+             "the file keeps its mode (664); its backup is made 600"]),
     (0o600, ["set statusLine.command to the wrapper (no status line before; backup kept)"]),
     (None, ["set statusLine.command to the wrapper (no status line before; no settings file before)",
             "the file is made 600; there is nothing to back up",
@@ -230,7 +230,7 @@ def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, befo
     run("setup", "--minimal", "--apply")
     assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is 600
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
-    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [before])
+    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [0o600])   # P347
 
 
 def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_umask(tmp_path):
@@ -278,7 +278,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
 def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_before(world, monkeypatch):
     """P41 (the family's rule 28): a temp file an earlier run left (here 666, under both names Pit Board has used) is
     never written into: before, the lane map came out 666 that way and the settings file was written and then
-    narrowed to 600. A backup is opened new at the mode the file had (664, P25) and never over an earlier backup."""
+    narrowed to 600. A backup is opened new at 600 (P347) and never over an earlier backup."""
     from pitboard import leave, store
     home, pb = world
     pb.mkdir(mode=0o700)
@@ -301,7 +301,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o664 and not left.exists()   # P26: its own mode, not
                                                                                           # the leftover's 666
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
-    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o664] and json.loads(baks[0].read_text()) == {"model": "x"}
+    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o600] and json.loads(baks[0].read_text()) == {"model": "x"}
     earlier, stamp = baks[0].read_bytes(), baks[0].name.split(".bak-")[1]
     monkeypatch.setattr(S, "_stamp", lambda: stamp)              # a second write in the same second
     S.apply([S.Item("again", str(p), "set", b"{}\n", 0o600)])

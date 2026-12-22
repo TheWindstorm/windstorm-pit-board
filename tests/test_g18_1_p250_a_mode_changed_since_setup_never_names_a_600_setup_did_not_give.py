@@ -3,8 +3,9 @@ the person's settings file has a mode other than the one it had before setup, un
 says setup gave it 600 where setup did not.
 
 Since 0.1.5 (P26) setup writes an existing settings file at the mode it had, so the record's before_mode is also the
-mode setup gave. Only setups of 0.1.3 and 0.1.4 wrote it 600, and only a record one of them wrote last shows that: a
-file at 600 is put back to its earlier mode there, and nowhere else.
+mode setup gave. Only setups of 0.1.3 and 0.1.4 wrote it 600, and only a record one of them wrote last shows that.
+P347 (2026-12-22, the maintainer's ruling, stricter): there too the file is never left more open than it was found, so it
+stays 600 and the census hands the line that gives it its earlier mode back.
 
 On Windows os.chmod only sets or clears the read-only mark: os.stat reads 666 or 444, and a changed mode is the mark.
 Seen 2026-12-09 on the Windows test laptop at dbd8aa4 (Python 3.14.2): with the settings file made read-only after
@@ -90,7 +91,7 @@ def test_G18_1_P250_a_mode_changed_since_setup_never_names_a_600_setup_did_not_g
 
 
 @POSIX_ONLY
-def test_G18_1_P250_a_file_at_600_is_put_back_only_where_a_0_1_3_or_0_1_4_record_shows_pit_board_made_it(world):
+def test_G18_1_P250_a_file_at_600_is_said_to_be_pit_boards_doing_only_where_a_0_1_3_or_0_1_4_record_shows_it(world):
     """A record a setup of 0.1.5 or later wrote last (here this one's) cannot show that Pit Board made the file 600:
     since 0.1.5 setup keeps the mode. The file stays 600 and the census says why."""
     home, st = world
@@ -102,7 +103,7 @@ def test_G18_1_P250_a_file_at_600_is_put_back_only_where_a_0_1_3_or_0_1_4_record
     assert mode(st) == 0o600 and json.loads(st.read_text()) == dict(MINE, model="y")
     assert ("its mode (600) is not the 664 it had before setup, and nothing shows that Pit Board made it 600: left as "
             "it is") in flat, out
-    assert "back to 664" not in flat, out
+    assert "back to 664" not in flat and "made it 600, and" not in flat and "chmod" not in flat, out
 
 
 @POSIX_ONLY

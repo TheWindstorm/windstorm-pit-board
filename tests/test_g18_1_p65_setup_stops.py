@@ -296,8 +296,9 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     if max(len(ln) for ln in lines[:-len(cl)]) > 100:
         faults.append("a line other than the command is over the CLI's 100 columns")
     now = tree(home / ".claude")
-    for n in baks:                                             # the one thing more, byte for byte the file
-        if now.pop(n) != before["settings.json"]:
+    was_mode, was = before["settings.json"]
+    for n in baks:                                             # the one thing more, byte for byte the file, at 600 (P347)
+        if now.pop(n) != (was_mode if ON_WINDOWS else 0o600, was):
             faults.append("the backup is not the settings file as it was")
     if now != before:                                          # the file as it was, no temporary file of setup's
         faults.append(f"the settings folder is not as it was: {sorted(now)}")

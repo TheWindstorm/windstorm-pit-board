@@ -1,7 +1,9 @@
 """P26 (G18.1): setup keeps the mode a settings file had when it changes it. For a file a setup of 0.1.3 or 0.1.4 made
-private (600), uninstall puts the recorded mode back when the file's mode is still 600; when the person changed the mode
-since, it leaves it and the census says so. P250 (2026-12-09): only a record one of those setups wrote last shows that
-Pit Board made the file 600 (since 0.1.5 setup keeps the mode), so the record here is planted as theirs."""
+private (600), uninstall puts the recorded mode back when the file's mode is still 600 and that opens nothing; when the
+person changed the mode since, it leaves it and the census says so. P250 (2026-12-09): only a record one of those setups
+wrote last shows that Pit Board made the file 600 (since 0.1.5 setup keeps the mode), so the record here is planted as
+theirs. P347 (2026-12-22): uninstall never leaves the file more open than it found it, so a file that was 664 before such
+a setup stays 600, and the census hands the line that gives it 664 back. The backup is made 600 (P347)."""
 import io
 import json
 import os
@@ -50,8 +52,8 @@ def _another_key(st):
 @pytest.mark.parametrize("before", [0o664, 0o644, 0o640, 0o600])
 def test_G18_1_P26_setup_keeps_the_mode_a_settings_file_had(world, before):
     """Seen 2026-11-23 on a shared workstation and a cloud server: the person's settings file went from 664 to 600.
-    Setup's plan says that the file keeps its mode, setup changes the setting and the mode stays; the backup has it
-    too; and a leave that takes only Pit Board's entry out leaves the mode as it was."""
+    Setup's plan says that the file keeps its mode, setup changes the setting and the mode stays; the backup is
+    600 (P347); and a leave that takes only Pit Board's entry out leaves the mode as it was."""
     home, st = world
     os.chmod(st, before)
     code, out, _ = run("setup", "--minimal")
@@ -60,7 +62,7 @@ def test_G18_1_P26_setup_keeps_the_mode_a_settings_file_had(world, before):
         assert f"the file keeps its mode ({before:o})" in out, out
     assert run("setup", "--minimal", "--apply")[0] == 0
     assert mode(st) == before and "statusline.sh" in st.read_text()
-    assert [mode(b) for b in (home / ".claude").glob("settings.json.bak-*")] == [before]
+    assert [mode(b) for b in (home / ".claude").glob("settings.json.bak-*")] == [0o600]
     _another_key(st)
     code, out, err = run("uninstall", "--apply")
     assert code == 0, (out, err)
@@ -82,15 +84,30 @@ def _made_private_by_an_earlier_setup(home, st, was, version="0.1.4"):
 
 
 @pytest.mark.parametrize("version", ["0.1.3", "0.1.4"])
-def test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_600(world, version):
+def test_G18_1_P26_uninstall_leaves_a_file_an_earlier_setup_made_600_as_closed_and_hands_the_line(world, version):
     home, st = world
     _made_private_by_an_earlier_setup(home, st, 0o664, version)
     _another_key(st)
     assert mode(st) == 0o600
     code, out, err = run("uninstall", "--apply")
     assert code == 0, (out, err)
-    assert mode(st) == 0o664 and json.loads(st.read_text()) == dict(MINE, model="y")
-    assert "its mode is back to 664, as it was before setup" in " ".join(out.split()), out
+    assert mode(st) == 0o600 and json.loads(st.read_text()) == dict(MINE, model="y")      # P347: never more open
+    assert "its mode is back to" not in out and "\n      chmod 664 ~/.claude/settings.json\n" in out, out
+
+
+@pytest.mark.parametrize("version", ["0.1.3", "0.1.4"])
+def test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_600(world, version):
+    home, st = world
+    _made_private_by_an_earlier_setup(home, st, 0o600, version)
+    rp = home / ".pitboard" / "setup-record.json"
+    rec = json.loads(rp.read_text())
+    rec["files"][0]["before_mode"] = 0o400                     # setup now refuses such a file: the record is planted
+    rp.write_text(json.dumps(rec, indent=1) + "\n")
+    _another_key(st)
+    code, out, err = run("uninstall", "--apply")
+    assert code == 0, (out, err)
+    assert mode(st) == 0o400 and json.loads(st.read_text()) == dict(MINE, model="y")
+    assert "its mode is back to 400, as it was before setup" in " ".join(out.split()), out
 
 
 def test_G18_1_P26_a_mode_the_person_changed_since_is_left_and_the_census_says_so(world):
