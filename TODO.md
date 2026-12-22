@@ -221,6 +221,12 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-22 P345 (#504, G21.4, RUNS, due 0.2.0): where good-versions or bad-versions names a version, an open session runs one version and goes on running it; no version that writes either file ships before this.
 - [ ] 2026-12-22 P346 (#505, G10.4, MISS, due 0.1.7): the status line of a session not recorded yet shows its lane's count or says so, never an empty line.
 - [ ] 2026-12-22 P347 (#506, G18.3, FALSE, due 0.1.7): uninstall never leaves a settings file more open than it found it.
+- [ ] 2026-12-22 P348 (#508, G21.9, REPORT, due 0.1.7): version says whether Claude Code updates Pit Board by itself.
+- [ ] 2026-12-22 P349 (#509, G18.1, LOSES, due 0.1.7): setup switches on Claude Code's automatic update for the catalog, after the person's yes.
+- [ ] 2026-12-22 P350 (#510, G21.1, none, due 0.1.8): the release check reads a tag's day in UTC, whatever offset the tag carries.
+- [ ] 2026-12-22 P351 (#511, G10.5, none, due 0.1.8): a count not read in time is shown as the last one read, with its time.
+- [ ] 2026-12-22 P352 (#512, G10.3, none, due 0.1.8): on macOS Python's own library is not compiled anew at every start.
+- [ ] 2026-12-22 P353 (#513, G10.3, none, due 0.1.8): status and the hooks never wait for ever for a standard input left open.
 - [ ] 2026-12-22 P86 (#168, G10.3, back in 0.1.7): measure `status` with the compiled code kept, ten calls each on a Windows desktop and a low-power Windows laptop; then the compiled code in a folder of Pit Board's own.
 
 ## Done

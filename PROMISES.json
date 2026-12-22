@@ -4477,7 +4477,7 @@
    "promise": "`pitboard version` says one of three about the catalog this install came from: updates on, updates off, or could not be read. The order is Claude Code's own, as its pages say it: a name that switches updates off for every catalog (DISABLE_AUTOUPDATER, DISABLE_UPDATES, or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC with any value but an empty one), in the environment as it was handed over or in the env part of the person's settings, unless FORCE_AUTOUPDATE_PLUGINS is 1; then autoUpdate on the catalog's entry in the settings; then in Claude Code's list of catalogs; then the default, off for a catalog a person added and on for one from claude.ai. Off comes with the one step that switches it on, or with the name that is set and never the menu's step. A read that could not be made, a kind of catalog not known, and a company's settings that have a say in it are \"could not be read\", with the place that shows the switch, and nothing of a company's text is shown. `version` never fails by it, and nothing is written. The README's install steps say that Claude Code does not update Pit Board by itself until the person switches it on, with the one step, and what is not read. Seen red first.",
    "test": "test_G21_9_P348_version_says_on_off_or_could_not_be_read",
    "proven": "",
-   "issue": ""
+   "issue": 508
   },
   {
    "id": "P349",
@@ -4489,7 +4489,7 @@
    "promise": "`pitboard setup --minimal` has a line of its own in its plan for Claude Code's automatic update of the catalog this install came from, and `--apply` alone, the person's yes to that plan, writes `\"autoUpdate\": true` on that catalog's entry under extraKnownMarketplaces in the person's settings, with the backup made first. The line says in one plain sentence what it does, that Claude Code will then install new releases of this catalog's plugins by itself, and that `--no-auto-update` leaves it as it is. `setup --minimal` is the only road: a plain `pitboard setup` is refused and changes nothing. A settings file that is a link, or that belongs to another account, is not written by setup for it, and that is said. It writes nothing where updates are on already, where the settings, the list of installed plugins or the catalog's source could not be read, where a name in the environment or a company's settings has a say in it, or for another catalog, or where the person switched it off after setup had switched it on (setup's record says so); each is said. Setup's record keeps what stood there. Uninstall puts back which of the three it was (not there, false, true) where the entry still holds what setup wrote, and leaves a change of the person's as it is. Where another plugin of the same catalog is installed, or that list could not be read, the switch stays on and uninstall says so, with the one step that turns it off. Claude Code's own list of catalogs is never written. Seen red first.",
    "test": "test_G18_1_P349_setup_switches_updates_on_after_the_yes_and_uninstall_puts_back_what_stood",
    "proven": "",
-   "issue": ""
+   "issue": 509
   },
   {
    "id": "P350",
@@ -4501,7 +4501,7 @@
    "promise": "The release check reads the tag's day the same whatever offset the tag carries: the moment git records on the tag (its commit's, for a tag with no tagger), read in UTC, the one time zone that the plan names for release days. A refusal names the heading's day, the tag's day and that zone. Its test makes one tag at one moment in three offsets, near midnight, and gets one answer from all three. It extends P190, which stands. Seen red first.",
    "test": "",
    "proven": "",
-   "issue": ""
+   "issue": 510
   },
   {
    "id": "P351",
@@ -4513,7 +4513,7 @@
    "promise": "When the count is not read within the status line's limit, the line shows the last count that was read, with the time of that read (as in `3 asks, read 4:12 PM`), and the read goes on by itself and leaves its answer for the next redraw. An older count is never shown without its time. Where nothing was read before, the line says `not read this time`, as now. At most one such read runs at a time, and it is ended after a limit of its own, so slow redraws never pile up. The person's own status line never waits for it longer than now. On the slowest Windows computer read, the count is on the line, or the last one with its time (taken over from P86 on 2026-12-22). On Windows; on Linux and macOS too where the same is found there. Test worlds: two redraws at once, a read that never ends, and an ask answered between two reads. Seen red first.",
    "test": "",
    "proven": "",
-   "issue": ""
+   "issue": 511
   },
   {
    "id": "P352",
@@ -4528,7 +4528,19 @@
    "promise": "Where the Python that runs Pit Board on macOS has no compiled copy of its own library and cannot write one, `pitboard status` and each hook start it with a folder of Pit Board's own for those files, so a second start compiles none of the library's modules it loads. The folder is Pit Board's alone: closed to other accounts, never the plugin's cache folder, taken away by uninstall and named in its census; another Python or another version never runs what was kept for the last one; and P37 holds. A folder that another account may write is not used. The test counts what is compiled at the second start and never rests on a number of milliseconds. Seen red first.",
    "test": "",
    "proven": "",
-   "issue": ""
+   "issue": 512
+  },
+  {
+   "id": "P353",
+   "codon": "G10.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-22 while the status line was measured on Linux and on a Mac: `pitboard status`, started by a program that gives it a standard input and neither writes to it nor closes it, waits for ever, because it reads that input to its end before it does anything. Claude Code writes the session's JSON there and closes it, and the status line's own script stops the call after 1 s, so an installed status line does not hang; a person's own script, a scheduled task or a remote shell that calls `pitboard status` does. Kind: none: nothing false is said and nothing is lost.",
+   "promise": "`pitboard status` never waits for ever for its standard input: where nothing whole has come within a limit of its own, it ends with one line on standard error that says so and names a call that works (`pitboard status </dev/null` on Linux and macOS, its like on Windows), and never shows a count for a lane it could not tell. Input that comes slowly but whole within the limit is read as now. The same holds for each hook, which then lets the session go on. On Linux, macOS and Windows. Test worlds: an input never closed, an input cut in the middle and left open, and one that comes whole in two parts. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 513
   }
  ],
  "declined": [
