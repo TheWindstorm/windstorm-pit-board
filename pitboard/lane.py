@@ -80,6 +80,20 @@ def also(key, name, session_id, cfg=None):
         return other, None
 
 
+def of_its_name(key, name, cfg=None):
+    """P299 (G10.2), for the status line of a session the map holds: (the other lane its name gives, that lane's state:
+    no asks where it has no log, None where it could not be read), or None where the name gives no other lane. Read
+    without a write and without that lane's lock."""
+    other = name_key(name)
+    if not other or other == key:
+        return None
+    try:
+        st = store.peek_state(other, cfg) if store.log_there(other) else {"asks": []}
+        return other, {"asks": [a for a in st["asks"] if a.get("status") == "open"]}
+    except Exception:  # noqa: BLE001 (a read that fails is said as that, never as nothing)
+        return other, None
+
+
 def elsewhere(key, name, cfg=None):
     """P297's floor: where nothing is recorded under this key and the lane's name gives another key whose log is
     there, (that key, its open count; None when its asks could not be read); else None. A session keyed at first

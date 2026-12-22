@@ -419,16 +419,43 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
     return ordered, "\n".join(r.out(width, plain) for r in rows)
 
 
-def status_segment(state, now=None, plain=False, cfg=None):
+def _open(state):
+    return [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
+
+
+def _worst(asks, now_dt, cfg):
+    return flags.worst(asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
+                       urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
+
+
+def _in_lane(other, own, now_dt, plain, cfg):
+    """P299: what the segment says of `other`, the lane the session's name gives (lane.of_its_name): '' where nothing
+    is open there; else its count in the colour of its own worst ask, never in that of the session's own count."""
+    if not other:
+        return ""
+    key, state = other
+    if state is None:                                         # P66: never as nothing
+        return f"lane {key} could not be read" if own else f"Pit Board could not read lane {key}"
+    asks = _open(state)
+    if not asks:
+        return ""
+    worst, n = _worst(asks, now_dt, cfg), len(asks)
+    word = f"{flags.word(worst)} " if plain else ""
+    return flags.paint(f"{word}{n} more in lane {key}" if own else
+                       f"{flags.SYMBOL[worst]} {word}{n} ask{'s wait' if n != 1 else ' waits'} in lane {key}",
+                       worst, plain)
+
+
+def status_segment(state, now=None, plain=False, cfg=None, other=None):
     """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
-    with the worst flag (a blinking-red ask makes the whole segment blink)."""
+    with the worst flag (a blinking-red ask makes the whole segment blink). `other` (P299): _in_lane, after it."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    open_asks = [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
+    open_asks = _open(state)
+    there = _in_lane(other, bool(open_asks), now_dt, plain, cfg)
     if not open_asks:
-        return ""
-    worst = flags.worst(open_asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
-                        urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
+        return there
+    worst = _worst(open_asks, now_dt, cfg)
     n = len(open_asks)
     for_word, for_hands = two_lists(open_asks)                # P92: the board's two lists, both numbers when both hold
     apart = (f"{len(for_word)} word, {len(for_hands)} hands" if for_word and for_hands        # an ask; else which one
@@ -437,38 +464,39 @@ def status_segment(state, now=None, plain=False, cfg=None):
     word = f"{flags.word(worst)} " if plain else ""
     text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
             f"{timefmt.age(oldest, now_dt)}")
-    return flags.paint(text, worst, plain)
+    return flags.paint(text, worst, plain) + (" · " + there if there else "")
 
 
 SEGMENT_NEVER = 9999999999   # P54: the time a segment of no open ask stays true until (seconds, year 2286)
 
 
-def segment_until(state, now=None, cfg=None):
+def segment_until(state, now=None, cfg=None, other=None):
     """P54: the time (whole seconds since 1970, rounded down) before which status_segment(state, t) is the same text as
     at now: the next change of the oldest ask's age (once a minute under an hour, once an hour under two days, then
     once a day) or of an ask's flag (a deadline coming within urgent_deadline_hours, a can-wait ask reaching
-    escalate_after_hours). SEGMENT_NEVER when nothing is open; None when that cannot be worked out."""
+    escalate_after_hours). SEGMENT_NEVER when nothing is open; None when that cannot be worked out. `other` (P299):
+    the flags of its asks count, for they colour its words; no age of theirs is shown."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    open_asks = [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
-    if not open_asks:
-        return SEGMENT_NEVER
+    open_asks, there = _open(state), _open(other[1]) if other else []
     try:
-        oldest = contract.parse_ts(min(a["asked_at"] for a in open_asks))
-        secs = max(0.0, (now_dt - oldest).total_seconds())
-        step = 60 if secs < 3600 else 3600 if secs < 48 * 3600 else 86400
-        marks = [oldest + timedelta(seconds=(int(secs // step) + 1) * step)]
+        marks = []
+        if open_asks:
+            oldest = contract.parse_ts(min(a["asked_at"] for a in open_asks))
+            secs = max(0.0, (now_dt - oldest).total_seconds())
+            step = 60 if secs < 3600 else 3600 if secs < 48 * 3600 else 86400
+            marks.append(oldest + timedelta(seconds=(int(secs // step) + 1) * step))
         urgent = float(cfg.get("urgent_deadline_hours", flags.DEFAULT_URGENT_DEADLINE_HOURS))
         escalate = float(cfg.get("escalate_after_hours", flags.DEFAULT_ESCALATE_HOURS))
-        for a in open_asks:
+        for a in open_asks + there:
             if a.get("deadline"):
                 marks.append(contract.parse_ts(a["deadline"]) - timedelta(hours=urgent))
             if a.get("severity") == "can-wait":
                 marks.append(contract.parse_ts(a["asked_at"]) + timedelta(hours=escalate))
-        until = min(m for m in marks if m > now_dt)
+        until = min((m for m in marks if m > now_dt), default=None)
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
-    return min(SEGMENT_NEVER, math.floor(until.timestamp()))
+    return SEGMENT_NEVER if until is None else min(SEGMENT_NEVER, math.floor(until.timestamp()))
 
 
 REMINDER_MAX_CHARS = 3000

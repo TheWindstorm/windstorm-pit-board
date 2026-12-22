@@ -1413,6 +1413,7 @@ def cmd_status(args, stdin=None):
         inp = _status_input(sys.stdin if stdin is None else stdin)
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
         key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
+        name = None                                       # P299: the present name of a session the map holds
         if sid and not args.lane:
             try:
                 rows = lane.read_map()
@@ -1423,6 +1424,8 @@ def cmd_status(args, stdin=None):
                 return _unread(out, "lane map: no lane in this session's row")   # a missing field is not "no session"
             if row is not None:
                 key, mapped, name_due = row["lane"], True, None
+                name = next((x for x in (inp.get("session_name"), row.get("lane_name"))
+                             if isinstance(x, str) and x.strip()), None)
                 try:
                     name_due = _note_session_name(sid, inp.get("session_name"), row)
                 except Exception:  # noqa: BLE001 - the segment still prints; no segment is kept
@@ -1449,33 +1452,38 @@ def cmd_status(args, stdin=None):
         st = store.peek_state(key, cfg) if new else store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
         plain = render.plain_wanted(args.plain)
-        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg)
+        other = lane.of_its_name(key, name, cfg)          # P299: what waits in the lane its name now gives
+        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other)
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
+        there = other[1] and other[1]["asks"] if other else []           # None: that lane could not be read
+        if there is None or there:
+            out.data = {"other_lane": {"lane": other[0], "open": None if there is None else len(there)}}
         from . import alarm                               # P340 (b), (d): what waits elsewhere, or that it has not run
         told, told_until, told_files = alarm.staying(now.timestamp())
         note = None
-        if out.message and not plain:                     # P88: the count is a door: a link to the page of every
+        if (out.asks or there) and not plain:             # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
             try:
                 address, note = page.door(write=not new)
             except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
                 address, note = None, None
             if address:
-                out.data = {"page": page.path(), "link": address}
+                out.data = dict(out.data, page=page.path(), link=address)
                 out.message = page.link(out.message, address)
             if note:                                      # a page that could not be written anew: said, never kept
                 out.message += " · " + note
         if told:
             out.message += (" · " if out.message else "") + told
-        if mapped and t0 is not None and not args.plain and not note and (not told or told_until):
+        if mapped and t0 is not None and not args.plain and not note and (not told or told_until) and there is not None:
             try:
-                until = render.segment_until(st, now, cfg)
+                until = render.segment_until(st, now, cfg, other=other)
                 if until is not None and told_until:
                     until = min(until, int(told_until))
                 if until is not None and name_due is not None:
                     until = min(until, name_due)          # a rename waiting for its minute is noted when it is due
-                _keep_segment(t0, inp, sid, key, out.message, until, plain, told_files)
+                _keep_segment(t0, inp, sid, key, out.message, until, plain,
+                              told_files + ([store.log_path(other[0])] if other else []))     # P299: there or not
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
     except store.Unread as e:                             # P66: an error is never shown as nothing
