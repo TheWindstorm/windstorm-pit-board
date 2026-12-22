@@ -4509,8 +4509,23 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.8",
    "ship_in": "0.1.8",
-   "seen": "Measured 2026-12-22 on a Windows 10 laptop with 2 cores, kept fully busy, with P86's cure: `pitboard status` took 1.10 to 1.37 s, the first call 2.15 s, over 1 s at 11 of 11 calls (with 0.1.6 1.76 to 2.32 s, 11 of 11). The status line's own script stops it after 1 s, so on a busy computer the line says `Pit Board: not read this time` and not how many asks wait. A longer limit is no cure: the script writes the person's own status line together with Pit Board's part, after Pit Board's part has ended, so a longer wait would hold the person's own line back, and Claude Code cancels a script that still runs when the next update comes. Kind: none: the line says that it was not read, and says nothing false.",
+   "seen": "Measured 2026-12-22 on a Windows 10 laptop with 2 cores, kept fully busy, with P86's cure: `pitboard status` took 1.10 to 1.37 s, the first call 2.15 s, over 1 s at 11 of 11 calls (with 0.1.6 1.76 to 2.32 s, 11 of 11). The status line's own script stops it after 1 s, so on a busy computer the line says `Pit Board: not read this time` and not how many asks wait. A longer limit is no cure: the script writes the person's own status line together with Pit Board's part, after Pit Board's part has ended, so a longer wait would hold the person's own line back, and Claude Code cancels a script that still runs when the next update comes. Also 2026-12-22: on a Windows 11 desktop (6 cores), not made busy by this test but shared with another one, the count took 1.18 to 1.47 s with P86's cure, and the line said `not read this time` at 11 of 11 redraws, with 0.1.6 and with the cure; and on a Mac mini with 10 busy processes planted, at 10 of 10 (not made busy, it showed the count at 7 of 7). So it is found on macOS too. Kind: none: the line says that it was not read, and says nothing false.",
    "promise": "When the count is not read within the status line's limit, the line shows the last count that was read, with the time of that read (as in `3 asks, read 4:12 PM`), and the read goes on by itself and leaves its answer for the next redraw. An older count is never shown without its time. Where nothing was read before, the line says `not read this time`, as now. At most one such read runs at a time, and it is ended after a limit of its own, so slow redraws never pile up. The person's own status line never waits for it longer than now. On Windows; on Linux and macOS too where the same is found there. Test worlds: two redraws at once, a read that never ends, and an ask answered between two reads. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P352",
+   "codon": "G10.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin"
+   ],
+   "seen": "Measured 2026-12-22 on a Mac mini (macOS 27, arm64) shared with other tests, with the 0.1.7 branch: `pitboard status` took 0.67 s (median of 11, in two rounds; 0.58 to 0.83 s), on the way to the 1 s after which the status line's own script stops it. The cause, read there: the Python that comes with Apple's developer tools (/usr/bin/python3, 3.9.6) has no compiled copy of its own library and its folder cannot be written, so every start compiles the library's files anew; P86's cure keeps Pit Board's own compiled code, not Python's. The same call with Python's own option for a folder of compiled files (`-X pycache_prefix`), the folder filled: 0.57 s in the first round and 0.47 s in the second; a bare start 0.16 s without it and 0.09 s with it; 33 files, 404 KB. Kind: none: slower, nothing false is said.",
+   "promise": "Where the Python that runs Pit Board on macOS has no compiled copy of its own library and cannot write one, `pitboard status` and each hook start it with a folder of Pit Board's own for those files, so a second start compiles none of the library's modules it loads. The folder is Pit Board's alone: closed to other accounts, never the plugin's cache folder, taken away by uninstall and named in its census; another Python or another version never runs what was kept for the last one; and P37 holds. A folder that another account may write is not used. The test counts what is compiled at the second start and never rests on a number of milliseconds. Seen red first.",
    "test": "",
    "proven": "",
    "issue": ""
