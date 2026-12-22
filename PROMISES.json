@@ -4402,6 +4402,23 @@
    "test": "",
    "proven": "",
    "issue": 501
+  },
+  {
+   "id": "P344",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32",
+    "darwin",
+    "linux"
+   ],
+   "seen": "2026-12-22, on Claude Code 2.1.355 with updates by themselves on, in sessions that were open, both ways. An update (0.1.5 to 0.1.6): the mark .orphaned_at stood on 0.1.5's folder and 52 seconds later was gone, and the session opened on 0.1.5, which had moved to 0.1.6, ran 0.1.5 again. A way back (0.1.6 to 0.1.5): the mark on 0.1.6's folder was gone after 2 and after 7 minutes, and 4 of 4 sessions opened on 0.1.6 ran 0.1.6 again, the version the person had stepped back from. The launcher judged the session's own folder by the mark alone, and Claude Code puts the mark on and takes it off while a session is open. What took it off is not proven. No ask was lost in either direction: both versions wrote one store by turns in 40 made-up turns and 100 commands at once, with nothing lost or changed. Kind: RUNS.",
+   "promise": "After an update and after a way back, an open session runs the version Claude Code's own list names, with the mark on its folder or without it, and goes on running it. Where the list has more than one entry: the session's own folder while any entry names it, else the account's, else a project's, the highest first. A session opened in a project whose own version was updated can run the account's version until it is restarted. A version held with self-update --pin runs with the mark on its folder too. It never moves to a version the list does not name: not to a folder that only lies in the cache, not to another catalog's, not from a checkout, and not to a version that is not whole or is known bad. This is so where update/good-versions and update/bad-versions do not name another of the versions; nothing in this version writes them.",
+   "test": "test_G21_4_P344_an_open_session_runs_the_installed_version_with_the_mark_and_without_it",
+   "proven": "",
+   "issue": 503
   }
  ],
  "declined": [

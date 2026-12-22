@@ -221,6 +221,7 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 
 ## Done
 - [ ] 2026-12-22 P342 (#500, G6.2, MISS, due 0.1.8): one test walks a tool with no session through the home's own bin/pitboard.
+- [ ] 2026-12-22 P344 (#503, G21.4, RUNS, due 0.1.7): after an update and after a way back an open session runs the version Claude Code's own list names, with the mark .orphaned_at on its folder or without it. Cure built, not yet through the whole suites; owed: seen in a real open session, both ways.
 - [ ] 2026-12-22 P343 (#501, G21.1, FALSE, due 0.1.7): the README says what the newest release does: a test ties each bullet of 'What Pit Board does' to built rows, and the status line to the newest release and its day.
 - [x] 2026-12-22 ruled by the maintainer: 23 rows left 0.1.7, 19 to 0.1.8 and 4 to 0.1.9, each with its why; 0.1.7's order: P299, P238 with P262, P340 with P341, P276. 0.1.8: head 2027-01-05.
 - [ ] 2026-12-22 P340 (#498, G22.1, LOSES, due 0.1.7): the alarm: one plain program on the person's own timer tells them what has waited 24 hours, with no agent running; reads the family's hold files and Pit Board's urgent and blocking asks. First: red tests for (a) to (i).

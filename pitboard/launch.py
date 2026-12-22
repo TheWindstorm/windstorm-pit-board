@@ -200,15 +200,15 @@ def gone(rows):
     return top[1], f"run{where}:\n    claude plugin list"                   # the command alone on its own line
 
 
-def _cached(claude_dir):
-    """Version folders in the plugin cache: {version: folder}, skipping orphaned ones."""
+def _cached(claude_dir, pin=None):
+    """Version folders in the plugin cache: {version: folder}, skipping orphaned ones, but never the pinned one (P344)."""
     out = {}
     cache = os.path.join(claude_dir, "plugins", "cache")
     for m in _ls(cache):
         base = os.path.join(cache, m, PLUGIN)
         for v in _ls(base):
-            if _vkey(v) and not _orphaned(os.path.join(base, v)):
-                out.setdefault(v, os.path.join(base, v))
+            if _vkey(v) and (not _orphaned(os.path.join(base, v)) or v == pin and v not in out):
+                out[v] = out[v] if v in out and not _orphaned(out[v]) else os.path.join(base, v)
     return out
 
 
@@ -244,13 +244,14 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     upd = os.path.join(home, "update")
     del UNREAD[:]
     good, bad, pins = (_read(os.path.join(upd, n)) for n in ("good-versions", "bad-versions", "pin"))
-    installed = _registry(claude_dir)
+    rows = _registry(claude_dir, True)
+    installed = [r[:2] for r in rows or []]
     if UNREAD:      # P19: could not be read is not "none": do not move to another version on this pass
         if _runnable(own_root) and not _orphaned(own_root):
             return own_root, 5
         return None, 7
     good, bad, pin = set(good), set(bad), (pins or [None])[0]
-    cached = _cached(claude_dir)
+    cached = _cached(claude_dir, None if skip_pin else pin)
     for path, _ in installed:                          # P108: the folder the list names, there and not read
         _ls(path)
 
@@ -266,6 +267,12 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     for v in sorted(cached, key=_vkey, reverse=True):                               # 4
         if v in good and v not in bad and _runnable(cached[v], unseen):
             return cached[v], 4
+    def at(p):                      # P344: Claude Code's list says it, not the mark: own folder, the account's, a project's
+        return [os.path.normcase(x) for x in (os.path.realpath(os.path.dirname(p)), os.path.basename(p))]
+    here = at(own_root) if own_root else [None, None]
+    for r in sorted(rows, key=lambda r: (at(r[0]) != here, r[2] != "user", [-n for n in _vkey(r[1]) or (-1,)])):
+        if at(r[0])[0] == here[0] and not bad & {r[1], os.path.basename(r[0])} and _runnable(r[0], unseen):
+            return (own_root, 5) if at(r[0]) == here else (r[0], 6)
     if _runnable(own_root) and os.path.basename(own_root) not in bad and not _orphaned(own_root):   # 5
         return own_root, 5
     for path, v in sorted(installed, key=lambda r: _vkey(r[1]) or (-1,), reverse=True):  # 6
