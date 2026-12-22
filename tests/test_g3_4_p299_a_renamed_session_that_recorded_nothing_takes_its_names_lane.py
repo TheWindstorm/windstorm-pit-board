@@ -6,8 +6,8 @@ The name that may move a session is only the one a person gave (/rename, --name)
 transcript's custom-title record. The status line's session_name may be a title Claude Code made up (G3.2): two
 sessions can share one, so it never moves a key.
 
-Worlds: both ways the name is learnt; both keys with no log; a recorded first key; a first key another session
-recorded under; a made-up title; a name held by another live session that recorded; a locked map; an unreadable map;
+Worlds: both ways the name is learnt; a first name made from an automated first prompt; both keys with no log; a
+recorded first key; a first key another session recorded under; a made-up title; a name held by another live session that recorded; a locked map; an unreadable map;
 a stale PITBOARD_LANE beside a mended row.
 """
 import io
@@ -92,6 +92,32 @@ def test_G3_4_P299_a_renamed_session_that_recorded_nothing_takes_its_names_lane(
     assert "One?" in out["reason"] and "nothing waits" not in out["reason"], out["reason"]
     code, text, err = run("board", "--plain")
     assert code == 0 and "One?" in text, text + err
+
+
+@pytest.mark.parametrize("road", ["the prompt hook's title", "the transcript", "the session start"])
+@pytest.mark.parametrize("asks", [1, 0], ids=["the name's lane has an ask", "neither has a log"])
+def test_G3_4_P299_a_key_made_from_an_automated_first_prompt_is_left_on_every_road(home, tmp_path, monkeypatch, road,
+                                                                                  asks):
+    """Seen 2026-12-22: a session whose first name was its first prompt, sent by a program, then renamed by a person.
+    The key is that text cut at a key's greatest length, inside a word: made here by the first sight itself."""
+    first = "[AUTOMATED board-asks, not a person] 1 new BOARD line(s) name Windstorm Pitboard: read them, then answer"
+    assert lane.resolve(SID, first)["lane"] == "automated-board-asks-not-a-person-1-new-board-line-s-name-windst"
+    if asks:
+        add(KEY, OTHER, monkeypatch, "One?")
+    if road == "the transcript":
+        lane.resolve(SID, NAME, given=False)              # the status line has noted the name; it moves nothing
+        assert mapped()["lane"] != KEY
+        out = prompt("pb", transcript_path=transcript(tmp_path))
+    elif road == "the prompt hook's title":
+        out = prompt("pb", session_title=NAME)
+    else:
+        hooks.session_start({"session_id": SID, "source": "resume", "session_title": NAME}, store.config())
+        out = prompt("pb")
+    assert mapped()["lane"] == KEY
+    assert ("One?" in out["reason"]) == bool(asks) and ("nothing waits" in out["reason"]) != bool(asks), out["reason"]
+    assert run("add", "--title", "Two?", "--suggested", "yes")[0] == 0
+    code, text, err = run("board", "--plain")
+    assert code == 0 and "Two?" in text and ("One?" in text) == bool(asks), text + err
 
 
 def test_G3_4_P299_where_neither_key_has_a_log_its_first_ask_lands_where_its_name_says(home, monkeypatch):
