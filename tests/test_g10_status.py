@@ -93,9 +93,13 @@ def test_G10_2_lane_with_nothing_open_prints_nothing():
     assert status({"session_id": SID}) == (0, "", "")
 
 
-@pytest.mark.parametrize("stdin", [{"session_id": "unknown"}, {"session_id": 7}, [1, 2], None])
-def test_G10_4_unknown_or_bad_input_prints_nothing(stdin):
+@pytest.mark.parametrize("stdin", [{"session_id": 7}, [1, 2], None])
+def test_G10_4_bad_input_prints_nothing(stdin):
     assert status(stdin) == (0, "", "")
+
+
+def test_G10_4_a_session_not_recorded_yet_says_so():          # P346: until then it printed nothing
+    assert status({"session_id": "unknown"}) == (0, "Pit Board: this session is not recorded yet", "")
 
 
 def test_G10_4_an_error_is_said_never_shown_as_nothing(monkeypatch):      # P66: until then it printed nothing

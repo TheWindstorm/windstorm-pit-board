@@ -250,12 +250,13 @@ def test_G10_4_P66_control_nothing_open_is_still_nothing(home):
     assert (d["ok"], d["ids"], d["asks"], d["message"]) == (True, [], [], "")
 
 
-def test_G10_4_P66_control_a_session_the_map_does_not_hold_is_still_nothing(home):
+def test_G10_4_P66_control_a_session_the_map_does_not_hold_is_never_said_as_a_failed_read(home):
+    """P346: until then it printed nothing."""
     world(home)
     other = json.dumps({"session_id": "00000000-0000-4000-8000-000000000299"})
-    assert run("status", stdin=other) == (0, "", "")
-    os.remove(home / "lanes.json")                        # a map that is not there is an empty one
-    assert line() == (0, "", "")
+    assert run("status", stdin=other) == (0, "Pit Board: this session is not recorded yet", "")
+    os.remove(home / "lanes.json")                        # a map that is not there is an empty one: by the name
+    assert line() == (0, ASKS, "")
 
 
 def test_G10_4_P66_control_a_lane_with_no_log_is_a_lane_with_no_ask(home):
