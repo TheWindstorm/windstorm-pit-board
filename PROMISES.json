@@ -4,6 +4,7 @@
   "A new lesson gets a row the day it is learned: what was seen, the promise, a codon in DNA-STRAND-MASTER-PLAN.md, the version it is due in, and a tracking issue when work is left.",
   "When it is built: put the name of its test in 'test'. The test must exist under tests/ and be named with the row's codon (test_G10_5_... for G10.5).",
   "A test that can run on one system only may be named in 'test_on', keyed by that system's sys.platform value (win32, darwin or linux): {\"win32\": \"test_G4_5_...\"}. On that system the gate asks that name, not 'test', for every check, and says which it asked; elsewhere it asks 'test'.",
+  "A test written red before its row is built carries pytest's xfail mark, strict, with a reason that names the row (\"red first: P<number>, due in <version>\"): it is owed, not a fault, until the row's own version. The cure takes the mark off.",
   "When it has been seen to work on a real machine: say which machine, which version and when in 'proven'.",
   "'ship_in' moves only with a reason in 'moved_why'. A row whose owner is 'person' was seen by the person Pit Board is for, on their own machine: its date moves only by their word, restated in 'moved_by_person'.",
   "A row is never deleted. A promise that turns out wrong is closed by a row that says why.",
@@ -3051,6 +3052,7 @@
    "promise": "A row is built only where its test is reported passed on a system where it is meant to run. On a run that cannot run it, the gate says the row is held on the other system's runs only, not counted here, and does not count it as built. A release head needs every row due in it passed on at least one of its own runs, read by test name.",
    "proof_needed": "CI read by test name on every leg: a planted row whose only test is skipped by a mark for another system, seen read as built first (red), then read as not built, with the line naming the system it is held on. Then the gate's six planted ways of a test that cannot run, shown again with the skipped one among them.",
    "test": "test_G21_14_P240_a_row_whose_only_test_is_skipped_by_a_mark_for_another_system_is_not_counted_as_built",
+   "promise_changed": "Part (a) (what the gate says of a test that was not run here) changed on 2026-12-22 by the maintainer's ruling (row P320): on a branch's run such a row is printed under \"owed, not a fault\" and does not turn the job red, unless its systems field names the run's own system, which is a fault. It is still not counted as built there, and at a tag's head the release gate still refuses it.",
    "proven": "On GitHub's runners at 5f01c85 (run 48380177089, every leg: Linux, macOS and Windows; Python 3.9, 3.10 and 3.13 on Linux and macOS, 3.9 and 3.13 on Windows): the row's test PASSED on all 8 legs. Seen red first at 2339cc1; the build b4e4207.",
    "issue": 372
   },
@@ -4092,7 +4094,7 @@
    "ship_in": "0.1.7",
    "seen": "Read 2026-12-17 by the maintainer in the gate's own lines on every leg of one head: the release gate lists each row whose test was skipped here for a written reason as a fault (P240), and each row whose real-machine proof is owed, so every test job is red on every run for known reasons: on Linux for the three rows whose tests are held to Windows (P216, P239, P243), on Windows for 19 rows held to Linux and macOS, and on every leg for proofs owed. The join (P242) was red on every run too, for two rows whose test is skipped on a system the row names (P311, P315), and was read by its counts only. A job that is red for known reasons is no longer read, and the next fault walks through. New in 0.1.6 with P240. Kind: says.",
    "promise": "Every job that runs on a pull request is red only for a fault: a built row's test that failed or did not run, a test that could not run on a system its row names, or a gate's own error. What is owed and is not a fault is printed by row id, with its count, in a block of its own headed \"owed, not a fault\", and does not turn the job red: a row due in a later version (its red-first test included), a real-machine proof owed, a test skipped by a written reason on a system its row does not name; each such test's outcome stays in the log by name. The release gate, which holds a tag, is a test of its own and stays red at a version's tag head until every row due in it is built and, where proof is due, proven. A job that is green while its own gate printed FAILED is a fault. P240's promise changes with this row. Tests: planted rows of each owed kind print in the owed block and leave the job green; a planted built row whose test failed, and one skipped on a system its row names, turn it red; the release gate stays red at a planted tag head with a row due and not proven; seen red first on the gate before this change.",
-   "test": "",
+   "test": "test_G21_14_P320_a_job_is_red_only_for_a_fault_and_what_is_owed_is_printed_by_row",
    "proven": "",
    "issue": 478
   },
