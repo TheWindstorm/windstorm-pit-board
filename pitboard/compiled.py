@@ -1,0 +1,110 @@
+"""P86 (G10.3): Pit Board's own modules, compiled once and kept, so that a hook or the status line does not compile
+them again at each call. Python's own compiled files are not used (P37): they would lie in the version folder, which is
+Claude Code's, and Python runs one whose first bytes fit, whoever put it there.
+
+Kept in Pit Board's own home, in update/generation-shown/: a folder whose names every release since 0.1.3 takes as Pit
+Board's own, so that an earlier copy over this home minds nothing (P120) and uninstall takes it with the rest. One file
+for each module and Python, compiled-<module>.<python>. Each begins with a keyed sum over this Python's magic number,
+the module's name and path, the whole source as it is now, and the compiled code. The key, compiled-key, is 32 random
+bytes made once. A file that is old, cut, changed, or put there by anything that does not hold the key does not fit:
+it is never run, the source is compiled as before, and the file is written anew. Nothing here ever stops a command:
+what cannot be read or written is as if it were not there.
+
+Loaded by __init__.py only where the launcher runs as a program; before every other module, so it stays small.
+"""
+import marshal
+import os
+import sys
+from importlib import _bootstrap_external as boot
+
+FOLDER, FIRST, KEY, SUM = ("update", "generation-shown"), "compiled-", "compiled-key", 32
+
+
+def _key(home, folder):
+    """The home's key, made on the first call; None where there is no home yet or it could not be read or written."""
+    path = os.path.join(folder, KEY)
+    for _ in range(2):
+        try:
+            with open(path, "rb") as f:
+                key = f.read(SUM + 1)
+            return key if len(key) == SUM else None
+        except FileNotFoundError:
+            if not os.path.isfile(os.path.join(home, "config.json")):          # set up homes only: nothing is made
+                return None                                                     # in a home that is not there yet
+        for d in (os.path.dirname(folder), folder):
+            if not os.path.isdir(d):
+                os.mkdir(d) if os.name == "nt" else os.mkdir(d, 0o700)                                          # P329
+        tmp = f"{path}.{os.getpid()}.tmp"
+        _write(tmp, os.urandom(SUM))
+        try:
+            os.link(tmp, path)                                # the first of two at once stands; the other reads it
+        except OSError:
+            if not os.path.exists(path):
+                os.replace(tmp, path)
+                continue
+        os.unlink(tmp)
+    return None
+
+
+def _write(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
+class Loader(boot.SourceFileLoader):
+    folder = key = None
+
+    def get_code(self, name):
+        from hashlib import blake2b
+        source = self.get_data(self.path)
+        kept = os.path.join(self.folder, f"{FIRST}{name.rpartition('.')[2]}.{sys.implementation.cache_tag}")
+        first = blake2b(b"\0".join((boot.MAGIC_NUMBER, name.encode(), os.fsencode(self.path),
+                                    b"%d" % len(source), source)), key=self.key, digest_size=SUM)
+        try:
+            with open(kept, "rb") as f:
+                got = f.read()
+            of = first.copy()
+            of.update(got[SUM:])
+            if len(got) > SUM and of.digest() == got[:SUM]:
+                return marshal.loads(got[SUM:])
+        except Exception:  # noqa: BLE001 - as if it were not there
+            pass
+        code = compile(source, self.path, "exec", dont_inherit=True)
+        try:
+            data = marshal.dumps(code)
+            first.update(data)
+            tmp = f"{kept}.{os.getpid()}.tmp"
+            _write(tmp, first.digest() + data)
+            os.replace(tmp, kept)
+        except Exception:  # noqa: BLE001 - not kept, run all the same
+            pass
+        return code
+
+
+class Finder:
+    """Pit Board's modules only, from the folder the launcher picked."""
+    def __init__(self, place, loader):
+        self.place, self.loader = place, loader
+
+    def find_spec(self, name, path=None, target=None):
+        head, _, tail = name.rpartition(".")
+        file = os.path.join(self.place, tail + ".py")
+        if head != "pitboard" or not os.path.isfile(file):
+            return None
+        return boot.spec_from_file_location(name, file, loader=self.loader(name, file))
+
+
+def on(place, home, linked):
+    """`linked`: the launcher's own answer to whether a path is a link (on Windows a junction too)."""
+    folder = os.path.join(home, *FOLDER)
+    try:
+        for d in (os.path.dirname(folder), folder):
+            if os.path.lexists(d) and linked(d):          # P324: what a link in the home leads to is not Pit Board's
+                return
+        key = _key(home, folder)
+    except OSError:
+        key = None
+    if key:
+        kind = type("Loader", (Loader,), {"folder": folder, "key": key})
+        sys.meta_path.insert(0, Finder(place, kind))
