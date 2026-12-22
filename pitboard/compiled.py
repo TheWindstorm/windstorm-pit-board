@@ -10,6 +10,10 @@ bytes made once. A file that is old, cut, changed, or put there by anything that
 it is never run, the source is compiled as before, and the file is written anew. Nothing here ever stops a command:
 what cannot be read or written is as if it were not there.
 
+Only the status line and the hooks keep what they compiled: a plan, a listing and `version` write nothing (P41, P114),
+and run what is kept. The code names its file as <pitboard>/<module>.py, never by the version folder, which Claude Code
+takes away after an update (P68).
+
 Loaded by __init__.py only where the launcher runs as a program; before every other module, so it stays small.
 """
 import marshal
@@ -20,8 +24,9 @@ from importlib import _bootstrap_external as boot
 FOLDER, FIRST, KEY, SUM = ("update", "generation-shown"), "compiled-", "compiled-key", 32
 
 
-def _key(home, folder):
-    """The home's key, made on the first call; None where there is no home yet or it could not be read or written."""
+def _key(home, folder, keep):
+    """The home's key, made on the first call that may keep; None where there is no home yet or it could not be read or
+    written."""
     path = os.path.join(folder, KEY)
     for _ in range(2):
         try:
@@ -29,8 +34,8 @@ def _key(home, folder):
                 key = f.read(SUM + 1)
             return key if len(key) == SUM else None
         except FileNotFoundError:
-            if not os.path.isfile(os.path.join(home, "config.json")):          # set up homes only: nothing is made
-                return None                                                     # in a home that is not there yet
+            if not keep or not os.path.isfile(os.path.join(home, "config.json")):      # set up homes only: nothing is
+                return None                                                             # made in one not there yet
         for d in (os.path.dirname(folder), folder):
             if not os.path.isdir(d):
                 os.mkdir(d) if os.name == "nt" else os.mkdir(d, 0o700)                                          # P329
@@ -54,6 +59,7 @@ def _write(path, data):
 
 class Loader(boot.SourceFileLoader):
     folder = key = None
+    keep = False
 
     def get_code(self, name):
         from hashlib import blake2b
@@ -70,7 +76,9 @@ class Loader(boot.SourceFileLoader):
                 return marshal.loads(got[SUM:])
         except Exception:  # noqa: BLE001 - as if it were not there
             pass
-        code = compile(source, self.path, "exec", dont_inherit=True)
+        code = compile(source, f"<pitboard>/{os.path.basename(self.path)}", "exec", dont_inherit=True)
+        if not self.keep:
+            return code
         try:
             data = marshal.dumps(code)
             first.update(data)
@@ -95,16 +103,17 @@ class Finder:
         return boot.spec_from_file_location(name, file, loader=self.loader(name, file))
 
 
-def on(place, home, linked):
-    """`linked`: the launcher's own answer to whether a path is a link (on Windows a junction too)."""
+def on(place, home, linked, keep):
+    """`linked`: the launcher's own answer to whether a path is a link (on Windows a junction too). `keep`: this call
+    may write what it compiled."""
     folder = os.path.join(home, *FOLDER)
     try:
         for d in (os.path.dirname(folder), folder):
             if os.path.lexists(d) and linked(d):          # P324: what a link in the home leads to is not Pit Board's
                 return
-        key = _key(home, folder)
+        key = _key(home, folder, keep)
     except OSError:
         key = None
     if key:
-        kind = type("Loader", (Loader,), {"folder": folder, "key": key})
+        kind = type("Loader", (Loader,), {"folder": folder, "key": key, "keep": keep})
         sys.meta_path.insert(0, Finder(place, kind))
