@@ -65,6 +65,10 @@ def marker(home):
     return (v, None) if launch._vkey(v) else (None, "no version in it")
 
 
+def _rel(rel):
+    return rel.replace(os.sep, "/")
+
+
 def _write_whole(path, data, mode):
     """Write under a temporary name beside the file, then rename (never a half-written file)."""
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path))
@@ -81,11 +85,12 @@ def _write_whole(path, data, mode):
         raise
 
 
-def _put_back(home, tmp, olds, done, rel, e, was_text, version):
+def _put_back(home, tmp, olds, new, done, rel, e, was_text, version):
     """P314: a refresh refused one file of the copy. The files it already replaced get their old forms back (a file
-    that was not there before goes again), last first; the line says what is really left, and nothing is raised."""
-    cut = f"{rel.replace(os.sep, '/')} could not be replaced ({type(e).__name__})"
-    left = []
+    that was not there before goes again), last first; the line says what is really left, and nothing is raised.
+    P280: a file that could not be put back keeps its old form beside it (.prev), and the line names both kinds."""
+    cut = f"{_rel(rel)} could not be replaced ({type(e).__name__})"
+    left, kept, lost = [], [], []
     for r in reversed(done):
         dst = os.path.join(home, r)
         try:
@@ -94,13 +99,30 @@ def _put_back(home, tmp, olds, done, rel, e, was_text, version):
             else:
                 os.replace(os.path.join(tmp, r + ".old"), dst)
         except OSError as e2:
+            if olds[r] == new[r]:                            # replaced by the same bytes: as before all the same
+                continue
             left.append((r, type(e2).__name__))
+            if olds[r] is None:                              # not there before: no old form to keep
+                continue
+            try:
+                _write_whole(dst + ".prev", olds[r], dict(FILES)[r])
+                kept.append(_rel(r))
+            except OSError as e3:
+                lost.append(f"{_rel(r)} ({type(e3).__name__})")
+    again = "the next session start tries again"
     if not left:
         return (f"stable launcher: this hook left the copy as it was (it read {was_text} when it started): {cut}"
-                + (", and the files it had replaced were put back" if done else ""))
-    why = ", ".join(f"{r.replace(os.sep, '/')} ({n})" for r, n in left)
-    return (f"stable launcher: this hook left the copy part {version}, part {was_text}: {cut}, and these stayed "
-            f"{version}'s, as they could not be put back: {why}; its other files are as before")
+                + (", and the files it had replaced were put back" if done else "") + f"; {again}")
+    names = [r for r, _ in left]
+    parts = [f"stable launcher: this hook left the copy part {version}, part {was_text}: {cut}",
+             f"now {version}'s, as they could not be put back: " + ", ".join(f"{_rel(r)} ({n})" for r, n in left),
+             "not replaced: " + ", ".join(_rel(r) for r, _ in FILES if r not in names)]
+    if kept:
+        parts.append("the old form is kept beside it as .prev: " + ", ".join(kept) if lost
+                     else "the old form of each replaced file is kept beside it as .prev")
+    if lost:
+        parts.append("the old form could not be kept: " + ", ".join(lost))
+    return "; ".join(parts + [again])
 
 
 def copied_from(home):
@@ -237,8 +259,8 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__):
         for rel, _ in FILES:
             try:
                 os.replace(os.path.join(tmp, rel), os.path.join(home, rel))
-            except OSError as e:                             # P314: refused (on Windows a read-only file): the copy
-                return _put_back(home, tmp, olds, done, rel, e, was_text, version)   # is never left half new
+            except OSError as e:                             # P314: refused (on Windows a read-only file): the copy is
+                return _put_back(home, tmp, olds, new, done, rel, e, was_text, version)   # never left half new
             done.append(rel)
         try:
             for rel, mode in FILES:                          # all replaced: back up each replaced copy, never our own
