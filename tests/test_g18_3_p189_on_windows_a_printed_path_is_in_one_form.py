@@ -52,6 +52,7 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return home
 
 
@@ -104,6 +105,7 @@ def test_G18_3_P189_on_windows_itself_a_home_given_with_forward_slashes_is_shown
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     monkeypatch.setenv("PITBOARD_HOME", str(home).replace("\\", "/") + "/pb015-home")   # as Git Bash exports it
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     rc, said = run("setup", "--minimal")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]

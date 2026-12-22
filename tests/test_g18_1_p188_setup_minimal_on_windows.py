@@ -42,6 +42,7 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     yield home, pb
     os.chmod(home, 0o755)
 

@@ -46,6 +46,7 @@ def user(tmp_path, monkeypatch, name, said=("yes", "python on the PATH")):
               "PITBOARD_LAUNCH_NS", "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(S, "python_on_path", lambda: said)
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return home
 
 

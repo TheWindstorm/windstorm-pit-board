@@ -14,6 +14,7 @@ import modes
 from capped import again_while_cut
 from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
 from claude_list import LIST, listed_for_the_account
+from hookline import sh_of
 from pitboard import __version__, cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -708,5 +709,5 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
         assert must in read, (must, sorted(read))
     for event_hooks in json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"].values():
         for h in event_hooks[0]["hooks"]:                          # Claude Code names the folder at each run
-            assert h["command"].startswith('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), \
-                h["command"]                                       # P260: the variable first, then the folder
+            assert sh_of(h["command"]).startswith(
+                'export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), h["command"]                                       # P260: the variable first, then the folder

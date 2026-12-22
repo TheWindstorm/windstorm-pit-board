@@ -74,6 +74,7 @@ def test_G10_5_P273_the_block_stays_one_block_of_seven_lines_at_most_with_the_lo
     with monkeypatch.context() as m:
         as_windows(m)
         m.setattr(S, "python_on_path", lambda: said)
+        m.setattr(S, "py_runs", lambda: False)
         code, out, err = run("setup", "--minimal", "--apply")
     assert code == 6 and out == "", (code, out, err)
     assert block_faults(err) == [], err                            # P20: one block, seven lines at most

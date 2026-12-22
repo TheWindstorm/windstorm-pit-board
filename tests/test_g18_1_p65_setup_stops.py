@@ -48,6 +48,7 @@ def steps_here(monkeypatch):
     if said[0] == "could not tell":
         said = ("no", f"stood in: this machine could not tell ({said[1]}); P273 tests that stop")
     monkeypatch.setattr(S, "python_on_path", lambda: said)
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return STEPS + (said[0] == "no")
 
 

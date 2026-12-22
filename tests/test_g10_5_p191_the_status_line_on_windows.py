@@ -58,6 +58,7 @@ def world(tmp_path, monkeypatch):
     if " " in py:                                   # a runner's Python under a folder with a space: not this test's
         pytest.skip("this Python's path holds a space")
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return {"home": home, "pb": home / ".pitboard", "tmp": tmp_path, "py": py}
 
 
@@ -180,6 +181,7 @@ def _stops_then_settles(world, monkeypatch, said, exe=None):
     with monkeypatch.context() as m:
         as_windows(m)
         m.setattr(S, "python_on_path", lambda: said)
+        m.setattr(S, "py_runs", lambda: False)
         if exe:
             m.setattr(sys, "executable", exe)
             m.setattr(S, "short_path", lambda p: None)

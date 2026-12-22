@@ -381,6 +381,7 @@ def windows_home(root, monkeypatch):
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "TMUX_PANE", "TMUX", "CLAUDE_CONFIG_DIR"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
+    monkeypatch.setattr(S, "py_runs", lambda: False)
 
     def pitboard(*argv):
         out, err = io.StringIO(), io.StringIO()
