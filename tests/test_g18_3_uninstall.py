@@ -1510,7 +1510,6 @@ AGAIN = {
     ("alarm.py", "this lets it in again: launchctl enable"): "other command",    # P340: the Mac's own command, then on
     ("alarm.py", "To start it again: "): "other command",            # P340: alarm.py on, where the timer went quiet
     ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
-    ("updates.py", " out, then run pitboard version again"): "change first",   # P348: the name that switches updates off
     ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
     ("updates.py", "out, then run pitboard version again"): "change first",  # P348: the name taken out first
 }

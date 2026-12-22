@@ -215,6 +215,24 @@ def test_G18_1_P349_a_second_setup_never_records_its_own_true_as_what_stood_befo
     assert w.read()["statusLine"]["command"] == "echo another" and json.loads(was)[KNOWN] == w.read()[KNOWN], said
 
 
+@pytest.mark.parametrize("off", ["false", "taken out"])
+def test_G18_1_P349_a_switch_the_person_put_off_after_setup_is_never_put_on_again(w, off):
+    w.stands("no switch")
+    w.set_up()
+    w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=False) if off == "false" else d[KNOWN][CAT].pop("autoUpdate"))
+    was = w.file.read_bytes()
+    _, plan = run("setup", "--minimal")
+    said = w.set_up()
+    want = "left as it is: it was switched off after Pit Board's setup had switched it on to switch it on: type /plugin, "
+    assert all((w.item(t) or "").startswith(want) and "Turn on auto-update" in w.item(t) for t in (plan, said)), said
+    assert w.file.read_bytes() == was, said
+    w.leave()
+    assert w.entry() == json.loads(was)[KNOWN][CAT]              # and after uninstall Pit Board is a stranger again:
+    w.installed()                                                # a new setup asks anew, by its plan
+    w.set_up()
+    assert w.entry()["autoUpdate"] is True
+
+
 @pytest.mark.parametrize("since", ["nothing wrote the file since", "another tool wrote the file since", "no record of the file"])
 def test_G18_1_P349_a_home_an_earlier_setup_made_gets_the_switch_alone(w, since):
     """The road of everybody who has Pit Board already: the status line is set, only the switch is written. The person's
@@ -274,16 +292,21 @@ def test_G18_1_P349_a_change_between_the_plan_and_the_write_is_kept(w):
     """Read anew at the write: what another program put there since the plan stays, and a switch put on since is kept."""
     w.stands("no key")
     w.set_up(FLAG)
+
+    def off():                                                    # off, and never by setup on: its record holds no switch
+        w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=False))
+        rec = w.home / ".pitboard" / "setup-record.json"
+        rec.write_text(json.dumps({k: v for k, v in json.loads(rec.read_text()).items() if k != "auto_update"}))
     items = S.plan_minimal()
     w.edit(lambda d: d.update(added="since"))
     S.apply(items)
     assert w.read()["added"] == "since" and w.entry()["autoUpdate"] is True
-    w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=False))
+    off()
     items = S.plan_minimal()
     w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=True))
     was = w.file.read_bytes()
     assert S.apply(items) == [] and w.file.read_bytes() == was
-    w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=False))
+    off()
     items = S.plan_minimal()
     w.file.write_text("{")
     with pytest.raises(S.Stopped):

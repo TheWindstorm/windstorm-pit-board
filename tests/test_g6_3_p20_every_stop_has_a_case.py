@@ -29,18 +29,6 @@ BUSY = "none: a lane or the page being written by another command; the same comm
 PASS = "none: passes on a code whose words were printed where it was made"
 
 CASES = {
-    # ---------------------------------------------------------------- updates.py (P348: a line of `version`, never a stop)
-    "updates.py _object raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _part raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _company raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _company raise Unread 2": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _company raise Unread 3": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _set raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _answer raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _answer raise Unread 2": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _answer raise Unread 3": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py _answer raise Unread 4": "none: not a stop: `version` says updates could not be read, names what, and ends well",
-    "updates.py version_lines raise Unread 1": "none: not a stop: `version` says updates could not be read, names what, and ends well",
     # ---------------------------------------------------------------- alarm.py (P340: its own command line, said in one line)
     "alarm.py __enter__ raise Stop 1": BUSY,
     "alarm.py join raise Stop 1": "none: a fault of the tool that joins, never of the person's",

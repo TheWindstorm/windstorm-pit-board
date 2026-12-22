@@ -1049,7 +1049,7 @@ def _switched_on(d, cat, where):
                                                                  "made_key": leave.KNOWN not in d}
 
 
-def update_items(settings_path, settings, switch, shared):
+def update_items(settings_path, settings, switch, shared, home):
     """P349 (G18.1): the plan's own line for Claude Code's automatic update of the catalog this install came from:
     P348's answer, and where that is "off", the one switch in the person's settings. [] where Pit Board came from no
     catalog. shared: the status line's step of this setup writes the file first, and its backup holds it as it was."""
@@ -1067,6 +1067,13 @@ def update_items(settings_path, settings, switch, shared):
     if by:
         return left(f"left as it is: updates are off for every plugin: {updates.off_by(by)}")
     if answer == updates.OFF:
+        try:                                                  # setup had switched it on: off now is the person's own word
+            mine = leave.switches_of(leave.read_object(os.path.join(home, leave.SETUP_RECORD)))
+        except leave.Unread:
+            mine = []                                         # record_fault stops this setup before any write
+        if any((s["path"], s["catalog"]) == (settings_path, cat) for s in mine):
+            return left("left as it is: it was switched off after Pit Board's setup had switched it on\n"
+                        f'to switch it on: {updates.place(cat)}, choose "Turn on auto-update"')
         if os.path.islink(settings_path):                     # the owner's ruling, 2026-12-22: never through a link
             return left("left as it is: your settings file is a link, and setup does not write this switch through one\n"
                         f'to switch it on: {updates.place(cat)}, choose "Turn on auto-update"')
@@ -1283,7 +1290,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
                                     + leave.link_plan(settings_path) + more), json_obj=new))
         settings = new
-    items += update_items(settings_path, settings, switch, items[-1].json_obj is not None)
+    items += update_items(settings_path, settings, switch, items[-1].json_obj is not None, home)
     return items + backup_items(settings_path) + [link_item(home)] + closing_items(home, settings_path)
 
 
