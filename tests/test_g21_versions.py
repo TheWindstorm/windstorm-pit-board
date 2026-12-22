@@ -2,7 +2,9 @@
 
 A sister skill's manifest named an old version through three releases, so `claude plugin update` said it was already
 at the latest version and kept the old code. Here the version is stated in .claude-plugin/plugin.json, in
-pitboard/__init__.py (__version__, which `pitboard version` prints) and in CHANGELOG.md's top dated heading."""
+pitboard/__init__.py (__version__, which `pitboard version` prints) and in CHANGELOG.md's top dated heading.
+P341: from the first change after a release until the next release commit the tree states X.Y.Z-dev, the version to
+come, and its README names the release before it, the one a person can paste."""
 import json
 import os
 import re
@@ -18,6 +20,9 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 UNRELEASED = "not yet released"
 NOT_OUT = re.compile(r"^Not released yet\b.*$", re.M)        # P190: the branch's line under the heading aimed at
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")
+
+
+DEV = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)-dev")
 
 
 def _vkey(v):
@@ -45,6 +50,14 @@ def headings(root):
 
 def _top_dated(heads):
     return next((i for i, (_, when) in enumerate(heads) if DATE.fullmatch(when)), None)
+
+
+def shipped_version(root):
+    """The version README.md's lines name: the release a person can paste. P341: in a -dev tree that is the top dated
+    heading's, the last release; else the version the tree states."""
+    man, heads = manifest_version(root), headings(root)
+    top = _top_dated(heads)
+    return heads[top][0] if DEV.fullmatch(man) and top is not None else man
 
 
 CLONE = re.compile(r"git clone\b(.*)$", re.M)
@@ -88,11 +101,16 @@ def version_problems(root):
     """Every place that states the version names the same one, on main and in every release."""
     man, pkg, heads = manifest_version(root), package_version(root), headings(root)
     out = [] if pkg == man else [f"pitboard/__init__.py says {pkg}, plugin.json says {man}"]
-    out += clone_problems(root, man) + not_yet_problems(root, man)
+    dev, top, shipped = DEV.fullmatch(man), _top_dated(heads), shipped_version(root)
+    out += clone_problems(root, shipped) + not_yet_problems(root, shipped)
     out += heading_shape_problems(root)
-    top = _top_dated(heads)
     if top is None:
         return out + ["CHANGELOG.md has no dated release heading"]
+    if dev:
+        return out + dev_problems(man, dev.group(1), heads, top)
+    if top:
+        out.append(f"CHANGELOG.md has changes not yet released above {heads[top][0]}, and plugin.json says {man}: "
+                   f"a tree after a release says {heads[0][0]}-dev")
     if heads[top][0] != man:
         out.append(f"CHANGELOG.md's top dated heading is {heads[top][0]}, plugin.json says {man}")
     for v, when in heads[:top]:
@@ -100,6 +118,18 @@ def version_problems(root):
             out.append(f"CHANGELOG.md heading {v} ({when}) above the top dated one is not '{UNRELEASED}'")
         elif _vkey(v) <= _vkey(man):
             out.append(f"CHANGELOG.md's not-yet-released heading names {v}, not later than {man}")
+    return out
+
+
+def dev_problems(man, base, heads, top):
+    """P341: a tree that is not the release: one heading not yet released, for the version it states without -dev, and
+    that version is later than the top dated one."""
+    out = []
+    if heads[:top] != [(base, UNRELEASED)]:
+        out.append(f"plugin.json says {man}, and CHANGELOG.md's headings above the top dated one are "
+                   f"{', '.join(f'{v} ({w})' for v, w in heads[:top]) or 'none'}, not one '{base} ({UNRELEASED})'")
+    if _vkey(base) <= _vkey(heads[top][0]):
+        out.append(f"plugin.json says {man}, not later than the top dated heading {heads[top][0]}")
     return out
 
 
@@ -254,8 +284,16 @@ def test_G21_1_one_version_in_every_place(tmp_path):
     assert version_problems(_tree(tmp_path)) == []
     shutil.rmtree(tmp_path / "tree")
     unreleased = ("## 0.1.3 (not yet released)", "## 0.1.2 (2026-11-24)")
-    assert version_problems(_tree(tmp_path, changelog=unreleased)) == []
+    dev = dict(manifest="0.1.3-dev", package="0.1.3-dev")
+    assert version_problems(_tree(tmp_path, changelog=unreleased, **dev)) == []                  # P341
     for kw, want in [
+        (dict(changelog=unreleased), "CHANGELOG.md has changes not yet released above 0.1.2, and plugin.json says 0.1.2: "
+                                     "a tree after a release says 0.1.3-dev"),                           # P341, four
+        (dict(dev, package="0.1.2", changelog=unreleased), "pitboard/__init__.py says 0.1.2, plugin.json says 0.1.3-dev"),
+        (dev, "plugin.json says 0.1.3-dev, and CHANGELOG.md's headings above the top dated one are none, not one "
+              "'0.1.3 (not yet released)'"),
+        (dict(manifest="0.1.2-dev", package="0.1.2-dev", changelog=("## 0.1.2 (not yet released)", "## 0.1.2 (2026-11-24)")),
+         "plugin.json says 0.1.2-dev, not later than the top dated heading 0.1.2"),
         (dict(package="0.1.1"), "pitboard/__init__.py says 0.1.1, plugin.json says 0.1.2"),
         (dict(manifest="0.1.1", package="0.1.1"), "CHANGELOG.md's top dated heading is 0.1.2, plugin.json says 0.1.1"),
         (dict(changelog=("## 0.1.2 (not yet released)", "## 0.1.2 (2026-11-24)")),
@@ -270,7 +308,7 @@ def test_G21_1_one_version_in_every_place(tmp_path):
 
 def test_G21_1_the_readme_clone_line_names_the_release_a_person_can_paste(tmp_path):
     """P36: the README's clone line names the tag of the version this tree states; each way it can be wrong fails."""
-    assert clone_problems(ROOT, manifest_version(ROOT)) == []
+    assert clone_problems(ROOT, shipped_version(ROOT)) == []
     assert CLONE.findall(_read(ROOT, "README.md")), "the README prints a clone line"
     for clone, want in [
         (GOOD_CLONE.replace("v0.1.2", "vX.Y.Z"), "README.md clone line names vX.Y.Z, not v0.1.2"),
@@ -289,7 +327,7 @@ def test_G21_1_the_readme_clone_line_names_the_release_a_person_can_paste(tmp_pa
 def test_G21_1_P309_the_readme_list_of_what_this_release_does_not_do_yet_names_its_version(tmp_path):
     """P309: the README's heading over what this release does not do yet names the version this tree states, in the
     version check and in a tag's check; an older, a newer, a missing and a second heading each fail by name."""
-    assert not_yet_problems(ROOT, manifest_version(ROOT)) == []
+    assert not_yet_problems(ROOT, shipped_version(ROOT)) == []
     for heading, want in [
         ("## What 0.1.1 does not do yet", "README.md heads its list 'What 0.1.1 does not do yet', not 0.1.2"),
         ("## What 0.1.3 does not do yet", "README.md heads its list 'What 0.1.3 does not do yet', not 0.1.2"),

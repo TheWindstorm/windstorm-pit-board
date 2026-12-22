@@ -161,9 +161,11 @@ if __name__ != "__main__":
             return v, json.load(f), tmp_path / "home"
 
     def test_G21_11_the_current_version_has_its_release_folder():
-        # saved at each release (G21.1): plugin.json's version is always a released one or the next release
-        assert plugin_version() in versions(), \
-            f"run: python3 -I tests/test_g21_compat.py save {plugin_version()}"
+        # saved at each release (G21.1): plugin.json's version is a released one, the next release, or (P341) X.Y.Z-dev,
+        # a build between the two, whose last release is the one CHANGELOG.md's top dated heading names
+        from gate_join import gate_version
+        v = ".".join(map(str, gate_version(ROOT)))
+        assert v in versions(), f"run: python3 -I tests/test_g21_compat.py save {v}"
 
     def test_G21_11_every_old_lane_log_folds_the_same(release):
         v, exp, _ = release

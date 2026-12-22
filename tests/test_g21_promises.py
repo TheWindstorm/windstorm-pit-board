@@ -22,7 +22,8 @@ import pytest
 
 from conftest import SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
-from gate_join import FAILED_LINES, REPLACED, _v, asked, junit_outcomes, replaced_by, systems_problems  # noqa: F401
+from gate_join import (FAILED_LINES, REPLACED, _v, asked, gate_version, junit_outcomes, replaced_by,  # noqa: F401
+                       systems_problems)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
@@ -282,7 +283,7 @@ def _world():
     """The real promises, version and plan text, and what the test runner reports for the rows' tests."""
     return {
         "doc": json.loads(_read("PROMISES.json")),
-        "version": _v(json.loads(_read(".claude-plugin", "plugin.json"))["version"]),
+        "version": gate_version(ROOT),
         "plan": _read("DNA-STRAND-MASTER-PLAN.md"),
         "runner": dict(_real_runner()),
         "platform": sys.platform,
@@ -296,7 +297,7 @@ def _rows_world():
     """The real promises, version and plan text alone, with no run of the tests. A row's own test reads this one: the
     gate runs a row's test inside its nested run, which never runs the gate again, so such a test never calls _world()."""
     return {"doc": json.loads(_read("PROMISES.json")),
-            "version": _v(json.loads(_read(".claude-plugin", "plugin.json"))["version"]),
+            "version": gate_version(ROOT),
             "plan": _read("DNA-STRAND-MASTER-PLAN.md")}
 
 

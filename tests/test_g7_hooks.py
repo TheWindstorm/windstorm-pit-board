@@ -217,7 +217,7 @@ def test_G21_1_plugin_version_equals_the_package_version():
     with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
         man = json.load(f)
     assert man["name"] == "windstorm-pit-board" and man["version"] == __version__
-    assert re.match(r"^\d+\.\d+\.\d+$", man["version"])
+    assert re.match(r"^\d+\.\d+\.\d+(-dev)?$", man["version"])                 # P341: -dev, not the release
     assert "statusLine" not in man                          # a plugin cannot set it (Part 7)
 
 

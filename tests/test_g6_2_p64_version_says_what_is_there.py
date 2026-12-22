@@ -505,7 +505,7 @@ def test_P64_control_every_form_of_the_first_line_is_read_by_the_refreshs_check_
         faults.append(f"exit {code}; the refresh's check does not read {line!r}")
     if not re.search(r", pinned 98\.76\.54, hooks gen (\d+|\?)\)$", line):
         faults.append(f"the first line is cut or lost its end: {line!r}")
-    if stablecopy.VERSION_LINE.pattern != r"^\d+\.\d+\.\d+ \(installed ":
+    if stablecopy.VERSION_LINE.pattern != r"^\d+\.\d+\.\d+(?:-dev)? \(installed ":
         faults.append(f"the check's own pattern moved: {stablecopy.VERSION_LINE.pattern!r}")
     check(faults)
 

@@ -61,6 +61,16 @@ def _v(s):
     return tuple(int(x) for x in s.split("."))
 
 
+def gate_version(root):
+    """The version whose rows the gate asks for. P341: a tree that is not the release states X.Y.Z-dev; its gate asks for
+    the last release's rows, the one CHANGELOG.md's top dated heading names, and for X.Y.Z's from the release commit on."""
+    v = _load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"]
+    if v.endswith("-dev"):
+        with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
+            v = re.search(r"^## ([0-9]+\.[0-9]+\.[0-9]+) \([0-9]{4}-[0-9]{2}-[0-9]{2}\)\s*$", f.read(), re.M).group(1)
+    return _v(v)
+
+
 def asked(r, w):
     """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
     value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
@@ -133,7 +143,7 @@ def join(paths, expect, root=ROOT):
     if len(paths) != expect or not paths:
         said.append(f"{_reports(len(paths))}, {expect} expected")
     w = {"doc": _load(os.path.join(root, "PROMISES.json")),
-         "version": _v(_load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"])}
+         "version": gate_version(root)}
     asked_rows, passed, later, later_on = [], 0, [], []
     for r in w["doc"]["rows"]:
         bad = systems_problems(r)                        # P266

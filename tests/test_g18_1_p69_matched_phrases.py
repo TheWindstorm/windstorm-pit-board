@@ -173,7 +173,7 @@ def envs_of_the_calls(tmp_path):
 
 def test_G18_1_P69_the_page_of_matched_phrases_is_held_against_the_code(tmp_path):
     page = read(PAGE) if os.path.exists(os.path.join(ROOT, PAGE)) else None
-    version = tuple(int(x) for x in json.loads(read(".claude-plugin", "plugin.json"))["version"].split("."))
+    version = tuple(int(x) for x in json.loads(read(".claude-plugin", "plugin.json"))["version"].replace("-dev", "").split("."))
     args = dict(code_phrases=phrases_in_code(), code_places=places_in_code(),
                 own_texts=own_texts_compared(read("pitboard", "leave.py")), call_env=envs_of_the_calls(tmp_path))
     faults = faults_of(page, version, **args)

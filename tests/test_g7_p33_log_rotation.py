@@ -82,7 +82,7 @@ H.LOG_MAX, H.LOG_KEPT = 20000, 10 ** 6       # a small file so many rotations ha
 for i in range(int(sys.argv[2])):
     H.log("stop", "lane", f"w{sys.argv[1]}-{i:05d}")
 """
-LINE = re.compile(r"[0-9T:.Z-]+ stop lane (w[0-9]+-[0-9]{5}) v=[0-9.]+ step=\S+")
+LINE = re.compile(r"[0-9T:.Z-]+ stop lane (w[0-9]+-[0-9]{5}) v=[0-9.]+(?:-dev)? step=\S+")
 
 
 def test_G7_P33_no_line_is_lost_or_split_when_several_hooks_write_through_rotations(logs):
