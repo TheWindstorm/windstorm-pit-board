@@ -62,7 +62,10 @@ class Loader(boot.SourceFileLoader):
     keep = False
 
     def get_code(self, name):
-        from hashlib import blake2b
+        try:
+            from _blake2 import blake2b                    # the same sum, without loading all of hashlib at each start
+        except ImportError:
+            from hashlib import blake2b
         source = self.get_data(self.path)
         kept = os.path.join(self.folder, f"{FIRST}{name.rpartition('.')[2]}.{sys.implementation.cache_tag}")
         first = blake2b(b"\0".join((boot.MAGIC_NUMBER, name.encode(), os.fsencode(self.path),

@@ -13,7 +13,6 @@ too when it is empty (P48). `--delete-asks-and-log` deletes the asks and the log
 types the count. No line printed is a recursive delete. The last thing printed is a census; a second run is safe.
 """
 import errno
-import hashlib
 import json
 import ntpath
 import os
@@ -23,7 +22,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import textwrap
 import time
 
 try:
@@ -554,6 +552,7 @@ def link_told(e, who="setup"):
 
 
 def sha256(data):
+    import hashlib                                         # P86: only where a sum is taken
     return hashlib.sha256(data).hexdigest()
 
 
@@ -593,6 +592,7 @@ def error_text(stdout, stderr):
             head = [f"Claude Code could not clone the plugin from GitHub over SSH; {NOT_SET_UP}.",
                     "Update Claude Code (2.1.330 clones over HTTPS when SSH is not set up), or add a GitHub key to "
                     "this account, then run the same command again."]
+    import textwrap
     return "\n".join(w for ln in head + body for w in textwrap.wrap(ln, WRAP, subsequent_indent="  ",
                                                                      break_on_hyphens=False) or [""])
 
@@ -991,6 +991,7 @@ def _print(path):
         return "missing"
     except OSError:
         return "unreadable"
+    import hashlib
     return (st.st_size, st.st_mtime_ns, hashlib.sha256(data).hexdigest())
 
 
@@ -1370,6 +1371,7 @@ def tell_lines(text, width=None, head="", in_sentence=False):
         if not piece.strip():
             continue
         if width:
+            import textwrap
             lines += textwrap.wrap(piece, width, initial_indent="" if first else "  ", subsequent_indent="  ",
                                    break_on_hyphens=False, break_long_words=False)
         else:

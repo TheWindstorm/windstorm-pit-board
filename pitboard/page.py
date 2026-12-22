@@ -5,14 +5,11 @@ outside address; it shows, and answers nothing. Every value an agent or another 
 why, a lane's name) goes onto it only as text, and the page's own path goes into the link only encoded.
 Standard library only.
 """
-import html
 import os
 import re
 import socket
 import time
 from datetime import datetime, timezone
-from pathlib import PureWindowsPath
-from urllib.parse import quote
 
 from . import contract, flags, leave, render, store, timefmt
 
@@ -21,6 +18,7 @@ LOCK_WAIT = 0.5                  # a writer waits this long for another writer o
 ROUNDS = 3                       # the lanes are read once more after the page is written, at most this often
 NAMES = 5                        # a write tries this many names of its own before it gives up
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_PLAIN = re.compile(r"(?:[A-Za-z]:)?[A-Za-z0-9_.~/\\-]+")        # a path in which a link has nothing to encode
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 
 STYLE = """
@@ -215,14 +213,22 @@ def url(p=None):
     Windows the address is the system's own form, file:///C:/<the path, encoded, with "/">, and carries no name:
     there a name before the path names another computer's share."""
     p = os.path.abspath(p or path())
+    plain = _PLAIN.fullmatch(p)                           # P86: nothing to encode: what encodes is not loaded
     if store.IS_WINDOWS:
+        if plain and p[1:2] == ":":
+            return "file:///" + p.replace("\\", "/")
+        from pathlib import PureWindowsPath
         return PureWindowsPath(p).as_uri()
     host = socket.gethostname() or ""
-    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(p), safe="/")
+    if not plain or not p.startswith("/") or "\\" in p:
+        from urllib.parse import quote
+        p = quote(os.fsencode(p), safe="/")
+    return "file://" + (host if _HOST.fullmatch(host) else "") + p
 
 
 def text(value):
     """A value somebody else wrote, as text for the page: escaped, and a control character shown as a mark."""
+    import html                                           # P86: here, for a redraw writes no page
     return html.escape(_CONTROL.sub("�", str(value)), quote=True)
 
 

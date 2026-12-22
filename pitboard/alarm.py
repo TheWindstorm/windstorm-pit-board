@@ -12,14 +12,12 @@ command of its own (Pit Board: how many urgent and blocking asks wait). Its own 
 Only the timer and the tools use: run, join, leave. Standard library only.
 """
 import datetime
-import html
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-import textwrap
 import time
 
 VERSION = 1                      # a whole number: the higher one runs. A change to this file raises it.
@@ -374,6 +372,7 @@ def desktops():
 def fit(text):
     """The waits a notice has room for, the longest first; where more wait, its last line says how many and how to see
     them, so the system never cuts one unsaid. Eight lines; on a Mac also ten rows of 38 signs, all it shows opened."""
+    import textwrap                                       # P86: here, for a redraw of a status line shows no notice
     rows = text.split("\n")
     way = ": a new terminal says how to see all" if os.path.exists(here("login.json")) else ". To see all: " + see()
     for n in range(min(len(rows), 8), 0, -1):
@@ -388,6 +387,7 @@ def desktop(title, text):
     never that a person saw it."""
     if not own_home():                                   # a made or borrowed home never speaks on this account's screen
         return ["not shown (this is not the account's own home folder)"]
+    import html
     text = fit(text)
     if WINDOWS:
         # each wait a text of its own in a group: a plain body is cut after four lines
@@ -634,6 +634,7 @@ def task_name():
 
 def timer_files():
     """What the timer is made of on this system: [(path, bytes)]."""
+    import html
     me, py = here("alarm.py"), sys.executable
     home = os.path.expanduser("~")
     if WINDOWS:
