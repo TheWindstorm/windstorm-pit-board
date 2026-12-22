@@ -4399,7 +4399,7 @@
    ],
    "seen": "Read 2026-12-22 by the maintainer at 32f3876, 0.1.6's release head: the README's part 'What Pit Board does' promised five things no code does: asks caught when the agent forgets to record them, a badge on the terminal tab, one list for every machine on a page that floats, releases found and stepped back from by itself, and a status that still said 'blueprint'. They were the plan's words, never held against the build; no test read them. The first matters most: a person may lean on it, and an ask the agent did not record is on no board, in silence. Every sentence of the README down to its uninstall part was then read against the code: 7 false in all, 23 true only in part. Kind: FALSE.",
    "promise": "The README says what the newest release does, never what is planned. Its status line names the newest release and its day. Each bullet of 'What Pit Board does' is tied to rows of PROMISES.json that are built (a test that passes) and not due in a later version; a bullet with no such row, and a tie to a row that is not there or not built, each go red by name. Its example of the status line is what the code prints. Seen red first on 0.1.6's README.",
-   "test": "",
+   "test": "test_G21_1_P343_each_bullet_of_what_pit_board_does_is_tied_to_rows_that_are_built",
    "proven": "",
    "issue": 501
   },

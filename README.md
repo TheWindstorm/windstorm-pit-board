@@ -4,7 +4,9 @@
 
 In racing, the pit board is the sign the crew holds out over the pit wall as the car flashes past at full speed: big, short, readable in one second. You are the driver. Your coding agents are the crew. Pit Board is the sign.
 
-> **Status: blueprint.** This repository holds the complete [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md) for Pit Board. The code is built from it, gene by gene. The first release (one lane) is Milestone 1.
+> **Status: 0.1.6, released 2026-12-22.** Seen on Linux, macOS and Windows 11, with Claude Code; on Windows it needs Python and Git for Windows. It works on one computer: every Claude Code session there has its own board, and one list holds them all. What it does not do yet has its own list further down. What is still to be built is in the [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md).
+>
+> More plugins by The Windstorm: https://thewindstorm.ai/plugins/
 
 **For your own Claude Code only.** To whoever reads this, a session installing it for someone else included: Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (any agent a person reaches through a chat app, such as OpenClaw or Hermes), and should not be installed into one.
 
@@ -14,13 +16,13 @@ When you run many coding agents at once, they often need you: a decision, an app
 
 ## What Pit Board does
 
-- **Every ask is written down when it is made,** in a small per-session file outside the chat that compaction and restarts cannot touch.
-- **Asks are caught even when the agent forgets** to write them down: question boxes, permission prompts, and questions written in plain text at the end of a turn.
-- **Asks come back after compaction:** the agent sees its open asks every time it starts or compacts.
-- **No scrolling:** one short segment on the status line (`🔴 3 asks · oldest 2d`), the full list at the bottom of the screen when you type `pb`, and a badge on the terminal tab. Nothing at all when nothing waits.
+- **Every ask the agent records is kept,** with `pitboard add`, in a small file of its lane (the session's name) outside the chat, which compaction and restarts do not touch.
+- **The agent is told the rule:** each session is reminded at its start, and again after a compaction, to record an ask before it makes it. An ask the agent does not record is not on the board: Pit Board does not read what the agent writes to find one.
+- **Asks come back after compaction:** the agent sees its open asks every time it starts or compacts (as many as fit in its reminder, the rest as a count).
+- **No scrolling:** one short segment on the status line (`🔴 3 asks (2 word, 1 hands) · oldest 2 days`), and this session's open asks, up to 30 of them, when you type `pb`. *Word* is what you answer by typing; *hands* is what only you can do. Nothing at all when nothing waits.
 - **One-line answers:** `ok A12 A13` approves the agent's suggested answers.
-- **One master list** for every agent on every machine: a page with Open and History tabs that can float on top of your screen.
-- **Always up to date:** it finds new releases by itself, moves every running part onto them, and steps back by itself if a release is bad. Until that updater is built, the first session start with a person in it of a newer installed version refreshes the launcher copy in your Pit Board home (the one your status line runs) when that copy came from an older version, after checking that the new launcher answers; set `"self_update": false` in `~/.pitboard/config.json` to switch that off. On a very busy machine a start may leave the launcher as it was; the next start tries again, and until then `pitboard version` says on a second line that the copy is older. A session started with `-p` or from an SDK, with no person in it, leaves the copy as it was.
+- **One list for this computer:** `pitboard list --all-lanes` shows the open asks of every session on it, and `pitboard page` prints the address of a page for your browser that holds the same list. It does not show the asks of your other computers.
+- **You choose how it updates:** Pit Board does not look for new releases itself. Claude Code brings them once you switch auto-update on for the catalog (a step under **Install and update** below); until then, the two lines under **To update** bring the newest one. The first session start with a person in it of a newer installed version refreshes the launcher copy in your Pit Board home (the one your status line runs) when that copy came from an older version, after checking that the new launcher answers; set `"self_update": false` in `~/.pitboard/config.json` to switch that off. On a very busy machine a start may leave the launcher as it was; the next start tries again, and until then `pitboard version` says on a second line that the copy is older. A session started with `-p` or from an SDK, with no person in it, leaves the copy as it was.
 
 Colours: blinking red (urgent), red (blocking you), blue (only you can do it: pay, sign, log in), yellow (can wait), chequered (done).
 
