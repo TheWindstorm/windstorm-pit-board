@@ -42,6 +42,7 @@ NOT_A_WINDOWS_STEP = {
     ("setup.py", "python --version did not answer in "): "what setup's own probe ran, said; it runs no line",
     ("setup.py", "python --version ended with exit "): "what setup's own probe ran, said; it runs no line",
     ("setup.py", "cap() { python3 -I -c "): "the sh wrapper's cap, written for Linux and macOS (statusline.sh)",
+    ("alarm.py", "python3 -I ~/.windstorm/"): "how to see all of the alarm off Windows (see's last branch)",
     ("leave.py", "python3 -I "): "uninstall's step off Windows (next_step's else branch, os.name != 'nt')",
 }
 

@@ -1498,6 +1498,8 @@ AGAIN = {
     ("cli.py", "put that right, then run the same command again"): "change first",   # P126: the cause it names first
     ("cli.py", "before you run the same command again"): "change first",   # P126: pitboard list looked at first
     ("cli.py", "and the folder it is in, then run the same command again"): "change first",   # P126: read given first
+    ("alarm.py", "then it is in the notice again"): "no stop",       # P340: what the alarm does when later is over
+    ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
     ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
 }
 

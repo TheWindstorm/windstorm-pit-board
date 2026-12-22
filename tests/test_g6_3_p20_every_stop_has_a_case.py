@@ -29,6 +29,22 @@ BUSY = "none: a lane or the page being written by another command; the same comm
 PASS = "none: passes on a code whose words were printed where it was made"
 
 CASES = {
+    # ---------------------------------------------------------------- alarm.py (P340: its own command line, said in one line)
+    "alarm.py __enter__ raise Stop 1": BUSY,
+    "alarm.py join raise Stop 1": "none: a fault of the tool that joins, never of the person's",
+    "alarm.py later raise Stop 1": ARGS,
+    "alarm.py later raise Stop 2": ARGS,
+    "alarm.py choose raise Stop 1": ARGS,
+    "alarm.py choose raise Stop 2": ARGS,
+    "alarm.py choose raise Stop 3": ARGS,
+    "alarm.py choose raise Stop 4": "none: the command or address was tried and failed; what it answered is said, and it is not kept",
+    "alarm.py main raise Stop 1": "agent: the setup of a tool that brings the alarm, as it says",
+    "alarm.py main return 1": "none: off could not take away what it names",
+    "alarm.py main return 2": "none: read by the tool that leaves (leave.py says what stays)",
+    "alarm.py main return 3": ARGS,
+    "alarm.py main return 4": PASS,
+    "alarm.py main return 5": "none: a file of the alarm's own that could not be read or written, named by its fault",
+    "alarm.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- cli.py
     "cli.py error raise Fail 1": ARGS,
     "cli.py parse_words raise Fail 1": "agent: the encoding line it prints, then the same command again (P295 (c))",
