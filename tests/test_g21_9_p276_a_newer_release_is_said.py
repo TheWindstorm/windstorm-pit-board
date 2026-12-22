@@ -196,6 +196,27 @@ def test_G21_9_P276_version_names_the_catalogs_version_and_its_day(w):
     assert data["ok"] is True
 
 
+@pytest.mark.parametrize("how", ["cut", "a list", "a folder"])
+def test_G21_9_P276_version_answers_where_pit_boards_settings_cannot_be_read(w, how):
+    """`version` is the command a person runs to see what is wrong, and the launcher's own refresh asks it (G6.2): a
+    config.json that cannot be read is said in it, and never ends it. (Where the read itself raises, the test in
+    test_g6_version_copy.py holds it: seen red 2026-12-22. This one holds what a person sees, and was never red.)"""
+    d = w.install()
+    w.catalog()
+    good = w.run(d, "version").splitlines()
+    assert good[0].startswith("0.9.0 (")
+    f = w.pb / "config.json"
+    f.unlink(missing_ok=True)
+    f.parent.mkdir(exist_ok=True)
+    if how == "a folder":
+        f.mkdir()
+    else:
+        f.write_text({"cut": "{", "a list": "[]"}[how])
+    got = w.run(d, "version").splitlines()
+    assert got[0] == good[0]
+    assert any("config.json" in ln for ln in got[1:]), got
+
+
 def test_G21_9_P276_with_two_catalogs_only_the_one_it_runs_from_is_read(w):
     """Each install hears of its own catalog's release, with the step that moves that install."""
     a, b = w.install(), w.install(cat="house-copy")
