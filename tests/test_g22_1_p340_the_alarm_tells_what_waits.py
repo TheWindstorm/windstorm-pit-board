@@ -581,13 +581,13 @@ def test_G22_1_P340_h_uninstall_takes_pit_board_out_of_the_alarm(home):
                           "store.ensure_home();cli.alarm_join()", ROOT], capture_output=True, text=True)
     assert ran.returncode == 0, ran.stderr
     census = leave.Census(False)
-    leave.alarm_off(census, False, [store.home()])
-    assert [r[0] for r in census.rows] == ["would go"] and os.path.isdir(alarm.here())
+    leave.alarm_off(census, False, [store.home()])                        # P355: the alarm, and the family's folder
+    assert [r[0] for r in census.rows] == ["would go", "would go"] and os.path.isdir(alarm.here())
     census = leave.Census(True)
     leave.alarm_off(census, True, [str(home / "another")])                # joined from a home this run does not take off
     assert census.rows == [] and os.path.isdir(alarm.here())
     leave.alarm_off(census, True, [store.home()])
-    assert [r[0] for r in census.rows] == ["gone"] and census.code == 0 and not os.path.exists(alarm.here())
+    assert [r[0] for r in census.rows] == ["gone", "gone"] and census.code == 0 and not os.path.exists(alarm.here())
 
 
 # ---------------------------------------------------------------- (i)
