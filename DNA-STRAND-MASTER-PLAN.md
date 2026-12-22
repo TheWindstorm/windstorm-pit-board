@@ -37,6 +37,7 @@ This document is the complete blueprint for Windstorm Pit Board. Everything that
   - [G19 Secret masking](#g19-secret-masking)
   - [G20 Tests and CI](#g20-tests-and-ci)
   - [G21 Self-update: always the newest Pit Board](#g21-self-update-always-the-newest-pit-board)
+  - [G22 The alarm](#g22-the-alarm)
 - [Part 6. Repository layout](#part-6-repository-layout)
 - [Part 7. Platform contracts to check before coding](#part-7-platform-contracts-to-check-before-coding)
 - [Part 8. Milestones and acceptance](#part-8-milestones-and-acceptance)
@@ -1003,6 +1004,7 @@ A test replays the fixtures of every earlier release (`tests/fixtures/releases/<
 - while a row due in that version or earlier has no test, or names a test that is not named with the row's codon (rule 2), or that the test runner does not collect and run to a pass in this checkout. A name found as text is not enough: a skipped test, a test the runner cannot collect (under a helper after its `return`, inside a string, renamed), and a test whose name is defined twice in one file, where only the last definition runs, do not count. Every row that names a test is checked so at every version, due or not. A row's test skipped on a condition of the machine, with a reason written in the skip (another system, a program missing), is listed as not run here, with that reason, and is not a pass. A skip with no reason fails, and so does an unconditional skip (a `skip` mark, or a `pytest.skip` that is not under a condition), whatever its reason, because that test runs on no machine. A test run as several cases passes only when none of them failed, whatever passed before it, and is skipped only when every case was (P240; `test_G21_14_P240_one_failed_case_fails_the_test_on_its_leg_whatever_passed_before_it`). The gate runs the rows' tests itself and reads the runner's own report, leaves itself out of what it runs, has a time limit, and leaves nothing behind when it is stopped part-way;
 - once the version is past a row's `ship_in`, while that row has no `proven`;
 - when a row's `ship_in` differs from its `first_ship_in` with no `moved_why`, or, for a `person` row, with no `moved_by_person`: only that person's word moves their row, restated there;
+- when a moved row, due in the running version or a later one, says in its promise that it moves only by the owner's word (`owner` may say anything) and its `moved_by_person` holds no word naming the version it moved to;
 - when a row is not whole, its codon is not in this plan, two rows share an id, or a declined lesson has no reason.
 
 **G21.15 The Python floor** (plan 1.26, P16). Pit Board runs on Python 3.9 or newer, and that floor is checked, not only written. 3.9 is the `python3` that comes with Apple's developer tools (3.9.6 on macOS 13; `/usr/bin/python3` is Apple's shim to it), and the whole suite passes there unchanged. The floor is one value, `FLOOR = (3, 9)` in `pitboard/launch.py`. Part 0 rule 4, the README and the lowest Python in CI (G20.6) name the same version, and a test fails when one place differs.
@@ -1014,6 +1016,10 @@ A test replays the fixtures of every earlier release (`tests/fixtures/releases/<
 3. **Why 3.8 is refused, though most tests pass there.** Python 3.8 has no `zoneinfo`, so G4 falls back without an error and shows wrong times. Seen on 2026-11-23: an ask at 16:00Z on 4 July was shown as `11:00 AM ET`, not `12:00 PM ET`, and the CT, MT, PT and London labels were wrong. Showing what is not true is worse than stopping. A sister skill showed the other way it goes wrong: it named "Python 3.10+" without checking it, and on a stock machine with Python 3.8 it registered and started a service before it crashed on newer grammar.
 4. **Seen, not only tested.** Before 0.1.3 is tagged, the refusal is seen once on a real machine whose own interpreter is 3.8 (a stock Ubuntu 20.04.6). Pit Board is also run once on a Mac with the `python3` that comes with Apple's developer tools named explicitly: `setup`, one hook and the status line, with the times right.
 5. Changing the floor is a plan change. It is looked at again when the Python that macOS ships moves.
+
+### G22 The alarm
+
+**G22.1** (P340, due 0.1.7, not built yet) One plain program, run by a timer of the person's own account, tells the person what has waited on them for 24 hours, or is due within 24, with no agent running. It reads one folder of hold files, one for each wait of any Windstorm tool, and Pit Board's own urgent and blocking asks. Each tool carries the same program, byte for byte; the highest version present runs.
 
 ---
 
@@ -1197,7 +1203,7 @@ These are not in the build. Each needs a decision (and a plan change) before any
 
 1. **Herdr and other lane managers:** how each reads the tmux `@pitboard` option or a lane's state, so the badge shows in their own view.
 2. **Pit Stop link:** should Windstorm Pit Stop's "waiting for you" list read Pit Board's state caches?
-3. **Notifications:** a push to the operator's phone when a `blinking-red` ask appears. Which channel?
+3. **Notifications. Answered by the skill's owner on 2026-12-22: G22** (a notice on the desktop, places that stay, and one command or address the person chose).
 4. **Operator's own items:** adding personal to-do items on the page (an `asked` event with `source: operator`, `by: operator`, written by the hub). The format allows it already; the page does not offer it yet.
 5. **Several operators:** each ask could name who it waits on. Out of scope until someone needs it.
 6. **Desktop app wrapper** around the page, only if the pop-out falls short in daily use.

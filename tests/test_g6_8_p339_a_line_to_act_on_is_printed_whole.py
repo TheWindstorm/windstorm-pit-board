@@ -105,7 +105,9 @@ def a_command_that_is_not_one_names_every_command(home, monkeypatch):
     """Bad usage (exit 2) lists the commands there are: the list is what to type next (P339)."""
     code, said = run("no-such-command")
     names = sorted(cli.parser()._subparsers._group_actions[0].choices)
-    return code == 2, said, faults(said, *[repr(n) for n in names])
+    listed = said.partition("choose from")[2]          # newer Pythons write the names without quotes
+    return code == 2, said, faults(said) + [f"not printed whole: {n!r}" for n in names
+                                            if not re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", listed)]
 
 
 def add_hands_its_chat_line_and_its_step_whole_under_the_longest_key(home, monkeypatch):

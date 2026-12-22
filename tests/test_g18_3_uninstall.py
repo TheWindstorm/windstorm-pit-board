@@ -280,7 +280,7 @@ def test_G18_3_delete_is_refused_without_a_terminal(world):
         assert code == L.USAGE and "runs only at your own terminal" in err and tree(home) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.7): on Windows the line is Python on a launch.py, the builder's")
+@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.8): on Windows the line is Python on a launch.py, the builder's")
 @pytest.mark.parametrize("copy", ["the home's copy there", "no copy in the home"])
 def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it_keeps_the_asks(world, copy):
     """P171 with P162: the refused delete line's own next step is never the bare word `pitboard`, which a plain

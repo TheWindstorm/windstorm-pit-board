@@ -497,6 +497,26 @@ def moved_problems(w):
     return out
 
 
+OWNERS_WORD = re.compile(r"\bmoves only by (?:their|the owner's) word\b")
+# Moved to 0.1.7 on 2026-12-11 by the maintainer with no word of the owner's on record (found 2026-12-22): named here
+# as they stand, and refused at any later version.
+MOVED_WITHOUT = {"P88": "0.1.7", "P89": "0.1.7", "P90": "0.1.7"}
+
+
+def owners_word_problems(w):
+    """A row whose promise says that it moves only by the owner's word, whatever its owner field says: from the running
+    version on, a moved one carries that word in moved_by_person, naming the version it was moved to. A word given for
+    one version moves the row to no other."""
+    out = []
+    for r in w["doc"]["rows"]:
+        if (OWNERS_WORD.search(r["promise"]) and r["ship_in"] != r["first_ship_in"] and _v(r["ship_in"]) >= w["version"]
+                and MOVED_WITHOUT.get(r["id"]) != r["ship_in"]
+                and not re.search(rf"\bto {re.escape(r['ship_in'])}(?!\.?[0-9])", str(r.get("moved_by_person") or ""))):
+            out.append(f"{r['id']}: its promise says it moves only by the owner's word, and moved_by_person holds no "
+                       f"word that moves it to {r['ship_in']}")
+    return out
+
+
 def _planted(w, **row):
     """A copy of the real world with one more row (whole unless the caller says otherwise)."""
     p = copy.deepcopy(w)
@@ -522,6 +542,23 @@ def test_G21_14_every_row_is_whole_and_its_codon_is_in_the_plan():
     for bare in (" ", "The promise changed.", "Part (c) changed by the maintainer."):
         assert whole_problems(_planted(w, promise_changed=bare)) == [
             "PX: promise_changed, when given, says which part changed, the day and by whose word"]
+
+
+def test_G21_14_a_row_that_moves_only_by_the_owners_word_is_not_moved_without_it():
+    w = _world()
+    assert owners_word_problems(w) == []
+    said = dict(owner="maintainer", promise="planted. It moves only by the owner's word.", first_ship_in="0.1.5",
+                ship_in="99.0.0", moved_why="Moved by the maintainer's ruling.")
+    for word in ("", "the maintainer", "14DEC26, the owner: moved to 98.0.0", "the owner: to 99.0.01"):
+        assert len(owners_word_problems(_planted(w, moved_by_person=word, **said))) == 1, word
+    assert owners_word_problems(_planted(w, moved_by_person="1JAN27, the owner: moved to 99.0.0.", **said)) == []
+    assert owners_word_problems(_planted(w, **dict(said, first_ship_in="99.0.0"))) == []           # not moved
+    assert owners_word_problems(_planted(w, **dict(said, promise="planted"))) == []
+    p = copy.deepcopy(w)
+    for r in p["doc"]["rows"]:
+        if r["id"] in ("P88", "P91"):
+            r["ship_in"] = "99.0.0"
+    assert [x.split(":")[0] for x in owners_word_problems(p)] == ["P88", "P91"]      # one named above; one moved again
 
 
 def test_G21_14_a_lesson_not_taken_is_written_down_with_its_reason():
