@@ -577,8 +577,16 @@ def pytest_runtest_makereport(item, call):
         _seen["umask"] = None
 
 
+OWED_SAID = []                                  # P320: the promise gate's block of what is owed, once it has run
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
-    """G20.3: each path the guard could not resolve, and why; it was compared as written. Nothing to say: nothing."""
+    """P320: what is owed and is no fault, as the promise gate read it, in a block of its own. G20.3: each path the guard
+    could not resolve, and why; it was compared as written. Nothing to say: nothing."""
+    if OWED_SAID:
+        terminalreporter.write_sep("-", OWED_SAID[0])
+        for line in OWED_SAID[1:]:
+            terminalreporter.write_line(line)
     if not _UNRESOLVED:
         return
     n = len(_UNRESOLVED)
