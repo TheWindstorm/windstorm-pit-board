@@ -1499,6 +1499,9 @@ AGAIN = {
     ("cli.py", "before you run the same command again"): "change first",   # P126: pitboard list looked at first
     ("cli.py", "and the folder it is in, then run the same command again"): "change first",   # P126: read given first
     ("alarm.py", "then it is in the notice again"): "no stop",       # P340: what the alarm does when later is over
+    ("alarm.py", "sign out and in again, then run setup again"): "change first",   # P340: the old launch agent let go first
+    ("alarm.py", "this lets it in again: launchctl enable"): "other command",    # P340: the Mac's own command, then on
+    ("alarm.py", "To start it again: "): "other command",            # P340: alarm.py on, where the timer went quiet
     ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
     ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
 }
