@@ -4478,6 +4478,30 @@
    "test": "test_G21_9_P348_version_says_on_off_or_could_not_be_read",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P349",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 on laptops of ours: Claude Code's automatic update was off on 26 of 26 catalog entries, as it is for every catalog a person adds from GitHub. `pitboard version` now says so (P348), but the person still has to find the switch in Claude Code's own menu, and setup, which they run at that very moment, does nothing about it. The same day, on four laptops in ordinary use: with `\"autoUpdate\": true` on the catalog's entry in the person's settings every plugin with a newer release moved by itself 4 to 8 minutes after the first message, and with it off none did. Kind: LOSES: a cure that is out does not reach the person.",
+   "promise": "`pitboard setup --minimal` has a line of its own in its plan for Claude Code's automatic update of the catalog this install came from, and `--apply` alone, the person's yes to that plan, writes `\"autoUpdate\": true` on that catalog's entry under extraKnownMarketplaces in the person's settings, with the backup made first; `--no-auto-update` leaves it as it is. It writes nothing where updates are on already, where the settings, the list of installed plugins or the catalog's source could not be read, where a name in the environment or a company's settings has a say in it, or for another catalog; each is said. Setup's record keeps what stood there. Uninstall puts back which of the three it was (not there, false, true) where the entry still holds what setup wrote, and leaves a change of the person's as it is. Where another plugin of the same catalog is installed, or that list could not be read, the switch stays on and uninstall says so, with the one step that turns it off. Claude Code's own list of catalogs is never written. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
+  },
+  {
+   "id": "P350",
+   "codon": "G21.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Read 2026-12-21 in the release check while 0.1.6 was tagged in the evening: P190 compares the top dated CHANGELOG heading with the day git records on the tag, in the offset the tag carries. The same moment is one day in one offset and the next day in another, so whether a tag is taken or refused in the hours around midnight depends on the clock setting of the machine that made it, not on when it was made. Kind: FALSE, in our own gate; no person's computer is touched.",
+   "promise": "The release check reads the tag's day the same whatever offset the tag carries: the moment git records on the tag (its commit's, for a tag with no tagger), read in the one time zone that the plan names for release days. A refusal names the heading's day, the tag's day and that zone. Its test makes one tag at one moment in three offsets, near midnight, and gets one answer from all three. It extends P190, which stands. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
