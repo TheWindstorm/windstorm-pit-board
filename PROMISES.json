@@ -513,7 +513,7 @@
    "ship_in": "0.1.3",
    "seen": "2026-11-24, the family's rule 23 round on a stock virtual machine (whole-home listings around setup, a run and uninstall): Python wrote `__pycache__` folders of .pyc files into the plugin's version folder in Claude Code's plugin cache, on setup and on the first hook run. That folder is Claude Code's, and every program a skill starts counts as the skill. Uninstall left them inside the version folder Claude Code keeps.",
    "promise": "Python writes no bytecode of its own for anything Pit Board runs: the launcher turns it off before any import, so no `__pycache__` appears in the version folder or in the home, from a command, a hook or the status line. The one compiled code there is, is Pit Board's own and lies in its home (P86).",
-   "promise_changed": "The whole promise changed on 2026-12-22 by the maintainer's ruling (row P86): it said that nothing Pit Board runs writes bytecode. Python still writes none; since P86 Pit Board keeps the compiled code of its own modules, in a folder of its own in its home, which uninstall takes away.",
+   "promise_changed": "Part (a) (the whole promise) changed on 2026-12-22 by the maintainer's ruling (row P86): it said that nothing Pit Board runs writes bytecode. Python still writes none; since P86 Pit Board keeps the compiled code of its own modules, in a folder of its own in its home, which uninstall takes away.",
    "test": "test_G21_4_the_launcher_writes_no_bytecode_beside_the_code",
    "proven": "2026-11-24 02:56Z, the family's rule 23 round on a stock Ubuntu 24.04.5 virtual machine, Claude Code 2.1.331, a fresh user: whole-home listings before and after `pitboard setup --minimal --apply` and before and after a run of the hooks (their hooks.json commands, run by hand with Claude Code's input), `pitboard add`, an approval and the status line showed no `__pycache__` anywhere and no difference outside Pit Board's named places. The same round on the code before the fix had shown 14 .pyc files in the version folder. 2026-12-12: its own test fails on the Windows legs (run 48961301633, jobs 150590894834 and 150590895086, at c1ed3ec); its Windows part is not yet checked.",
    "issue": ""
@@ -4191,7 +4191,7 @@
    "systems": ["win32"],
    "proven": "",
    "issue": 484,
-   "promise_changed": "Its sentence on a `config.json` that could not be read changed on 2026-12-22 by the maintainer's ruling, with the build. It said that no other version is chosen on that pass. Less is promised for the home's own copy, which has no version folder of its own to stay on: with nothing chosen it would run nothing, and an unreadable config never stops a command (P107), so it runs the version Claude Code's list names, which can be another than the pass before ran."
+   "promise_changed": "Part (b) (its sentence on a `config.json` that could not be read) changed on 2026-12-22 by the maintainer's ruling, with the build. It said that no other version is chosen on that pass. Less is promised for the home's own copy, which has no version folder of its own to stay on: with nothing chosen it would run nothing, and an unreadable config never stops a command (P107), so it runs the version Claude Code's list names, which can be another than the pass before ran."
   },
   {
    "id": "P327",
@@ -4232,7 +4232,7 @@
    "systems": ["win32"],
    "proven": "",
    "issue": 488,
-   "promise_changed": "Changed on 2026-12-22 by the maintainer's ruling, with the build. Less is promised in one case: where the whole home is closed, the status line names no step, as Windows does not start it (seen 2026-12-18 and 2026-12-22 on Windows 11). More is promised in another: the start of a session names the step too."
+   "promise_changed": "Part (b) (the words the status line and setup give) changed on 2026-12-22 by the maintainer's ruling, with the build. Less is promised in one case: where the whole home is closed, the status line names no step, as Windows does not start it (seen 2026-12-18 and 2026-12-22 on Windows 11). More is promised in another: the start of a session names the step too."
   },
   {
    "id": "P331",
