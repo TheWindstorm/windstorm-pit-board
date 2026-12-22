@@ -4365,7 +4365,7 @@
    ],
    "seen": "Read 2026-12-22: a build of 0.1.6 that stood on a test machine of ours by 2026-12-15, days before that release, carried the release's own number, so `pitboard version` there names a release that was not out (FALSE, on a test machine of ours only). Run the same day on Claude Code 2.1.355, with a made plugin in a made catalog: `claude plugin update` installs whatever version differs from the one installed, a lower one too, so 0.1.7-dev moves to 0.1.7 and 0.1.7 moves back to 0.1.7-dev if a catalog offers it. Read in Pit Board's code: the launcher and the home copy's check take only three numbers, so a version that ends in -dev is passed over by both.",
    "promise": "A build that is not the release never carries the release's number. (a) From the first change after a release until the release commit, every place that states the version says X.Y.Z-dev, where X.Y.Z is the version to come. A person who adds the catalog from GitHub gets the pinned release, never the main branch's -dev: the catalog's entry names a release tag and that tag's commit. (b) Every reader of a version in Pit Board takes X.Y.Z-dev whole and shows it as it is, sorted above the release before it and below X.Y.Z. (c) The release step and the gate refuse a tag on a tree whose version ends in -dev, naming it. (d) A -dev version never stands in the public catalog: the step that moves the catalog's pin refuses it. Tests, seen red first: each reader with X.Y.Z-dev beside both releases, a planted -dev tree at the tag, and the catalog's entry, whose ref and sha must name a release tag.",
-   "test": "",
+   "test": "test_G21_1_P341_every_reader_takes_a_dev_version_whole_between_the_two_releases",
    "proven": "",
    "issue": 499
   },

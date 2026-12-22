@@ -28,7 +28,7 @@ LAUNCHER = ((os.path.join("bin", "pitboard"), 0o755), (os.path.join("pitboard", 
 FILES = LAUNCHER[:1] + ((os.path.join("pitboard", "leave.py"), 0o644),) + LAUNCHER[1:]
 MARKER = os.path.join("pitboard", "copied-from")
 CHECK_SECONDS = 3
-VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+ \(installed ")
+VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+(?:-dev)? \(installed ")                  # P341: -dev, not the release
 LEFTOVER_SECONDS = 600
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # this version's folder
 

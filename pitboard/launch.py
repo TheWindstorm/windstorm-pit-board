@@ -16,7 +16,7 @@ import sys
 import time
 sys.dont_write_bytecode = True    # P37, rule 23: no .pyc in the version folder, which is Claude Code's
 PLUGIN = "windstorm-pit-board"
-VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 FLOOR = (3, 9)          # G21.15: the oldest Python Pit Board runs on; rule 4, the README and CI name the same
 
 # P56 (G21.4): the names of the environment Pit Board keeps; each with what reads it. The launcher's first act drops
@@ -148,8 +148,8 @@ def _runnable(root, unseen=None):
 
 
 def _vkey(v):
-    m = VERSION.match(v or "")
-    return tuple(int(x) for x in m.groups()) if m else None
+    m = VERSION.match(v or "")                 # P341: X.Y.Z-dev sorts after every release before X.Y.Z, and before X.Y.Z
+    return None if not m else (int(m[1]), int(m[2]), int(m[3]) - 1, 1) if m[4] else tuple(map(int, m.groups()[:3]))
 
 
 def _installed(claude_dir):

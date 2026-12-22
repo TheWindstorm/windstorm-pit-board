@@ -3741,7 +3741,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
 
 def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
-        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.7
+        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.8
                 else copy_line(os.environ.get("PITBOARD_HOME") or default_home(), "uninstall", "--apply"))   # P171
         stderr.write("pitboard: --delete-asks-and-log runs only at your own terminal, with --apply: your asks are "
                      f"yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n  {line}\n")
