@@ -4502,6 +4502,18 @@
    "test": "",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P351",
+   "codon": "G10.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Measured 2026-12-22 on a Windows 10 laptop with 2 cores, kept fully busy, with P86's cure: `pitboard status` took 1.10 to 1.37 s, the first call 2.15 s, over 1 s at 11 of 11 calls (with 0.1.6 1.76 to 2.32 s, 11 of 11). The status line's own script stops it after 1 s, so on a busy computer the line says `Pit Board: not read this time` and not how many asks wait. A longer limit is no cure: the script writes the person's own status line together with Pit Board's part, after Pit Board's part has ended, so a longer wait would hold the person's own line back, and Claude Code cancels a script that still runs when the next update comes. Kind: none: the line says that it was not read, and says nothing false.",
+   "promise": "When the count is not read within the status line's limit, the line shows the last count that was read, with the time of that read (as in `3 asks, read 4:12 PM`), and the read goes on by itself and leaves its answer for the next redraw. An older count is never shown without its time. Where nothing was read before, the line says `not read this time`, as now. At most one such read runs at a time, and it is ended after a limit of its own, so slow redraws never pile up. The person's own status line never waits for it longer than now. On Windows; on Linux and macOS too where the same is found there. Test worlds: two redraws at once, a read that never ends, and an ask answered between two reads. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
