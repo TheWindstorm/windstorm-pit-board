@@ -4082,7 +4082,7 @@
    "systems": ["win32"],
    "seen": "Read 2026-12-17 by the maintainer in the join's lines (P242) on every leg: P311's promise named the step's choice on Windows (Python on the home's launch.py and leave.py, else leave.py, never bin/pitboard), but its test is held to Linux and macOS (a folder made read-only by its mode), and its reading of the Windows choice on other systems sets the system's name by hand, which says nothing of Windows (P266). So the Windows part of P311 is read in code, not seen. New in 0.1.6 with P311's change. Due at most 7 days after 0.1.6 is tagged. Kind: none: read in code, not seen.",
    "promise": "On Windows, a folder of Pit Board's that a stopped uninstall keeps is said to be needed by the step below only where that step runs a file in it: the step for a home there runs Python on the home's launch.py and leave.py, else leave.py alone, and never bin/pitboard, so bin is never said to be needed by it. Tests: on Windows, the real road of a stopped run with the home whole and with launch.py gone, by a deny on the folder that is not made by its mode; seen red first on the code before P311's change.",
-   "test": "",
+   "test": "test_G18_3_P319_on_windows_a_stopped_run_never_says_the_step_needs_bin",
    "proven": "",
    "issue": 477
   },
