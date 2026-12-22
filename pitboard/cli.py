@@ -1393,6 +1393,14 @@ def _no_lane(out, key):
     return out
 
 
+def _not_recorded(out, sid):
+    """P346: the status line's answer for a session the lane map does not hold yet and whose name gives no one lane.
+    Never another lane's count, never nothing. The exit stays 0 (G10.4)."""
+    out.message = "Pit Board: this session is not recorded yet"
+    out.ids, out.asks, out.ok, out.data = None, None, False, {"not_recorded": sid}
+    return out
+
+
 def cmd_status(args, stdin=None):
     """G10: one line, no newline; never fails loudly (G10.4). Nothing only when the reads were made and nothing is
     open (P66): a read that could not be made is said in the segment's place."""
@@ -1402,12 +1410,13 @@ def cmd_status(args, stdin=None):
         t0 = _launch_ns()
         inp = _status_input(sys.stdin if stdin is None else stdin)
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
-        key, mapped = None, False
+        key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
         if sid and not args.lane:
             try:
-                row = lane.read_map().get(sid)
+                rows = lane.read_map()
             except lane.MapUnread as e:                   # P103: never written over; P66: said
                 return _unread(out, "lane map: " + e.why)
+            row = rows.get(sid)
             if row is not None and not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
                 return _unread(out, "lane map: no lane in this session's row")   # a missing field is not "no session"
             if row is not None:
@@ -1416,19 +1425,26 @@ def cmd_status(args, stdin=None):
                     name_due = _note_session_name(sid, inp.get("session_name"), row)
                 except Exception:  # noqa: BLE001 - the segment still prints; no segment is kept
                     mapped = False
+            else:                                         # P346: its start hook runs beside this, or has not run
+                new = True
+                if not os.environ.get("PITBOARD_LANE"):
+                    key = lane.not_yet_recorded(rows, sid, lane.lane_name(inp.get("session_name")))
+                    if key is None:
+                        return _not_recorded(out, sid)
         if key is None:
-            try:
-                key = lane.find(args.lane)
+            try:                                          # P346: never by another session's id in the environment
+                key = lane.find(args.lane, {"PITBOARD_LANE": os.environ.get("PITBOARD_LANE")} if new else None)
             except lane.NoLane as e:                      # no lane: nothing; a map that could not be read: said (P66)
                 unread = e.__cause__
-                return _unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread) else out
+                return (_unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread)
+                        else _not_recorded(out, sid) if new else out)
             try:
                 if not lane.known(key):                   # P337: said in the count's place, never nothing
                     return _no_lane(out, key)
             except lane.MapUnread as e:
                 return _unread(out, "lane map: " + e.why)
         cfg = store.config()
-        st = store.read_state(key, cfg, lock_timeout=0.05)
+        st = store.peek_state(key, cfg) if new else store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
         plain = render.plain_wanted(args.plain)
         out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg)
@@ -1440,7 +1456,7 @@ def cmd_status(args, stdin=None):
         if out.message and not plain:                     # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
             try:
-                address, note = page.door()
+                address, note = page.door(write=not new)
             except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
                 address, note = None, None
             if address:

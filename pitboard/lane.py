@@ -314,11 +314,36 @@ def resolve(session_id, name=None, lock_timeout=store.LOCK_WAIT_COMMAND, reminde
     return dict(row)
 
 
+def lane_of(m, session_id, name=None):
+    """G3.4, read only: (the session's own row in the map `m`, or None where it holds none that names a lane; the lane
+    key: that row's, else the one a first sight gives from the name). P346: the session-start hook (through resolve)
+    and the status line both ask this, so they never differ."""
+    row = m.get(session_id)
+    if isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))):
+        return row, row["lane"]
+    return None, key_of(name, session_id)
+
+
+def not_yet_recorded(m, session_id, name):
+    """P346: for the status line of a session the map `m` does not hold yet: the key the session's start is about to
+    record, or None where nothing may be shown for it: no name, a name whose lane this computer does not know, or a
+    name that fits more than one lane (another lane has a session of that name: one renamed after it recorded, P299).
+    store.Unread where the lane's log could not be looked up. Writes nothing."""
+    if not name_key(name):
+        return None
+    key = lane_of(m, session_id, name)[1]
+    rows = [r for r in m.values() if isinstance(r, dict)]
+    if any(r.get("lane") != key and isinstance(r.get("lane_name"), str) and name_key(r["lane_name"]) == key
+           for r in rows):
+        return None
+    return key if any(r.get("lane") == key for r in rows) or store.log_there(key) else None
+
+
 def _seen(m, session_id, name, reminded, now, mark, given=True):
     """(the session's row as resolve writes it, whether this is its first sight). The map's own row is changed in
     place; a first sight's row is new."""
-    row = m.get(session_id)
-    first = not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", ""))))
+    row, key = lane_of(m, session_id, name)
+    first = row is None
     if not first:
         row["last_seen"] = now
         if name:
@@ -333,7 +358,7 @@ def _seen(m, session_id, name, reminded, now, mark, given=True):
         else:
             row.pop("claude_config", None)
     else:
-        row = {"lane": key_of(name, session_id), "lane_name": name, "first_seen": now, "last_seen": now,
+        row = {"lane": key, "lane_name": name, "first_seen": now, "last_seen": now,
                "reminded": bool(reminded)}
         if mark:
             row["claude_config"] = mark

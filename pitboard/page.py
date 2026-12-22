@@ -460,11 +460,14 @@ def age_text(now=None):
     return timefmt.age(_stamp(datetime.fromtimestamp(at, timezone.utc)), now)
 
 
-def door():
+def door(write=True):
     """For the status line: (the page's address, or None when there is no page; a few words when the page is behind
-    the lanes and could not be written anew, else None). A page that is behind is written anew here first."""
-    note = None
-    if behind() and not rebuild_quietly():
+    the lanes and could not be written anew, else None). A page that is behind is written anew here first; with
+    `write` false (P346: a session not recorded yet writes nothing) it gets no link and no words."""
+    note, late = None, behind()
+    if late and not write:
+        return None, None
+    if late and not rebuild_quietly():
         old = age_text()
         note = (f"asks page not written anew, {old} old" if old else
                 _page_step("asks page could not be looked at") if seen()[1] else
