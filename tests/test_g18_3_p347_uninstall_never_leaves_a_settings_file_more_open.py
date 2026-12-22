@@ -26,7 +26,7 @@ from pitboard import cli
 from pitboard import folder as F
 from pitboard import leave as L
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes: there a mode reads 666 or 444 only, "
+has_modes = pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes: there a mode reads 666 or 444 only, "
                                 "and who can open a file is set by its folder's access list (P347: darwin, linux)")
 
 MINE = json.dumps({"env": {"MY_KEY": "made-up"}, "model": "x"}, indent=4) + "\n"
@@ -110,6 +110,7 @@ def words(before, found):
     return [f"its mode ({found:o}) is not the {before:o} it had before setup: it was changed since setup, left as it is"]
 
 
+@has_modes
 @pytest.mark.parametrize("text", TEXTS)
 @pytest.mark.parametrize("road", ROADS)
 @pytest.mark.parametrize("before, found", [(0o644, 0o600), (0o664, 0o640), (0o640, 0o604), (0o600, 0o644),
@@ -130,6 +131,7 @@ def test_G18_3_P347_uninstall_never_leaves_a_settings_file_more_open_than_it_fou
     assert mode_words(plan) == mode_words(said), plan
 
 
+@has_modes
 @pytest.mark.parametrize("text", TEXTS)
 @pytest.mark.parametrize("version", ["0.1.3", "0.1.4"])
 def test_G18_3_P347_a_file_an_earlier_setup_made_600_stays_600_and_the_step_is_said(on, version, text):
@@ -162,6 +164,7 @@ def _recorded_by(r, version, before=None):
     rp.write_text(json.dumps(rec, indent=1) + "\n")
 
 
+@has_modes
 @pytest.mark.parametrize("text", TEXTS)
 def test_G18_3_P347_a_mode_more_closed_than_the_600_an_earlier_setup_gave_is_still_put_back(on, text):
     """What P250 promised stays where it opens nothing: 400 before a setup of 0.1.4 (setup now refuses such a file, so
@@ -175,6 +178,7 @@ def test_G18_3_P347_a_mode_more_closed_than_the_600_an_earlier_setup_gave_is_sti
     assert mode_words(said) == mode_words(plan) == ["its mode is back to 400, as it was before setup"], said
 
 
+@has_modes
 @pytest.mark.parametrize("text", TEXTS)
 @pytest.mark.parametrize("road", ROADS)
 def test_G18_3_P347_at_no_moment_of_the_write_is_the_file_or_one_beside_it_more_open(on, monkeypatch, road, text):
@@ -207,6 +211,7 @@ def test_G18_3_P347_at_no_moment_of_the_write_is_the_file_or_one_beside_it_more_
     assert open_ == [], open_
 
 
+@has_modes
 @pytest.mark.parametrize("text", TEXTS)
 @pytest.mark.parametrize("road", ROADS[1:])
 def test_G18_3_P347_a_folders_file_opened_by_claude_codes_own_uninstall_is_closed_again(on, monkeypatch, road, text):
@@ -220,6 +225,7 @@ def test_G18_3_P347_a_folders_file_opened_by_claude_codes_own_uninstall_is_close
     assert mode(r.file) == 0o600, f"{mode(r.file):o}\n{said}"
 
 
+@has_modes
 @pytest.mark.parametrize("already", [False, True], ids=["setup's bytes", "the first bytes already back"])
 def test_G18_3_P347_a_folders_file_with_its_bytes_already_back_is_closed_again_too(on, monkeypatch, already):
     r = on("one folder")
@@ -231,6 +237,7 @@ def test_G18_3_P347_a_folders_file_with_its_bytes_already_back_is_closed_again_t
     assert code == 0 and r.file.read_text() == MINE and mode(r.file) == 0o600, f"{mode(r.file):o}\n{said}"
 
 
+@has_modes
 @pytest.mark.parametrize("road", ROADS)
 def test_G18_3_P347_through_a_link_the_file_it_leads_to_stays_as_closed(on, road):
     """The person moved the file into a folder of their own since setup, linked it back and closed it."""
@@ -245,6 +252,7 @@ def test_G18_3_P347_through_a_link_the_file_it_leads_to_stays_as_closed(on, road
     assert mode(target) == 0o600 and mode_words(said) == words(0o644, 0o600), said
 
 
+@has_modes
 def test_G18_3_P347_a_folder_set_up_before_its_mode_was_recorded_stays_as_closed(on):
     """A folder's record of 0.1.6 or before holds no mode: the file stays as it was found, and no mode is named."""
     r = on("one folder")
@@ -273,6 +281,7 @@ def planted(r, name=STAMPED, m=0o644):
     return p
 
 
+@has_modes
 @pytest.mark.parametrize("before", [0o644, 0o664, 0o600], ids=lambda m: f"{m:o}")
 def test_G18_3_P347_a_new_backup_is_600_from_its_first_byte(on, monkeypatch, before):
     """Read at each step of the write, under umask 0: no backup is ever more open than 600. Setup's plan says the mode."""
@@ -303,6 +312,7 @@ def test_G18_3_P347_a_new_backup_is_600_from_its_first_byte(on, monkeypatch, bef
     assert bak.read_text() == MINE and set(seen) == {"600"}, seen
 
 
+@has_modes
 def test_G18_3_P347_the_backup_of_pit_boards_own_wrapper_is_600_too(on):
     """The wrapper holds the person's own status line command. Its backup is made by the same step."""
     r = on("the account")
@@ -326,6 +336,7 @@ def _by(who, r):
         ("uninstall",), ("uninstall", "--apply"))
 
 
+@has_modes
 @pytest.mark.parametrize("who", ["setup", "uninstall"])
 def test_G18_3_P347_older_backups_are_closed_to_600_and_counted(on, who):
     """Two that are open are closed, one of the same second (-2) among them; one at 400 is not opened, one at 600 is as
@@ -355,6 +366,7 @@ def test_G18_3_P347_older_backups_are_closed_to_600_and_counted(on, who):
         assert row + "their mode is closed to 600: it was more open)\n" in said, said
 
 
+@has_modes
 @pytest.mark.parametrize("who", ["setup", "uninstall"])
 def test_G18_3_P347_a_backup_that_is_a_link_or_a_folder_or_anothers_is_left_and_named(on, monkeypatch, who):
     r = on("the account")
@@ -394,6 +406,7 @@ def test_G18_3_P347_a_backup_that_is_a_link_or_a_folder_or_anothers_is_left_and_
     assert os.path.islink(str(link))
 
 
+@has_modes
 @pytest.mark.parametrize("who", ["setup", "uninstall"])
 def test_G18_3_P347_a_link_put_in_a_backups_place_leads_the_close_nowhere(on, monkeypatch, who):
     """The backup is looked at, and before it is opened a link stands in its place: the file the link leads to keeps
@@ -418,6 +431,7 @@ def test_G18_3_P347_a_link_put_in_a_backups_place_leads_the_close_nowhere(on, mo
     assert f"~/.claude/{bak.name}" in said and "its mode could not be closed to 600 (OSError)" in said, said
 
 
+@has_modes
 def test_G18_3_P347_a_setup_that_stops_puts_nothing_back_from_a_backup(on, monkeypatch):
     """Setup's own way back: the settings file is written whole or not at all, so where that write is refused the file
     is as it was, its mode too, and the backup this run made is taken away. No mode comes from a backup."""
@@ -436,6 +450,7 @@ def test_G18_3_P347_a_setup_that_stops_puts_nothing_back_from_a_backup(on, monke
     assert backups(r) == [], said
 
 
+@has_modes
 def test_G18_3_P347_version_names_the_close_where_it_hands_the_setup_step(on):
     """P114: where `pitboard version` hands setup's line for something else, it names all that the line changes."""
     r = on("the account")
