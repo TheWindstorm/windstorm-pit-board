@@ -35,6 +35,10 @@ class Tty(io.StringIO):
         return True
 
 
+NOTHING = native("nothing of Pit Board is here in ~/.pitboard; a home PITBOARD_HOME named is found only with that "
+                 "variable set\n")                                  # P133: which home it looked at
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     """A fake HOME: the person's own status line, Pit Board set up by `setup --minimal --apply`, and one lane log
@@ -172,7 +176,7 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
     assert run("--apply")[0] == 0
     before = tree(home)
     code, out, _ = run("--apply")
-    assert code == 0 and out.startswith("nothing of Pit Board is here\ncensus:\n") and tree(home) == before
+    assert code == 0 and out.startswith(NOTHING + "census:\n") and tree(home) == before
     assert not [r for r in census(out) if r.startswith("  gone")]
     assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in census(out)
     assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
@@ -1012,7 +1016,7 @@ def test_G18_3_P48_the_leave_leaves_the_home_as_found_with_no_step_by_hand(tmp_p
     assert census(out)[-2:] == [native("  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"),
                                 native("  gone: ~/.pitboard (Pit Board's home, empty)")]
     code, again, _ = run("--apply")
-    assert code == 0 and again == "nothing of Pit Board is here\n" and listing(home) == before   # a second run
+    assert code == 0 and again == NOTHING and listing(home) == before   # a second run
 
 
 def test_G18_3_P48_with_the_persons_own_settings_every_difference_is_a_named_line(world):

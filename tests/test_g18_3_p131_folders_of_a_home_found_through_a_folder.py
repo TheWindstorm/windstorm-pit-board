@@ -13,6 +13,7 @@ of the home the variable names; the record of a home it met on the way was read,
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -26,7 +27,8 @@ from told import step_line
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and searches any folder")
 OWN, HAND = "Claude Code's own uninstall in the second folder", "the second folder's row taken out by hand"
-NOTHING = "nothing of Pit Board is here\n"
+NOTHING = re.compile(r"nothing of Pit Board is here in [^\n;]+; a home PITBOARD_HOME named is found only with that "
+                     r"variable set\n")                               # P133: which home it looked at
 
 
 @pytest.fixture(autouse=True)
@@ -121,10 +123,10 @@ def walk(label, home, folders, other):
         faults.append(f"{label}: the home is gone and a folder's settings still name it")
 
     code, text = run("uninstall", "--apply")
-    if (code, text) != (0, NOTHING):
+    if code != 0 or not NOTHING.fullmatch(text):
         faults.append(f"{label}: a second run: exit {code}, {text!r}")
     elif any(left(d, other) for d in folders):
-        faults.append(f"{label}: a second run says {NOTHING.strip()!r} while a folder is still set up")
+        faults.append(f"{label}: a second run says 'nothing of Pit Board is here' while a folder is still set up")
     return faults
 
 
@@ -156,7 +158,8 @@ def test_G18_3_P131_the_folders_in_the_record_of_a_home_found_through_a_folder_a
     assert code == 0 and f"Pit Board is off in {a}." in text.splitlines() and str(b) not in text, (code, text)
     assert not other.exists() and not left(a, other) and str(stranger) not in text
     assert ls_of(stranger).read_text() == '{"statusLine": {"type": "command", "command": "their-own"}}\n'
-    assert run("uninstall", "--apply") == (0, NOTHING)
+    code, text = run("uninstall", "--apply")
+    assert code == 0 and NOTHING.fullmatch(text), text
     assert not faults, "\n".join(faults)
 
 
