@@ -349,8 +349,8 @@ def _object_of(raw, path):
 def write_new(path, data, mode=0o600):
     """P41 (the family's rule 28): a file is OPENED NEW at its final mode (O_EXCL, never a file that was already there:
     a leftover is removed first), so it is never written at a wider mode and narrowed after. The mode is set on the open
-    file before any byte goes in (the umask may have taken bits the mode keeps, as a backup's 664). A file already at
-    `path` is never removed or written here: the open fails (FileExistsError)."""
+    file before any byte goes in (the umask may have taken bits the mode keeps, as a settings file's 664). A file already
+    at `path` is never removed or written here: the open fails (FileExistsError)."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
         # Windows has no POSIX mode bits (a new file reads back 666), and os.fchmod only from Python 3.13: not narrowed
@@ -513,18 +513,21 @@ def mode_of(path, none=0o600):
         return none
 
 
-def keep_writing(path, data):
+def keep_writing(path, data, most=None):
     """P26, the folder road: a settings file written with the mode it has now, and not written at all where its bytes
-    already are `data`. Returns whether it was written."""
+    already are `data`. P347: never more open than `most`, the mode uninstall found it with before Claude Code's own
+    uninstall ran (None: there was no file). Returns whether it was written."""
     to = through_link(path)
     b = data if isinstance(data, bytes) else data.encode("utf-8")
+    now = mode_of(to)
+    mode = now if most is None else now & most
     try:
         with open(to, "rb") as f:
-            if f.read() == b:
+            if f.read() == b and mode == now:
                 return False
     except FileNotFoundError:
         pass
-    write_atomic(to, b, mode_of(to))
+    write_atomic(to, b, mode)
     return True
 
 
@@ -1691,6 +1694,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
         return [], home
     git_ignore_left(census, r)                                # P109: outside the folder, and not Pit Board's
+    found = mode_of(ls, None)                                 # P347: before Claude Code's own uninstall edits the file
+    mode_said = mode_back(found & 0o777, r.get("settings_local_mode"))[1] if found is not None else ""
     try:
         sl = (read_object(ls) or {}).get("statusLine")
     except Unread as e:
@@ -1729,7 +1734,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                         f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
         census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here or signs else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
-                    "then its settings back") + (f"; {via}" if via else ""))
+                    "then its settings back") + (f"; {via}" if via else "") + mode_said)
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
@@ -1798,14 +1803,14 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                 os.remove(ls)
             how = "removed (there was none before)"
         elif before is None:                                  # P144: a link made since setup is the person's
-            keep_writing(ls, json.dumps(mine, indent=2) + "\n")     # P26: its mode kept
+            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
             how = "Pit Board's entries removed; the link is yours and stays"
         else:                                                 # P26: its mode kept; nothing written where already so
-            how = "put back byte for byte" if keep_writing(ls, before) else "already as before, byte for byte"
+            how = "put back byte for byte" if keep_writing(ls, before, found) else "already as before, byte for byte"
     else:
-        keep_writing(ls, json.dumps(mine, indent=2) + "\n")         # P26: its mode kept
+        keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)         # P26: its mode kept
         how = "Pit Board's entries removed; other changes made since setup are kept"
-    how += f"; {via}" if via else ""
+    how += (f"; {via}" if via else "") + mode_said
     os.remove(rec)
     if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
@@ -1927,12 +1932,30 @@ def made_dirs_off(path, entry, census, apply):
         going = {os.path.basename(d)}
 
 
+def mode_back(now, was, made_private=False):
+    """P250, P347: the one rule for the mode a settings file is written back with: (the mode, the words for its row,
+    whether Pit Board's own setup closed the file and it stays closed). `now` is the mode uninstall found, `was` the one
+    setup's record says it had before setup (None: not recorded). The mode is never more open than `now`: no bit is set
+    that was not. P26, P250: never a mode setup did not give; only made_private shows that Pit Board made a file 600."""
+    if not isinstance(was, int) or was == now:
+        return now, "", False
+    if now == 0o600 and made_private:                          # a setup of 0.1.3 or 0.1.4 made the file private
+        if was & ~now:
+            return now, "", True
+        return was, f"; its mode is back to {was:o}, as it was before setup", False
+    if now == 0o600:
+        return now, (f"; its mode (600) is not the {was:o} it had before setup, and nothing shows that Pit "
+                     "Board made it 600: left as it is"), False
+    return now, (f"; its mode ({now:o}) is not the {was:o} it had before setup: it was changed since "
+                 "setup, left as it is"), False
+
+
 def settings_back(path, home, entry, census, apply, plan=None, made_private=False):
     """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
     P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
     file, so that a later step answers for the file as it would stand then, as it does in the run that changes it.
     P250: made_private, the home's record was last written by a setup that always wrote the file 600 (MADE_PRIVATE):
-    only then is a file at 600 shown to be Pit Board's doing, and put back to its mode from before setup."""
+    only then is a file at 600 shown to be Pit Board's doing. P347: it is never left more open than it was found."""
     wpath = os.path.join(home, wrapper_name())
     planned = plan is not None and path in plan
     try:
@@ -1941,19 +1964,30 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
         raw = plan[path] if planned else read_bytes(path)
         if raw is None:
             return True
+        was = (entry or {}).get("before_mode")
+        mode, mode_said, closed = mode_back(os.stat(path).st_mode & 0o777, was, made_private)
+
+        def closed_said():                                    # P347: what stands, and the person's own step
+            if closed:
+                census.kept(f"the mode of {_short(path)}", f"600, not the {was:o} it had before setup: a setup of 0.1.3 "
+                            "or 0.1.4 made it 600, and uninstall never leaves the file more open than it found it. To "
+                            f"give it that mode back, run:\n{kept(f'chmod {was:o} {_shell(path)}')}")
         if entry and entry.get("after_sha256") == sha256(raw) and not (entry.get("before") is None and via):
             before = entry.get("before")                      # (a link made since setup is the person's: it stays)
             if apply:
                 if before is None:
                     os.remove(path)
                 else:
-                    write_settings(path, before, entry.get("before_mode") or os.stat(path).st_mode & 0o777)
+                    write_settings(path, before, mode)
             elif plan is not None:
                 plan[path] = before if before is None or isinstance(before, bytes) else before.encode("utf-8")
             census.gone(f"status line setting in {_short(path)}",
-                        ("put back byte for byte" if before is not None else "file removed: there was none before") + via)
+                        ("put back byte for byte" + (mode_said if os.name != "nt" else "") if before is not None else
+                         "file removed: there was none before") + via)
             if before is None:
                 made_dirs_off(path, entry, census, apply)
+            else:
+                closed_said()
             return True
         d = _object_of(raw, path) if planned else read_object(path)
         sl = d.get("statusLine")
@@ -2001,17 +2035,6 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
             new.pop("statusLine", None)
         else:
             new["statusLine"] = old
-        now, was, mode_said = os.stat(path).st_mode & 0o777, (entry or {}).get("before_mode"), ""
-        mode = now
-        if isinstance(was, int) and was != now:                # P26, P250: never a mode setup did not give
-            if now == 0o600 and made_private:                  # a setup of 0.1.3 or 0.1.4 made the file private
-                mode, mode_said = was, f"; its mode is back to {was:o}, as it was before setup"
-            elif now == 0o600:
-                mode_said = (f"; its mode (600) is not the {was:o} it had before setup, and nothing shows that Pit "
-                             "Board made it 600: left as it is")
-            else:
-                mode_said = (f"; its mode ({now:o}) is not the {was:o} it had before setup: it was changed since "
-                             "setup, left as it is")
         if apply:
             write_settings(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         elif plan is not None:
@@ -2021,6 +2044,7 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
                        f"; the setting {'now' if apply else 'then'} runs Pit Board in {_short(_runs_home(old))}")
                     + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
                     + mode_said + via)
+        closed_said()
         return True
     except Unread as e:
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
@@ -2694,6 +2718,53 @@ def _backups(path):
         return None
 
 
+BACKUP_STAMP = r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?"          # setup's own form: its _stamp, and -2 in the same second
+
+
+def _not_ours_to_close(st):
+    """P347: why a file at a backup's name is left as it is, by what lstat or fstat read of it; "" for the person's."""
+    return ("it is a link" if stat.S_ISLNK(st.st_mode) else "it is not a plain file" if not stat.S_ISREG(st.st_mode)
+            else "it is another account's" if st.st_uid != os.geteuid() else "")
+
+
+def close_backups(path, apply):
+    """P347: the backups beside a settings file hold what the file held, and until 0.1.6 took its mode. Each one more
+    open than 600 is closed to it, and no bit is set that was not. Only a name of setup's own form is looked at, and a
+    link, a file that is not plain and another account's are left and named. The mode is set on the file that was opened
+    (no link followed) and looked at once more, so nothing put in its place since is changed. Returns (the paths closed,
+    or that --apply would close; [(path, why it is left as it is)]). Windows has no such modes: nothing is done there."""
+    if os.name == "nt" or not hasattr(os, "geteuid"):          # as _theirs asks it
+        return [], []
+    d, base = os.path.split(path)
+    names, closed, left = _backups(path), [], []
+    if names is None:                                         # P23: never "none"
+        return [], [(path + ".bak-*", "their folder could not be listed")]
+    for p in [os.path.join(d, n) for n in names if re.fullmatch(BACKUP_STAMP, n[len(base):])]:
+        fd = None
+        try:
+            st = os.lstat(p)
+            why = _not_ours_to_close(st)
+            if not why and stat.S_IMODE(st.st_mode) & ~0o600:
+                if apply:
+                    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    st = os.fstat(fd)
+                    why = _not_ours_to_close(st)
+                    if not why:
+                        os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o600)
+                if not why:
+                    closed.append(p)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            why = f"its mode could not be closed to 600 ({type(e).__name__})"
+        finally:
+            if fd is not None:
+                os.close(fd)
+        if why:
+            left.append((p, why))
+    return closed, left
+
+
 def _set_up(home):
     """Pit Board's own files are still in this home (a 0.1.2 home has them and no record; a home left has neither)."""
     return any(os.path.lexists(os.path.join(home, n)) for n in TOOL)
@@ -2904,6 +2975,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 files.setdefault(at, None)
         files_of[h] = files
         settings_ok[h] = all([back(p, h, e) for p, e in files.items()])
+    for p in () if census.unread else dict.fromkeys(p for h in homes for p in files_of.get(h, {})):     # P347
+        closed, left = close_backups(p, apply)
+        if closed:
+            census.kept(f"{_n(len(closed), 'file')} named as setup names its backups of {_short(p)}",
+                        "their mode is closed to 600: it was more open" if apply else
+                        "their mode would be closed to 600: it is more open")
+        for b, why in left:
+            census.kept(_short(b), f"left as it is: {why}")
     for h in homes:                                           # P139: the backups, once every step has answered
         rec = records.get(h, {})
         for p, e in files_of.get(h, {}).items():             # only the backups setup's record lists (P29)

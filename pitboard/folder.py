@@ -460,6 +460,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     _, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
+    mode = None if text is None or os.name == "nt" else leave.mode_of(ls) & 0o777   # P347: for uninstall's words
     gi = leave.git_ignore()                                  # P109: whether it was there before, kept in the record
     try:
         gi_before = _there(gi)
@@ -467,7 +468,8 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         gi_before = None
     os.makedirs(cd, exist_ok=True)
     _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "claude_dir_existed": had, "home": home,
+                                   "settings_local_before": text, "settings_local_mode": mode,
+                                   "claude_dir_existed": had, "home": home,
                                    "git_ignore": {"path": gi, "was_there": gi_before},
                                    "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
     out = []

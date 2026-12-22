@@ -740,8 +740,8 @@ def windows_lists(home, settings_path):
 
 def mode_text(path):
     """P25, P26: what setup does to the settings file's mode and its backup, said before it is done: the file keeps the
-    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600. P188: on Windows no mode is
-    read or named; a new file takes its folder's access list.
+    mode it has (P26; until 0.1.5 setup wrote it 600), and a file setup makes new is 600, as each backup is
+    (P347). P188: on Windows no mode is read or named; a new file takes its folder's access list.
     Returns (words for the action line, more lines): short lines, so the CLI's width cut never hides them."""
     if not posix_owners():
         if os.path.exists(path):
@@ -754,7 +754,7 @@ def mode_text(path):
                                           "600: your account and this computer's administrators can read and change it"]
     if now == 0o600:
         return "backup kept", []
-    return "backup kept", [f"the file keeps its mode ({now:o}); the backup has it too"]
+    return "backup kept", [f"the file keeps its mode ({now:o}); its backup is made 600"]
 
 
 def _open_mode(path):
@@ -1007,6 +1007,23 @@ def closing_items(home, settings_path):
     return items
 
 
+OLD_BACKUPS = "older backups of your settings file"
+
+
+def backups_text(settings_path, apply):
+    """P347: (the item's words, the paths closed or to close) for the backups beside the settings file that are more
+    open than 600; the words are "" where there is nothing to say (as on Windows, which has no such modes)."""
+    closed, left = leave.close_backups(settings_path, apply) if posix_owners() else ([], [])
+    return "\n".join(([f"{'closed' if apply else 'would close'} to 600: {leave._n(len(closed), 'file')} named as setup "
+                       "names its backups"] if closed else [])
+                     + [f"left as it is, {why}: {leave._short(p)}" for p, why in left]), closed
+
+
+def backup_items(settings_path):
+    said, close = backups_text(settings_path, False)
+    return [Item(OLD_BACKUPS, settings_path, said, close=close or None, name_only=not close)] if said else []
+
+
 def _unprefixed(target):
     """P205: on Windows os.readlink gives an absolute link's target in the long-path form (\\\\?\\C:\\..., or
     \\\\?\\UNC\\server\\share\\...), a form the person never wrote and that no recorded folder is written in: the
@@ -1204,7 +1221,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         items.append(Item("status line setting", settings_path,      # P144: a link's file is named first
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
                                     + leave.link_plan(settings_path) + more), json_obj=new))
-    return items + [link_item(home)] + closing_items(home, settings_path)
+    return items + backup_items(settings_path) + [link_item(home)] + closing_items(home, settings_path)
 
 
 def link_item(home):
@@ -1333,6 +1350,11 @@ def _apply_one(it, stamp, home, done, fresh):
         it.action = "\n".join(cli.alarm_join())
         done.append(it)
         return
+    if it.name == OLD_BACKUPS:                           # P347
+        said, it.close = backups_text(it.path, True)
+        it.action = said or "keep (closed since the plan)"
+        done.append(it)
+        return
     if it.close is not None:                             # P41: Pit Board's own, closed where they are
         for p in it.close:
             m = _open_mode(p)
@@ -1356,9 +1378,10 @@ def _apply_one(it, stamp, home, done, fresh):
         while os.path.lexists(bak):                      # never over an earlier backup
             n += 1
             bak = f"{it.path}.bak-{stamp}-{n}"
-        st = os.stat(it.path)                            # P41: opened new at the mode the file had (P25), times kept
+        st = os.stat(it.path)                            # P41, P347: opened new at 600 whatever the file's mode, times
+        mode = 0o600 if posix_owners() else st.st_mode & 0o777       # kept; Windows has no such modes: as the file's
         fresh["files"].append(bak)
-        leave.write_new(bak, leave.read_bytes(it.path), st.st_mode & 0o777)
+        leave.write_new(bak, leave.read_bytes(it.path), mode)
         os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
     if it.json_obj is not None:
         content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -1388,7 +1411,8 @@ def must_hear(items, home):
     if not changing:
         return hooks
     alarm = next((it for it in changing if it.name == ALARM), None)
-    changing = [it for it in changing if it is not alarm]
+    baks = next((it for it in changing if it.name == OLD_BACKUPS), None)
+    changing = [it for it in changing if it is not alarm and it is not baks]
     rows = [] if alarm is None else alarm.action.split("\n")
     none = [ln[len("NO timer: "):] for ln in rows if ln.startswith("NO timer: ")]
     told_alarm = [] if alarm is None else [
@@ -1409,6 +1433,10 @@ def must_hear(items, home):
                     "It shows Pit Board's count of open asks."),
                  ("That file is new: there was none to back up." if "no settings file before" in st.action else
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
+    if baks is not None and baks.close:                        # P347
+        lines.append(f"Pit Board's setup closes {leave._n(len(baks.close), 'file')} named as setup names its backups of "
+                     f"{leave.path_in(baks.path)} to mode 600: only your account and this computer's administrators "
+                     "can read them then.")
     back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
                              [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
     return lines + told_alarm + hooks + [

@@ -2064,7 +2064,9 @@ def _step_lines(home, said):
             if it.name_only or it.action.startswith("keep") or it.name in mine:
                 continue
             what = it.action.split("\n", 1)[0]
-            if it.close is not None:
+            if it.name == setup_mod.OLD_BACKUPS:
+                what = f"closed to 600: {len(it.close)}"
+            elif it.close is not None:
                 what = f"group and other write taken off: {len(it.close)}"
             elif it.json_obj is not None:                    # never the action's own words: too long for one line
                 what = "set to the wrapper" + (" (backup kept)" if os.path.exists(it.path) else "")
