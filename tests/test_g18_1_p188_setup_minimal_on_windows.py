@@ -18,7 +18,7 @@ import pytest
 
 from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
-from pitboard import cli, leave, setup as S
+from pitboard import cli, leave, setup as S, winacl
 
 
 @pytest.fixture
@@ -43,6 +43,8 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
     monkeypatch.setattr(S, "py_runs", lambda: False)
+    monkeypatch.setattr(winacl, "me", lambda: "S-1-5-21-1")                    # P267: the lists, stood in: this
+    monkeypatch.setattr(winacl, "read", lambda path: ("S-1-5-21-1", []))       # account's own, open to nobody else
     yield home, pb
     os.chmod(home, 0o755)
 
