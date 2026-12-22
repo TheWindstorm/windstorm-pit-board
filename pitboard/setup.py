@@ -4,6 +4,7 @@ Milestone 1 builds `--minimal`: the config file, the stable launcher copy (G21.4
 status line wrapper (G10.5). Every file it changes keeps a `.bak-<timestamp>` copy.
 Standard library only.
 """
+import errno
 import json
 import os
 import re
@@ -117,8 +118,8 @@ def ask_first(items):
     if mine or home:
         what = " and ".join((["the settings file"] if mine else []) + (["Pit Board's home"] if home else []))
         spots += [leave.path_in(d) for d in home]
-        raise Stop(f"stopped before any write: {what} cannot be written.\n"
-                   + "".join(f"  {n}\n" for n in mine + list(home.values())) + "Nothing changed.",
+        raise Stop(f"stopped before any write: {what} cannot be written.\n"      # P349: two items may ask one file
+                   + "".join(f"  {n}\n" for n in dict.fromkeys(mine + list(home.values()))) + "Nothing changed.",
                    tell=[told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
                               "Give yourself write permission there")])
 
@@ -147,7 +148,8 @@ def stopped_text(e, home, made_home=False):
         lines += [f"  {leave._short(p)}" for p in e.kept]
     else:
         lines.append(f"Nothing after step {n} was written." if written else f"Nothing from step {n} on was written.")
-    if own is not None and own not in e.done:                 # a write is whole or not at all (leave.write_atomic)
+    # A write is whole or not at all (leave.write_atomic); two steps write this file (P349).
+    if own is not None and not any(it.json_obj is not None for it in e.done):
         lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
     if not left:
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
@@ -675,10 +677,12 @@ def sh_wrapper_text(original, home, known=True):
 
 
 class Item:
-    def __init__(self, name, path, action, content=None, mode=0o600, json_obj=None, close=None, name_only=False):
+    def __init__(self, name, path, action, content=None, mode=0o600, json_obj=None, close=None, name_only=False,
+                 catalog=None):
         self.name, self.path, self.action = name, path, action
         self.content, self.mode, self.json_obj = content, mode, json_obj
         self.close, self.name_only = close, name_only     # P41: paths to close; a folder only named, never changed
+        self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
 
     def as_dict(self):
         return {"item": self.name, "path": self.path, "action": self.action}
@@ -1024,6 +1028,63 @@ def backup_items(settings_path):
     return [Item(OLD_BACKUPS, settings_path, said, close=close or None, name_only=not close)] if said else []
 
 
+UPDATES = "Claude Code's automatic update"
+NO_UPDATES = "--no-auto-update"
+
+
+def _switched_on(d, cat, where):
+    """P349: (the settings `d` with the switch of catalog `cat` on, setup's record of it), or None where it is on. An
+    entry that is not there, or holds no source, takes the source Claude Code's own list has. updates.Unread where an
+    entry is not of the shape Claude Code gives it, or that source cannot be read."""
+    from . import updates
+    extra = updates._part(d, leave.KNOWN, where)
+    was = updates._part(extra, cat, where) if cat in extra else None
+    if (was or {}).get("autoUpdate") is True:
+        return None
+    now = dict(was or {})
+    if "source" not in now:
+        now = dict({"source": updates.source_of(cat)}, **now)
+    now["autoUpdate"] = True
+    return dict(d, **{leave.KNOWN: dict(extra, **{cat: now})}), {"catalog": cat, "before": was, "wrote": now,
+                                                                 "made_key": leave.KNOWN not in d}
+
+
+def update_items(settings_path, settings, switch, shared):
+    """P349 (G18.1): the plan's own line for Claude Code's automatic update of the catalog this install came from:
+    P348's answer, and where that is "off", the one switch in the person's settings. [] where Pit Board came from no
+    catalog. shared: the status line's step of this setup writes the file first, and its backup holds it as it was."""
+    from . import updates
+    answer, cat, by, unread = updates.state()
+
+    def left(said):
+        return [Item(UPDATES, settings_path, said, name_only=True)]
+    if answer is None:
+        return []
+    if not switch:
+        return left(f"left as it is, as {NO_UPDATES} asks")
+    if answer == updates.ON:
+        return left(f"keep (already on for catalog {cat})")
+    if by:
+        return left(f"left as it is: updates are off for every plugin: {updates.off_by(by)}")
+    if answer == updates.OFF:
+        if os.path.islink(settings_path):                     # the owner's ruling, 2026-12-22: never through a link
+            return left("left as it is: your settings file is a link, and setup does not write this switch through one\n"
+                        f'to switch it on: {updates.place(cat)}, choose "Turn on auto-update"')
+        try:
+            new, rec = _switched_on(settings, cat, settings_path)
+        except updates.Unread as e:
+            unread = str(e)
+        else:
+            false = rec["before"] is not None and rec["before"].get("autoUpdate") is False
+            return [Item(UPDATES, settings_path, "\n".join([
+                f"switch on for catalog {cat} ({'autoUpdate is false there now' if false else 'it is off now'}; "
+                + ("no settings file before)" if not os.path.exists(settings_path) else
+                   "the backup of the step above holds the file as it was)" if shared else "backup kept)"),
+                "Claude Code will then install new releases of this catalog's plugins by itself",
+                f"{NO_UPDATES} leaves it as it is"]), json_obj=new, catalog=cat)]
+    return left(f"left as it is: could not be read: {unread}\nto see the switch: {updates.place(cat)}")
+
+
 def _unprefixed(target):
     """P205: on Windows os.readlink gives an absolute link's target in the long-path form (\\\\?\\C:\\..., or
     \\\\?\\UNC\\server\\share\\...), a form the person never wrote and that no recorded folder is written in: the
@@ -1087,9 +1148,9 @@ def ask_folder(settings_path, home):
                      f"Pit Board off that folder with the command below, {NEXT}\n{line}"])
 
 
-def plan_minimal(home=None, settings_path=None, root=None, setting=True):
+def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=True):
     """The --minimal items, in order (G18.1). setting=False (the one-folder road): the person's own status line
-    setting is read for the command the wrapper carries on, and is never an item."""
+    setting is read for the command the wrapper carries on, and is never an item. switch=False: --no-auto-update."""
     home = home or store.home()
     settings_path = settings_path or claude_settings_path()
     root = root or _root()
@@ -1221,6 +1282,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         items.append(Item("status line setting", settings_path,      # P144: a link's file is named first
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
                                     + leave.link_plan(settings_path) + more), json_obj=new))
+        settings = new
+    items += update_items(settings_path, settings, switch, items[-1].json_obj is not None)
     return items + backup_items(settings_path) + [link_item(home)] + closing_items(home, settings_path)
 
 
@@ -1275,15 +1338,19 @@ def _kinds_fault(rec):
     for key in ("made", "folders"):
         if not texts(rec.get(key)):
             return f'its "{key}" is not a list of texts'
+    if not (rec.get("auto_update") is None or leave.switches_of(rec) == rec["auto_update"]):    # P349
+        return 'its "auto_update" is not a list of what setup writes there'
     return ""
 
 
-def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=None, made_home=False):
+def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=None, made_home=False, switch=None):
     """G18.3: the record of what setup did, `setup-record.json` in the home, for `pitboard uninstall`.
     settings = (path, bytes before or None, mode before or None, bytes after): the earliest `before` stays while the
     file is still what Pit Board last wrote. backup = the name of the backup setup made of it: the census counts only
     the backups listed here, because other tools name theirs the same way (P29). made_home: setup made the home itself
-    (P48); once said, it stays. A record that cannot be read is never written over."""
+    (P48); once said, it stays. switch (P349): the write was of Claude Code's update switch, and this is what stood
+    there and what was written; `before` then never becomes a text that runs Pit Board's own wrapper.
+    A record that cannot be read is never written over."""
     path = os.path.join(home, leave.SETUP_RECORD)
     if record_fault(home):                                    # P128: 0 bytes included; setup stops before it gets here
         return
@@ -1296,17 +1363,22 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
         files = [e for e in rec.get("files") or [] if isinstance(e, dict)]
         old = next((e for e in files if e.get("path") == spath), None)
         if old and before is not None and old.get("after_sha256") == leave.sha256(before):
-            entry = dict(old)                           # unchanged since Pit Board wrote it: the first before stays
+            entry = dict(old, after_sha256=leave.sha256(after))    # unchanged since Pit Board wrote it: the first
+        elif switch and (old or _runs_wrapper(before, home)):      # before stays
+            entry = dict(old or {"path": spath})        # P349: no text from before setup but the one it has, or none
         else:
             entry = {"path": spath, "before": None if before is None else before.decode("utf-8"),
-                     "before_mode": mode}
-        entry["after_sha256"] = leave.sha256(after)
+                     "before_mode": mode, "after_sha256": leave.sha256(after)}
         dirs = [x for x in (old or {}).get("made_dirs") or [] if isinstance(x, str)]
         if made_dirs or dirs:                                 # P46: folders setup made for this file, deepest first
             entry["made_dirs"] = dirs + [x for x in made_dirs or [] if x not in dirs]
         baks = [b for b in (old or {}).get("backups") or [] if isinstance(b, str)]    # P135: its own name, not "made"
         entry["backups"] = baks + ([os.path.basename(backup)] if backup and os.path.basename(backup) not in baks else [])
         rec["files"] = [e for e in files if e.get("path") != spath] + [entry]
+        if switch:                                            # what stood there right before this write, never setup's
+            mine = dict(switch, path=spath)                   # own true: setup writes only where it is not on
+            rec["auto_update"] = [s for s in leave.switches_of(rec) if (s["path"], s["catalog"]) != (
+                spath, switch["catalog"])] + [mine]
     if folder:
         folders = [f for f in rec.get("folders") or [] if isinstance(f, str)]
         rec["folders"] = folders + ([folder] if folder not in folders else [])
@@ -1315,6 +1387,15 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
         rec["made"] = had + [m for m in made if m not in had]
     os.makedirs(home, exist_ok=True)
     leave.write_atomic(path, json.dumps(rec, indent=1, ensure_ascii=False) + "\n")
+
+
+def _runs_wrapper(raw, home):
+    """P349: does this text of a settings file run the home's wrapper as its status line, in any form?"""
+    try:
+        sl = json.loads(raw).get("statusLine") if raw else None
+    except (ValueError, AttributeError):
+        return True                                           # not told: never kept as a text from before setup
+    return isinstance(sl, dict) and leave.setting_kind(sl.get("command"), wrapper_path(home)) != "other"
 
 
 def apply(items, home=None):
@@ -1344,6 +1425,51 @@ def apply(items, home=None):
     return done
 
 
+def _backup(path, stamp, fresh):
+    """The backup of a file that is there, beside it: its path."""
+    bak, n = f"{path}.bak-{stamp}", 1
+    while os.path.lexists(bak):                          # never over an earlier backup
+        n += 1
+        bak = f"{path}.bak-{stamp}-{n}"
+    st = os.stat(path)                                   # P41, P347: opened new at 600 whatever the file's mode, times
+    mode = 0o600 if posix_owners() else st.st_mode & 0o777       # kept; Windows has no such modes: as the file's
+    fresh["files"].append(bak)
+    leave.write_new(bak, leave.read_bytes(path), mode)
+    os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
+    return bak
+
+
+def _switch_on(it, stamp, home, done, fresh):
+    """P349: the one switch, on the file as it stands now: the status line's step may have written it since the plan, and
+    so may another program. What can no longer be read, is gone or is a link now is not written: the step stops."""
+    from . import updates
+    try:
+        if os.path.islink(it.path):
+            raise leave.Unread("the settings file is a link now")
+        before = leave.read_bytes(it.path)
+        if before is None:
+            raise leave.Unread("the settings file is not there any more")
+        got = _switched_on(leave._object_of(before, it.path), it.catalog, it.path)
+    except (leave.Unread, updates.Unread) as e:
+        raise OSError(errno.EINVAL, f"since the plan was made: {e}") from None
+    if got is None:
+        it.action = f"keep (on for catalog {it.catalog} since the plan was made)"
+        return
+    d, rec = got
+    first = next((x for x in done if x.path == it.path and x.wrote is not None), None)
+    bak = None if first is not None and first.wrote == before else _backup(it.path, stamp, fresh)
+    mode = os.stat(it.path).st_mode & 0o777              # P26: the mode it has
+    content = (json.dumps(d, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    leave.write_settings(it.path, content, mode)
+    fresh["files"] = []                                  # written: the backup stays
+    it.wrote = content
+    it.action = "\n".join([f"switched on for catalog {it.catalog}" + (f"; the backup: {leave._short(bak)}" if bak else ""),
+                           "Claude Code will now install new releases of this catalog's plugins by itself"])
+    done.append(it)
+    if home:
+        note(home, settings=(it.path, before, mode, content), backup=bak, switch=rec)
+
+
 def _apply_one(it, stamp, home, done, fresh):
     if it.name == ALARM:                                 # P340: its files, its timer and its line are its own to undo
         from . import cli
@@ -1363,6 +1489,9 @@ def _apply_one(it, stamp, home, done, fresh):
         it.action = it.action.replace("would close", "closed", 1)
         done.append(it)
         return
+    if it.catalog is not None:
+        _switch_on(it, stamp, home, done, fresh)
+        return
     made_dirs, d = [], os.path.dirname(os.path.abspath(it.path))
     while not os.path.lexists(d) and os.path.dirname(d) != d:   # P46: the folders this makes, deepest first
         made_dirs.append(d)
@@ -1372,17 +1501,7 @@ def _apply_one(it, stamp, home, done, fresh):
     new_here = not os.path.exists(it.path)
     before = leave.read_bytes(it.path) if it.json_obj is not None else None
     before_mode = os.stat(it.path).st_mode & 0o777 if before is not None else None
-    bak = None
-    if os.path.exists(it.path):
-        bak, n = f"{it.path}.bak-{stamp}", 1
-        while os.path.lexists(bak):                      # never over an earlier backup
-            n += 1
-            bak = f"{it.path}.bak-{stamp}-{n}"
-        st = os.stat(it.path)                            # P41, P347: opened new at 600 whatever the file's mode, times
-        mode = 0o600 if posix_owners() else st.st_mode & 0o777       # kept; Windows has no such modes: as the file's
-        fresh["files"].append(bak)
-        leave.write_new(bak, leave.read_bytes(it.path), mode)
-        os.utime(bak, ns=(st.st_atime_ns, st.st_mtime_ns))
+    bak = _backup(it.path, stamp, fresh) if os.path.exists(it.path) else None
     if it.json_obj is not None:
         content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
@@ -1390,6 +1509,7 @@ def _apply_one(it, stamp, home, done, fresh):
         content, mode = it.content, it.mode
     if it.json_obj is not None:                          # P144: a link's file gets it; the link stays
         leave.write_settings(it.path, content, mode)     # P41: opened new at its mode, never narrowed after
+        it.wrote = content
     else:
         leave.write_atomic(it.path, content, mode)
     fresh["files"], fresh["dirs"] = [], []               # written: the backup and the folders stay
@@ -1412,7 +1532,8 @@ def must_hear(items, home):
         return hooks
     alarm = next((it for it in changing if it.name == ALARM), None)
     baks = next((it for it in changing if it.name == OLD_BACKUPS), None)
-    changing = [it for it in changing if it is not alarm and it is not baks]
+    sw = next((it for it in changing if it.name == UPDATES), None)                         # P349
+    changing = [it for it in changing if it is not alarm and it is not baks and it is not sw]
     rows = [] if alarm is None else alarm.action.split("\n")
     none = [ln[len("NO timer: "):] for ln in rows if ln.startswith("NO timer: ")]
     told_alarm = [] if alarm is None else [
@@ -1422,17 +1543,25 @@ def must_hear(items, home):
         ln for ln in rows if ln.startswith(("No notice would reach you", "macOS shows a notice"))]
     st = next((it for it in changing if it.name == "status line setting"), None)
     where = leave.path_in(home)                                # P28: these lines are the block's
-    if st is None:
+    if st is None and sw is not None:
+        lines = [f"Pit Board's own files, in {where}, change too."] if changing else []
+    elif st is None:
         lines = [f"Pit Board's setup changes Pit Board's own files only, in {where}: no setting of Claude Code "
                  "changes."] if changing else []
     else:
-        lines = [f"Pit Board's setup sets one Claude Code setting for your account: the status line, in "
-                 f"{leave.path_in(st.path)}. "
+        lines = [f"Pit Board's setup sets {'one Claude Code setting' if sw is None else 'two Claude Code settings'} for "
+                 f"your account{': ' if sw is None else '. The first is '}the status line, in {leave.path_in(st.path)}. "
                  + ("Your own status line keeps running, with Pit Board's count of open asks in front of it."
                     if "your own status line command is kept" in st.action else
                     "It shows Pit Board's count of open asks."),
                  ("That file is new: there was none to back up." if "no settings file before" in st.action else
                   "A backup of that file is kept beside it.") + f" Pit Board's own files go in {where}."]
+    if sw is not None:
+        lines.insert(0 if st is None else len(lines),
+                     f"Pit Board's setup switches on Claude Code's automatic update for the plugin catalog {sw.catalog}, in "
+                     f"{leave.path_in(sw.path)}: Claude Code will then install new releases of this catalog's plugins by "
+                     f"itself. With {NO_UPDATES}, setup leaves that switch as it is."
+                     + (" A backup of that file is kept beside it." if st is None else ""))
     if baks is not None and baks.close:                        # P347
         lines.append(f"Pit Board's setup closes {leave._n(len(baks.close), 'file')} named as setup names its backups of "
                      f"{leave.path_in(baks.path)} to mode 600: only your account and this computer's administrators "

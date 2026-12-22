@@ -1189,6 +1189,7 @@ class Census:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
         self.steps = []            # P251: (words, line) of a step of Claude Code's that the numbered block holds
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
+        self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
     def stop(self, e, where=None):
@@ -1454,6 +1455,8 @@ def must_hear(census, folder=None, delete=False):
              + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."
              + (" An install Claude Code still lists loads Pit Board again in its sessions: it is named, with "
                 "the line that takes it off." if census.in_use else "")]
+    lines += [f"Claude Code's automatic update for the plugin catalog {cat}, which Pit Board's setup switched on, stays on: "
+              f"{why}. To turn it off, {TURN_OFF.format(cat)}." for cat, why in census.stay_on]                     # P349
     seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
@@ -2057,6 +2060,123 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
     except OSError as e:
         census.kept(f"status line setting in {_short(path)}", refused_why(path, e), INCOMPLETE)
         return False
+
+
+# ------------------------------------------------------------------ Claude Code's update switch for the catalog (P349)
+KNOWN = "extraKnownMarketplaces"
+TURN_OFF = 'type /plugin, open the Marketplaces tab, choose {}, choose "Turn off auto-update"'
+
+
+def switches_of(rec):
+    """P349: what setup's record says it switched on: [{path, catalog, before, wrote, made_key}], each of that shape."""
+    got = (rec or {}).get("auto_update")
+    return [s for s in (got if isinstance(got, list) else []) if isinstance(s, dict) and isinstance(s.get("path"), str)
+            and isinstance(s.get("catalog"), str) and isinstance(s.get("before"), (dict, type(None)))
+            and isinstance(s.get("wrote"), dict)]
+
+
+def _entry_of(d, cat):
+    """The catalog's own entry in a settings object, or None."""
+    extra = d.get(KNOWN) if isinstance(d, dict) else None
+    entry = extra.get(cat) if isinstance(extra, dict) else None
+    return entry if isinstance(entry, dict) else None
+
+
+def neighbours(cat):
+    """P349: the other plugins of a catalog that Claude Code's list names, in any scope. The switch is the catalog's, so
+    it is theirs too. Unread when the list is there and cannot be read; an empty file is never "none"."""
+    path = os.path.join(claude_dir(), "plugins", "installed_plugins.json")
+    raw = read_bytes(path)
+    if raw is None:
+        return []
+    plugins = _object_of(raw, path).get("plugins")
+    if not isinstance(plugins, dict):
+        raise Unread(f"{_short(path)} has no object of plugins")
+    theirs = {n: v for n, v in plugins.items() if n.partition("@")[2] == cat and n.partition("@")[0] != PLUGIN}
+    if not all(isinstance(v, list) for v in theirs.values()):
+        raise Unread(f"{_short(path)} could not be read (an entry of that catalog is not a list of installs)")
+    return sorted(n for n, v in theirs.items() if v)
+
+
+class Switch:
+    """P349: one switch setup wrote, in one run of uninstall. `found`: the entry's autoUpdate as this run found it;
+    `stays`: why it stays on, or ""."""
+
+    def __init__(self, path, sw):
+        self.path, self.cat, self.before, self.wrote = path, sw["catalog"], sw["before"], sw["wrote"]
+        self.made_key, self.stays, self.unread = sw.get("made_key") is True, "", False
+        self.was = (self.before or {}).get("autoUpdate")
+        self.name = f"automatic update for catalog {self.cat} in {_short(path)}"
+        try:
+            self.found = (_entry_of(read_object(path), self.cat) or {}).get("autoUpdate")
+        except Unread:                                        # the step for that file says it, and holds the home
+            self.found, self.unread = None, True
+        if self.found is True:
+            try:
+                others = neighbours(self.cat)
+                if others:
+                    many = len(others) > 1
+                    self.stays = (", ".join(others[:3]) + (" and more" if len(others) > 3 else "")
+                                  + f" {'are' if many else 'is'} installed too, and the switch is the catalog's")
+            except Unread as e:
+                self.stays = f"whether another plugin of that catalog is installed could not be read ({e})"
+
+    def not_whole(self, entry, raw):
+        """Whether the bytes setup recorded from before it would not leave this switch right."""
+        if self.found is not True or not entry or entry.get("after_sha256") != sha256(raw):
+            return False
+        try:
+            before = json.loads(entry["before"]) if entry.get("before") is not None else {}
+        except ValueError:
+            before = None
+        return bool(self.stays) or _entry_of(before, self.cat) != self.before
+
+    def undone(self, d):
+        """The settings without what setup wrote: the entry as it stood where it is still setup's, else its
+        autoUpdate alone."""
+        extra = dict(d[KNOWN])
+        if extra[self.cat] == self.wrote and self.before is None:
+            del extra[self.cat]
+        elif extra[self.cat] == self.wrote:
+            extra[self.cat] = self.before
+        else:
+            entry = {k: v for k, v in extra[self.cat].items() if k != "autoUpdate"}
+            extra[self.cat] = dict(entry, autoUpdate=self.was) if self.was is not None else entry
+        new = dict(d, **{KNOWN: extra})
+        if not extra and self.made_key:
+            del new[KNOWN]
+        return new
+
+    def back(self, census, apply, plan):
+        """The switch's own step, after the status line's of the same file. True unless a write or a read failed."""
+        if self.unread:
+            return True
+        if self.found is not True:                            # the person's since, or back by an earlier run
+            if self.found != self.was:
+                census.kept(self.name, "changed since setup: left as it is")
+            return True
+        if self.stays:
+            census.kept(self.name, f"stays on: {self.stays}. To turn it off, {TURN_OFF.format(self.cat)}")
+            census.stay_on.append((self.cat, self.stays))
+            return True
+        try:
+            raw = plan[self.path] if plan is not None and self.path in plan else read_bytes(self.path)
+            d = _object_of(raw, self.path) or {}
+            if (_entry_of(d, self.cat) or {}).get("autoUpdate") is True:       # else the file went back whole
+                new = (json.dumps(self.undone(d), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+                if apply:
+                    write_settings(self.path, new, mode_of(self.path))         # P347: never more open than it is
+                else:
+                    plan[self.path] = new
+        except (Unread, LinkStop) as e:
+            census.kept(self.name, f"{e.said() if isinstance(e, LinkStop) else e}; not put back", INCOMPLETE)
+            return False
+        except OSError as e:
+            census.kept(self.name, refused_why(self.path, e), INCOMPLETE)
+            return False
+        census.gone(self.name, "put back to false, as before setup" if self.was is False else
+                    "put back as before setup: not set there")
+        return True
 
 
 # P250: the setups that wrote a settings file 600 whatever its mode (0.1.3 and 0.1.4; from 0.1.5 setup keeps the mode,
@@ -2960,6 +3080,17 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         if new:
             said[p] = new[-1]
         return ok
+    switches = {h: [Switch(s["path"], s) for s in switches_of(records.get(h))] for h in homes}      # P349
+
+    def as_recorded(p, h, e):                                 # P349: without the sum of what setup wrote where the
+        if e and any(s.path == p for s in switches[h]):       # bytes from before it would not leave the switch right:
+            try:                                              # then only Pit Board's own entry is taken out
+                raw = plan[p] if plan is not None and p in plan else read_bytes(p)
+            except Unread:
+                raw = None
+            if raw is not None and any(s.not_whole(e, raw) for s in switches[h] if s.path == p):
+                return {k: v for k, v in e.items() if k != "after_sha256"}
+        return e
     files_of = {}
     for h in homes * len(homes):                              # then the person's settings files, so a running
         rec = records.get(h, {})                              # session's status line goes back to their own.
@@ -2974,7 +3105,13 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             if named and os.path.realpath(named) == os.path.realpath(h):
                 files.setdefault(at, None)
         files_of[h] = files
-        settings_ok[h] = all([back(p, h, e) for p, e in files.items()])
+        settings_ok[h] = all([back(p, h, as_recorded(p, h, e)) for p, e in files.items()])
+    for h in homes:                                           # P349: then the switch, where that file's step was done
+        for s in switches[h]:
+            if settings_ok.get(h):
+                settings_ok[h] = s.back(census, apply, plan)
+            else:
+                census.kept(s.name, "left until the settings file's own step is done")
     for p in () if census.unread else dict.fromkeys(p for h in homes for p in files_of.get(h, {})):     # P347
         closed, left = close_backups(p, apply)
         if closed:

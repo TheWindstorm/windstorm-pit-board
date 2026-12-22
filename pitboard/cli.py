@@ -393,6 +393,8 @@ def parser():
     _common(p)
     p.add_argument("--apply", action="store_true")
     p.add_argument("--minimal", action="store_true")
+    p.add_argument("--no-auto-update", action="store_true",
+                   help="leave Claude Code's automatic update of Pit Board's catalog as it is")
     p.add_argument("--folder", metavar="DIR", help="one folder only (G18.1 folder mode): its own settings, never the user's")
     p.add_argument("--undo", action="store_true", help="with --folder: take it out of that folder again")
     p.add_argument("--plugin", default=None, help="with --folder: the plugin@marketplace to install")
@@ -1526,6 +1528,8 @@ def cmd_setup(args):
     """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only. On Windows the status
     line wrapper is statusline.py, run by one line both of Windows' shells read alike (W-SEGMENT; P180's stop lifted)."""
     from . import leave, setup as setup_mod
+    if args.folder and args.no_auto_update:                   # P349: that road never touches the account's settings
+        raise Fail(2, "pitboard: --no-auto-update goes with setup --minimal: setup for one folder never changes that switch")
     if not (args.folder and args.undo):                       # P40: a home for Pit Board alone, before any write
         h = store.home()
         named = (bool(os.environ.get("PITBOARD_HOME"))        # P132: the next step fits the home that was refused,
@@ -1573,8 +1577,9 @@ def cmd_setup(args):
     if not args.minimal:
         raise Fail(2, "pitboard: this release has setup --minimal only (config, stable launcher, "
                       "status line); the full setup comes in 0.2.0")
+    switch = not args.no_auto_update                          # P349
     try:
-        items = setup_mod.plan_minimal() + setup_mod.alarm_item()
+        items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
         setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
     except ValueError as e:
         raise Fail(6, f"pitboard: setup: {e}", tell=getattr(e, "tell", None))
@@ -1594,7 +1599,7 @@ def cmd_setup(args):
             _make_home(setup_mod)
             made = True
             if any(i.action == setup_mod.SPEAKER_LATER for i in items):   # P217: named now that the home is made
-                items = setup_mod.plan_minimal() + setup_mod.alarm_item()
+                items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
             applied = setup_mod.apply(items)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)
@@ -2071,6 +2076,8 @@ def _step_lines(home, said):
             what = it.action.split("\n", 1)[0]
             if it.name == setup_mod.OLD_BACKUPS:
                 what = f"closed to 600: {len(it.close)}"
+            elif it.name == setup_mod.UPDATES:
+                what = f"switched on for catalog {it.catalog}"
             elif it.close is not None:
                 what = f"group and other write taken off: {len(it.close)}"
             elif it.json_obj is not None:                    # never the action's own words: too long for one line
