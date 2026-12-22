@@ -1,7 +1,7 @@
 """P86 (G10.3): Pit Board's modules are compiled once and kept in Pit Board's own home, and what is kept there is run
 only when it is what Pit Board itself wrote for the source as it is now.
 
-Read 2026-12-22 on a Windows 11 desktop: `pitboard status` took 1.26 to 1.42 s, most of it compiling, past the 1 s
+Read 2026-12-22 on a Windows 11 desktop: `pitboard status` took 1.26 to 1.35 s, most of it compiling, past the 1 s
 after which the status line's own script stops it."""
 import marshal
 import os
@@ -73,7 +73,7 @@ def test_G10_3_P86_the_second_start_compiles_none_of_pit_boards_modules(tree):
     """Counted, not timed: Python's own compile event for each file of the version folder."""
     count = ("import runpy, sys\nn = []\nsys.addaudithook(lambda e, a: n.append(str(a[1])) if e == 'compile' else None)\n"
              "sys.argv = sys.argv[1:]\ntry:\n    runpy.run_path(sys.argv[0], run_name='__main__')\nexcept SystemExit:\n    pass\n"
-             "sys.stderr.write('\\nCOMPILED ' + ' '.join(sorted({__import__('os').path.basename(x) for x in n if 'plug' in x})) + '\\n')\n")
+             "sys.stderr.write('\\nCOMPILED ' + ' '.join(sorted({__import__('os').path.basename(x) for x in n if 'plug' in x or x.startswith('<pitboard>')})) + '\\n')\n")
     (tree.tmp / "count.py").write_text(count, encoding="utf-8")
     seen = []
     for _ in range(2):
@@ -81,6 +81,29 @@ def test_G10_3_P86_the_second_start_compiles_none_of_pit_boards_modules(tree):
         seen.append(re.search(r"^COMPILED (.*)$", r.stderr, re.M).group(1).split())
     assert "cli.py" in seen[0] and "store.py" in seen[0]
     assert set(seen[1]) <= {"launch.py", "__init__.py", "compiled.py"}      # what runs before the kept code can be read
+
+
+@pytest.mark.parametrize("argv", [["setup", "--minimal"], ["version"], ["list", "--all-lanes"], ["uninstall"], []])
+def test_G10_3_P86_only_the_status_line_and_the_hooks_keep_what_they_compiled(tree, argv):
+    """A plan, a listing and `version` write nothing (P41, P114); they run what is kept, and keep nothing new."""
+    tree.run(*argv)
+    assert tree.files() == {}
+    tree.run("status")
+    (tree.kept / f"compiled-render.{TAG}").unlink()
+    was = tree.files()
+    tree.run(*argv)
+    assert tree.files() == was
+    tree.run("hook", "session-start")
+    assert f"compiled-hooks.{TAG}" in tree.files()
+
+
+def test_G10_3_P86_what_is_kept_names_no_folder(tree):
+    """P68: Claude Code takes a version folder away 14 days after an update; nothing in the home names one. An error
+    in kept code still says which of Pit Board's files and which line."""
+    tree.run("status")
+    for name, (data, _) in tree.files().items():
+        assert os.fsencode(str(tree.tmp)) not in data, name
+    assert b"<pitboard>/cli.py" in tree.files()[f"compiled-cli.{TAG}"][0]
 
 
 @pytest.mark.parametrize("how", ["planted, no sum", "planted, another key's sum", "one byte changed", "cut", "empty", "a folder"])

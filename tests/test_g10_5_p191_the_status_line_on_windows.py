@@ -552,8 +552,9 @@ def test_G10_5_P191_in_powershell_the_project_folder_in_braces_prints_as_claude_
 def test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board(installed):
     shell = SHELLS[0][1]
     assert run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0] == 0
-    code, first, err = again_while_cut(lambda: redraw(installed, shell, sample()),   # P142: a run the cap cut
-                                       lambda got: "1 ask" in got[1])               # keeps no segment: again
+    for _ in range(2):                    # P86: the first of all keeps its compiled code in update, one of the inputs
+        code, first, err = again_while_cut(lambda: redraw(installed, shell, sample()),   # P142: a run the cap cut
+                                           lambda got: "1 ask" in got[1])               # keeps no segment: again
     assert code == 0 and first, err
     assert (installed["pb"] / "state" / f"{SID}.seg").exists(), (os.listdir(installed["pb"] / "state"), err)
     launch = installed["pb"] / "pitboard" / "launch.py"

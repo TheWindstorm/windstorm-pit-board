@@ -210,6 +210,8 @@ def test_G10_5_P54_an_input_that_is_not_there_is_not_a_change_under_any_shell(wo
         shutil.rmtree(p)
     elif p.exists():
         p.unlink()
+    if missing == "update":
+        (world["pb"] / "config.json").unlink()            # P86: in a home that is set up, status itself makes it
     data = fixture("no-name.json")
     settle(world, data, shell)
     if missing == "lane log":
