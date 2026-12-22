@@ -1262,7 +1262,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
                      if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
     if seen and seen[0] == "no" and ("below" in seen[1] or not py_runs()):     # P210, P262: what the hooks try
         items.append(Item(HOOKS_ITEM, os.path.join(root, "hooks", "hooks.json"), hooks_text(seen[1]), name_only=True))
-    older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
+    names_cmd = str(current).strip(" \t").lower().endswith(".cmd")            # P271: from ~ too
+    older = sys.platform == "win32" and names_cmd != (leave.win_cmd(word) is not None)
 
     if kind == "ours" and leave.reads_as(current, wpath) is True and not older:
         items.append(Item("status line setting", settings_path, "keep (already points at the wrapper)"))

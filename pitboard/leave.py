@@ -1594,6 +1594,14 @@ def win_same(a, b):
     return ntpath.normcase(ntpath.normpath(a)) == ntpath.normcase(ntpath.normpath(b))
 
 
+def win_from_home(path, h):
+    """P271: a path under the person's home h as a Windows setting may write it from ~, in lower case with "/"; None
+    when it is not under h. Claude Code there runs "~/.pitboard/statusline.cmd" (seen with Git Bash, 2.1.355)."""
+    import ntpath
+    h, up = (ntpath.normcase(ntpath.normpath(win_long(p))).replace("\\", "/") for p in (h, ntpath.dirname(path)))
+    return "~" + up[len(h):] + "/" + ntpath.basename(path).lower() if (up + "/").startswith(h + "/") else None
+
+
 def reads_as(command, wpath, userhome=None):
     """P99: does a shell take this statusLine.command as the one path wpath? True, False, or None when it could not be
     read (not text, or a quote left open). The tilde form counts: an unquoted ~/ at the start is the person's home.
@@ -1607,6 +1615,10 @@ def reads_as(command, wpath, userhome=None):
         cmd = win_cmd(command)
         if cmd is not None:                                   # P217: the .cmd beside the wrapper, by either form
             return win_same(win_long(cmd), win_long(os.path.join(os.path.dirname(wpath), WRAPPER_CMD)))
+        if command.startswith("~/", len(command) - len(command.lstrip(" \t"))):   # P271: run as the full path is
+            word = win_from_home(os.path.join(os.path.dirname(wpath), WRAPPER_CMD), userhome or _home_dir())
+            if command.strip(" \t").lower() == word:
+                return True
         return None if _literal_word(command) == "unread" else False
     got = _literal_word(command)
     if got == "unread":
@@ -1635,6 +1647,7 @@ def setting_kind(command, wpath, userhome=None):
     if sys.platform == "win32":                               # either separator, any case, as Windows reads a path
         cmdp = os.path.join(os.path.dirname(wpath), WRAPPER_CMD)
         names = {wpath.lower().replace("\\", "/"), cmdp.lower().replace("\\", "/")}   # P217: the .cmd beside it too
+        names |= {n for n in (win_from_home(p, h) for p in (wpath, cmdp)) if n}          # P271: and from ~
         command_seen = command.lower().replace("\\", "/")
         first = command.split(None, 1)[0] if command.strip() else ""
         if first.lower().endswith(".cmd") and win_same(win_long(first), win_long(cmdp)):
