@@ -1001,6 +1001,39 @@ def off():
     return timer_off() + login_off()
 
 
+def _folders(apply):
+    """P355: the family's two folders when the last tool leaves, a line each: taken when empty and no link, else why it
+    stays. Hold files are their tools' own. A plan says the same and takes nothing."""
+    said, went = [], {"alarm"} if not apply else set()
+    for d in (os.path.join(base(), "holds"), base()):
+        why = None
+        try:
+            st = os.lstat(d)
+            if st.st_mode & 0o170000 == 0o120000 or getattr(st, "st_reparse_tag", 0) & 0x20000000:   # a junction too
+                why = "it is a link"
+            else:
+                names = sorted(n for n in os.listdir(d) if d != base() or n not in went)
+                if names and d != base():
+                    names = sorted({_word(n.split(".")[0]) for n in names})
+                if names:
+                    one = " and ".join(clean(n, 60) for n in names[:3]) + (" and more" if len(names) > 3 else "")
+                    why = (f"files of {one} are in it" if d != base() else
+                           f"{one} {'is' if len(names) == 1 else 'are'} in it")
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            why = f"it could not be read ({type(e).__name__})"
+        if apply and not why:
+            try:
+                os.rmdir(d)
+            except OSError as e:
+                why = f"it could not be taken away ({type(e).__name__})"
+        if not why:
+            went.add(os.path.basename(d))
+        said.append(f"the folder {clean(d, 200)}" + (f" stays: {why}" if why else ", empty"))
+    return said
+
+
 def leave(tool, apply=True):
     """A tool's uninstall. The timer stays while another tool is here; the last one out takes all of it away. Returns
     (words, what is left)."""
@@ -1015,17 +1048,12 @@ def leave(tool, apply=True):
         return [f"Windstorm's alarm stays: {why} uses it"], []
     if not apply:
         return ["Windstorm's alarm: its timer, its line in the file your terminal reads, and its folder "
-                + clean(here(), 200)], []
+                + clean(here(), 200)] + _folders(False), []
     left = off()
     if left:
         return [], left                                         # its folder stays: it holds what is still to undo
     shutil.rmtree(here(), ignore_errors=True)
-    for d in (os.path.join(base(), "holds"), base()):
-        try:
-            os.rmdir(d)                                          # only when empty: hold files are their tools' own
-        except OSError:
-            pass
-    return ["Windstorm's alarm: its timer, its line in the file your terminal reads, and its folder"], (
+    return ["Windstorm's alarm: its timer, its line in the file your terminal reads, and its folder"] + _folders(True), (
         [clean(here(), 200)] if os.path.exists(here()) else [])
 
 

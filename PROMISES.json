@@ -4542,6 +4542,18 @@
    "test": "",
    "proven": "",
    "issue": 513
+  },
+  {
+   "id": "P355",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-22 in the code of the 0.1.7 branch, and seen in made homes on Linux: the alarm (P340) makes ~/.windstorm, and other tools by The Windstorm keep their hold files in ~/.windstorm/holds. When Pit Board leaves as the last tool, uninstall takes both folders away where they are empty and names neither; where one stays, it says nothing of it, though its last lines tell the person that whatever it leaves is named with the reason. No release has the alarm yet. Kind: none: found before the release.",
+   "promise": "When uninstall takes the family's alarm away, its list names the folders ~/.windstorm/holds and ~/.windstorm too, each in a line: taken away, or kept with the reason: files of another tool are in it (the tool named by the first word of the file's name), something else is in it, it is a link, or it could not be read or taken away. It takes a folder only when it is empty and no link (a junction on Windows counts as a link), never what is in it, and never what a link leads to. The plan says the same and takes nothing. While another tool uses the alarm, all of it stays and that is said once. Tests, seen red first: both empty, never made, two other tools' files, a file of the person's, a link, one that cannot be read and one that cannot be taken away.",
+   "test": "test_G18_3_P355_the_empty_folders_go_and_are_named",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

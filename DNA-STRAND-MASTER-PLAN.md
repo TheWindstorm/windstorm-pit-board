@@ -1031,7 +1031,7 @@ A test replays the fixtures of every earlier release (`tests/fixtures/releases/<
 
 ### G22 The alarm
 
-**G22.1** (P340, 0.1.7) One plain program, run by a timer of the person's own account, tells the person what has waited on them for 24 hours, or is due within 24, with no agent running. It reads one folder of hold files, one for each wait of any Windstorm tool, and Pit Board's own urgent and blocking asks. Each tool carries the same program, byte for byte; the highest version present runs.
+**G22.1** (P340, 0.1.7) One plain program, run by a timer of the person's own account, tells the person what has waited on them for 24 hours, or is due within 24, with no agent running. It reads one folder of hold files, one for each wait of any Windstorm tool, and Pit Board's own urgent and blocking asks. Each tool carries the same program, byte for byte; the highest version present runs. The last tool out takes the alarm and, where they are empty and no link, the family's folders `~/.windstorm/holds` and `~/.windstorm`, and names each that went or why it stays (P355).
 
 - **The program** is `pitboard/alarm.py`, one file that needs nothing else of Pit Board. The copy that runs is `~/.windstorm/alarm/alarm.py`; its memory, its list of tools (`tools/<tool>.json`) and its record of whole runs (`runs.log`) are beside it. It never writes in the folder of hold files.
 - **A tool joins** in a setup the person agreed to, and names a command that prints what waits in it as marks and times: `{"waits": [{"id", "since", "deadline"}], "one", "many", "see", "unread"}`. No title leaves the tool. Pit Board's is `pitboard alarm --waits`.
