@@ -4170,7 +4170,7 @@
    "systems": ["win32"],
    "seen": "Read 2026-12-18 by the maintainer, against a sighting of the same day: on a Windows 11 virtual machine with no Git for Windows (Claude Code 2.1.352, signed out), Claude Code ran the status line setting in PowerShell, and the person's own status line came through Pit Board's wrapper. Pit Board's count with an ask open was not seen there. Release 0.1.6's README and its setup on Windows both say that the status line has not yet been seen in Claude Code: the README and setup were held at 'not yet seen' in 0.1.6 so that they say the same; the walk of 2026-12-18 saw it.",
    "promise": "Once Pit Board's count with an ask open has been seen in Claude Code on Windows, setup's Windows line says what was seen and what was not, in the same words as the README: the status line run in PowerShell with no Git Bash (seen), the count with an ask open (seen or not yet seen, as the README then says). Until then it says what was seen and that the count has not yet been seen. A test reads setup's Windows line against the README's line, seen red first.",
-   "test": "",
+   "test": "test_G18_1_P323_setups_windows_line_says_what_was_seen_and_what_was_not_in_the_readmes_words",
    "proven": "",
    "issue": 481
   },
