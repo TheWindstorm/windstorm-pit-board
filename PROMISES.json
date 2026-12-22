@@ -4465,6 +4465,18 @@
    "test": "test_G18_3_P347_uninstall_never_leaves_a_settings_file_more_open_than_it_found_it",
    "proven": "",
    "issue": 506
+  },
+  {
+   "id": "P348",
+   "codon": "G21.9",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 on laptops of ours: Claude Code's automatic update was off on 26 of 26 catalog entries, as it is for every catalog a person adds from GitHub. The README's install steps did not say so, though its line on updates named \"a step under Install and update below\" that was not there, and `pitboard version` said nothing of it. A person who follows the install lines keeps that day's version, and is told of a newer one only once Claude Code's copy of the catalog is refreshed. Kind: REPORT.",
+   "promise": "`pitboard version` says one of three about the catalog this install came from: updates on, updates off, or could not be read. The order is Claude Code's own, as its pages say it: a name that switches updates off for every catalog (DISABLE_AUTOUPDATER, DISABLE_UPDATES, or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC with any value but an empty one), in the environment as it was handed over or in the env part of the person's settings, unless FORCE_AUTOUPDATE_PLUGINS is 1; then autoUpdate on the catalog's entry in the settings; then in Claude Code's list of catalogs; then the default, off for a catalog a person added and on for one from claude.ai. Off comes with the one step that switches it on, or with the name that is set and never the menu's step. A read that could not be made, a kind of catalog not known, and a company's settings that have a say in it are \"could not be read\", with the place that shows the switch, and nothing of a company's text is shown. `version` never fails by it, and nothing is written. The README's install steps say that Claude Code does not update Pit Board by itself until the person switches it on, with the one step, and what is not read. Seen red first.",
+   "test": "test_G21_9_P348_version_says_on_off_or_could_not_be_read",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

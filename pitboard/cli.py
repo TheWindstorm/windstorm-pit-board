@@ -2026,7 +2026,12 @@ def cmd_version(args):
         said = newer.version_lines(store.config())
     except Exception:  # noqa: BLE001 - the settings' own line below says what is wrong with them
         said = []
-    said = (said + _self_update_lines() + _config_lines(store.home())
+    try:                                                     # P348: nor does the line on updates
+        from . import updates
+        data["updates"], more = updates.version_lines()
+    except Exception:  # noqa: BLE001
+        data["updates"], more = "could not be read", []
+    said = (said + more + _self_update_lines() + _config_lines(store.home())
             + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home()))
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
