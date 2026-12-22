@@ -297,7 +297,11 @@ def test_G21_4_launcher_stays_tiny_and_imports_no_pit_board_code():
     # 2.563 ms, 698 lines 2.799 ms median, about 6% of the 50 ms. The home's sh launcher now also compiles its own
     # 63-line check before this file on every road through it, the status line's included: 0.382 ms more. The Windows
     # legs' before and after: read from CI on the push.
-    assert len(src.splitlines()) < 699
+    # +7 for P344 (2026-12-22): an open session runs the version Claude Code's own list names, not what the mark on its
+    # folder says: 698 to 705, the line 699 to 706. On a Linux desktop (Python 3.12.3, 400 alternating compiles each,
+    # processor time, under load 24): 698 lines 2.61 ms, 705 lines 2.74 ms at best (medians 2.71 and 2.84), about 6% of
+    # the 50 ms. The Windows legs' before and after: read from CI on the push.
+    assert len(src.splitlines()) < 706
 
 
 def test_G21_4_the_launchers_compile_time_is_said_on_each_leg():
