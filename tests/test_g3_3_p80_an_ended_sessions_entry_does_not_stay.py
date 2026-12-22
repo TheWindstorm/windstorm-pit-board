@@ -483,7 +483,8 @@ def test_G3_3_P80_a_log_with_a_line_that_could_not_be_read_keeps_the_entry():
 def test_G3_3_P80_the_readme_says_when_an_entry_goes():
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         text = " ".join(f.read().split())
-    for words in ("A session that ends without recording an ask takes its row and those files with it at its end.",
+    for words in ("A session that ends in a lane with no asks takes its row with it at its end, and those files too "
+                  "unless another session has the same lane.",
                   "A session whose lane has asks keeps its row until it has ended and no ask on its lane is open (an "
                   "answered ask not yet marked done is still open); the row then goes the next time a new session "
                   "starts, and the lane's log and files stay.",
