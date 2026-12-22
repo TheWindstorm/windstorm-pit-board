@@ -319,7 +319,8 @@ def test_G7_7_page_answered_asks_are_listed():
 # ---------------------------------------------------------------- G7.2
 
 def prompt(text):
-    return hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt=text))
+    # P299: the session's own name, as start() gave it; the recorded prompt's "Probe Renamed" would be a rename
+    return hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt=text, session_title="API Server"))
 
 
 @pytest.mark.parametrize("text", ["pb", " PB ", "pb all", "/board", "/Board All"])
