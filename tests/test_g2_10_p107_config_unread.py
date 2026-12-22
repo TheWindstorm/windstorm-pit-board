@@ -41,6 +41,11 @@ def run(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
+def but_updates(out):
+    """`version` without its line on updates (P348): the made home here names no catalog, and that is said there."""
+    return "\n".join(ln for ln in out.splitlines() if not ln.startswith("updates "))
+
+
 def piped(monkeypatch, obj, *argv):
     """A run as Claude Code makes it: one JSON object on the standard input."""
     monkeypatch.setattr(cli.sys, "stdin", io.StringIO(json.dumps(obj)))
@@ -53,7 +58,7 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
     if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in out and "config" not in out          # a config that is read: no line
+    assert rc == 0 and SAID not in but_updates(out) and "config" not in out          # a config that is read: no line
     if fault == "not JSON":
         cfg.write_text(cfg.read_text()[:25])
     elif fault == "not an object":
@@ -93,4 +98,4 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
         os.chmod(cfg, 0o600)
     os.remove(cfg)                                                   # a config that is not there: the defaults, no line
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in out and "config file" not in out
+    assert rc == 0 and SAID not in but_updates(out) and "config file" not in out

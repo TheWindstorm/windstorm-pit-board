@@ -20,6 +20,8 @@ OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",  
        "PITBOARD_LAUNCH_HOME",                           # P134: the launcher's mark on a home it named for the call
        "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME",                          # P54: the wrapper's, to status
        "PITBOARD_WORDS_WHOLE"}            # P295 (c): the sh launcher's, to its own code: the words came as typed
+HANDED = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}   # P348: Claude Code's own, read only in what the launcher was
+#                                 handed (leave.person_env) and in a settings file; never kept in launch.NAMES
 TAKEN_OUT = {"PITBOARD_BOOT"}   # P129: the sh launcher's code, to its own Python, which takes it out before launch.py runs;
 #                                 never kept (launch.NAMES), so no inherited one reaches a child
 READ = re.compile(r"""(?:environ(?:\.get)?|env\.get|getenv)\s*[\[(]\s*["']([A-Z][A-Z0-9_]*)["']""")
@@ -49,7 +51,7 @@ def readme_settings(readme):
 
 def problems(texts, readme):
     listed = readme_settings(readme)
-    return sorted(n for n in code_reads(texts) if n not in listed | HOST | OWN | TAKEN_OUT)
+    return sorted(n for n in code_reads(texts) if n not in listed | HOST | OWN | HANDED | TAKEN_OUT)
 
 
 def _code():

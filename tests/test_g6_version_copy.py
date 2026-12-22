@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from pitboard import __version__, cli, launch
+from pitboard import __version__, cli, launch, updates
 
 V = __version__
 NEW = max(V, "0.1.2", key=launch._vkey)       # the installed version: one that refreshes a copy
@@ -35,10 +35,11 @@ def home(tmp_path, monkeypatch):
 
 def lines(out):
     """The version lines without the last one, which always names what the status line runs (P15), and without the
-    catalog's (P276, which has its own tests; the made home here holds no catalog)."""
+    catalog's and the one on updates (P276 and P348, which have their own tests; the made home here holds no catalog)."""
     *rest, last = out.message.split("\n")
     assert last.startswith("status line runs"), last
-    return [ln for ln in rest if not ln.startswith("catalog mk: ")]
+    more = updates.version_lines()[1]
+    return [ln for ln in rest if not ln.startswith("catalog mk: ") and ln not in more]
 
 
 def test_G6_2_version_says_when_the_launcher_copy_is_older(home):
