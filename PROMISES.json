@@ -1150,13 +1150,13 @@
    "codon": "G10.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.4",
-   "ship_in": "0.1.9",
+   "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 on one loaded shared Linux machine (load about 18), measuring `pitboard status` as the status line runs it, the median of runs 2 to 10 of ten alternating rounds on a warm disk: 0.1.2 30 ms; 0.1.3 as shipped 48 ms (max 66); 0.1.3 with bytecode allowed 30 ms. A session start, measured the same way at load about 14: 0.1.2 46 ms; 0.1.3 as shipped 80 ms; 0.1.3 with bytecode allowed 53 ms. The cause: 0.1.3 writes no bytecode (P37), so every call compiles Pit Board's modules from source. The plan's G10.3 says status finishes in under 50 ms on a warm disk.",
    "promise": "`pitboard status` and each hook call start as fast as 0.1.2's did, compared on the same machine in the same run, within a margin proposed with the first cut. Bytecode goes only into a folder of Pit Board's own that uninstall removes and its census names; nothing is compiled into the plugin's cache folder or anywhere else in the home, and P37 holds as written. The test compares against 0.1.2 in the same run and never rests on a fixed number alone.",
    "test": "",
    "proven": "",
    "issue": 168,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. Moved from 0.1.5 to 0.1.7 on 2026-12-02 by the maintainer: not built in 0.1.5; measured once on one Linux machine: the status line started about 17% and the session hook about 23% slower than 0.1.4's, as the modules compiled at each call grew from about 130 KB to 217 KB of source. Moved from 0.1.7 to 0.1.9 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340). A number is promised only after it is measured on a low-power laptop."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. Moved from 0.1.5 to 0.1.7 on 2026-12-02 by the maintainer: not built in 0.1.5; measured once on one Linux machine: the status line started about 17% and the session hook about 23% slower than 0.1.4's, as the modules compiled at each call grew from about 130 KB to 217 KB of source. Moved from 0.1.7 to 0.1.9 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340). A number is promised only after it is measured on a low-power laptop. Moved from 0.1.9 back to 0.1.7 on 2026-12-22 by the maintainer's ruling: on a Windows 11 desktop (6 cores) `pitboard status` took 1.26 to 1.42 s, over the 1 s after which the status line's own script stops it, so the count was never shown there: \"not read this time\" stood on every try, with 0.1.6 and with this version's tree. A part of 0.1.6 that never does its work on some computers does not wait. It does not move 0.1.7's day: if the compiled code is not done by then, 0.1.7 waits longer for the status line on Windows, a number taken from a measurement, and this row goes back to 0.1.9."
   },
   {
    "id": "P87",
@@ -3419,11 +3419,11 @@
    "ship_in": "0.1.7",
    "systems": ["win32"],
    "seen": "Seen 2026-12-12 in the Windows legs of run 48961301633 (c1ed3ec; jobs 150590894834 and 150590895086): the tests that check Pit Board's own modes (a home at 700, files at 600, a page that is not 666) fail on Windows, where a file has no POSIX mode bits; what keeps Pit Board's home and files the account's own there is its access list, and no test or code of Pit Board's reads it. Kind: not yet known (nothing has read what Pit Board's home on Windows lets other accounts do).",
-   "promise": "On Windows, Pit Board's home and the files it writes are the account's own by their access list, and Pit Board reads that list where it reads modes on Linux and macOS: a home or file other accounts may write is said the same way. Until this is built, each test that checks Pit Board's own modes is skipped on Windows by name, its reason naming this row. Until then, the README's Windows sentence on who can open Pit Board's files says that reading the access list is planned, no release named yet (test_G2_1_P267_the_readme_says_windows_reads_no_access_list_yet).",
+   "promise": "On Windows, Pit Board's home and the files it writes are the account's own by their access list, and Pit Board reads that list where it reads modes on Linux and macOS: a home or file other accounts may write is said the same way.",
    "test": "test_G2_1_P267_on_windows_the_real_lists_are_read_and_the_command_named_closes_them",
    "proven": "",
    "issue": 424,
-   "promise_changed": "Part (c) (its third sentence, what the README says until this is built: planned, no release named yet, where it said due 0.1.7) changed on 2026-12-20 by the maintainer's ruling: the README names a release only beside a limit whose row is in that release's scope."
+   "promise_changed": "Part (c) (its third sentence, what the README says until this is built: planned, no release named yet, where it said due 0.1.7) changed on 2026-12-20 by the maintainer's ruling: the README names a release only beside a limit whose row is in that release's scope. Its second and third sentences were taken out on 2026-12-22 by the maintainer's ruling, with the build: both said what holds only until this is built (the tests skipped by name, the README's words and the test of them, which is gone). What is promised of the built thing is as it was."
   },
   {
    "id": "P268",
@@ -4183,11 +4183,12 @@
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.7",
    "seen": "Read 2026-12-18 by the maintainer in release 0.1.6's head (9cce4bc). Four places tell a link by `os.path.islink` alone, or by a test that is too wide, so on Windows what they say is not true; none of them deletes anything: the page of the asks: its rule is that nothing is written through a link named `views`, but a junction at `views` is not seen, and the page and its temporary files are written into the junction's target (a file there that is not a page Pit Board wrote is never written over); with no version running, uninstall's words on what is left in the home: a junction at one of Pit Board's own names counts as Pit Board's, so the person may be told that none of it is theirs and handed lines that delete the folder with what is in it; the delete of the asks and the log: it keeps any entry that is a reparse point, which includes a cloud placeholder (a home under OneDrive) or a deduplicated file, and names it \"a link or a junction\"; the launcher: where Pit Board's `config.json` cannot be read (for one, an error other than not found), the person's `self_update: false` is taken as not set, with no word said, and a version they did not choose may run. Kind: FALSE.",
-   "promise": "On Windows, the page, the words on what is left in the home, and the delete of the asks tell a link by the same read as uninstall's walk (P324): a symbolic link, or a name-surrogate reparse point, read by `os.lstat`; a cloud placeholder or a deduplicated file is not a link. A link at `views` is never written through. A link in the home is never counted as Pit Board's. An entry that is not a link is never named as one. A `config.json` that could not be read is said as such, and no other version is chosen on that pass. Tests plant each, or stand in for it on Linux and macOS. Seen red first on the code before this change.",
+   "promise": "On Windows, the page, the words on what is left in the home, and the delete of the asks tell a link by the same read as uninstall's walk (P324): a symbolic link, or a name-surrogate reparse point, read by `os.lstat`; a cloud placeholder or a deduplicated file is not a link. A link at `views` is never written through. A link in the home is never counted as Pit Board's. An entry that is not a link is never named as one. A `config.json` that could not be read is said as such, and on that pass a hook runs the version of the folder it was started from and moves to no other. The home's own copy has no such folder: it runs the version Claude Code's own list names, unless that is known bad; a version held with self-update --pin still wins. Tests plant each, or stand in for it on Linux and macOS. Seen red first on the code before this change.",
    "test": "test_G18_3_P326_the_page_is_never_written_through_a_junction_named_views",
    "systems": ["win32"],
    "proven": "",
-   "issue": 484
+   "issue": 484,
+   "promise_changed": "Its sentence on a `config.json` that could not be read changed on 2026-12-22 by the maintainer's ruling, with the build. It said that no other version is chosen on that pass. Less is promised for the home's own copy, which has no version folder of its own to stay on: with nothing chosen it would run nothing, and an unreadable config never stops a command (P107), so it runs the version Claude Code's list names, which can be another than the pass before ran."
   },
   {
    "id": "P327",
@@ -4223,11 +4224,12 @@
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.7",
    "seen": "Read in the code and the access list on 2026-12-18, not yet seen as a status line: on Windows, where Pit Board's home was made from an elevated window by 0.1.5's `pitboard add` or by a 0.1.6 head before the cure of #487 (P329), the home keeps a protected access list the same person's ordinary windows cannot open. There the ordinary status line says \"Pit Board: not read this time\", which points to a later read that never works, and setup from an ordinary window does not name the home as closed. Kind: UNCLEAR (a next step that does not work); due 0.1.7, the README names the case and its step in 0.1.6.",
-   "promise": "On Windows, setup and the status line, run where Pit Board's home cannot be opened for lack of access, say so and name the step that opens it again (from an elevated window, icacls /reset on the home, or uninstall), a step walked on Windows before it is named.",
+   "promise": "On Windows, setup and the start of a session, run where Pit Board's home cannot be opened for lack of access, say so and name the step that opens it again (from an elevated window, icacls /reset on the home, or uninstall), a step walked on Windows before it is named. The status line says the same where a part of the home is closed. Where the whole home is closed, the status line's own files are closed with it and it cannot run: Windows' own words stand in its place (\"Access is denied.\"), and the README says so.",
    "test": "test_G7_2_P330_on_windows_a_real_closed_list_is_named_and_the_step_opens_it",
    "systems": ["win32"],
    "proven": "",
-   "issue": 488
+   "issue": 488,
+   "promise_changed": "Changed on 2026-12-22 by the maintainer's ruling, with the build. Less is promised in one case: where the whole home is closed, the status line names no step, as Windows does not start it (seen 2026-12-18 and 2026-12-22 on Windows 11). More is promised in another: the start of a session names the step too."
   },
   {
    "id": "P331",
@@ -4421,6 +4423,46 @@
    "test": "test_G21_4_P344_an_open_session_runs_the_installed_version_with_the_mark_and_without_it",
    "proven": "",
    "issue": 503
+  },
+  {
+   "id": "P345",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.2.0",
+   "ship_in": "0.2.0",
+   "seen": "2026-12-22, in made homes on Linux, on the launcher that holds P344, with the mark .orphaned_at put on the old version's folder and taken off by turns. (a) update/good-versions names only 0.1.5 and Claude Code's list names 0.1.6: a session ran 0.1.6, 0.1.5, 0.1.6, 0.1.5, also one opened on 0.1.6; the way back, with only 0.1.6 in the file, did the same. (b) The version the list names is in update/bad-versions: a session opened on 0.1.5 ran nothing, 0.1.5, nothing, 0.1.5. No released version writes either file, so today only a hand can bring this about. Kind: RUNS.",
+   "promise": "Where update/good-versions names another version than Claude Code's own list, or the version the list names is in update/bad-versions, each open session runs one version and goes on running it, with the mark .orphaned_at on any folder or without it, after an update and after a way back; and where a whole version that is not known bad is there, a session never runs nothing. This is tied to the updater, not to the number: no version ships that writes either file by program while this is not built, and an earlier version that gets such code takes this row with it.",
+   "test": "",
+   "proven": "",
+   "issue": 504
+  },
+  {
+   "id": "P346",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 on Linux, Claude Code 2.1.356, a made home with 100 lanes and 233 open asks, with 0.1.5 and with 0.1.6: some new sessions showed no count until their first turn; in others it stood after 0.3 to 0.4 s. Each time it was missing (3 of 3), a tracer around the status line showed that it had ended with exit 0 and no output; another status line in its place was drawn 8 of 8 times. Claude Code starts the status line and the session-start hook together, and `pitboard status` prints nothing for a session the map does not hold yet: read in the code and tried by hand; the order of the two reads was not caught in one log. With \"refreshInterval\": 15 in the settings the count came after about 15.6 s; setup writes none. The asks are named at session start either way. Kind: MISS.",
+   "promise": "The status line of a session the map does not hold yet shows its lane's count, or a word, never an empty line. It finds the lane from the session's name by the same function the session-start hook uses, not by a second copy of it, and writes nothing. Where the name fits no lane, or more than one, it says \"Pit Board: this session is not recorded yet\", never another lane's count and never nothing. The test starts the hook and the status line together, in both orders. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 505
+  },
+  {
+   "id": "P347",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-22 on Linux through the whole uninstall in a made home, with 0.1.6 and with 0.1.5: a settings file that had mode 644 before setup, closed to 600 by the person after setup, its text still exactly what setup wrote. Uninstall put its text back byte for byte and its mode back to 644, and said only \"put back byte for byte\". A settings file can hold keys. Where the text has changed since setup, uninstall already keeps the person's mode and says so (P250). Kind: FALSE.",
+   "promise": "Uninstall never leaves a settings file more open than it found it, whatever setup's record says: for the account's file and for one folder's, with the text still as setup wrote it and with a changed one. Where the mode it had before setup was more open, that is said in P250's words and the file stays as closed as it was. Tests go through the whole uninstall on both roads. Seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 506
   }
  ],
  "declined": [

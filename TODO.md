@@ -218,6 +218,10 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-12 The 50 proven rows whose own test fails on the Windows legs of run 48961301633 carry a dated note: their Windows part is not yet checked. Each is read again when its test passes on a Windows leg.
 - [ ] 2026-12-14 Test-only, 0.1.7, no row (the skill's owner, 2026-12-14): the suite's Windows stand-in for claude (tests/conftest.py, stand_in_claude) writes claude.cmd with its paths put in as they are, in ASCII: a % in a path is expanded by cmd, and a path with an accented letter fails the write before the test runs. Mend: write it in the console's code page with each % doubled; where a path cannot be put in that code page, skip the test by name, never in silence. Held by a test that plants a folder with % in its name and a temp folder with an accented letter, so the named skip is seen to happen.
 - [ ] 2026-12-18 self-update --unpin removes the pin file wherever an update junction leads (by design, the person moved Pit Board's own folder; the maintainer's word of 2026-12-18: not a row).
+- [ ] 2026-12-22 P345 (#504, G21.4, RUNS, due 0.2.0): where good-versions or bad-versions names a version, an open session runs one version and goes on running it; no version that writes either file ships before this.
+- [ ] 2026-12-22 P346 (#505, G10.4, MISS, due 0.1.7): the status line of a session not recorded yet shows its lane's count or says so, never an empty line.
+- [ ] 2026-12-22 P347 (#506, G18.3, FALSE, due 0.1.7): uninstall never leaves a settings file more open than it found it.
+- [ ] 2026-12-22 P86 (#168, G10.3, back in 0.1.7): measure `status` with the compiled code kept, ten calls each on a Windows desktop and a low-power Windows laptop; then the compiled code in a folder of Pit Board's own.
 
 ## Done
 - [ ] 2026-12-22 P342 (#500, G6.2, MISS, due 0.1.8): one test walks a tool with no session through the home's own bin/pitboard.
