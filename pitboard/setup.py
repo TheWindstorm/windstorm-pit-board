@@ -232,6 +232,21 @@ def python_on_path(which=winline.on_path, run=subprocess.run):     # P294: never
     return "could not tell", f"python --version ended with exit {r.returncode} and no version"
 
 
+def py_runs(which=winline.on_path, run=subprocess.run):
+    """P262: the hooks' last try, asked as they ask it: py -3 answers with a Python at or above the floor. The install
+    manager's variable is 0, so a py that has no runtime installs none. Anything else is no."""
+    p = which("py")
+    if not p:
+        return False
+    try:
+        r = run([p, "-3", "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                timeout=PROBE_SECONDS, env=dict(os.environ, PYTHON_MANAGER_AUTOMATIC_INSTALL="0"))
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    m = _PY_SAYS.fullmatch((r.stdout or b"").decode("utf-8", "replace").strip())
+    return r.returncode == 0 and bool(m) and (int(m.group(1)), int(m.group(2))) >= PY_FLOOR
+
+
 def short_path(path):
     """W-SEGMENT (a): Windows' short form of a path (GetShortPathNameW), or None when it gives none."""
     try:
@@ -275,8 +290,8 @@ HOOKS_ITEM = "Pit Board's hooks"
 
 
 def hooks_text(detail):
-    """P210: the hooks and bin/pitboard try python3, then python, on the PATH, and never py; where setup found the PATH's
-    python is not one that runs Pit Board, every hook will fail to start, and setup says so with the one next step."""
+    """P210, P262: the hooks and bin/pitboard try python3, then python, then py -3; where setup found that neither the
+    PATH's python nor py -3 runs Pit Board, no hook can start it, and setup says so with the one next step."""
     return (f"cannot start Pit Board until a Python 3.9 or newer answers as python on your PATH:\n{detail}.\n"
             "Next step: install Python from python.org (in its full installer, tick\n"
             "\"Add python.exe to PATH\", which is off by default), then start Claude Code again.")
@@ -1136,7 +1151,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True):
         items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
                      if sw else Item("status line speaker", speaker_path(home), SPEAKER_LATER, name_only=True)
                      if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
-    if seen and seen[0] == "no":                             # P210: the hooks try python3, then python, never py
+    if seen and seen[0] == "no" and ("below" in seen[1] or not py_runs()):     # P210, P262: what the hooks try
         items.append(Item(HOOKS_ITEM, os.path.join(root, "hooks", "hooks.json"), hooks_text(seen[1]), name_only=True))
     older = sys.platform == "win32" and (leave.win_cmd(current) is None) != (leave.win_cmd(word) is None)
 

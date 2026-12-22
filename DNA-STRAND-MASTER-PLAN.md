@@ -460,8 +460,10 @@ All hooks are declared in `hooks/hooks.json`. Each runs `pitboard hook <event>` 
 **G7.0 Hook command form.** Every command in `hooks/hooks.json` is exactly this shape (with its own event name), so that a session whose plugin folder has been removed after an update does nothing instead of failing, and so that hooks run the newest installed code (G21.4):
 
 ```
-R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python; exec "$P" -I "$R/pitboard/launch.py" hook session-start
+set x "\" <# "; export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; for P in python3 python py; do set --; [ "$P" != py ] || set -- -3; "$P" "$@" -I -c pass </dev/null >/dev/null 2>&1 && exec "$P" "$@" -I "$R/pitboard/launch.py" hook stop; done; exit 0 #>; $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; $R=$env:CLAUDE_PLUGIN_ROOT; if (-not $R -or -not (Test-Path -LiteralPath "$R/pitboard/launch.py")) { exit 0 }; [Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; if ($ok) { & $c[0] $c[1..9] -I "$R/pitboard/launch.py" hook stop; exit $LASTEXITCODE } }; exit 0
 ```
+
+One line serves both shells (P238). `sh` (Linux, macOS, and Git Bash on Windows) runs what stands between `<# "` and `#>` and takes the rest as a comment; Windows PowerShell 5.1, which Claude Code uses where there is no Git Bash, takes that part as its own block comment and runs the rest. Each part tries `python3`, `python`, then `py -3` (P262), with `PYTHON_MANAGER_AUTOMATIC_INSTALL` at 0 first, so that nothing is installed (P260). Where none runs, `session-start` prints one `systemMessage` with the one next step (not after a compaction, which is no start), every other hook says nothing, all end 0, and nothing is written (P264). `tests/hookline.py` holds the shape; the tests run each line in both shells and read what it did, because PowerShell can parse a line with no error and still lose its first statement.
 
 The `hook` names, the Claude Code events and matchers they serve, and the fixture folder names (`tests/fixtures/hooks/<name>/`) are exactly:
 
