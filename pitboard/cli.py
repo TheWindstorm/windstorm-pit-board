@@ -1370,13 +1370,15 @@ def _note_session_name(sid, name, row):
     return None
 
 
-def _unread(out, why):
+def _unread(out, why, path=None):
     """P66: the status line's answer for a read that could not be made: said, with the one command that says more
     (`version` names what and where), never nothing and never kept for the wrapper. `status --json` says ok false,
     and null for the asks and their ids, never an empty list. The exit stays 0: the wrapper shows what was printed."""
     head = f"Pit Board could not read its asks ({why})"
-    from . import leave
-    if os.name == "nt":                                       # P200: the status line's step by ruling B
+    from . import leave, winline
+    if winline.on_windows() and winline.shut(store.home(), path):       # P330: the step that opens it, not `version`
+        out.message = winline.closed_words(store.home())
+    elif os.name == "nt":                                     # P200: the status line's step by ruling B
         out.message = leave.launcher_step(head, "version", store.home())
     else:
         out.message = head + leave._copy_cmd(launch._home(), "version")
@@ -1459,9 +1461,9 @@ def cmd_status(args, stdin=None):
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
     except store.Unread as e:                             # P66: an error is never shown as nothing
-        _unread(out, f"{e.what}: {e.why}")
+        _unread(out, f"{e.what}: {e.why}", e.path)
     except Exception as e:  # noqa: BLE001
-        _unread(out, type(e).__name__)
+        _unread(out, type(e).__name__, getattr(e, "filename", None))
     finally:
         try:
             store.clear_leftovers()                       # P62: what a run cut at a write left, once it is old
@@ -1474,7 +1476,7 @@ def _home_unread(h, theirs, unread, named, setup_mod):
     """P283: setup's stop where the read of its home could not read a folder there. That folder is never said to be
     not Pit Board's and nothing is to be moved out of it; the one next step fits the cause, and a path this system
     cannot hold gets W-SEGMENT's words, which name the character."""
-    from . import leave
+    from . import leave, winline
     first, e = unread[0]
     where = h if first == "." else os.path.join(h, *first.split("/"))
     odd = setup_mod.windows_odd(h) if sys.platform == "win32" else None
@@ -1486,6 +1488,13 @@ def _home_unread(h, theirs, unread, named, setup_mod):
                 else "Rename that file, so that setup can make its folder there")
     elif isinstance(e, PermissionError):
         cause, step = setup_mod.why(e), "Make that folder readable by this user"
+        if winline.on_windows():                              # P330: the step by its command, alone on its line
+            raise Fail(6, f"pitboard: setup: stopped: Pit Board's home is {winline.CLOSED}.\n"
+                          f"  could not read: {leave.unread_text(h, unread)}\n"
+                          f"  home: {leave._short(h)}\nNothing changed.",
+                       tell=[f"Pit Board's setup changed nothing: its home, {leave.path_in(h)}, is {winline.CLOSED}. In a "
+                             'Command Prompt opened with "Run as administrator", run the command below, '
+                             f"{setup_mod.NEXT}\n{leave.kept(winline.open_step(h))}"])
     else:
         cause, step = setup_mod.why(e), "Put that right"
     if theirs:

@@ -425,6 +425,9 @@ def _with_outside(event, key, sid, cfg, lines):
 def _map_unread(event, e, more):
     """P103: the lane map is there and could not be read. Logged, and said to the model; nothing is written to it."""
     log(event, None, f"map-unread {type(e).__name__}")
+    from . import winline
+    if winline.on_windows() and winline.shut(store.home()):   # P330: the status line's own files may be closed with it
+        more = f"{more} {winline.closed_words(store.home())}"
     return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
                     [f"Pit Board: {e}. The file is left as it is: it holds which session is which lane, and a new "
                      f"one written over it would lose that. {more}"])

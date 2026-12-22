@@ -4224,7 +4224,7 @@
    "ship_in": "0.1.7",
    "seen": "Read in the code and the access list on 2026-12-18, not yet seen as a status line: on Windows, where Pit Board's home was made from an elevated window by 0.1.5's `pitboard add` or by a 0.1.6 head before the cure of #487 (P329), the home keeps a protected access list the same person's ordinary windows cannot open. There the ordinary status line says \"Pit Board: not read this time\", which points to a later read that never works, and setup from an ordinary window does not name the home as closed. Kind: UNCLEAR (a next step that does not work); due 0.1.7, the README names the case and its step in 0.1.6.",
    "promise": "On Windows, setup and the status line, run where Pit Board's home cannot be opened for lack of access, say so and name the step that opens it again (from an elevated window, icacls /reset on the home, or uninstall), a step walked on Windows before it is named.",
-   "test": "",
+   "test": "test_G7_2_P330_on_windows_a_real_closed_list_is_named_and_the_step_opens_it",
    "systems": ["win32"],
    "proven": "",
    "issue": 488
