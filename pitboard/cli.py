@@ -2273,7 +2273,7 @@ def _copy_line(home, pin):
         return None
     listed, bad_why = _read3(os.path.join(home, "update", "bad-versions"))
     bad = set(listed or [])
-    good = [v for _, v in launch._installed(launch._claude_dir()) if launch._vkey(v) and v not in bad]
+    good = [v for _, v in launch._registry(launch._claude_dir()) or [] if launch._vkey(v) and v not in bad]
     newest = max(good, key=launch._vkey) if good else None
     if newest is None or launch._vkey(newest) < (0, 1, 2):      # no release before 0.1.2 refreshes a copy
         return None

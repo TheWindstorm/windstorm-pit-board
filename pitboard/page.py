@@ -59,7 +59,7 @@ def ours():
     """True when the page there is one Pit Board wrote: its folder is a folder, not a link, and the file is a plain
     file that begins with the page's own first line."""
     p = path()
-    return not os.path.islink(os.path.dirname(p)) and leave.page_file(p)
+    return not leave._linked(os.path.dirname(p)) and leave.page_file(p)       # P326: a junction too
 
 
 class _Turn:
@@ -174,7 +174,7 @@ def strangers():
     it says whose it is). Never removed here; the doors name it. A file with a write's name younger than a minute
     may be a writer's at work, and is not named yet."""
     folder = os.path.dirname(path())
-    if os.path.islink(folder) or not os.path.isdir(folder):
+    if leave._linked(folder) or not os.path.isdir(folder):                       # P326
         return []
     try:
         names = sorted(os.listdir(folder))
@@ -395,7 +395,7 @@ def rebuild(wait=LOCK_WAIT, seen=None):
     the read of the page that was written last."""
     p = path()
     folder = os.path.dirname(p)
-    if os.path.lexists(folder) and (os.path.islink(folder) or not os.path.isdir(folder)):
+    if os.path.lexists(folder) and (leave._linked(folder) or not os.path.isdir(folder)):     # P326
         raise NotOurs(f"{leave.VIEWS} in Pit Board's home is {leave.entry_word(folder)}, not a folder Pit Board made",
                       folder)
     store.own_dir(folder)

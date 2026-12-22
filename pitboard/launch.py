@@ -95,11 +95,6 @@ UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not
 REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed folder is gone"    # GONE: P231 (P64)
 
 
-
-def _lines(path):
-    return _read(path) or []
-
-
 def _read(path):
     """Three answers (P19): the lines (yes), [] when the file is missing (no), None when it could not be read."""
     try:
@@ -120,11 +115,10 @@ def _self_update(home):
     env = os.environ.get("PITBOARD_SELF_UPDATE")
     if env in ("0", "1"):
         return env == "1"
+    lines = _read(os.path.join(home, "config.json"))   # P326: could not be read: None, and noted in UNREAD
     try:
-        with open(os.path.join(home, "config.json"), encoding="utf-8") as f:
-            v = json.load(f).get("self_update", True)
-        return v is not False
-    except (OSError, ValueError, AttributeError):
+        return None if lines is None else json.loads("\n".join(lines or ["{}"])).get("self_update", True) is not False
+    except (ValueError, AttributeError):               # read, and not as setup writes it: P107 says so
         return True
 
 
@@ -150,10 +144,6 @@ def _runnable(root, unseen=None):
 def _vkey(v):
     m = VERSION.match(v or "")                 # P341: X.Y.Z-dev sorts after every release before X.Y.Z, and before X.Y.Z
     return None if not m else (int(m[1]), int(m[2]), int(m[3]) - 1, 1) if m[4] else tuple(map(int, m.groups()[:3]))
-
-
-def _installed(claude_dir):
-    return _registry(claude_dir) or []
 
 
 def _registry(claude_dir, full=False):
@@ -235,7 +225,7 @@ def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
 def _choose(home, claude_dir, own_root, skip_pin, unseen):
     """G21.4: (folder, step) for the version to run, or (None, 7).
 
-    A version in update/bad-versions is never picked (G21.10), except by step 2:
+    A version in update/bad-versions is never picked (G21.10), except by step 2 as the operator set it:
     with self_update off the operator's own install runs whatever its version (G21.12).
     skip_pin (for `self-update`, plan 1.18): start at step 2, so a pin to a version without
     self-update can still be released."""
@@ -257,10 +247,14 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
 
     if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin), unseen):      # 1
         return cached[pin], 1
-    if not _self_update(home):                                                      # 2
-        for path, _ in installed:
-            if _runnable(path, unseen):
-                return path, 2
+    moves = _self_update(home)      # P326: None, config.json could not be read: the own folder, else the one the list
+    if moves is None and _runnable(own_root) and not _orphaned(own_root):   # names (P107: no ask is lost); no other
+        return own_root, 5
+    for path, v in installed if not moves else []:                                  # 2
+        if _runnable(path, unseen) and (moves is False or v not in bad):
+            return path, 2
+    if moves is None:
+        return None, 7
     for path, v in installed:                                                       # 3
         if v in good and v not in bad and _runnable(path, unseen):
             return path, 3
@@ -408,11 +402,17 @@ LOCK = re.compile(r"[a-z0-9][a-z0-9-]*\.lock")      # lanes/ of these alone, or 
 PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
 
 
+def _link(path):
+    """P326: as leave.py's link_entry: a symbolic link, or on Windows a name surrogate (a junction); OSError: not read."""
+    st = os.lstat(path)
+    return st.st_mode & 0o170000 == 0o120000 or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)
+
+
 def _all_own(path, rel):
     """P247: every entry of this folder of the home is one Pit Board writes, read one by one (OSError: not read)."""
     for n in sorted(os.listdir(path)):
         q, r = os.path.join(path, n), rel + "/" + n
-        if rel not in OWN_IN or not OWN_IN[rel].fullmatch(n) or os.path.islink(q):
+        if rel not in OWN_IN or not OWN_IN[rel].fullmatch(n) or _link(q):
             return False
         if os.path.isdir(q):
             if r not in OWN_IN or not _all_own(q, r):
@@ -429,10 +429,10 @@ def _not_own(home):
     out = []
     for n in sorted(os.listdir(home)):
         p, q = os.path.join(home, n), (lambda e: os.path.join(home, n, e))
-        if n in ("lanes", "logs") and os.path.isdir(p) and not os.path.islink(p) and all(n == "lanes" and LOCK.fullmatch(
-                e) and os.path.isfile(q(e)) and not os.path.islink(q(e)) for e in os.listdir(p)):   # as leave.py: P43, P46, P110
+        if n in ("lanes", "logs") and os.path.isdir(p) and not _link(p) and all(n == "lanes" and LOCK.fullmatch(
+                e) and os.path.isfile(q(e)) and not _link(q(e)) for e in os.listdir(p)):   # as leave.py: P43, P46, P110
             continue
-        if not OWN_TOP.fullmatch(n) or os.path.islink(p) or (os.path.isdir(p) and not _all_own(p, n)):
+        if not OWN_TOP.fullmatch(n) or _link(p) or (os.path.isdir(p) and not _all_own(p, n)):
             out.append(n)
     return out
 
@@ -446,7 +446,7 @@ def _noted(home):
     with open(p, encoding="utf-8") as f:
         rec = json.load(f)
     out = [e["path"] for e in rec.get("files") or []] + list(rec.get("folders") or [])
-    if os.path.islink(p) or not all(isinstance(x, str) for x in out):
+    if _link(p) or not all(isinstance(x, str) for x in out):
         raise ValueError("not as setup writes it")
     return out
 

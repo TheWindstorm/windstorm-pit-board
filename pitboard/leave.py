@@ -74,6 +74,8 @@ def page_file(path):
     Board's: a plain file, never a link and never a folder, that begins with the first line Pit Board gives every
     page it writes. Read, never assumed; a file that cannot be read is not shown to be Pit Board's. Nothing behind a
     link is opened."""
+    if _linked(path):                                         # P326: Windows has no O_NOFOLLOW
+        return False
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
@@ -91,10 +93,10 @@ def entry_word(path):
     """What lies at `path` itself, in a word or two for a person; nothing behind a link is asked."""
     try:
         st = os.lstat(path)
+        if link_entry(path):                                  # P326: a junction too, whose mode says a folder
+            return "a link"
     except OSError:
         return "an entry that cannot be read"
-    if stat.S_ISLNK(st.st_mode):
-        return "a link"
     if stat.S_ISDIR(st.st_mode):
         return "a folder"
     if stat.S_ISREG(st.st_mode):
@@ -2601,16 +2603,6 @@ LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Bo
              "taken off by hand once you have looked at where it leads")
 
 
-def not_followed(path):
-    """P293: a link, or on Windows any reparse point (a junction, a mount point), which Pit Board never goes into
-    nor deletes through. Read by lstat, so a junction Windows will not let a program go through is one too."""
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)   # REPARSE_POINT
-
-
 def delete_kept(home, expected, census):
     """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since."""
     mine = f"your asks and the log of what Pit Board did, in {_short(home)}"
@@ -2640,7 +2632,8 @@ def delete_kept(home, expected, census):
     for n in there:
         p = os.path.join(home, n)
         try:
-            if not_followed(p):                               # never gone into, never deleted: said below
+            if link_entry(p):                                 # P293, P326: never gone into, never deleted; one whose
+                stayed[n] = LINK_KEPT                         # kind could not be read is said as that, below
                 continue
             if os.path.isdir(p):
                 shutil.rmtree(p)
@@ -2659,7 +2652,7 @@ def delete_kept(home, expected, census):
     for n in PERSON:
         p = os.path.join(home, n)
         if os.path.lexists(p) and n not in stayed:
-            stayed[n] = LINK_KEPT if not_followed(p) else "it is still there"
+            stayed[n] = "it is still there"
     if went:
         census.gone(", ".join(_short(os.path.join(home, n)) for n in went), "you typed the count")
     for n, why in stayed.items():
