@@ -201,6 +201,21 @@ def release_tags_at_head(root):
     return [t for t in p.stdout.split() if TAG.fullmatch(t)]
 
 
+def tags_unread(root):
+    """P320: why the tags on the checked-out commit could not be read, or None where they were read. No .git at all (a
+    copied tree) is not a git checkout: there is nothing to read, and None too."""
+    if not os.path.exists(os.path.join(root, ".git")):
+        return None
+    git, said = shutil.which("git"), "the tags on this commit could not be read: "
+    if not git:
+        return said + "no git on the PATH"
+    try:
+        p = subprocess.run([git, "-C", root, "tag", "--points-at", "HEAD"], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return said + type(e).__name__
+    return None if p.returncode == 0 else said + f"git answered with exit code {p.returncode}"
+
+
 LIKE_A_HEADING = re.compile(r"^##\s*[vV]?[0-9].*$", re.M)
 LIKE_A_TAG = re.compile(r"[vV]?[0-9]")
 

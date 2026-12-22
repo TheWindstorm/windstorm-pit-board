@@ -24,7 +24,7 @@ from conftest import OWED_SAID, SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
 from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_outcomes,  # noqa: F401
                        owed_block, replaced_by, systems_problems)
-from test_g21_versions import RELEASE_WORD, release_tags_at_head
+from test_g21_versions import RELEASE_WORD, release_tags_at_head, tags_unread
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
@@ -528,7 +528,10 @@ def owed(w):
 def release_gate(w, root):
     """P320: the gate that holds a tag. Where a release tag stands at the checkout (or the release step says its tag),
     all the gate asked of every run before P320: each fault, each row due that is not built or was not run here (P240),
-    and each proof owed from an earlier version. Elsewhere nothing: a branch's job is not red for what is owed."""
+    and each proof owed from an earlier version. Elsewhere nothing: a branch's job is not red for what is owed. In a
+    git checkout whose tags could not be read it is red and says that: such a run is not known to be a branch's."""
+    if os.environ.get(RELEASE_WORD) is None and tags_unread(root):
+        return [tags_unread(root)]
     if os.environ.get(RELEASE_WORD) is None and not release_tags_at_head(root):
         return []
     return unbuilt_problems(w) + unproven_problems(w)
