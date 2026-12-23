@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-from . import __version__, launch, leave, stablecopy, store, winacl, winline
+from . import __version__, launch, leave, oldwrapper, stablecopy, store, winacl, winline
 
 MARK = "# pitboard-original-command: "
 _WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
@@ -635,9 +635,9 @@ def windows_wrapper_text(original, home, known=True):
 
 
 def wrapper_text(original, home, known=True):
-    if sys.platform == "win32":
-        return windows_wrapper_text(original, home, known)
-    return sh_wrapper_text(original, home, known)
+    """The wrapper as setup writes it here, its last line the sum of the lines above it (P362)."""
+    write = windows_wrapper_text if sys.platform == "win32" else sh_wrapper_text
+    return oldwrapper.signed(write(original, home, known))
 
 
 def sh_wrapper_text(original, home, known=True):

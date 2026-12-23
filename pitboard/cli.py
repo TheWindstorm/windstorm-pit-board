@@ -1189,11 +1189,18 @@ def _list_every_lane(args):
     if unread:
         tail.append(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: {', '.join(unread)}")
     lines = [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
-    out = Out("\n".join(([text] if text else []) + [render.cut(t, width) for t in tail] + lines),
-              [a["ask"] for a in asks], asks, dict({"lanes": n, "unread": unread}, **_damaged(damaged)))
+    said = "\n".join(([text] if text else []) + [render.cut(t, width) for t in tail] + lines)
+    out = Out(said + _old_wrapper(said), [a["ask"] for a in asks], asks, dict({"lanes": n, "unread": unread}, **_damaged(damaged)))
     out.raw = True
     out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
+
+
+def _old_wrapper(above):
+    """P362: the lines a list ends with while the status line runs another version's wrapper; "" when it does not."""
+    from . import oldwrapper
+    said = contract.shown("\n".join(oldwrapper.on_the_board(store.home(), render.width_of())))
+    return ("\n" if above and not above.endswith("\n") else "") + said if said else ""
 
 
 def _mark_seen(key):
@@ -1227,6 +1234,7 @@ def cmd_list(args):
                  _wrapped(marked, render.width_of()) if marked else None):
         if said:                                  # P126, P127: each in a line of its own, after the asks
             text += ("\n" if text and not text.endswith("\n") else "") + said
+    text += _old_wrapper(text)
     out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw = True  # render cut it to the terminal width already
     return out
@@ -1275,8 +1283,8 @@ def cmd_board(args):
         text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
-    from . import newer                   # P276: a newer release, above everything
-    above = contract.shown("\n".join(newer.on_the_board(ctx.cfg, width)))
+    from . import newer, oldwrapper       # P276: a newer release, above everything; P362: setup is still to be run
+    above = contract.shown("\n".join(newer.on_the_board(ctx.cfg, width) + oldwrapper.on_the_board(store.home(), width)))
     text = above + "\n" + text if above else text
     note = timefmt.zone_note(ctx.cfg["display_tz"])
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
@@ -2121,7 +2129,7 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    from . import newer
+    from . import newer, oldwrapper
     try:                                                     # P276: nor does the catalog's line fail it
         said = newer.version_lines(store.config())
     except Exception:  # noqa: BLE001 - the settings' own line below says what is wrong with them
@@ -2132,7 +2140,8 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         data["updates"], more = "could not be read", []
     said = (said + more + _self_update_lines() + _config_lines(store.home())
-            + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home()))
+            + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
+            + oldwrapper.version_lines(store.home()))                                    # P362
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))

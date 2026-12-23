@@ -532,8 +532,9 @@ def _board(key, name, every, cfg, sid=None):
     plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
     note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
-    from . import newer
-    above = "".join(ln + "\n" for ln in newer.on_the_board(cfg, render.DEFAULT_WIDTH))                   # P276
+    from . import newer, oldwrapper
+    above = "".join(ln + "\n" for ln in newer.on_the_board(cfg, render.DEFAULT_WIDTH)                    # P276
+                    + oldwrapper.on_the_board(store.home(), render.DEFAULT_WIDTH))                       # P362
     if every:
         return above + render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)

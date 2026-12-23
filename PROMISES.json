@@ -4620,6 +4620,19 @@
    "test": "test_G10_4_P360_a_damaged_launcher_shows_the_mark_and_never_silence",
    "proven": "",
    "issue": "519"
+  },
+  {
+   "id": "P362",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": ["win32", "darwin", "linux"],
+   "seen": "Seen 2026-12-22 in a made home on Linux, and read in code for all three systems: an update brings Pit Board's new code and, at the next session start, the launcher's copy, but the status line wrapper in Pit Board's home is written by setup alone. With 0.1.6's wrapper beside this version's code, the board, both lists and `pitboard version` said nothing of it; the changelog alone did. So P360's cure for a silent status line reaches a person on Windows only once setup has been run again, and nothing tells them to. Kind: FALSE.",
+   "promise": "Where the status line wrapper in Pit Board's home is not the one this version's setup writes, and the account's settings run it, Pit Board says so with the one command to type (the home's own copy, `setup --minimal --apply`): the board (typed, or asked for by `pb`), the list of a lane and the list of every lane, each time while it holds, and `pitboard version`. The words stand beside the asks, never in their place, and go once setup has been run. A wrapper the person changed by hand is said as that, never as an older one: once on a board or list for each text of it, and each time in `pitboard version`. It is told by the sum setup writes as the wrapper's last line, from 0.1.7 on, and by the released versions' own texts before that. Where only folders set up with --folder run the wrapper, `pitboard version` alone says it, and that setup for one folder does not write it anew. A wrapper that could not be read is said as that by `pitboard version`. Nothing is written without the person's yes, their own status line stays, and nothing is added to what the status line runs but a comment. Tests, seen red first: each released wrapper with this version's code, on Linux and macOS and on Windows; a change by hand; a setting that does not run the wrapper; setup run, and the words gone.",
+   "test": "test_G10_4_P362_after_an_update_the_board_the_list_and_version_say_that_setup_is_still_to_run",
+   "proven": "",
+   "issue": "520"
   }
  ],
  "declined": [
