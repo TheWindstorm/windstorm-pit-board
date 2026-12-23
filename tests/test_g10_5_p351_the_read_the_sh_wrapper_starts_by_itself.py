@@ -127,13 +127,14 @@ def test_G10_5_P351_a_read_ended_by_a_signal_or_not_there_never_ends_0(lines):
 def test_G10_5_P351_nothing_is_left_after_a_read_is_ended(lines, turn, limit):
     """Neither the read, nor a program it started, nor the process that watched it; and the wrapper waited for none."""
     read = 'sleep 300 & echo $! $$ $PPID >"$T/pids.tmp"; mv "$T/pids.tmp" "$T/pids"; wait'
-    got, took = lines.go(read, cap=1, limit=limit, turn=turn)
-    assert got == (124, b"") and took < 15, (got, took)
-    end = time.monotonic() + 10
-    while not (lines.tmp / "pids").exists() and time.monotonic() < end:
-        time.sleep(0.05)
-    if not (lines.tmp / "pids").exists():                    # so busy that the read was ended before its first line
-        pytest.skip("the read had not started its program when it was ended")
+    for _ in range(5):              # on a busy machine a read can be ended before its first line: then once more
+        got, took = lines.go(read, cap=1, limit=limit, turn=turn)
+        assert got == (124, b"") and took < 15, (got, took)
+        end = time.monotonic() + 10
+        while not (lines.tmp / "pids").exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        if (lines.tmp / "pids").exists():
+            break
     pids = [int(x) for x in (lines.tmp / "pids").read_text().split()]
     assert len(pids) == 3 and gone(pids), f"still there: {[p for p in pids if not gone([p], 0.2)]} of {pids}"
 
