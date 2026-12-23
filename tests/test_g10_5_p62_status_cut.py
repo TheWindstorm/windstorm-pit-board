@@ -3,7 +3,7 @@
 Seen 2026-11-24 in a real Claude Code: a status line run still going when the next update comes is cancelled by
 SIGTERM. Every file `pitboard status` writes is written under `<name>.<pid>.tmp` and renamed, so a run cut between
 the write and the rename leaves that temporary file; nothing read it, and nothing cleared it but uninstall. Here a
-real run is ended by SIGTERM at each of its four writes: the next run reads a whole file or none and shows the right
+real run is ended by SIGTERM at each of its five writes: the next run reads a whole file or none and shows the right
 segment, and once a leftover is older than a minute a later run takes it away.
 """
 import io
@@ -81,9 +81,10 @@ def whole_or_none(path):
 def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and_its_leftover_goes(pb):
     state = pb / "state"
     files = {"lanes.json": pb / "lanes.json", "statusline-seen.json": state / "statusline-seen.json",
-             f"{KEY}.json": state / f"{KEY}.json", f"{SID}.seg": state / f"{SID}.seg"}
+             f"{KEY}.json": state / f"{KEY}.json", f"{SID}.seg": state / f"{SID}.seg",
+             f"{SID}-last.seg": state / f"{SID}-last.seg"}                       # P351: the last count, with its time
     leftovers, faults = [], []
-    for target in files:                                   # the four writes of a status run, in its own order
+    for target in files:                                   # the five writes of a status run, in its own order
         if target in (f"{KEY}.json", "statusline-seen.json"):
             os.unlink(files[target])                       # written when it is not there (the minute's note; the cache)
         name = {"lanes.json": "Renamed", "statusline-seen.json": "Renamed Twice"}.get(
@@ -103,7 +104,7 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
             faults.append(f"the run after the cut at {target} removed a leftover younger than a minute")
     assert not faults, "\n".join(faults)
     written = [whole_or_none(f) is not None for f in files.values()]      # the later runs wrote them whole; the
-    assert written == [True, False, True, True], written                  # minute's note has no rename left to note
+    assert written == [True, False, True, True, True], written                  # minute's note has no rename left to note
     assert L.read_map()[SID]["lane_name"] == "Renamed Twice"
 
     old = time.time() - 120

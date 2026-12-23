@@ -16,7 +16,7 @@ import re
 import stat
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import __version__, contract, flags, lane, launch, render, stablecopy, store, timefmt
 
@@ -1338,14 +1338,8 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain, more=()):
     own file time is the moment the launcher started, before it read anything: a file changed after that is newer, and
     the wrapper runs Pit Board again, so a count read before a change is never shown after it. It holds the count and
     the age the segment shows, never an ask's words."""
-    envb = getattr(os, "environb", None)                # the name's bytes as the shell had them, whatever the locale
-    if envb is None:                                    # Windows has no environb: its environment is text, and the
-        envb = {k.encode("utf-8", "surrogatepass"): v.encode("utf-8", "surrogatepass")    # Windows wrapper hands the
-                for k, v in os.environ.items() if k == "PITBOARD_WRAPPER_NAME"}             # name over as the text it cut
-    if os.environ.get("PITBOARD_WRAPPER_SID") != sid or b"PITBOARD_WRAPPER_NAME" not in envb:
-        return
-    name = envb[b"PITBOARD_WRAPPER_NAME"]
-    if until is None or not _SEG_SID.fullmatch(sid or "") or not _same_name(name, inp):
+    name = _wrappers_name(sid, inp)
+    if until is None or name is None:
         return
     h = store.home()
     deps = [lane.map_path(), os.path.join(h, "config.json"), store.log_path(key),
@@ -1355,10 +1349,28 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain, more=()):
     lines = [f"{SEG_MARK} {__version__} {until} {t0_ns // 10**9} {1 if plain else 0} {len(deps)}".encode(), name,
              segment.encode("utf-8")]
     lines += [(b"+ " if os.path.exists(d) else b"- ") + os.fsencode(d) for d in deps]
+    if _write_kept(segment_path(sid), lines, t0_ns):
+        _prune_segments(os.path.dirname(segment_path(sid)), t0_ns)
+
+
+def _wrappers_name(sid, inp):
+    """P54: the session's name as the wrapper cut it, its bytes; None when no wrapper handed over this session's id and
+    a name that is the input's own."""
+    envb = getattr(os, "environb", None)                # the name's bytes as the shell had them, whatever the locale
+    if envb is None:                                    # Windows has no environb: its environment is text, and the
+        envb = {k.encode("utf-8", "surrogatepass"): v.encode("utf-8", "surrogatepass")    # Windows wrapper hands the
+                for k, v in os.environ.items() if k == "PITBOARD_WRAPPER_NAME"}             # name over as the text it cut
+    name = envb.get(b"PITBOARD_WRAPPER_NAME")
+    if name is None or os.environ.get("PITBOARD_WRAPPER_SID") != sid or not _SEG_SID.fullmatch(sid or ""):
+        return None
+    return name if _same_name(name, inp) else None
+
+
+def _write_kept(path, lines, t0_ns):
+    """One of the wrapper's files, whole or not at all, with the moment the launcher started as its file time."""
     if any(b"\n" in x or b"\r" in x for x in lines):
-        return
+        return False
     from . import leave
-    path = segment_path(sid)
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
         os.unlink(tmp)
@@ -1367,7 +1379,29 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain, more=()):
     leave.write_new(tmp, b"\n".join(lines) + b"\n", 0o600)
     os.utime(tmp, ns=(t0_ns, t0_ns))                  # set before the rename: never seen newer than the read
     os.replace(tmp, path)
-    _prune_segments(os.path.dirname(path), t0_ns)
+    return True
+
+
+def _keep_last(t0_ns, inp, sid, out, zone_name):
+    """P351: the answer of this read, in words that hold its time, for a redraw whose own read is not done within the
+    wrapper's cap (winline.last_read shows it, and says how the file is read). Two forms, for the day of the read and
+    for any other day, since `4:12 PM` alone would make yesterday's count look like today's. The time is the moment
+    the launcher started, before anything was read. An answer that is no count (a read that could not be made) is kept
+    too, its time before it: the last count must not hide it. The file's name and first line are a kept segment's, so
+    whatever takes those away, in every version, takes this one; the 0 says it is never true without its time."""
+    name = _wrappers_name(sid, inp)
+    if name is None:
+        return
+    tz = timefmt.zone(zone_name)
+    read = contract.ts_of(datetime.fromtimestamp(t0_ns / 10**9, timezone.utc))
+    day = contract.parse_ts(read).astimezone(tz).date()
+    first, after = (int(timefmt._local(tz, d.year, d.month, d.day, 0, 0).timestamp())
+                    for d in (day, day + timedelta(days=1)))
+    lines = [f"{SEG_MARK} {__version__} 0 {t0_ns // 10**9} {int('NO_COLOR' in os.environ)} 0 {first} {after - 1}", None]
+    for when in (timefmt.show(read, tz, contract.parse_ts(read)), timefmt.whole(read, tz)):
+        lines.append(f"{out.message or 'no open ask'}, read {when}" if getattr(out, "ok", True)
+                     else f"At {when}: {out.message}")
+    _write_kept(segment_path(sid + "-last"), [name if x is None else x.encode("utf-8") for x in lines], t0_ns)
 
 
 def _same_name(cut, inp):
@@ -1388,26 +1422,27 @@ def _same_name(cut, inp):
 
 
 def drop_segment(sid):
-    """P31: a session's kept segment goes when the session ends. Only a file of the name and first line Pit Board
-    gives it (as _prune_segments); a link, or a file that cannot be read, stays. Never raises, makes no folder."""
+    """P31: a session's kept segment, and its last count (P351), go when the session ends. Only a file of the name and
+    first line Pit Board gives it (as _prune_segments); a link, or a file that cannot be read, stays. Never raises,
+    makes no folder."""
     if not _SEG_SID.fullmatch(sid or ""):
         return
-    p = segment_path(sid)
-    try:
-        if os.path.islink(p):
-            return
-        with open(p, encoding="utf-8", errors="replace") as f:
-            first = f.readline()
-        if first.startswith(SEG_MARK + " "):
-            os.unlink(p)
-    except OSError:
-        pass
+    for p in (segment_path(sid), segment_path(sid + "-last")):
+        try:
+            if os.path.islink(p):
+                continue
+            with open(p, encoding="utf-8", errors="replace") as f:
+                first = f.readline()
+            if first.startswith(SEG_MARK + " "):
+                os.unlink(p)
+        except OSError:
+            pass
 
 
 def _prune_segments(folder, now_ns):
     """P54: a session's segment file goes when another version wrote it, or when it is older than SEG_KEEP_DAYS (its
-    session is long over; if it is not, the next redraw writes it again). So the folder holds about one small file per
-    session of the last week. Only files of the name and first line Pit Board gives them (rule 23); one that cannot be
+    session is long over; if it is not, the next redraw writes it again). So the folder holds about two small files per
+    session of the last week (P351). Only files of the name and first line Pit Board gives them; one that cannot be
     read stays."""
     cut = now_ns - SEG_KEEP_DAYS * 86400 * 10**9
     for n in os.listdir(folder):
@@ -1491,8 +1526,8 @@ def cmd_status(args, stdin=None):
     open (P66): a read that could not be made is said in the segment's place."""
     out = Out("")
     out.raw, out.nonl = True, True
+    t0, inp, sid, new, cfg = _launch_ns(), {}, None, False, {}
     try:
-        t0 = _launch_ns()
         inp = _status_input(sys.stdin if stdin is None else stdin)
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
         key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
@@ -1581,6 +1616,11 @@ def cmd_status(args, stdin=None):
     except Exception as e:  # noqa: BLE001
         _unread(out, type(e).__name__, getattr(e, "filename", None))
     finally:
+        try:                                              # P351: the answer, for a redraw that cannot wait for its own
+            if t0 is not None and not new and not (args.lane or args.plain or args.json):
+                _keep_last(t0, inp, sid, out, cfg.get("display_tz"))
+        except Exception:  # noqa: BLE001 - the segment still prints
+            pass
         try:
             store.clear_leftovers()                       # P62: what a run cut at a write left, once it is old
         except Exception:  # noqa: BLE001

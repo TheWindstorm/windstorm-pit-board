@@ -15,6 +15,8 @@ What it does, in order, as the sh wrapper:
 3. shows the segment Pit Board kept for this session when it is still true (P54), else runs Pit Board's `status`
    under a cap of STATUS_CAP_SECONDS (P52), in a Windows job object that is closed at the cap with every process in
    it, so a child left behind cannot hold the line either; no console control event is ever sent (W-KILL);
+   A read that is not done at the cap goes on by itself, at most one in a home at a time, and leaves its answer; until
+   then the last count that was read stands in its place, with the time of that read (P351);
 4. prints the segment first: before a one-line status line, joined with " · ", or on its own line above one of
    several lines (G10.5). Where Pit Board's part cannot be shown (past the cap, its run failed, or it could not be
    started), NOT_READ stands in its place, joined the same way (G10.4, P231); a part that read and found nothing
@@ -31,6 +33,7 @@ import threading
 import time
 
 STATUS_CAP_SECONDS = 1
+READ_LIMIT_SECONDS = 20   # P351: a read that goes on past the cap is ended this long after its start
 NOT_READ = "Pit Board: not read this time"   # P231 (G10.4): the wrapper's own mark, never kept as a segment
 CLOSED = "closed to this window"
 SEG_MARK = "pitboard-seg 1"
@@ -109,6 +112,122 @@ def kept_segment(home, sid, name, now=None, plain=None):
     except ValueError:
         return None
     return seg
+
+
+# ------------------------------------------------------------------ P351: a count not read within the cap
+# last_read and file_turn use only os and time: setup puts their text into statusline.sh's few lines of Python too.
+def last_read(home, sid, name, now=None, plain=None):
+    """P351: the last answer Pit Board read for this session, with the time of that read in its words, as bytes; None
+    when there is none that can be trusted. `status` keeps it in state/<sid>-last.seg: a first line (the mark, the
+    version, 0, the moment of the read, NO_COLOR as it was, 0, and the first and last second of that day), the
+    session's name as the wrapper cut it, the words for the day of the read (3 asks, read 4:12 PM ET) and the words
+    for any other day, which name the day and the year. An answer from after now (a clock that went back) is none."""
+    now = int(time.time()) if now is None else now
+    plain = ("NO_COLOR" in os.environ) if plain is None else plain
+    try:
+        with open(os.path.join(home, "state", sid + "-last.seg"), "rb") as f:
+            lines = f.read().split(b"\n")
+        w = lines[0].split()
+        if len(lines) != 5 or lines[4] or w[:2] != [b"pitboard-seg", b"1"] or lines[1] != name \
+                or w[5] != (b"1" if plain else b"0") or not int(w[4]) <= now:
+            return None
+        return lines[2 if int(w[7]) <= now <= int(w[8]) else 3] or None
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def file_turn(home, sid, end):
+    """P351: the one turn in this home to go on past the cap, taken before the read starts. [fd]: ours, for as long as
+    any process holds fd (a lock of the system's, gone with its holder). None: another session's read has it, or it
+    cannot be taken, so this read ends at the cap. False: this session's own read has it and still ran at `end`."""
+    import fcntl
+    mine = ('"%s"' % sid).encode("ascii", "replace")
+    try:
+        fd = os.open(os.path.join(home, "state", "status-turn.json"),
+                     os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    except OSError:
+        return None
+    try:
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                same = os.pread(fd, 200, 0) == mine
+                if not same or time.monotonic() >= end:
+                    os.close(fd)
+                    return False if same else None
+                time.sleep(0.03)
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, mine, 0)
+    except OSError:                              # no lock here, or a full disk: no turn, and nothing held
+        os.close(fd)
+        return None
+    return [fd]
+
+
+def event_turn(home, sid, end):
+    """file_turn on Windows, by two named events that hold nothing: one for the home, one for this session in it. Such
+    a name is there while any process holds it, so it goes with the read, and no file is written for it."""
+    k, _, _, ctypes = _job_api()
+    base = "Local\\pitboard-read-" + re.sub(r"[^a-z0-9]+", "-", ntpath.normcase(ntpath.abspath(home)).lower())[-150:]
+
+    def make(name):                              # the new event; 0 where Windows makes none, None where it is there
+        ctypes.set_last_error(0)
+        h = k.CreateEventW(None, True, False, name)
+        if h and ctypes.get_last_error() == _ALREADY_EXISTS:
+            k.CloseHandle(h)
+            return None
+        return h or 0
+    while True:
+        own = make(base + "-" + sid[:64])
+        if own is not None:
+            break
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.03)
+    one = make(base) if own else None
+    if not one:
+        if own:
+            k.CloseHandle(own)
+        return None
+    return [own, one]
+
+
+def let_go(turn):
+    """This process's hold on the turn ends; the read's own, handed to it at its start, stays."""
+    for h in turn or ():
+        if sys.platform == "win32":
+            _job_api()[0].CloseHandle(h)
+        else:
+            os.close(h)
+
+
+def input_file(home, sid, data):
+    """P351: the input for a read that may outlive this process, as an open file: a pipe would end in the middle when
+    the wrapper ends. Private, and gone as soon as the last process that holds it is (Windows' O_TEMPORARY; elsewhere
+    at once). Where a computer lost power in between, store.clear_leftovers knows the name and takes it away."""
+    path = os.path.join(home, "state", f"{sid}-last.seg.{os.getpid()}.tmp")
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0) | getattr(os, "O_TEMPORARY", 0)
+                 | getattr(os, "O_NOINHERIT", 0), 0o600)
+    try:
+        if not hasattr(os, "O_TEMPORARY"):
+            os.unlink(path)
+        with os.fdopen(os.dup(fd), "wb") as f:
+            f.write(data)
+        os.lseek(fd, 0, os.SEEK_SET)
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+# Runs a program file as its own Python would, and ends the process at the limit, whatever it is doing then: Python's
+# own timer for this needs no turn of the interpreter's. The job (below) then takes whatever the read had started.
+LIMITED = ("import faulthandler, sys; faulthandler.dump_traceback_later(float(sys.argv[1]), exit=True); "
+           "sys.argv = sys.argv[2:]; f = open(sys.argv[0], 'rb'); s = f.read(); f.close(); "
+           "m = type(sys)('__main__'); m.__file__ = sys.argv[0]; sys.modules['__main__'] = m; "
+           "exec(compile(s, sys.argv[0], 'exec'), m.__dict__)")
 
 
 # ------------------------------------------------------------------ the shell Claude Code would pick, and the own line
@@ -290,6 +409,7 @@ def run_own(command, data, bash=None, run=subprocess.run, powershell=None):
 # ------------------------------------------------------------------ the cap: a job object, closed at the cap (W-KILL)
 _CREATE_SUSPENDED, _CREATE_NO_WINDOW = 0x00000004, 0x08000000
 _JOB_EXTENDED_LIMITS, _KILL_ON_JOB_CLOSE = 9, 0x00002000
+_ALREADY_EXISTS, _DUPLICATE_SAME_ACCESS = 183, 2
 
 
 def _job_api():
@@ -321,6 +441,8 @@ def _job_api():
     k.AssignProcessToJobObject.restype = wintypes.BOOL
     k.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
     k.TerminateJobObject.restype = wintypes.BOOL
+    k.CreateEventW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+    k.CreateEventW.restype = wintypes.HANDLE
     k.CloseHandle.argtypes = (wintypes.HANDLE,)
     k.CloseHandle.restype = wintypes.BOOL
     nt.NtResumeProcess.argtypes = (wintypes.HANDLE,)
@@ -330,47 +452,70 @@ def _job_api():
     return k, nt, info, ctypes
 
 
-def _start_in_job(argv, env):
+def _hand_over(p, handles):
+    """P351: the child, before it runs, gets its own hold on each handle: its job and the turn. So both last as long
+    as the child does and end with it, whoever started it. False when Windows refused one."""
+    import _winapi
+    try:
+        for h in handles:
+            _winapi.DuplicateHandle(_winapi.GetCurrentProcess(), h, int(p._handle), 0, False, _DUPLICATE_SAME_ACCESS)
+    except OSError:
+        return False
+    return True
+
+
+def _start_in_job(argv, env, stdin=subprocess.PIPE, turn=None):
     """The child, started suspended, put in a job of its own and then let run, so nothing it starts is outside the
     job. Windows 8 and later nest jobs, so this holds when Pit Board itself already runs in one. (proc, job); job is
-    None when Windows refused it, and then only the child itself can be stopped at the cap."""
+    None when Windows refused it, and then only the child itself can be stopped at the cap. `turn` (P351) is emptied
+    where the child could not be given its hold on it and on its job: it then ends at the cap as any other."""
     k, nt, info, ctypes = _job_api()
-    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+    p = subprocess.Popen(argv, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
                          creationflags=_CREATE_SUSPENDED | _CREATE_NO_WINDOW)
     job = k.CreateJobObjectW(None, None)
     if job and not (k.SetInformationJobObject(job, _JOB_EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info))
                     and k.AssignProcessToJobObject(job, int(p._handle))):
         k.CloseHandle(job)
         job = None
+    if turn and not (job and _hand_over(p, [job] + turn)):
+        let_go(turn)
+        turn.clear()
     nt.NtResumeProcess(int(p._handle))
     return p, job, k
 
 
-def capped(argv, data, seconds=STATUS_CAP_SECONDS, env=None):
+def capped(argv, data, seconds=STATUS_CAP_SECONDS, env=None, turn=None):
     """(exit code, output) of argv given data, or (124, b"") when it runs past the cap. On Windows every process in
-    its job is stopped at the cap; elsewhere (only the tests run this there) the child alone."""
+    its job is stopped at the cap; elsewhere (only the tests run this there) the child alone. With a `turn` (P351),
+    `data` is an open file, and a child that runs past the cap is left to go on; the turn is let go here."""
     job = k = None
+    stdin = data if turn else subprocess.PIPE
     try:
         if sys.platform == "win32":
-            p, job, k = _start_in_job(argv, env)
+            p, job, k = _start_in_job(argv, env, stdin, turn)
         else:
-            p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                 env=env)
+            p = subprocess.Popen(argv, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 env=env, pass_fds=turn or ())
     except (OSError, ValueError):
+        let_go(turn)
         return 127, b""
+    goes_on = bool(turn)
+    let_go(turn)
     got = {}
 
     def talk():
         try:
-            got["out"] = p.communicate(data)[0]
+            got["out"] = p.communicate(None if p.stdin is None else data)[0]
         except (OSError, ValueError):
             got["out"] = b""
     t = threading.Thread(target=talk, daemon=True)
     t.start()
-    t.join(seconds)
+    t.join(max(0, seconds))
     try:
         if t.is_alive():
-            if job is not None:
+            if goes_on:
+                pass                             # P351: its own limit ends it, and it leaves its answer
+            elif job is not None:
                 k.TerminateJobObject(job, 124)
             else:
                 p.kill()                         # TerminateProcess on Windows: no console event
@@ -378,7 +523,8 @@ def capped(argv, data, seconds=STATUS_CAP_SECONDS, env=None):
         return p.returncode, got.get("out", b"")
     finally:
         if job is not None:
-            k.CloseHandle(job)                   # kill-on-close: whatever is left in the job goes with it
+            k.CloseHandle(job)                   # kill-on-close: whatever is left in the job goes with it, unless the
+                                                 # child has its own hold on it (P351)
 
 
 # ------------------------------------------------------------------ P330: a home this window may not open
@@ -444,6 +590,29 @@ def whole(home):
     return last.startswith(b"# P129: the last line of launch.py") or (last.startswith(b"sys.exit(") and b"main()" in last)
 
 
+def read_count(home, sid, name, data, env, python):
+    """P351: (exit code, output) of one read by Pit Board's `status`, under the cap from this moment. The read that has
+    the turn goes on past the cap, to its own limit; where this session's own read still goes on, no other is started,
+    and its end is waited for no longer than the cap."""
+    end, turn, fd = time.monotonic() + STATUS_CAP_SECONDS, None, None
+    if sid:
+        turn = (event_turn if sys.platform == "win32" else file_turn)(home, sid, end)
+    if turn is False:
+        return 124, b""
+    if turn:
+        try:
+            fd = input_file(home, sid, data)
+        except OSError:
+            let_go(turn)
+            turn = None
+    try:
+        return capped([python, "-I", "-c", LIMITED, str(READ_LIMIT_SECONDS), os.path.join(home, "pitboard", "launch.py"),
+                       "status"], data if fd is None else fd, end - time.monotonic(), env, turn)
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def main(home, original, stdin=None, stdout=None, bash=None, python=None):
     data = (stdin or sys.stdin.buffer).read()
     out = stdout or sys.stdout.buffer
@@ -462,10 +631,15 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
             env[NO_CURRENT] = "1"
         if sid and name_ok:
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
-        code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],
-                           data, env=env)
-        pb = _trim(got) if code == 0 and (_trim(got) or whole(home)) else (     # P231: a cut or a failure is said, never nothing
-            closed_words(home) if shut(home) else NOT_READ).encode("utf-8", "replace")
+        known = sid if name_ok else ""
+        code, got = read_count(home, known, name, data, env, python or sys.executable)
+        if code == 0 and (_trim(got) or whole(home)):
+            pb = _trim(got)
+        elif shut(home):                              # P231: a cut or a failure is said, never nothing
+            pb = closed_words(home).encode("utf-8", "replace")
+        else:                                         # P351: past the cap, the last count read, with its time
+            pb = (last_read(home, known, name.encode("utf-8", "replace")) if known and code == 124 else None) \
+                or NOT_READ.encode("utf-8")
     out.write(join(own, pb))
     out.flush()
     return 0

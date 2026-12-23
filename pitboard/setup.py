@@ -19,13 +19,81 @@ from . import __version__, launch, leave, oldwrapper, stablecopy, store, winacl,
 
 MARK = "# pitboard-original-command: "
 _WINDOWS = os.name == "nt"   # P205: read at each call, so a test can stand Windows' link answers in
-STATUS_CAP_SECONDS = 1   # G10.5: past this, the mark (NOT_READ, P231) and the operator's own line
+STATUS_CAP_SECONDS = 1   # G10.5: past this, the last count read with its time (P351), or the mark (NOT_READ, P231)
+READ_LIMIT_SECONDS = winline.READ_LIMIT_SECONDS   # P351: when a read that goes on past the cap is ended
 NO_PYTHON = "Pit Board could not start: no python3 on the PATH of the status line"   # P66: the wrapper's own line
 NOT_READ = winline.NOT_READ   # P231 (G10.4): in the part's place when it ran past the cap, failed or could not start
-# P52: the cap, needing no program the machine may lack: no single quote in it, so it can be quoted for the shell.
-CAP_RUNNER = ("import os,signal,subprocess,sys;p=subprocess.Popen(sys.argv[2:],start_new_session=True,stdout=subprocess.PIPE)\n"
-              "try:\n o=p.communicate(timeout=float(sys.argv[1]))[0]\nexcept subprocess.TimeoutExpired:\n"
-              " os.killpg(p.pid,signal.SIGKILL);sys.exit(124)\nsys.stdout.buffer.write(o);sys.exit(p.returncode)")
+# P52: the cap, needing no program the machine may lack. P351: the read has a guard of its own, started first and in no
+# session but its own, so neither the wrapper's end nor a redraw that Claude Code cancels leaves a read with no limit.
+# The guard ends the read's whole process group: at the cap, or, for the one read that has the turn, at its own limit.
+CAP_RUNNER = '''import os, select, signal, subprocess, sys, time
+start = time.monotonic()
+end, limit, home, sid, name, argv = (start + float(sys.argv[1]), start + float(sys.argv[2]),
+                                     os.environ["PITBOARD_HOME"], sys.argv[3], os.fsencode(sys.argv[4]), sys.argv[5:])
+
+
+%s
+
+
+def guard(data, turn, out):
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in range(3):
+        os.dup2(null, fd)
+    for fd in range(3, 256):                       # nothing that waits for the wrapper to end is held open here
+        if fd != out and fd not in (turn or ()):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True)
+    try:
+        try:
+            got = p.communicate(data, timeout=max(0, end - time.monotonic()))[0]
+            os.write(out, b"%%d " %% (p.returncode %% 256) + got)
+        except subprocess.TimeoutExpired:
+            if not turn:
+                raise
+            os.close(out)
+            p.communicate(timeout=max(0, limit - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+
+
+data = sys.stdin.buffer.read()
+turn = file_turn(home, sid, end) if sid else None
+got = b""
+if turn is not False:                              # False: this session's own read still goes on; no other is started
+    r, w = os.pipe()
+    if os.fork() == 0:
+        try:
+            guard(data, turn, w)
+        finally:
+            os._exit(0)
+    os.close(w)
+    while True:
+        left = end - time.monotonic()
+        if left <= 0 or not select.select([r], [], [], left)[0]:
+            got = b""
+            break
+        part = os.read(r, 65536)
+        if not part:
+            break
+        got += part
+code, said = got.split(b" ", 1) if got else (b"127", b"")
+if not got and time.monotonic() >= end:
+    said = last_read(home, sid, name) if sid else None
+    code = b"124" if said is None else b"0"
+sys.stdout.buffer.write(said or b"")
+sys.exit(int(code))'''
+
+
+def own_text(name):
+    """P351: the text of one function of winline.py, for statusline.sh's few lines of Python: one text decides what is
+    trusted and whose turn it is, in both wrappers."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "winline.py"), encoding="utf-8") as f:
+        text = f.read()
+    return text[text.index(f"def {name}("):].split("\n\n\n", 1)[0]
 
 
 def claude_settings_path():
@@ -656,10 +724,12 @@ def sh_wrapper_text(original, home, known=True):
     either. Before, the cap was timeout or gtimeout when either existed and none at all on a machine with neither
     (macOS 13 as it comes), and a child left behind held the line past it. P231 (G10.4): where the part's run ends other
     than 0 (an error, the cap's 124, or 127 when it could not start), NOT_READ stands in its place, joined as a segment
-    is; a part that ends 0 and prints nothing prints nothing. The input is read whole, a trailing newline included (P53), and handed on to both byte for
+    is; a part that ends 0 and prints nothing prints nothing. P351: a part that ran past the cap goes on (one in a home at
+    a time) and leaves its answer; the last count read, with its time, stands in its place where there is one. The input is read whole, a trailing newline included (P53), and handed on to both byte for
     byte. P66: when Pit Board must run and the PATH holds no python3, one short line says so in the segment's place,
     never nothing (`command -v` starts no program); a kept segment that is still true is shown as before."""
     launcher = os.path.join(home, "bin", "pitboard")
+    runner = CAP_RUNNER % "\n\n\n".join(map(own_text, ("last_read", "file_turn")))
     lines = [
         "#!/bin/sh",
         "# Written by pitboard setup (plan G10.5). Runs your own status line and Pit Board's segment; prints the segment first.",
@@ -671,7 +741,7 @@ def sh_wrapper_text(original, home, known=True):
     else:
         lines.append("own=")
     lines += segment_read_lines(home) + [
-        f"cap() {{ python3 -I -c {shlex.quote(CAP_RUNNER)} {STATUS_CAP_SECONDS} \"$@\"; }}",
+        f"cap() {{ python3 -I -c {shlex.quote(runner)} {STATUS_CAP_SECONDS} {READ_LIMIT_SECONDS} \"${{nok:+$sid}}\" \"$nm\" \"$@\"; }}",
         f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=" + shlex.quote(NOT_READ),
         # P360: nothing printed and exit 0 means nothing open only from a launcher that is whole to its last line, which
         # in every version hands "$@" on. Shell words alone, no program, and only where there is nothing to show.

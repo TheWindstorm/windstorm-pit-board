@@ -7,12 +7,14 @@ Where the programs a redraw starts are counted, the test's own helper asks more 
 kept()). Here, where they are not, the time is the guard: a redraw on the quiet road never takes the cap's time, and
 a call that ended under the cap is the tree's answer, never tried again."""
 import os
+import re
 import time
 import warnings
 
 from pitboard import setup as S
 
 TRIES = 5
+OLDER = re.compile(r", read (?:[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{4} )?\d{1,2}:\d\d [AP]M ")     # P351: the last count, with its time
 
 
 def said(what, times):
@@ -23,12 +25,13 @@ def said(what, times):
 
 
 def shows_mark(out):
-    """P231: does what a redraw printed hold the wrapper's mark for a part it could not show? `out` is what the test's
-    call returns: text, bytes, a completed run (its stdout), or a tuple or list holding any of these."""
+    """P231: does what a redraw printed hold the wrapper's mark for a part it could not show, or (P351) an older count
+    in its place? `out` is what the test's call returns: text, bytes, a completed run (its stdout), or a tuple or list
+    holding any of these."""
     if isinstance(out, str):
-        return S.NOT_READ in out
+        return S.NOT_READ in out or bool(OLDER.search(out))
     if isinstance(out, (bytes, bytearray)):
-        return S.NOT_READ.encode("ascii") in out
+        return shows_mark(bytes(out).decode("utf-8", "replace"))
     if isinstance(out, (tuple, list)):
         return any(shows_mark(x) for x in out)
     stdout = getattr(out, "stdout", None)
@@ -51,6 +54,7 @@ def again_while_cut(call, has_part):
             return out
         if times[-1] < S.STATUS_CAP_SECONDS:
             return out                                   # not cut at the cap: the tree's own answer
+        time.sleep(1)                                    # P351: the read just cut goes on; the next try may find its answer
     raise AssertionError(f"Pit Board's part was never printed: {len(times)} tries, each cut at the cap; times "
                          + ", ".join(f"{x:.2f} s" for x in times))
 
