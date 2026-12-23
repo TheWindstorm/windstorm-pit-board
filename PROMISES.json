@@ -5418,6 +5418,18 @@
    "issue": 564
   },
   {
+   "id": "P418",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.2.0",
+   "ship_in": "0.2.0",
+   "seen": "Seen 2026-12-23 on Linux in a made home, with the code being made for 0.1.8 (c309d8d) and a stand-in for Claude Code: a file of the person's in ~/.pitboard/state whose name has exactly the form of Pit Board's own (11111111-0000-4000-8000-000000000003.seg, holding one line of the person's) was deleted by `pitboard uninstall --apply`; the plan had named only the folder, ~/.pitboard/state. Row P40's promise allows it: in a folder of Pit Board's that holds nothing but Pit Board's own names, a file goes by its name. But the status line and the end of a session read such a file's first line and leave it alone where it is not Pit Board's; uninstall does not read it. A file of another name there (notes.txt) stays and is named. The code of 0.1.7 (b3cbeb5) has the same line; read, not run. Windows and macOS: not seen. Kind: MISS.",
+   "promise": "Uninstall reads the first line of a .seg file in the home's state folder before it deletes it, as the status line and the end of a session do: one that does not begin as Pit Board writes it is the person's, stays, and is named in the plan and at the end.",
+   "test": "",
+   "proven": "",
+   "issue": 576
+  },
+  {
    "id": "P414",
    "codon": "G18.3",
    "owner": "maintainer",
