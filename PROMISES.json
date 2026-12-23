@@ -4650,6 +4650,18 @@
    "test": "test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher",
    "proven": "",
    "issue": "521"
+  },
+  {
+   "id": "P364",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 on a Windows 11 and a Windows 10 laptop of ours, the README of 0.1.6 typed line by line by another of our lanes: the plain `uninstall --apply` stands above the line with `--delete-asks-and-log`, so it was typed first; it took Pit Board's own copy away, as it should, and the second line then ended 2 with Python's \"can't open file\" and no word of what to do. Nothing was lost: the asks and the log stayed. Kind: UNCLEAR.",
+   "promise": "Where the README gives the uninstall line that deletes the asks and the log too, in each of its two places, it says that this line goes in place of the plain one and not after it; and it says where what is kept is when the plain one has run already. The test reads both places and was seen red first.",
+   "test": "test_G18_3_P364_the_readme_says_the_delete_line_goes_in_place_of_the_plain_one",
+   "proven": "",
+   "issue": "522"
   }
  ],
  "declined": [
