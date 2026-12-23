@@ -1349,10 +1349,12 @@ def _install_off_step(name, scope, project):
     cmd = (f"{prog if prog == 'claude' else _shell(prog)} plugin uninstall {shlex.quote(name)} "
            f"--scope {shlex.quote(scope)}")
     argv = [prog, "plugin", "uninstall", name, "--scope", scope]
+    clear = "CLAUDE_CONFIG_DIR" if other_config() else None   # P169: the line works in the shell that set it
+    cmd = unconfigured(cmd) if clear else cmd
     if scope in ("local", "project") and project:
-        step = person_step(f"cd {_shell(project)} && {cmd}", [["pushd", os.path.abspath(project)], argv])
+        step = person_step(f"cd {_shell(project)} && {cmd}", [["pushd", os.path.abspath(project)], argv], clear)
     else:
-        step = person_step(cmd, [argv])
+        step = person_step(cmd, [argv], clear)
     return "\n" + str(step)
 
 

@@ -130,8 +130,25 @@ def _own_install_step(world, monkeypatch):
     return _step(census, f"plugin {PLUGIN} (local scope)")
 
 
+def _staying_step(world, monkeypatch, scope, what):
+    """The line of a row that names an install which stays: a repository's own, and the plugin cache's of any."""
+    home, other, lane = world
+    ver = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / "0.1.5"
+    ver.mkdir(parents=True)
+    _registry(home / ".claude", {"scope": scope, "projectPath": str(lane), "version": "0.1.5", "installPath": str(ver)})
+    monkeypatch.setenv(NAME, str(other))
+    getattr(leave, "_FOUND", {}).clear()
+    _, _, census, _ = leave.uninstall(apply=True, run=lambda *a, **k: pytest.fail("claude was run"))
+    rows = [y for st, w, y in census.rows if st == "kept" and what in w]
+    assert len(rows) == 1 and ":\n" in rows[0], census.rows
+    return rows[0].split(":\n", 1)[1]
+
+
 ROADS = {"the whole account": (_account_step, "user"), "one folder": (_folder_step, "local"),
-         "a folder's own install": (_own_install_step, "local")}
+         "a folder's own install": (_own_install_step, "local"),
+         "a repository's own install": (lambda *a: _staying_step(*a, "project", "(project scope)"), "project"),
+         "the plugin cache, for a repository": (lambda *a: _staying_step(*a, "project", "cache"), "project"),
+         "the plugin cache, for a folder": (lambda *a: _staying_step(*a, "local", "cache"), "local")}
 
 
 def _typed(lines, shell, exe, env, cwd, after):
