@@ -1535,7 +1535,9 @@ def _wrappers_name(sid, inp):
 
 
 def _write_kept(path, lines, t0_ns):
-    """One of the wrapper's files, whole or not at all, with the moment the launcher started as its file time."""
+    """One of the wrapper's files, whole or not at all, with the moment the launcher started as its file time. P351: the
+    disk is not waited for, since a redraw pays for that each time: what a power cut leaves of it fails the wrapper's
+    checks, and Pit Board is run."""
     if any(b"\n" in x or b"\r" in x for x in lines):
         return False
     from . import leave
@@ -1544,7 +1546,7 @@ def _write_kept(path, lines, t0_ns):
         os.unlink(tmp)
     except FileNotFoundError:
         pass
-    leave.write_new(tmp, b"\n".join(lines) + b"\n", 0o600)
+    leave.write_new(tmp, b"\n".join(lines) + b"\n", 0o600, sync=False)
     try:
         os.utime(tmp, ns=(t0_ns, t0_ns))              # set before the rename: never seen newer than the read
         leave._move(tmp, path)                        # P288

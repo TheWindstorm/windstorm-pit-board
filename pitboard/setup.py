@@ -26,7 +26,10 @@ NOT_READ = winline.NOT_READ   # P231 (G10.4): in the part's place when it ran pa
 # P52: the cap, needing no program the machine may lack. P351: the read has a guard of its own, started first and in no
 # session but its own, so neither the wrapper's end nor a redraw that Claude Code cancels leaves a read with no limit.
 # The guard ends the read's whole process group: at the cap, or, for the one read that has the turn, at its own limit.
-CAP_RUNNER = '''import os, select, signal, subprocess, sys, time
+# Each redraw that runs Pit Board pays for these lines, so they start the read themselves: loading subprocess and signal
+# took longer than all the rest of them. (_signal is where signal has its calls from; 9 is SIGKILL.)
+CAP_RUNNER = '''import os, select, sys, time
+from _signal import SIG_DFL, SIGPIPE, SIGXFSZ, signal
 start = time.monotonic()
 end, limit, home, sid, name, argv = (start + float(sys.argv[1]), start + float(sys.argv[2]),
                                      os.environ["PITBOARD_HOME"], sys.argv[3], os.fsencode(sys.argv[4]), sys.argv[5:])
@@ -40,24 +43,63 @@ def guard(data, turn, out):
     null = os.open(os.devnull, os.O_RDWR)
     for fd in range(3):
         os.dup2(null, fd)
-    for fd in range(3, 256):                       # nothing that waits for the wrapper to end is held open here
-        if fd != out and fd not in (turn or ()):
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-    p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True)
-    try:
+    low = 3                                        # nothing that waits for the wrapper to end is held open here
+    for fd in sorted([out] + (turn or [])):
+        os.closerange(low, fd)
+        low = fd + 1
+    os.closerange(low, 256)
+    theirs, w = os.pipe()
+    r, to = os.pipe()
+    p = os.fork()
+    if p == 0:                                     # the read, in a session of its own; Python's other files close here
         try:
-            got = p.communicate(data, timeout=max(0, end - time.monotonic()))[0]
-            os.write(out, b"%%d " %% (p.returncode %% 256) + got)
-        except subprocess.TimeoutExpired:
-            if not turn:
-                raise
-            os.close(out)
-            p.communicate(timeout=max(0, limit - time.monotonic()))
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL)
+            os.setsid()
+            os.dup2(theirs, 0)
+            os.dup2(to, 1)
+            signal(SIGPIPE, SIG_DFL)               # as a shell would start it: Python leaves these two ignored
+            signal(SIGXFSZ, SIG_DFL)
+            os.execv(argv[0], argv)
+        finally:
+            os._exit(127)
+    os.close(theirs)
+    os.close(to)
+    os.set_blocking(w, False)
+    got, code, stop = b"", None, end
+    while code is None:
+        left = stop - time.monotonic()
+        if left <= 0:
+            if stop == end and turn:               # past the cap, with the turn: it goes on, and its answer is its own
+                os.close(out)
+                out, stop = None, limit
+                continue
+            for kill in (os.killpg, os.kill):      # its group; the process alone where it has made none yet
+                try:
+                    return kill(p, 9)
+                except OSError:
+                    pass
+            return
+        if w is not None and not data:
+            w = os.close(w)
+        if r is None:                              # it closed its output: it ends now, or it is ended as above
+            time.sleep(min(left, 0.001))
+        else:
+            some, room, _ = select.select([r], [w] if data else [], [], left)
+            if room:
+                try:
+                    data = data[os.write(w, data[:65536]):]
+                except BlockingIOError:
+                    pass
+                except OSError:                    # it reads no more
+                    data = b""
+            if some:
+                part = os.read(r, 65536)
+                got += part
+                r = r if part else os.close(r)
+        if r is None:
+            done, how = os.waitpid(p, os.WNOHANG)
+            code = os.waitstatus_to_exitcode(how) if done else None
+    if out is not None:
+        os.write(out, b"%%d " %% (code %% 256) + got)
 
 
 data = sys.stdin.buffer.read()

@@ -398,11 +398,12 @@ def _object_of(raw, path):
     return d
 
 
-def write_new(path, data, mode=0o600):
+def write_new(path, data, mode=0o600, sync=True):
     """P41 (the family's rule 28): a file is OPENED NEW at its final mode (O_EXCL, never a file that was already there:
     a leftover is removed first), so it is never written at a wider mode and narrowed after. The mode is set on the open
     file before any byte goes in (the umask may have taken bits the mode keeps, as a settings file's 664). A file already
-    at `path` is never removed or written here: the open fails (FileExistsError)."""
+    at `path` is never removed or written here: the open fails (FileExistsError). sync=False: not waited for until the
+    disk has it, for a file that is only a copy of what can be read once more and whose reader checks its shape."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
         # Windows has no POSIX mode bits (a new file reads back 666), and os.fchmod only from Python 3.13: not narrowed
@@ -412,7 +413,8 @@ def write_new(path, data, mode=0o600):
             fd = None
             f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
             f.flush()
-            os.fsync(f.fileno())
+            if sync:
+                os.fsync(f.fileno())
     except BaseException:
         if fd is not None:
             os.close(fd)

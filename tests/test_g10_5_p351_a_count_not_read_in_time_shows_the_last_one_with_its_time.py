@@ -307,6 +307,49 @@ def test_G10_5_P351_every_release_with_an_uninstall_knows_the_new_names(installe
         assert all(table.fullmatch(n) for n in names), table.pattern
 
 
+# ------------------------------------------------------------------ what a count that is read in time pays
+@pytest.mark.skipif(os.name == "nt", reason="the few lines of Python in statusline.sh")
+def test_G10_5_P351_a_count_read_in_time_pays_nothing_in_the_wrapper_for_the_slow_road(tmp_path):
+    """Measured 2026-12-23: a redraw that runs Pit Board took 10% more processor time than under 0.1.7. The wrapper's
+    own Python loaded subprocess and signal, more work than all the rest of it. Now it loads the parts its lines name
+    and no more. Every word still comes through: an input longer than a pipe holds, the output, the exit code."""
+    pb, on_path, log = tmp_path / "pb", tmp_path / "bin", tmp_path / "loaded"
+    (pb / "bin").mkdir(parents=True)
+    (pb / "state").mkdir()
+    on_path.mkdir()
+    (on_path / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" -X importtime "$@" 2>>"{log}"\n')
+    (pb / "bin" / "pitboard").write_text(f'#!/bin/sh\ncat >"{tmp_path}/given"\nprintf "3 asks"\n'
+                                         f'exit $(cat "{tmp_path}/code")\n')
+    for f in (on_path / "python3", pb / "bin" / "pitboard"):
+        f.chmod(0o755)
+    (tmp_path / "code").write_text("0")
+    (pb / "statusline.sh").write_text(S.sh_wrapper_text("echo mine", str(pb)), encoding="utf-8")
+    data = sample()[:-1] + b', "more": "' + b"x" * 300000 + b'"}'
+    env = dict(os.environ, PATH=f"{on_path}{os.pathsep}{os.environ['PATH']}")
+
+    def redraw():
+        return subprocess.run(["sh", str(pb / "statusline.sh")], input=data, env=env, capture_output=True, timeout=30)
+    r = capped.again_while_cut(redraw, lambda r: b"3 asks" in r.stdout)
+    assert (r.returncode, r.stdout.decode(), r.stderr) == (0, "3 asks · mine", b"")
+    assert (tmp_path / "given").read_bytes() == data
+    loaded = {x.rsplit("|", 1)[1].strip() for x in log.read_text().splitlines() if x.count("|") == 2}
+    assert "site" in loaded, sorted(loaded)
+    more = sorted(loaded & {"subprocess", "signal", "enum", "threading", "selectors", "contextlib"})
+    assert not more, f"the wrapper's own Python loaded {', '.join(more)} for a count that was read in time"
+    (tmp_path / "code").write_text("7")
+    assert redraw().stdout.decode() == f"{MARK} · mine"
+
+
+def test_G10_5_P351_status_waits_for_no_disk_for_what_it_keeps_for_the_wrapper(kept, monkeypatch):
+    """Both files are copies the wrapper checks before it shows them, so a redraw never waits for the disk."""
+    add("Pick the venue")
+    waited, real = [], os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (waited.append(fd), real(fd))[1])
+    _, lines = kept()
+    assert lines and (kept.home / "state" / f"{SID}.seg").exists()
+    assert waited == [], f"it waited for the disk {len(waited)} times"
+
+
 # ------------------------------------------------------------------ Windows' own calls, stood in
 class Kernel:
     """The calls the Windows wrapper makes, in order, over a table of named things as Windows keeps them: a name is
