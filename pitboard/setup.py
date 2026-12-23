@@ -33,6 +33,7 @@ def claude_settings_path():
 
 
 NEXT = "then run setup once more."
+PLAN_ANEW = "Run setup once more: its plan then reads that file as it is now."          # P381
 
 
 class Stop(ValueError):
@@ -47,6 +48,13 @@ class Stop(ValueError):
 def told(what, step):
     """P20: the one line the person hears when setup stops: what setup did, then their one next step."""
     return f"Pit Board's setup {what}. {step}, {NEXT}"
+
+
+class Moved(OSError):
+    """P381: the settings file is not as the plan read it, in a way setup does not decide: nothing was written to it."""
+
+    def __init__(self, what):
+        super().__init__(errno.EINVAL, what)
 
 
 class Stopped(RuntimeError):
@@ -138,16 +146,22 @@ def stopped_text(e, home, made_home=False):
     n, rec = e.items.index(e.at) + 1, os.path.join(home, leave.SETUP_RECORD)
     written = e.at in e.done                                  # its own file was written: setup's record was refused
     at = rec if written else e.at.path
+    moved_on = isinstance(e.error, Moved)                      # P381: no refusal of the system's
     lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): "
-             + ("the write of setup's record failed." if written else "the system refused the write."),
+             + ("the write of setup's record failed." if written else
+                "the file changed since the plan was read." if moved_on else "the system refused the write."),
              f"  where: {leave._short(at)}", f"  why: {why(e.error)}"]
     left = [f"  {e.items.index(it) + 1}. {it.name}: {leave._short(it.path)}" for it in e.done]
     own = next((it for it in e.items if it.name == "status line setting"), None)
     if (left or made_home) and os.path.exists(rec):
         left.append(f"  the record of what setup did: {leave._short(rec)}")
-    refused = f"stopped at step {n} of {len(e.items)}: the system refused its write to {leave.path_in(at)}"
+    refused = f"stopped at step {n} of {len(e.items)}: " + (
+        f"{leave.path_in(at)} changed since the plan was read, and setup did not write it" if moved_on else
+        f"the system refused its write to {leave.path_in(at)}")
     if not left and not e.kept:
-        return "\n".join(lines + ["Nothing changed."]), [told(refused + ", and it changed nothing", "Put that right")]
+        return "\n".join(lines + ["Nothing changed."]), [
+            f"Pit Board's setup {refused}. {PLAN_ANEW}" if moved_on else
+            told(refused + ", and it changed nothing", "Put that right")]
     if left:
         lines += ["Written before the stop, and left on disk:"] + left
     if e.kept:                                                # never under uninstall's name: no record holds these
@@ -157,13 +171,15 @@ def stopped_text(e, home, made_home=False):
         lines.append(f"Nothing after step {n} was written." if written else f"Nothing from step {n} on was written.")
     # A write is whole or not at all (leave.write_atomic); two steps write this file (P349).
     if own is not None and not any(it.json_obj is not None for it in e.done):
-        lines.append(f"Your settings file is as it was: {leave._short(own.path)}")
+        lines.append(("Setup wrote nothing to your settings file: " if moved_on else
+                      "Your settings file is as it was: ") + leave._short(own.path))
     if not left:
         return "\n".join(lines), [told(refused + ", and it left " + ", ".join(leave.path_in(p) for p in e.kept)
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     steps = f"the steps up to {n}" if written else "the steps before it"
-    return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. Put that right "
-                              f"and run setup once more. To take {'the rest' if e.kept else 'these'} back, run:\n"
+    return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. "
+                              + (PLAN_ANEW if moved_on else "Put that right and run setup once more.")
+                              + f" To take {'the rest' if e.kept else 'these'} back, run:\n"
                               + (str(leave.home_steps(home, "uninstall", "--apply")) if os.name == "nt"    # P216
                                  else leave.copy_line(home, "uninstall", "--apply"))]    # P162: no bare `pitboard`
 
@@ -694,6 +710,7 @@ class Item:
         self.content, self.mode, self.json_obj = content, mode, json_obj
         self.close, self.name_only = close, name_only     # P41: paths to close; a folder only named, never changed
         self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
+        self.read = None                                  # P381: what the plan read there: a link's file, the bytes
 
     def as_dict(self):
         return {"item": self.name, "path": self.path, "action": self.action}
@@ -1228,9 +1245,11 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         except leave.LinkStop as e:
             raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]) from None
         ask_folder(settings_path, home)
+    link, raw = leave.link_target(settings_path), None
     try:
-        with open(settings_path, encoding="utf-8") as f:
-            settings = json.load(f)
+        with open(settings_path, "rb") as f:
+            raw = f.read()
+        settings = json.loads(raw.decode("utf-8"))
     except FileNotFoundError:
         settings = {}
     except OSError as e:
@@ -1319,6 +1338,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         items.append(Item("status line setting", settings_path,      # P144: a link's file is named first
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
                                     + leave.link_plan(settings_path) + more), json_obj=new))
+        items[-1].read = (link, raw)
         settings = new
     items += update_items(settings_path, settings, switch, items[-1].json_obj is not None, home)
     return items + backup_items(settings_path) + [link_item(home)] + closing_items(home, settings_path)
@@ -1476,19 +1496,57 @@ def _backup(path, stamp, fresh):
     return bak
 
 
+def as_it_stands(it):
+    """P381: the settings file as it stands now (its bytes) and the object to write: every key another program put there
+    since the plan was read is kept, and setup's own entry goes in. Moved where the status line itself is another one
+    now, or the file is gone, leads elsewhere or cannot be read: setup decides nothing over those."""
+    link, was = it.read
+    try:
+        to = leave.link_target(it.path)
+    except OSError:                                           # a link Windows does not follow here (error 448)
+        to = ""
+    try:
+        if to != link:
+            raise Moved("it is a link now, or leads to another file")
+        raw = leave.read_bytes(it.path)
+        if raw is None and was is not None:
+            raise Moved("it is not there any more")
+        now = leave._object_of(raw, it.path) or {}
+    except leave.Unread as e:
+        raise Moved(str(e)) from None
+    if raw != was and now.get("statusLine") != (leave._object_of(was, it.path) or {}).get("statusLine"):
+        raise Moved("another status line is set in it now")
+    return raw, dict(now, statusLine=it.json_obj["statusLine"])
+
+
+def moved(items):
+    """P381: asked right after the person's Enter, before anything is made: the words for a settings file that setup
+    does not write as it stands now, and the person's step; None when the plan holds."""
+    for it in items:
+        if it.read is not None:                           # the status line's step; the switch (P349) reads at its write
+            try:
+                as_it_stands(it)
+            except Moved as e:
+                return (f"stopped before any write: the settings file changed since the plan was read.\n"
+                        f"  file: {leave._short(it.path)}\n  why: {why(e)}\nNothing changed.",
+                        [f"Pit Board's setup changed nothing: {leave.path_in(it.path)} changed since its plan was "
+                         f"read. {PLAN_ANEW}"])
+    return None
+
+
 def _switch_on(it, stamp, home, done, fresh):
     """P349: the one switch, on the file as it stands now: the status line's step may have written it since the plan, and
     so may another program. What can no longer be read, is gone or is a link now is not written: the step stops."""
     from . import updates
     try:
         if os.path.islink(it.path):
-            raise leave.Unread("the settings file is a link now")
+            raise leave.Unread("it is a link now")
         before = leave.read_bytes(it.path)
         if before is None:
-            raise leave.Unread("the settings file is not there any more")
+            raise leave.Unread("it is not there any more")
         got = _switched_on(leave._object_of(before, it.path), it.catalog, it.path)
     except (leave.Unread, updates.Unread) as e:
-        raise OSError(errno.EINVAL, f"since the plan was made: {e}") from None
+        raise Moved(str(e)) from None                     # P381: its words
     if got is None:
         it.action = f"keep (on for catalog {it.catalog} since the plan was made)"
         return
@@ -1536,11 +1594,11 @@ def _apply_one(it, stamp, home, done, fresh):
     fresh["dirs"] = made_dirs
     os.makedirs(os.path.dirname(it.path), exist_ok=True)
     new_here = not os.path.exists(it.path)
-    before = leave.read_bytes(it.path) if it.json_obj is not None else None
+    before, obj = as_it_stands(it) if it.json_obj is not None else (None, None)          # P381
     before_mode = os.stat(it.path).st_mode & 0o777 if before is not None else None
     bak = _backup(it.path, stamp, fresh) if os.path.exists(it.path) else None
     if it.json_obj is not None:
-        content = (json.dumps(it.json_obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        content = (json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         mode = before_mode if before_mode is not None else 0o600      # P26: the mode it had; new: private
     else:
         content, mode = it.content, it.mode
@@ -1550,6 +1608,8 @@ def _apply_one(it, stamp, home, done, fresh):
     else:
         leave.write_atomic(it.path, content, mode)
     fresh["files"], fresh["dirs"] = [], []               # written: the backup and the folders stay
+    if it.json_obj is not None and before != it.read[1]:
+        it.action += "\nthat file changed since the plan was read: what it holds now is kept"
     if bak and OWN_KEPT in it.action:                    # where the person's own command is kept, by its path
         it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)
     done.append(it)

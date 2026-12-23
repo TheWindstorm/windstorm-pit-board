@@ -315,6 +315,25 @@ def test_G18_1_P349_a_change_between_the_plan_and_the_write_is_kept(w):
     assert w.file.read_text() == "{"
 
 
+def test_G18_1_P349_with_both_steps_a_change_made_while_setup_waits_is_kept_and_both_are_written(w, monkeypatch):
+    """P381 with the switch: the look after the Enter is for the status line's step and passes the switch."""
+    w.stands("no key")
+    real, rule = cli._own_eyes, {"deny": ["Read(./private/**)"]}
+
+    def waits(*a):
+        got = real(*a)
+        w.edit(lambda d: d.update(permissions=rule))
+        w.newer = w.file.read_bytes()
+        return got
+    monkeypatch.setattr(cli, "_own_eyes", waits)
+    said = w.set_up()
+    d = w.read()
+    assert d["permissions"] == rule and "statusline" in d["statusLine"]["command"], said
+    assert w.entry()["autoUpdate"] is True and "what it holds now is kept" in said, said
+    w.leave()
+    assert w.file.read_bytes() == w.newer
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no such modes (P349: darwin, linux)")
 @pytest.mark.parametrize("neighbour", [False, True])
 def test_G18_1_P349_the_mode_and_the_backup_follow_the_rules_of_the_status_line(w, neighbour):

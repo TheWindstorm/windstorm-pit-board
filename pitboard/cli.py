@@ -1690,6 +1690,9 @@ def cmd_setup(args):
     tell = setup_mod.must_hear(items, store.home())           # P28
     went_on = args.apply and _own_eyes(args, setup_mod.describe(items).split("\n")[:-1], tell)
     if args.apply:
+        late = setup_mod.moved(items)                         # P381: the person's Enter can come long after the plan
+        if late:
+            raise Fail(6, "pitboard: setup: " + late[0], tell=late[1])
         fresh, made = not os.path.lexists(store.home()), False
         try:
             _make_home(setup_mod)
