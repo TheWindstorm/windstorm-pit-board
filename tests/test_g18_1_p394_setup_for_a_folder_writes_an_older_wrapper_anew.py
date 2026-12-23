@@ -21,7 +21,7 @@ from scratch import scratch_env
 from test_g10_4_p362_an_older_setups_wrapper_is_said import World, text_of
 from test_g18_1_folder import ls_of, run, world  # noqa: F401 - `world` is a fixture
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="setup for one folder stops on Windows: it counts no sessions")
+NOT_THERE = pytest.mark.skipif(os.name == "nt", reason="setup for one folder stops on Windows: it counts no sessions")
 OTHER = "status line wrapper: written by another version's setup"
 STEP = "~/.pitboard/bin/pitboard setup --folder "
 
@@ -53,6 +53,7 @@ def anew(pb, was, said):
     assert [b.read_bytes() for b in baks(pb)] == [was] and baks(pb)[0].name in said, said
 
 
+@NOT_THERE
 def test_G18_1_P394_the_step_version_names_writes_the_wrapper_anew_where_the_folder_is_set_up(old):
     home, pb, lane, wrapper = old
     was, local = wrapper.read_bytes(), ls_of(lane).read_bytes()
@@ -68,6 +69,7 @@ def test_G18_1_P394_the_step_version_names_writes_the_wrapper_anew_where_the_fol
     assert code == 2 and "already set up here" in err and len(baks(pb)) == 1, (code, out, err)
 
 
+@NOT_THERE
 @pytest.mark.parametrize("again", [False, True], ids=["another folder", "the same one, taken off first"])
 def test_G18_1_P394_setup_for_a_folder_names_the_older_wrapper_in_its_plan_and_writes_it_anew(old, tmp_path, again):
     home, pb, lane, wrapper = old
@@ -87,6 +89,7 @@ def test_G18_1_P394_setup_for_a_folder_names_the_older_wrapper_in_its_plan_and_w
     assert "status line file" in flat(out + err) and ls_of(work).exists(), (code, out, err)     # P28: said before it
 
 
+@NOT_THERE
 @pytest.mark.parametrize("what, launcher", [
     ("changed by hand", "there"), ("not Pit Board's", "there"), ("a newer setup's", "there"),
     ("changed by hand", "gone"), ("not Pit Board's", "gone")])       # a home with no launcher copy is made anew
@@ -113,6 +116,7 @@ def test_G18_1_P394_a_wrapper_a_person_changed_or_a_newer_setups_is_never_writte
     assert (pb / "bin" / "pitboard").exists()
 
 
+@NOT_THERE
 def test_G18_1_P394_the_line_version_prints_works_as_it_is_pasted(tmp_path):
     """The whole of it by commands: the home's own launcher copy, in a shell, with this version in the plugin cache."""
     w, lane = World(tmp_path), tmp_path / "home" / "my work" / "it's a lane"
@@ -134,6 +138,7 @@ def test_G18_1_P394_the_line_version_prints_works_as_it_is_pasted(tmp_path):
     assert "status line wrapper" not in w.run("version")
 
 
+@NOT_THERE
 def test_G18_1_P394_taking_one_folder_off_leaves_the_wrapper_that_another_still_uses(old, tmp_path):
     home, pb, lane, wrapper = old
     second = tmp_path / "work" / "second"
@@ -144,6 +149,7 @@ def test_G18_1_P394_taking_one_folder_off_leaves_the_wrapper_that_another_still_
     assert not ls_of(second).exists() and wrapper.read_bytes() == new and ls_of(lane).exists()
 
 
+@NOT_THERE
 def test_G18_1_P394_a_wrapper_that_cannot_be_written_stops_setup_and_the_folder_is_as_it_was(old, tmp_path, monkeypatch):
     home, pb, lane, wrapper = old
     was, second, real = wrapper.read_bytes(), tmp_path / "work" / "second", S.leave.write_atomic
@@ -169,6 +175,7 @@ def whole(top):
             and "plugins" not in p.parts}
 
 
+@NOT_THERE
 @pytest.mark.parametrize("which", ["another folder", "the same folder"])
 @pytest.mark.parametrize("stops", ["the wrapper is refused", "the home's record is refused", "after the wrapper's write"])
 def test_G18_1_P394_a_setup_that_stops_later_puts_the_older_wrapper_back(old, tmp_path, monkeypatch, which, stops):
@@ -198,6 +205,7 @@ def test_G18_1_P394_a_setup_that_stops_later_puts_the_older_wrapper_back(old, tm
     assert ("; undone" if which == "another folder" else "Nothing changed.") in err, err
 
 
+@NOT_THERE
 @pytest.mark.parametrize("which", ["another folder", "the same folder"])
 @pytest.mark.parametrize("stop", ["the account's settings are no JSON", "the home cannot be written"])
 def test_G18_1_P394_what_can_stop_the_wrappers_write_is_said_by_the_plan(old, tmp_path, stop, which):
@@ -224,6 +232,7 @@ def test_G18_1_P394_what_can_stop_the_wrappers_write_is_said_by_the_plan(old, tm
         assert ("no write permission in" if "home" in stop else "could not be read as JSON") in flat(err), err
 
 
+@NOT_THERE
 def test_G18_1_P394_with_every_recorded_folder_gone_version_says_when_it_is_written(old):
     home, pb, lane, wrapper = old
     lane.rename(lane.parent / "moved")
