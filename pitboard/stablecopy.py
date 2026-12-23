@@ -156,10 +156,11 @@ def _words(path, version, was_text, why, error, whole):
     """P317: the person's one line, with the one step that ends it."""
     from . import leave
     folder, clear = os.path.dirname(path), leave.clear_it(path)
+    held = leave.or_held("Restart the computer, or give your account permission to replace that file")        # P288
     said, step = {
         "mark": (f"Windows marks it {leave.marks(path)}", clear[0].lower() + clear[1:]),            # P376 (d)
         "folder": ("this account cannot write in its folder", "run the line below"),
-        "stays": (f"the system still refuses it ({error})", "close the program that has it open, or restart the computer"),
+        "stays": (f"the system still refuses it ({error})", held[0].lower() + held[1:]),
     }[why]
     line = ""
     if why == "mark":

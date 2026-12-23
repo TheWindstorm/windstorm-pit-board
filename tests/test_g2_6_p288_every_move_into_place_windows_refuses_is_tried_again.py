@@ -208,3 +208,54 @@ def test_G2_6_P288_on_windows_a_file_held_a_moment_is_moved_and_one_held_on_is_s
             assert got[0] == 1 and "could not be written anew (PermissionError)." in got[1], got
             assert "another process" not in got[1], got
     assert [n for n in os.listdir(path.parent) if n.endswith(".tmp")] == []
+
+
+@here
+@pytest.mark.parametrize("number,tries", [(5, 3), (32, 3), (17, 1), (None, 1)])
+def test_G2_6_P288_the_alarm_too_tries_only_what_windows_refuses_for_a_held_file(
+        tmp_path, windows, monkeypatch, number, tries):
+    """The alarm tried every refusal again on Windows, whatever its number. It imports nothing of Pit Board's."""
+    from pitboard import alarm
+    monkeypatch.setattr(alarm, "WINDOWS", True)
+    p = tmp_path / "held"
+    asked, slept = windows(p, 2, number)
+    try:
+        alarm.save(str(p), b"after")
+    except PermissionError:
+        pass
+    assert (len(asked), len(slept)) == (tries, tries - 1) and p.exists() is (tries == 3), (asked, slept)
+    assert [n for n in os.listdir(tmp_path) if n.endswith(".tmp")] == []
+
+
+@here
+@pytest.mark.parametrize("which", ["the key", "a module"])
+def test_G2_6_P288_the_compiled_code_is_kept_after_a_file_held_a_moment(tmp_path, windows, monkeypatch, which):
+    from pitboard import compiled as C
+    folder = tmp_path / "kept"
+    (tmp_path / "config.json").write_text("{}")
+    folder.mkdir()
+    if which == "the key":
+        def no_link(*a, **k):
+            raise OSError(1, "no hard link here (planted)")
+        monkeypatch.setattr(os, "link", no_link)
+        asked, slept = windows(folder / C.KEY, 2)
+        assert len(C._key(str(tmp_path), str(folder), True) or b"") == C.SUM, (asked, slept)
+    else:
+        source = tmp_path / "small.py"
+        source.write_text("x = 1\n")
+        kept = folder / f"{C.FIRST}small.{sys.implementation.cache_tag}"
+        asked, slept = windows(kept, 2)
+        kind = type("Loader", (C.Loader,), {"folder": str(folder), "key": b"k" * C.SUM, "keep": True})
+        assert kind("pitboard.small", str(source)).get_code("pitboard.small") and kept.is_file(), (asked, slept)
+    assert len(asked) == 3 and slept and [n for n in os.listdir(folder) if n.endswith(".tmp")] == [], (asked, slept)
+
+
+@here
+def test_G2_6_P288_a_compiled_file_held_on_leaves_nothing_beside_it(tmp_path, windows):
+    from pitboard import compiled as C
+    tmp, to = tmp_path / "x.tmp", tmp_path / "x"
+    tmp.write_bytes(b"new")
+    asked, slept = windows(to, 10**6)
+    with pytest.raises(PermissionError):
+        C._move(str(tmp), str(to))
+    assert sum(slept) <= LIMIT and os.listdir(tmp_path) == []

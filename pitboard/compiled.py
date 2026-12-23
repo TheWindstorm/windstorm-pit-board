@@ -45,7 +45,7 @@ def _key(home, folder, keep):
             os.link(tmp, path)                                # the first of two at once stands; the other reads it
         except OSError:
             if not os.path.exists(path):
-                os.replace(tmp, path)
+                _move(tmp, path)
                 continue
         os.unlink(tmp)
     return None
@@ -55,6 +55,20 @@ def _write(path, data):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(data)
+
+
+def _move(tmp, path):
+    """P288: into place, and what Windows refuses for a file held a moment tried again as leave.py tries it. leave.py
+    is loaded only then: it is one of the modules this file loads (while it is the one, nothing is kept this time)."""
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        try:
+            from . import leave
+            leave._move(tmp, path)
+        except Exception:
+            os.unlink(tmp)
+            raise
 
 
 class Loader(boot.SourceFileLoader):
@@ -87,7 +101,7 @@ class Loader(boot.SourceFileLoader):
             first.update(data)
             tmp = f"{kept}.{os.getpid()}.tmp"
             _write(tmp, first.digest() + data)
-            os.replace(tmp, kept)
+            _move(tmp, kept)
         except Exception:  # noqa: BLE001 - not kept, run all the same
             pass
         return code
