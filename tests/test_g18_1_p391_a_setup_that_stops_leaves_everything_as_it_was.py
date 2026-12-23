@@ -204,7 +204,7 @@ def refused(at):
 
 def its_own_status_line(w, m):  # noqa: F811
     real = S.apply
-    m.setattr(S, "apply", lambda items: (real(items), (w.lane / ".claude" / "settings.local.json").write_text(
+    m.setattr(S, "apply", lambda items, **k: (real(items, **k), (w.lane / ".claude" / "settings.local.json").write_text(
         '{"env": {"X": "1"}, "statusLine": {"type": "command", "command": "echo theirs"}}'))[0])
 
 

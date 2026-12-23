@@ -98,12 +98,15 @@ def runs(home):
     return "folder" if (leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}).get("folders") else None
 
 
-def step(home):
-    """The one command, by the home's own copy, its lines whole: on Windows as either shell runs it (P200)."""
+def step(home, folder=None):
+    """The one command, by the home's own copy, its lines whole: on Windows as either shell runs it (P200). P394: with
+    `folder`, setup for that folder."""
     from . import cli
     if os.name == "nt":
-        return str(leave.home_steps(home, *cli.STEP.split())).split("\n")
-    return [leave.kept(leave._shell(os.path.join(home, "bin", "pitboard")) + cli.STEP)]
+        return str(leave.home_steps(home, *(["setup", "--folder", folder, "--apply"] if folder else
+                                            cli.STEP.split()))).split("\n")
+    return [leave.kept(leave._shell(os.path.join(home, "bin", "pitboard")) + (
+        f" setup --folder {leave._shell(folder)} --apply" if folder else cli.STEP))]
 
 
 def on_the_board(home, width):
@@ -151,11 +154,20 @@ def version_lines(home):
             return []
         said = ("status line wrapper: written by another version's setup" if what == "other"
                 else "status line wrapper: changed by hand (yours, left as it is)")
-        if who == "folder":
-            return [said, "  setup for one folder does not write it anew"]
-        lines = step(home)
+        at = None
+        if who == "folder":                                   # P394: setup for a folder writes an older one anew
+            from . import folder
+            if not folder.older(home):
+                return [said, "  setup for one folder does not write it anew"]
+            all_ = (leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}).get("folders") or []
+            at = next((f for f in all_ if isinstance(f, str) and folder.again(f, home)), None)
+            if at is None:
+                return [said, "  the next setup for one folder writes this version's"]
+        lines = step(home, at)
         head = "  to write this version's" + (", a copy of yours kept" if what == "hand" else "") + ":"
-        return [said, f"{head} {lines[0]}"] if len(lines) == 1 else [said, head] + ["    " + ln for ln in lines]
+        if len(lines) == 1 and not at:                        # a folder's path can be long: on a line of its own (P254)
+            return [said, f"{head} {lines[0]}"]
+        return [said, head] + ["    " + ln for ln in lines]
     except leave.Unread:
         return ["status line wrapper: could not be read, so whether it is this version's is not known"]
     except Exception:  # noqa: BLE001

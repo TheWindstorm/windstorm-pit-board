@@ -863,7 +863,7 @@ class Item:
         self.content, self.mode, self.json_obj = content, mode, json_obj
         self.close, self.name_only = close, name_only     # P41: paths to close; a folder only named, never changed
         self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
-        self.bak = None                                   # P391: the backup its write made
+        self.bak = None                                   # P391, P394: the backup its write made
         self.read = None                                  # P381: what the plan read there: a link's file, the bytes
         self.new = False                                  # P393: a file never written over one made since
 
