@@ -5488,7 +5488,7 @@
    "promise": "What uninstall says of Pit Board's own home folder, when it is empty, and whether it takes it away, follows what setup's record knows, read before the record goes. Where the record says that setup made the folder, and for the default ~/.pitboard, the folder goes, as before. Where the record is there and does not say so, the folder stays, and uninstall says that it was there before the last setup, so it stays. Where there is no record, the folder stays, and uninstall says that Pit Board does not know who made it, and that it can be deleted by hand if nothing else uses it. `uninstall --apply --delete-asks-and-log` does and says the same of the folder once the asks and the log are gone, with exit 0, and prints no line on how to keep or delete them then. A limit: where setup made the folder, an uninstall took the record and setup ran again, the folder stays. Tests: each of the three, on both roads, no setup at all, and the default home. Seen red first.",
    "test": "test_G18_3_P415_the_delete_of_the_asks_keeps_a_folder_the_record_does_not_call_setups",
    "proven": "",
-   "issue": ""
+   "issue": 570
   }
  ],
  "declined": [
