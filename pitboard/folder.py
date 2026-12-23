@@ -426,7 +426,9 @@ def _registry_path():
 
 def installed_here(folder, plugin=PLUGIN, registry=None):
     """True when Claude Code's plugin list has the plugin with local scope for this folder; False when it has not, or
-    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
+    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed". P412:
+    an entry whose path leads through a link now is not this folder's: Claude Code compares that path, letter for
+    letter, with the real path of the folder it runs in (seen on Linux). Another spelling with no link is taken for it."""
     registry = registry or _registry_path()
     try:
         with leave.opened(registry, "r", encoding="utf-8-sig") as f:   # P302, P285
@@ -442,7 +444,20 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
     if not isinstance(entries, list):
         raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}):\n  {leave._short(registry)}")
     return any(isinstance(e, dict) and e.get("scope") == "local"
-               and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder) for e in entries)
+               and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder)
+               and not leave.linked_since([(plugin, "local", str(e.get("projectPath", "")))]) for e in entries)
+
+
+def _kept(folder, plugin):
+    """P412: does Claude Code load this folder's install already, so that setup keeps it? Its list names the folder, and
+    a settings file switches the plugin on. Else its own install runs: it does both, also over an entry that is there.
+    A settings file that cannot be read is never "on"."""
+    if not installed_here(folder, plugin):
+        return False
+    try:
+        return bool(leave.switched_on(leave.Census(), plugin, folder))
+    except leave.Unread:
+        return False
 
 
 def check(folder, home=None, plugin=PLUGIN, sessions=None):
@@ -634,7 +649,7 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
              f"2. plugin {plugin}, local scope, this folder only"]
     try:
-        if installed_here(folder, plugin):
+        if _kept(folder, plugin):
             lines.append("   already installed here: kept")
         else:                                                # P109: what that install leaves outside the folder
             gi = leave._short(leave.git_ignore())
@@ -680,7 +695,7 @@ def must_hear(folder, home=None, plugin=PLUGIN):
                                          "status line setting is not touched."]
     if again(folder, home, plugin):
         return files + anew + [_way_back(folder, home)]
-    here = installed_here(folder, plugin)
+    here = _kept(folder, plugin)
     lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
              + ("the plugin is already installed for that folder, and" if here else
                 "Claude Code installs the plugin for that folder, and")
@@ -733,7 +748,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         os.makedirs(cd, exist_ok=True)                       # uninstall` finds this folder from then on (G18.3)
         _write_atomic(rec, record)
         begun = True
-        if here:
+        if here and _kept(folder, plugin):                   # P412
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)

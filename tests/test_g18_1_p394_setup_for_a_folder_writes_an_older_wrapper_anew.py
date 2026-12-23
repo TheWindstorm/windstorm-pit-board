@@ -133,6 +133,7 @@ def test_G18_1_P394_the_line_version_prints_works_as_it_is_pasted(tmp_path):
     entry = next(iter(d["plugins"].values()))[0]
     d["plugins"]["windstorm-pit-board@thewindstorm"] = [dict(entry, scope="local", projectPath=str(lane))]
     listed.write_text(json.dumps(d))                          # Claude Code's own install for that folder: kept
+    w.settings.write_text(json.dumps({"enabledPlugins": {"windstorm-pit-board@thewindstorm": True}}))        # P412
     w.run("setup", "--folder", str(lane), "--apply")
     w.settings.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))   # a folder alone
     was = text_of("0.1.6.sh", str(w.pb)).encode("utf-8")

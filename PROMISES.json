@@ -5437,6 +5437,21 @@
    "test": "test_G11_1_P410_list_for_a_lane_with_nothing_open_says_so_in_one_line",
    "proven": "",
    "issue": 567
+  },
+  {
+   "id": "P412",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with the real Claude Code 2.1.356 in made homes, with the code of 0.1.7 (b3cbeb5) and of 0.1.8 (f4ed321). Claude Code reads an entry of its plugin list as a folder's only where the path there is, letter for letter, the real path of the folder it runs in: a slash at the end, a dot, other capitals or a link on the way, and it loads nothing. Setup for one folder compared the real paths of both. (a) A folder was set up with `setup --folder` and then moved, with a link in its place; `uninstall --folder` and `setup --folder` for its new path ended 0 with \"already installed for DIR; kept\" and \"Pit Board is on in DIR only. A session started (or resumed) there picks it up.\" A session there, by the link and by the new path, ran none of Pit Board's hooks. (b) The entry named the folder's own path, and its settings had been deleted by hand, so nothing switched the plugin on: the same words, and no hook ran. macOS: not seen. On Windows setup for one folder stops before this. Kind: FALSE.",
+   "promise": "Setup for one folder keeps an install only where Claude Code loads it there already: its list names that folder by a path that leads through no link now, and a settings file of the account or of the folder switches the plugin on. Anywhere else it runs Claude Code's own install in that folder, and says so in the plan, in what a person must hear and at the end. Another spelling of the path with no link on the way counts as the folder's, and the install still runs unless a settings file switches the plugin on; how Claude Code compares such a path on macOS was not seen. Where setup stops and is undone, and where that folder is uninstalled later, an entry for the folder's old path stays; an entry of the folder's own that was there before setup stays when setup is undone. Tests: a folder moved, and one above it moved, each named by the link and by its new path, up to the uninstall; an entry that nothing switches on; a stop in both; an entry that the account's or the folder's shared settings switch on, as a control. Seen red first.",
+   "test": "test_G18_1_P412_a_folder_that_was_moved_gets_claude_codes_install_where_it_is_now",
+   "proven": ""
   }
  ],
  "declined": [

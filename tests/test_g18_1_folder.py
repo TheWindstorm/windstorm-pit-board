@@ -268,8 +268,10 @@ def test_G18_1_folder_cli_undo_needs_a_folder(world):
 
 
 def test_G18_1_folder_a_plugin_already_installed_here_is_not_installed_again(world, tmp_path):
-    """Run from the installed copy after `claude plugin install` in the folder: step 3 is skipped."""
+    """An install of that folder that Claude Code loads there already (P412: a settings file switches it on): step 3 is
+    skipped."""
     home, pb, lane = world
+    (home / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {PLUGIN: True}}))
     reg = home / ".claude" / "plugins" / "installed_plugins.json"
     reg.parent.mkdir(parents=True)
     reg.write_text(json.dumps({"version": 2, "plugins": {PLUGIN: [

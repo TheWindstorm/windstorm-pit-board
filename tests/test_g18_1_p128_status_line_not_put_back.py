@@ -672,6 +672,7 @@ def two_homes(root, monkeypatch, how):
     else:                                                 # as a setup of before this row's stop left it
         monkeypatch.setattr(S, "ask_folder", lambda *a: None, raising=False)
         monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
+        monkeypatch.setattr(F, "_kept", lambda *a, **k: True, raising=False)      # P412: loaded there already
         monkeypatch.setattr(F, "installed_here", lambda *a, **k: True)
         lane = home / "work" / "lane"
         (lane / ".claude").mkdir(parents=True)
