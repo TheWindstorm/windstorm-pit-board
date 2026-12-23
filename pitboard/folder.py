@@ -162,7 +162,7 @@ def _step(it, pad=""):
 
 def _speaks(items):
     """P285: of a new home's steps, statusline.cmd or the line that says why it cannot be named; none off Windows."""
-    return [it for it in items if it.name in (setup_mod.SPEAKER, setup_mod.NO_PYTHON)]
+    return [it for it in items if it.name in (setup_mod.SPEAKER, setup_mod.NO_SPEAKER)]
 
 
 def default_home():

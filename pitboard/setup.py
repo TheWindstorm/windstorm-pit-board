@@ -603,7 +603,7 @@ def speaker_text(word):
         ""])
 
 
-SPEAKER, NO_PYTHON = "status line speaker", "status line with no Python"
+SPEAKER, NO_SPEAKER = "status line speaker", "status line with no Python"
 
 
 def speaker_item(home, word):
@@ -612,7 +612,7 @@ def speaker_item(home, word):
     if sw:
         return _file_item(SPEAKER, speaker_path(home), speaker_text(word).encode("utf-8"), 0o755)
     return (Item(SPEAKER, speaker_path(home), SPEAKER_LATER, name_only=True) if odd is None else
-            Item(NO_PYTHON, home, no_python_line(odd), name_only=True))
+            Item(NO_SPEAKER, home, no_python_line(odd), name_only=True))
 
 
 def windows_odd(path):
