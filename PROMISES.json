@@ -4657,7 +4657,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.7",
-   "seen": "Seen 2026-12-22 on a Windows 11 and a Windows 10 laptop of ours, the README of 0.1.6 typed line by line by another of our lanes: the plain `uninstall --apply` stands above the line with `--delete-asks-and-log`, so it was typed first; it took Pit Board's own copy away, as it should, and the second line then ended 2 with Python's \"can't open file\" and no word of what to do. Nothing was lost: the asks and the log stayed. Kind: UNCLEAR.",
+   "seen": "Seen 2026-12-22 on a Windows 11 and a Windows 10 laptop of ours, the README of 0.1.6 typed line by line by another of our lanes: the plain `uninstall --apply` stands above the line with `--delete-asks-and-log`, so it was typed first; it took Pit Board's own copy away, as it should, and the second line then ended 2 with Python's \"can't open file\" and no word of what to do. Nothing was lost: the asks and the log stayed.",
    "promise": "Where the README gives the uninstall line that deletes the asks and the log too, in each of its two places, it says that this line goes in place of the plain one and not after it; and it says where what is kept is when the plain one has run already. The test reads both places and was seen red first.",
    "test": "test_G18_3_P364_the_readme_says_the_delete_line_goes_in_place_of_the_plain_one",
    "proven": "",
@@ -4691,7 +4691,7 @@
     "linux"
    ],
    "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, in a made home on Linux with a stand-in for the timer's own program: set up with 0.1.6, updated, setup run again so that the alarm was set up, then `uninstall --apply` run by a session open since before the update. It runs 0.1.6's own uninstall, written before there was an alarm: it ended 0 and took Pit Board away, and left the alarm's folder, its timer files and its line in the file the terminal reads, and named none of them; the alarm then said that what Pit Board asks could not be read. No released version has the alarm. Kind: RUNS.",
-   "promise": "The alarm goes when its last tool is gone, also when that tool was taken off by an uninstall that does not know the alarm: at its next run, 20 minutes later at most, it takes its timer, its line in the terminal's file and its folder away. \"Gone\" is only where every program file the tool named is surely not there; a file that could not be looked at, or a folder on a drive that is away, is still said as not read, and nothing leaves. With another tool in the alarm, only the one that is gone leaves it. Seen red first.",
+   "promise": "The alarm goes when its last tool is gone, also when that tool was taken off by an uninstall that does not know the alarm: at its next run, 20 minutes later at most, it takes its timer, its line in the terminal's file and its folder away. \"Gone\" is only where every program file the tool named is surely not there; a file that could not be looked at, or a folder on a drive that is away (its link leads nowhere, or its mount point is empty), is still said as not read, and nothing leaves. With another tool in the alarm, only the one that is gone leaves it. Seen red first.",
    "test": "test_G22_1_P366_the_alarm_goes_with_a_tool_an_older_uninstall_took_off",
    "proven": "",
    "issue": "524"

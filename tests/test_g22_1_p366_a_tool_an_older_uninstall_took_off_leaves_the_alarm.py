@@ -32,7 +32,9 @@ def joined(own):
 
 
 def old_uninstall(h, asks_too=False):
-    """What 0.1.6's uninstall takes: its program files, and with the longer line the whole home."""
+    """What 0.1.6's uninstall takes: its program files, and with the longer line the whole home. The plain one keeps
+    the asks."""
+    os.makedirs(os.path.join(h, "lanes"), exist_ok=True)
     if asks_too:
         shutil.rmtree(h)
         return
@@ -87,6 +89,41 @@ def test_G22_1_P366_what_is_not_surely_gone_is_said_as_not_read_and_nothing_leav
         alarm.save(p, {k: v for k, v in one.items() if k not in ("files", "folder")})
     assert alarm.main(["run"]) == 0
     assert os.path.exists(p) and all(os.path.exists(f) for f in files)
+    assert json.load(open(alarm.here("waiting.json"), encoding="utf-8"))["unread"] == 1
+
+
+def link(at, to):
+    """A folder's link as a person makes one: on Windows a junction, which needs no right of its own."""
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(at), str(to)], check=True, capture_output=True)
+    else:
+        os.symlink(str(to), str(at))
+
+
+@pytest.mark.parametrize("home_is", ["a link to a drive that is away", "an empty mount point, its drive away",
+                                     "a link to a drive that is there"])
+def test_G22_1_P366_a_home_on_a_drive_that_is_away_is_never_taken_for_an_uninstall(own, tmp_path, home_is):
+    """Pit Board is back when the drive is. With the drive there and Pit Board truly taken off, the alarm goes."""
+    drive, away = tmp_path / "drive", tmp_path / "away"
+    drive.mkdir()
+    at = os.path.join(str(own), ".pitboard")
+    if home_is.startswith("a link"):
+        link(at, drive)
+    h, files = joined(own)
+    (drive if home_is.startswith("a link") else own / ".pitboard").joinpath("lanes").mkdir()
+    p = alarm.here("tools", "pit-board.json")
+    change(p, asks=[sys.executable, "-I", os.path.join(h, "pitboard", "launch.py"), "alarm", "--waits"])
+    if home_is.endswith("is there"):
+        old_uninstall(h)
+        assert alarm.main(["run"]) == 0 and not os.path.exists(alarm.here())
+        return
+    if home_is.startswith("a link"):
+        drive.rename(away)
+    else:
+        (own / ".pitboard").rename(away)
+        (own / ".pitboard").mkdir()
+    assert alarm.main(["run"]) == 0
+    assert os.path.exists(p) and all(os.path.exists(f) for f in files), "the alarm went while the drive was away"
     assert json.load(open(alarm.here("waiting.json"), encoding="utf-8"))["unread"] == 1
 
 

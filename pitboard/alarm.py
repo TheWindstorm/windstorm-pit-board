@@ -1075,7 +1075,8 @@ def leave(tool, apply=True):
 def gone(one):
     """P366: whether a joined tool was taken off by an uninstall that does not know the alarm (an older version's, run
     from a session opened before the update). True only when every program file it named is surely not there: its folder
-    is, or stood in this home, so it is not on a drive that is away. "Could not be looked at" is never gone."""
+    still holds something (the asks an uninstall keeps), or its name is gone from this home itself. A link that leads
+    nowhere or an empty folder can be a drive that is away, and "could not be looked at" is never gone."""
     folder, files = one.get("folder"), one.get("files")
     if not (isinstance(folder, str) and isinstance(files, list) and files and all(isinstance(p, str) for p in files)):
         return False
@@ -1086,7 +1087,11 @@ def gone(one):
                 return False
             except (FileNotFoundError, NotADirectoryError):
                 pass
-        return os.path.isdir(folder) or os.path.samefile(os.path.dirname(folder), os.path.expanduser("~"))
+        try:
+            os.lstat(folder)
+        except FileNotFoundError:
+            return os.path.samefile(os.path.dirname(folder), os.path.expanduser("~"))
+        return bool(os.listdir(folder))
     except (OSError, ValueError):
         return False
 
