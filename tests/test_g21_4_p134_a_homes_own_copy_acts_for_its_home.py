@@ -96,7 +96,8 @@ class World:
         $HOME is the made home (USERPROFILE), with Python on the PATH as the README needs: with PITBOARD_HOME as at
         setup, or with none. The exit is the line's last program's (-Command alone gives only 0 or 1)."""
         env = with_python({"HOME": str(self.home), "PATH": self.path, "LANG": "C.UTF-8",
-                           "SYSTEMROOT": os.environ["SYSTEMROOT"]})
+                           "SYSTEMROOT": os.environ["SYSTEMROOT"],
+                           "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")})   # it finds python.exe by it
         if variable:
             env["PITBOARD_HOME"] = str(self.other)
         ps = os.path.join(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
