@@ -6,17 +6,31 @@ happen once, its words are read, and its step is taken as printed.
 import json
 import os
 import shutil
+import subprocess
 
 import pytest
 
-from pitboard import leave
+import winform as W
+from conftest import claude_code_shell, native, with_python
+from pitboard import leave, winline
 from test_g18_3_p122_stopped_in_the_middle import (run as uninstall, take, whole,  # noqa: F401
                                                    world as set_up)
 from test_g18_3_p133_a_home_the_status_line_setting_names import (NO_RECORD, PLUGINS, World, other_case,  # noqa: F401
-                                                                    quiet, sh)
+                                                                    quiet)
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import WORLDS
 from test_g6_3_p20_one_block import block_faults
 from told import step_line, told
+
+
+def sh(w, line):
+    """The line by a shell whose HOME is the made home, with no PITBOARD_HOME: (exit code, its words). On Windows, where
+    `sh` is not on every PATH, by Git Bash, found as Claude Code finds it, with a Python on the PATH as a person has."""
+    if os.name == "nt" and not winline.git_bash():
+        pytest.skip("no Git Bash on this Windows computer: the plugin's own launcher is a sh file")
+    env = with_python({"HOME": str(w.home), "PATH": w.path, "LANG": "C.UTF-8"})
+    r = subprocess.run([claude_code_shell("sh"), "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, encoding="utf-8", timeout=120, cwd=str(w.home))
+    return r.returncode, r.stdout + r.stderr
 
 
 def test_G6_3_P20_an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes(tmp_path,
@@ -33,7 +47,7 @@ def test_G6_3_P20_an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_
         code, err = uninstall("--apply")
     faults = ([f"exit {code}"] if code != leave.INCOMPLETE else []) + block_faults(err, first="census:")
     got = told(err)                                           # the block names what to put right, by itself
-    if not got or "~/.pitboard/state/api.json" not in got[0][-1] or "PermissionError" not in got[0][-1]:
+    if not got or native("~/.pitboard/state/api.json") not in got[0][-1] or "PermissionError" not in got[0][-1]:
         faults.append("the block does not name the removal refused and why")
     line = step_line(err)                                     # the step: the removal let through, then the line
     rc, said = take(line, home) if line else (None, "no line to type")
@@ -88,7 +102,7 @@ def test_G6_3_P20_an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_
     code, err = uninstall("--apply")
     faults = ([f"exit {code}"] if code == 0 else []) + block_faults(err, first="census:")
     got = told(err)                                           # the block names what to put right, by itself
-    if not got or "~/.pitboard/setup-record.json" not in got[0][-1] or "do not delete it" not in got[0][-1]:
+    if not got or native("~/.pitboard/setup-record.json") not in got[0][-1] or "do not delete it" not in got[0][-1]:
         faults.append("the block does not name the record and that it is moved, not deleted")
     os.rename(rec, home / "setup-record-moved-out.json")      # the step: move it out of the home, do not delete it
     line = step_line(err)
@@ -107,11 +121,16 @@ def test_G6_3_P20_an_uninstall_whose_step_is_the_agents_own_line_keeps_its_next_
     rc, said = sh(w, PLUGINS + " uninstall --apply")
     lines = said.rstrip("\n").split("\n")
     steps = [ln for ln in lines if "Next step" in ln]
+    step = 1                                                  # the lines to type under it: one
+    if os.name == "nt":                                       # or the line for that home in each shell's own form
+        own = W.said_for_home([W.own_argv(w.other, "uninstall", "--apply")], str(w.other)).split("\n")
+        step = len(own) if lines[-len(own):] == ["  " + ln for ln in own] else len(lines)
     faults = [what for what, wrong in [
         (f"exit {rc}, not 11", rc != 11),
         (f"{len(steps)} Next step lines, not one", len(steps) != 1),
         ("a numbered block is printed", any(ln.startswith("tell the person ") for ln in lines)),
-        ("the Next step line and its line to type are not the last two", len(lines) < 2 or lines[-2] not in steps),
+        ("the Next step line and its line to type are not the last two",
+         len(lines) <= step or lines[-step - 1] not in steps),
     ] if wrong]
     assert not faults, "\n".join(faults) + "\n" + said
 

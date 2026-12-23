@@ -18,19 +18,23 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, native, unreadable, with_python
+from conftest import (IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, given_back, native, refused_look, shut, unreadable,
+                      with_python)
 
 import modes
 import winform as W
 from pitboard import cli, leave
 from pitboard import setup as S
 from claude_list import listed_for_the_account
+from told import told as block_of
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
 STEP = "pitboard: setup: stopped before any write: the settings file cannot be written.\n"
-# a folder made read-only by its mode is refused on Linux and macOS only (P65 on the Windows leg, 2026-12-05)
-NO_MODE_REFUSAL = "Windows does not refuse a write for a mode; a refused folder is made with an access list"
+# a folder closed before setup asks (P65 on the Windows leg, 2026-12-05; ruled for 0.1.8, 2026-12-23)
+NO_MODE_REFUSAL = ("a mode closes no folder on Windows, an access list does, and there setup cannot know that before "
+                   "it writes: setup._can_write asks os.access, which reads no access list; the "
+                   "cure is ruled for 0.1.8")
 ON_WINDOWS = sys.platform == "win32"
 # setup's steps: on Windows one more, "who else can write, on Windows" (setup.py, NOT_READ_ON_WINDOWS)
 STEPS = (10 if S.CMD_RUNS else 9) if ON_WINDOWS else 8   # P217: the .cmd is a step where cmd.exe runs
@@ -50,6 +54,42 @@ def steps_here(monkeypatch):
     monkeypatch.setattr(S, "python_on_path", lambda: said)
     monkeypatch.setattr(S, "py_runs", lambda: False)
     return STEPS + (said[0] == "no")
+
+
+def for_the_shells(lines):
+    """On Windows, the lines a block ends with that say its one step in each shell's own form (P184, P216, in
+    winform's words): a shell's label, then that shell's one line, each four spaces in. [] where the block ends in any
+    other way, and on Linux and macOS always."""
+    at = len(lines)
+    while (ON_WINDOWS and at >= 2 and lines[at - 2][:4] == lines[at - 1][:4] == "    "
+           and lines[at - 2][4:] in W.LABELS and lines[at - 1][4:] not in W.LABELS):
+        at -= 2
+    labels = [ln[4:] for ln in lines[at::2]]
+    return lines[at:] if labels in ([W.PS_LABEL, W.BOTH_LABEL], [W.PS_LABEL, W.CMD_LABEL, W.BASH_LABEL]) else []
+
+
+def held_to_the_width(lines):
+    """The lines that must fit the CLI's width: every one, but on Windows not a shell's own line under its label at the
+    end of the block. That line is typed whole, with whole paths in it, and is the one exception (G6.8)."""
+    step = for_the_shells(lines)
+    return lines[:len(lines) - len(step)] + step[::2]
+
+
+def mark_cleared_as_printed(err, path):
+    """On Windows, the step of a stop at a read-only file: PowerShell's line of the block, as printed, typed there. The
+    faults, [] when the mark is off after it."""
+    got = block_of(err)
+    if not got or not got[1] or not got[1].startswith(W.PS_LABEL + "\n"):
+        return [f"the block holds no line for PowerShell: {got}"]
+    line = got[1].split("\n")[1]
+    system = os.path.join(os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or "C:\\Windows", "System32")
+    env = dict(os.environ, PATH=system + os.pathsep + os.environ["PATH"])      # a person's PATH holds Windows' own
+    r = subprocess.run([os.path.join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile",
+                        "-NonInteractive", "-Command", line], env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, errors="replace", timeout=120)
+    if r.returncode == 0 and os.stat(path).st_mode & stat.S_IWRITE:
+        return []
+    return [f"the line, typed as printed ({line}), left the file read-only: exit {r.returncode}\n{r.stdout}{r.stderr}"]
 
 
 def told(said):
@@ -124,7 +164,13 @@ def not_an_object(home):
 
 
 def file_no_write(home):
-    os.chmod(home / ".claude" / "settings.json", 0o444)
+    sp = home / ".claude" / "settings.json"
+    os.chmod(sp, 0o444)
+    if ON_WINDOWS:                                     # there 444 is the read-only mark, said as that (P370)
+        return (STEP + "  the file is read-only: ~/.claude/settings.json\n"
+                + told("Pit Board's setup changed nothing: ~/.claude/settings.json is read-only. Clear its "
+                       "read-only mark with the line below, then run setup once more.\n"
+                       + W.said([["attrib", "-r", str(sp)]])))
     return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
             + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json. Give yourself write permission there, then run setup once more."))
 
@@ -183,8 +229,10 @@ def test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_nex
             faults.append(f"{' '.join(argv)}: exit {code}, {out!r}\n{err}")
         if pb.exists() or tree(home) != before:                                    # stopped having made nothing
             faults.append(f"{' '.join(argv)}: something was made or changed: {sorted(tree(home))}, {pb.exists()}")
-    if max(len(ln) for ln in want.splitlines()) > 100:
+    if max(len(ln) for ln in held_to_the_width(want.splitlines())) > 100:
         faults.append("a line is over the CLI's 100 columns")
+    if ON_WINDOWS and case is file_no_write:
+        faults += mark_cleared_as_printed(err, home / ".claude" / "settings.json")
     assert not faults, "\n".join(faults)
 
 
@@ -221,7 +269,7 @@ def permission_goes_at_the_write(home, sp, monkeypatch):
 
     def write_atomic(path, *a, **kw):
         if str(path) == str(sp):
-            os.chmod(home / ".claude", 0o555)
+            shut(home / ".claude", 0o555)              # the test opens it again: given_back, before the run
         return real(path, *a, **kw)
 
     monkeypatch.setattr(leave, "write_atomic", write_atomic)
@@ -235,8 +283,6 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     takes back what the stop says it does."""
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
-    if ON_WINDOWS and fault is permission_goes_at_the_write:
-        pytest.skip(NO_MODE_REFUSAL)
     home, _ = world
     pb = home / "pb"                                           # a short path: no line is cut at 100 columns
     monkeypatch.setenv("PITBOARD_HOME", str(pb))
@@ -249,9 +295,10 @@ def test_G18_1_P65_a_setup_that_stops_after_a_write_names_what_it_left_and_the_n
     assert [int(n) for n, _ in steps] == list(range(1, of + 1)) and of == expected, plan
     why, backup_stays = fault(home, sp, monkeypatch)
     before = tree(home / ".claude")
+    opened = given_back(home / ".claude", 0o755)
     code, out, err = run("setup", "--minimal", "--apply")
     monkeypatch.setattr(leave, "write_atomic", WRITE_ATOMIC)        # the real one, for uninstall
-    os.chmod(home / ".claude", 0o755)
+    opened()
     lines = err.splitlines()
     faults = []
     if code != 6 or out != "":
@@ -313,31 +360,30 @@ def test_G18_1_P65_a_home_that_cannot_be_made_is_a_stop_with_its_next_step(world
     the home too, and its test holds those refusals): the first write is refused, and nothing is left."""
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
-    if ON_WINDOWS:
-        pytest.skip(NO_MODE_REFUSAL)
     from pitboard import store
     home, pb = world
-    shut = home / "shut"
-    shut.mkdir()
-    monkeypatch.setenv("PITBOARD_HOME", str(shut / "pb"))
+    closed = home / "shut"
+    closed.mkdir()
+    monkeypatch.setenv("PITBOARD_HOME", str(closed / "pb"))
     before = tree(home)
     real = store.ensure_home
 
     def ensure_home():
-        os.chmod(shut, 0o555)
+        shut(closed, 0o555)
         return real()
 
     monkeypatch.setattr(store, "ensure_home", ensure_home)
+    opened = given_back(closed, 0o755)
     code, out, err = run("setup", "--minimal", "--apply")
-    os.chmod(shut, 0o755)
+    opened()
     assert (code, out) == (6, "") and err == (
         native("pitboard: setup: stopped at its first write: Pit Board's home could not be made ready.\n"
         "  home: ~/shut/pb\n"
-        "  why: Permission denied\n"
+        f"  why: {refused_look()}\n"
         "Nothing changed.\n") + "".join(ln + "\n" for ln in leave.tell_block([
-            native("Pit Board's setup could not make its home ready, ~/shut/pb (Permission denied), and it changed "
+            native("Pit Board's setup could not make its home ready, ~/shut/pb " f"({refused_look()}), and it changed "
             "nothing. Put that right, then run setup once more.")]))), err
-    assert os.listdir(shut) == [] and tree(home) == before
+    assert os.listdir(closed) == [] and tree(home) == before
 
 
 def test_G18_1_P162_a_setup_stopped_before_the_launcher_copy_names_a_line_a_plain_terminal_runs(world, monkeypatch):
