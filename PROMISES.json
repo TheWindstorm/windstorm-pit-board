@@ -4866,14 +4866,14 @@
     "win32"
    ],
    "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: with the settings file both read-only and hidden, the line Pit Board prints to clear the read-only mark (`attrib -r` and the path, P370) printed \"Not resetting hidden file\", ended 0 and changed nothing. `attrib -r -h` cleared both marks. Not in any release: 0.1.7 is the first that prints this line. Nothing lost. Kind: FALSE.",
-   "promise": "Where the settings file is read-only and hidden, (a) the step says so and its line clears both marks for the time of the write, and (b) the last line puts the hidden mark back. (c) A write of Pit Board's in place of a settings file that is hidden keeps its hidden mark, and a system mark likewise: the new file gets it before the move into place. A mark that cannot be set never stops the write. (d) The line Pit Board prints for a read-only file of its own copy of its command (P317) clears both marks where that file is hidden. A test on Windows runs the printed lines as they are and reads the marks before and after; seen red first.",
+   "promise": "Where the settings file is read-only and hidden, (a) the step says so and its line clears both marks for the time of the write, and (b) the last line puts the hidden mark back. (c) A write of Pit Board's in place of a settings file that is hidden keeps its hidden mark, and a system mark likewise: the new file gets it before the move into place. A mark that cannot be set never stops the write. (d) The line Pit Board prints for a read-only file of its own copy of its command (P317) clears both marks where that file is hidden. (e) Where the system mark is set too, or in place of the hidden one, the step says so, its line clears each mark that is set and names no other, and the last line puts back what was there. A test on Windows runs the printed lines as they are and reads the marks before and after; seen red first.",
    "test": "test_G18_1_P376_the_step_clears_both_marks_and_the_last_line_puts_the_hidden_one_back",
    "test_on": {
     "win32": "test_G18_1_P376_on_windows_the_printed_lines_are_typed_and_the_marks_read"
    },
    "proven": "",
    "issue": 534,
-   "promise_changed": "Part (c) and part (d) changed on 2026-12-23 by the maintainer: they were added, and the letters (a) and (b) with them. Both were found in the code while (a) and (b) were built: a write put a new file with no mark in the place of a hidden one, and nothing said so; and the line for Pit Board's own copy was `attrib -r` alone, which does nothing to a hidden file."
+   "promise_changed": "Part (c), part (d) and part (e) changed on 2026-12-23 by the maintainer: they were added, and the letters (a) and (b) with them. (c) and (d) were found in the code while (a) and (b) were built: a write put a new file with no mark in the place of a hidden one, and nothing said so; and the line for Pit Board's own copy was `attrib -r` alone, which does nothing to a hidden file. (e) was read in the code when (c) was built: a system file is refused in the same way, and the lines named the hidden mark alone."
   },
   {
    "id": "P377",

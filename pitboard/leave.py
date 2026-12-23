@@ -2460,31 +2460,42 @@ def _put_marks(path, marks):
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def hidden_mark(path):
-    """P376: read_only_mark's question of the hidden mark. attrib clears no other mark of a hidden file: it says "Not
-    resetting hidden file", ends 0 and changes nothing. So where both are set, one line clears both."""
-    return bool(file_marks(path) & stat.FILE_ATTRIBUTE_HIDDEN)
+def _more_marks(path):
+    """P376: [(attrib's letter, its word)] for the hidden and the system mark, where set. attrib changes no mark of a
+    file with one of these that its line does not name: it says "Not resetting hidden file" (or "system file") and ends
+    0. So one line clears all that is set, and names nothing else."""
+    n = file_marks(path)
+    return ([("h", "hidden")] if n & stat.FILE_ATTRIBUTE_HIDDEN else []) + (
+        [("s", "system")] if n & stat.FILE_ATTRIBUTE_SYSTEM else [])
 
 
 def marks(path):
-    return "read-only and hidden" if hidden_mark(path) else "read-only"
+    more = ["a system file" if w == "system" else w for _, w in _more_marks(path)]
+    return ", ".join(["read-only"] + more[:-1]) + (f" and {more[-1]}" if more else "")
+
+
+def clear_what(path):
+    return ("its read-only mark", "both marks", "all three marks")[len(_more_marks(path))]
 
 
 def clear_it(path):
-    return f"Clear {'both marks' if hidden_mark(path) else 'its read-only mark'} with the line below"
+    return f"Clear {clear_what(path)} with the line below"
 
 
 def clear_line(path):
     """P370: the one line that takes the read-only mark off the file (the file a link leads to), in each shell's form;
-    P376: the hidden mark with it."""
-    return Steps([["attrib", "-r"] + (["-h"] if hidden_mark(path) else [])
+    P376: the hidden and the system mark with it."""
+    return Steps([["attrib", "-r"] + ["-" + x for x, _ in _more_marks(path)]
                   + [os.path.abspath(link_target(path) or path)]])
 
 
 def hide_steps(path, done):
-    """P376: the last step, where clear_line takes the hidden mark off too: the line that puts it back; else none."""
-    return [f"Last, with {done}, and if that file is still there, put its hidden mark back:\n"
-            + Steps([["attrib", "+h", os.path.abspath(link_target(path) or path)]])] if hidden_mark(path) else []
+    """P376: the last step, where clear_line takes another mark off too: the line that puts it back; else none."""
+    more = _more_marks(path)
+    return [f"Last, with {done}, and if that file is still there, put its {' and '.join(w for _, w in more)} "
+            f"mark{'s' if len(more) > 1 else ''} back:\n"
+            + Steps([["attrib"] + ["+" + x for x, _ in more] + [os.path.abspath(link_target(path) or path)]])] \
+        if more else []
 
 
 class ReadOnly(OSError):
@@ -2508,8 +2519,7 @@ def read_only_row(census, what, path, e):
     said = (e.said() if link else "cannot be written: the file is read-only" if isinstance(e, ReadOnly)
             else f"could not be written ({type(e).__name__}): the file is read-only")
     census.kept(what, f"{said}; {BLOCK_HOLDS}", INCOMPLETE)
-    step = (f"{path_in(link_target(path) or path)} is {marks(path)}. Clear "
-            + ("both marks:" if hidden_mark(path) else "its read-only mark:"), clear_line(path))
+    step = (f"{path_in(link_target(path) or path)} is {marks(path)}. Clear {clear_what(path)}:", clear_line(path))
     if step not in census.clear:
         census.clear.append(step)
         census.hide += hide_steps(path, "the uninstall done")

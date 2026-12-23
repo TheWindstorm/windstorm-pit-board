@@ -1,12 +1,14 @@
 """P376 (G18.1): on Windows a settings file that is read-only and hidden. Its step clears both marks, and the last step
-puts the hidden mark back. (c) A write in place of a hidden file keeps its marks. (d) The line for Pit Board's own copy.
+puts the hidden mark back; the system mark likewise. (c) A write in place of a hidden file keeps its marks. (d) The line
+for Pit Board's own copy.
 
 Seen 2026-12-23 on a Windows 10 laptop: `attrib -r` and the path, the line P370 prints, said "Not resetting hidden
-file", ended 0 and changed nothing. `attrib -r -h` cleared both marks.
+file", ended 0 and changed nothing. `attrib -r -h` cleared both marks. A system file is refused in the same way unless
+its system mark is named too.
 
 On Windows the marks are the real ones, and each printed line is typed in PowerShell and in Git Bash. Elsewhere P370's
-world stands in for Windows, and attrib is stood in with what was seen of it: a hidden file keeps every mark unless
-its hidden mark is named too. A move into place gives the file the marks of the new one: none."""
+world stands in for Windows, and attrib is stood in with that: a hidden or a system file keeps every mark unless each
+of these it has is named too. A move into place gives the file the marks of the new one: none."""
 import os
 import shlex
 import stat
@@ -25,27 +27,35 @@ ROADS = {"setup": ["setup", "--minimal", "--apply"], "setup's plan": ["setup", "
          "uninstall --apply": ["uninstall", "--apply"], "uninstall's plan": ["uninstall"]}
 
 
-def _walk(st, road, hidden, typed):
-    """The road with both marks set, each printed step done in its order, the marks read before and after each."""
+HIDDEN, SYSTEM, READ_ONLY = stat.FILE_ATTRIBUTE_HIDDEN, stat.FILE_ATTRIBUTE_SYSTEM, stat.FILE_ATTRIBUTE_READONLY
+SAID = {HIDDEN: ("read-only and hidden", "both marks", "its hidden mark"),
+        SYSTEM: ("read-only and a system file", "both marks", "its system mark"),
+        HIDDEN | SYSTEM: ("read-only, hidden and a system file", "all three marks", "its hidden and system marks")}
+NAMES = {HIDDEN: "hidden", SYSTEM: "system", HIDDEN | SYSTEM: "hidden and system"}
+
+
+def _walk(st, road, marks, put, read, typed):
+    """The road with the read-only mark and `marks` set, each printed step done in its order, the marks read before and
+    after each."""
     own = st.read_bytes()
     if road.startswith("uninstall"):
         assert run("setup", "--minimal", "--apply")[0] == 0
     before = st.read_bytes()
-    hidden(st, True)
-    os.chmod(st, 0o444) if os.name != "nt" else subprocess.run([ATTRIB, "+r", "+h", str(st)], check=True)
-    assert _marked(st) and hidden(st), "the world was not made"
+    put(st, marks | READ_ONLY)
+    assert _marked(st) and read(st) == marks, "the world was not made"
     code, said = run(*ROADS[road])
-    assert code != 0 and st.read_bytes() == before and _marked(st) and hidden(st), said
+    assert code != 0 and st.read_bytes() == before and _marked(st) and read(st) == marks, said
     block = _block(said)
     typed(block[0][1])
-    assert not _marked(st) and not hidden(st), f"the printed line did not clear the marks\n{said}"
-    assert "is read-only and hidden." in block[0][0] and "lear both marks" in block[0][0], said
+    assert not _marked(st) and read(st) == 0, f"the printed line did not clear the marks\n{said}"
+    are, clear, back = SAID[marks]
+    assert f"is {are}." in block[0][0] and f"lear {clear}" in block[0][0], said
     code, after = run(*ROADS[road.split("'")[0] + (" --apply" if "uninstall's" in road else "")])
     assert code == 0, after
-    assert "put its hidden mark back" in block[-1][0] and len(block) == (3 if "uninstall" in road else 2), said
+    assert f"put {back} back" in block[-1][0] and len(block) == (3 if "uninstall" in road else 2), said
     kept = st.read_bytes()
     typed(block[-1][1])
-    assert hidden(st) and not _marked(st) and st.read_bytes() == kept, said
+    assert read(st) == marks and not _marked(st) and st.read_bytes() == kept, said
     if road.startswith("uninstall"):
         assert kept == own
 
@@ -53,34 +63,41 @@ def _walk(st, road, hidden, typed):
 @pytest.mark.skipif(os.name == "nt", reason="attrib is stood in here; Windows' own is in the test below")
 @pytest.mark.parametrize("road", ROADS)
 @pytest.mark.parametrize("link", [False, True], ids=["the file", "a link to it"])
+@pytest.mark.parametrize("marks", NAMES, ids=NAMES.get)
 def test_G18_1_P376_the_step_clears_both_marks_and_the_last_line_puts_the_hidden_one_back(
-        world, monkeypatch, tmp_path, road, link):  # noqa: F811
+        world, monkeypatch, tmp_path, road, link, marks):  # noqa: F811
     home, st = world
     if link:
         st.rename(tmp_path / "kept.json")
         st.symlink_to(tmp_path / "kept.json")
-    hid, replace = set(), os.replace
+    has, replace = {}, os.replace
 
     def moved(src, dst, *a, **k):
         replace(src, dst, *a, **k)
-        hid.discard(os.path.realpath(dst))
+        has.pop(os.path.realpath(dst), None)
     monkeypatch.setattr(os, "replace", moved)
-    monkeypatch.setattr(L, "hidden_mark", lambda p: os.path.realpath(p) in hid, raising=False)
 
-    def hidden(p, put=False):
-        if put:
-            hid.add(os.path.realpath(p))
-        return os.path.realpath(p) in hid
+    def read(p):
+        return has.get(os.path.realpath(p), 0)
+
+    def put(p, to):
+        has[os.path.realpath(p)] = to & ~READ_ONLY
+        os.chmod(p, 0o444 if to & READ_ONLY else 0o600)
+    monkeypatch.setattr(L, "file_marks", lambda p: read(p) | (READ_ONLY if _marked(p) else 0))
 
     def typed(lines):
         words = shlex.split(lines[-1])
         assert words[0] == "attrib" and os.path.isfile(words[-1]), lines
-        name, flags = os.path.realpath(words[-1]), words[1:-1]
-        if name in hid and "-h" not in flags:
-            return                                             # "Not resetting hidden file", and it ends 0
+        p, flags = words[-1], words[1:-1]
+        named = [f[1] for f in flags]
+        if any(read(p) & m and x not in named for x, m in (("h", HIDDEN), ("s", SYSTEM))):
+            return                         # "Not resetting hidden file" or "Not resetting system file", and it ends 0
+        to = L.file_marks(p)
         for f in flags:
-            {"-r": lambda: os.chmod(name, 0o600), "-h": lambda: hid.discard(name), "+h": lambda: hid.add(name)}[f]()
-    _walk(st, road, hidden, typed)
+            m = {"r": READ_ONLY, "h": HIDDEN, "s": SYSTEM}[f[1]]
+            to = to | m if f[0] == "+" else to & ~m
+        put(p, to)
+    _walk(st, road, marks, put, read, typed)
 
 
 def test_G18_1_P376_a_file_that_is_not_hidden_has_p370s_words_and_no_last_step(world):  # noqa: F811
@@ -88,9 +105,6 @@ def test_G18_1_P376_a_file_that_is_not_hidden_has_p370s_words_and_no_last_step(w
     os.chmod(st, 0o444)
     code, said = run("setup", "--minimal")
     assert code != 0 and len(_block(said)) == 1 and "hidden" not in said and "-h" not in _flat(said).split(), said
-
-
-HIDDEN, SYSTEM = stat.FILE_ATTRIBUTE_HIDDEN, stat.FILE_ATTRIBUTE_SYSTEM
 
 
 @pytest.fixture
@@ -143,26 +157,33 @@ def test_G18_1_P376_a_mark_that_cannot_be_set_never_stops_the_write(tmp_path, mo
     assert p.read_text() == "after" and os.listdir(tmp_path) == ["settings.json"]
 
 
-@pytest.mark.parametrize("is_hidden", [True, False], ids=["hidden", "not hidden"])
-def test_G18_1_P376_the_copys_own_line_clears_both_marks(tmp_path, monkeypatch, is_hidden):
+@pytest.mark.parametrize("marks", [0, *NAMES], ids=["neither", *NAMES.values()])
+def test_G18_1_P376_the_copys_own_line_clears_both_marks(tmp_path, monkeypatch, marks):
     """(d) P317's line for a read-only file of Pit Board's own copy of its command."""
     from pitboard import stablecopy as SC
     p = tmp_path / "launch.py"
     p.write_text("x")
-    monkeypatch.setattr(L, "hidden_mark", lambda path: is_hidden and path == str(p))
+    monkeypatch.setattr(L, "file_marks", lambda path: marks | READ_ONLY if path == str(p) else 0)
     said = SC._words(str(p), "0.1.8", "0.1.6", "mark", "PermissionError", True)
     line = said.split("\n")[-1]
-    assert line.startswith("attrib -r -h " if is_hidden else "attrib -r ") and ("-h" in line.split()) is is_hidden, said
-    assert f"as Windows marks it {'read-only and hidden' if is_hidden else 'read-only'}. " in said, said
-    what = "both marks" if is_hidden else "its read-only mark"
-    assert f"ends it: clear {what} with the line below, then" in said, said
+    flags = ["-r"] + ["-h"] * bool(marks & HIDDEN) + ["-s"] * bool(marks & SYSTEM)        # what is set and nothing else
+    assert line.split()[:1 + len(flags)] == ["attrib", *flags] and line.count(" -") == len(flags), said
+    are, clear = SAID[marks][:2] if marks else ("read-only", "its read-only mark")
+    assert f"as Windows marks it {are}. " in said, said
+    assert f"ends it: clear {clear} with the line below, then" in said, said
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own attrib and its own marks")
-@pytest.mark.parametrize("shell", ["powershell", "bash"])
-@pytest.mark.parametrize("road", ROADS)
-def test_G18_1_P376_on_windows_the_printed_lines_are_typed_and_the_marks_read(
-        world, tmp_path, road, shell):  # noqa: F811
+def _set(path, marks):
+    """The file's marks set by Windows' own call, as a program sets them: these and no other."""
+    import ctypes
+    from ctypes import wintypes
+    call = ctypes.WinDLL("kernel32", use_last_error=True).SetFileAttributesW
+    call.argtypes, call.restype = [wintypes.LPCWSTR, wintypes.DWORD], wintypes.BOOL
+    assert call(str(path), marks or stat.FILE_ATTRIBUTE_NORMAL), ctypes.WinError(ctypes.get_last_error())
+
+
+def _typist(shell, tmp_path):
+    """What types a printed step into that shell of this Windows, attrib on its PATH; what the shell printed."""
     from test_g18_3_p235_a_versions_entry_with_no_exe import _line_for, _shells, _typed
     exe = (os.path.join(ROOT, "System32", "WindowsPowerShell", "v1.0", "powershell.exe") if shell == "powershell"
            else _shells()[shell])
@@ -170,10 +191,42 @@ def test_G18_1_P376_on_windows_the_printed_lines_are_typed_and_the_marks_read(
     env = dict(os.environ, PATH=os.path.join(ROOT, "System32") + os.pathsep + os.environ["PATH"])
     cwd = tmp_path / "typed-here"
     cwd.mkdir()
+    return lambda lines: _typed(shell, exe, [_line_for(lines, shell)], env, str(cwd))
 
-    def hidden(p, put=False):                                  # attrib sets it, in _walk
-        return bool(os.stat(p).st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own attrib and its own marks")
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+@pytest.mark.parametrize("marks", [0, *NAMES], ids=["neither", *NAMES.values()])
+def test_G18_1_P376_on_windows_the_line_clears_what_is_set_and_nothing_else(tmp_path, marks, shell):
+    p, other = tmp_path / "settings.json", stat.FILE_ATTRIBUTE_ARCHIVE | stat.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED
+    p.write_text("{}")
+    typed = _typist(shell, tmp_path)
+    every = HIDDEN | SYSTEM | READ_ONLY | other
+
+    def now():
+        return os.stat(p).st_file_attributes & every
     try:
-        _walk(world[1], road, hidden, lambda lines: _typed(shell, exe, [_line_for(lines, shell)], env, str(cwd)))
+        _set(p, marks | READ_ONLY | other)
+        assert now() == marks | READ_ONLY | other, "the world was not made"
+        back = L.hide_steps(str(p), "setup done")
+        said = typed(str(L.clear_line(str(p))).split("\n"))
+        assert now() == other, (hex(now()), said)
+        assert bool(back) is bool(marks), back
+        if back:
+            said = typed([ln.strip() for ln in back[0].split("\n")[1:]])
+            assert now() == marks | other, (hex(now()), said)
     finally:
-        subprocess.run([ATTRIB, "-r", "-h", str(world[1])], check=False)
+        _set(p, 0)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' own attrib and its own marks")
+@pytest.mark.parametrize("shell", ["powershell", "bash"])
+@pytest.mark.parametrize("marks", [HIDDEN, HIDDEN | SYSTEM], ids=NAMES.get)
+@pytest.mark.parametrize("road", ROADS)
+def test_G18_1_P376_on_windows_the_printed_lines_are_typed_and_the_marks_read(
+        world, tmp_path, road, marks, shell):  # noqa: F811
+    typed = _typist(shell, tmp_path)
+    try:
+        _walk(world[1], road, marks, _set, lambda p: os.stat(p).st_file_attributes & (HIDDEN | SYSTEM), typed)
+    finally:
+        _set(world[1], 0)
