@@ -5217,6 +5217,22 @@
    "promise": "(a) Before Pit Board starts Claude Code's own program in a folder, it asks whether the folder is there. A missing folder is said as a missing folder, on Windows too, also where it goes while the program is started; and a program that Pit Board found and that is still there is never said to be not on the PATH because its start failed. (b) Where Claude Code's list names an install for a folder that is not there, uninstall names the folder, takes off all else it can, the account's own status line setting and install included, and ends 11. Its step names that folder: bring it back, or, where it was deleted, make an empty folder there; then the uninstall line, which finishes. The plan says the same. No line that begins in the missing folder is given. Pit Board's home stays until then, because the folder may come back and its status line runs a file in that home. (c) Setup for one folder ends with \"only\" where Claude Code's list holds no other install of Pit Board. Tests: the plan and --apply, the folder alone and the account too, the step taken until all is gone; the start in a missing folder on every system, and each system's error by a stand-in. Seen red first.",
    "test": "test_G18_3_P400_a_deleted_folder_is_named_with_its_step_and_never_a_missing_claude",
    "proven": ""
+  },
+  {
+   "id": "P403",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by whole commands in made homes, a stand-in for Claude Code, with 0.1.6, with the code of 0.1.7 (b3cbeb5) and with the code of 0.1.8 before this row. A folder was set up by `setup --folder`, and its .claude was then a link to a drive that was away. `pitboard uninstall --folder DIR` ended 11 with \"setup --folder did not set up here\", the words for a folder never set up. The account's `uninstall --apply` ended 0, said that it takes Pit Board off the account, and named that folder nowhere, though the home's record names it. With the drive back, that folder's settings ran ~/.pitboard/statusline.sh, which was gone, and Pit Board's home with its copy was gone too. Windows and macOS: not seen. Kind: FALSE.",
+   "promise": "A folder that Claude Code's list or a home's record names, and that cannot be reached now (it, its .claude or a folder above it is a link whose target is not there, or it is not there itself), is never said to be not set up and never passed over. The account's uninstall names it: what is not there, that what Pit Board has there could not be read, and one step in words (bring back what the link leads to, attach its drive, say; or, where it is gone for good, put an empty folder in its place), then the uninstall line, which finishes. All else goes, and it ends 11. Pit Board's home stays until then, because that folder's settings run the status line file in it. The plan says the same. `uninstall --folder` for such a folder says why, changes nothing, and gives that folder's own line (P388). For a folder that can be reached and holds no record of setup's it says as before that setup did not set up there, and names Claude Code's own line where its list holds an install for it. A folder taken off by `uninstall --folder` leaves the home's record, so it is not looked for once it is deleted; one taken off by a version before 0.1.8 stays in that record, and is named if it is deleted. Tests: the folder deleted, its .claude a link and the folder itself a link, the plan and --apply, on both roads, and the step taken until all is gone; a folder that only the home's record names. Seen red first, but for the cases row P400 holds.",
+   "test": "test_G18_3_P403_a_folder_that_cannot_be_reached_is_named_with_its_step_and_the_rest_goes",
+   "proven": ""
   }
  ],
  "declined": [

@@ -148,14 +148,22 @@ def test_G18_3_P131_the_folders_in_the_record_of_a_home_found_through_a_folder_a
         got = walk(label + ", uninstall with the variable", home, folders, other)
         assert not got, "\n".join(got)
 
-    # controls: a second folder that is no longer there is passed over, and one that was never in the record stays
+    # controls: a second folder that is no longer there is named, and the home stays for it (P403) until an empty one is
+    # in its place; and one that was never in the record stays
     home, a, b, other, _ = made(tmp_path, monkeypatch, "gone")
     stranger = home / "work" / "c"
     (stranger / ".claude").mkdir(parents=True)
     ls_of(stranger).write_text('{"statusLine": {"type": "command", "command": "their-own"}}\n')
     shutil.rmtree(b)
     code, text = run("uninstall", "--apply")
-    assert code == 0 and f"Pit Board is off in {a}." in text.splitlines() and str(b) not in text, (code, text)
+    assert code == L.INCOMPLETE and f"Pit Board is off in {a}." in text.splitlines() and other.exists(), (code, text)
+    assert "is not there" in text and str(stranger) not in text, text
+    assert other.name in text.split("tell the person 2 of 2: ")[1], text     # the line to type names that home
+    b.mkdir()
+    with monkeypatch.context() as m:
+        m.setenv("PITBOARD_HOME", str(other))
+        code, text = run("uninstall", "--apply")
+    assert code == 0, (code, text)
     assert not other.exists() and not left(a, other) and str(stranger) not in text
     assert ls_of(stranger).read_text() == '{"statusLine": {"type": "command", "command": "their-own"}}\n'
     code, text = run("uninstall", "--apply")

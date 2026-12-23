@@ -289,7 +289,10 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
     assert rec_of(a).exists() and ls_of(a).exists()
 
-    shutil.rmtree(a)                                     # the control: looked at, and not there: passed over
+    shutil.rmtree(a)                                     # the control: looked at, and not there: another answer, and
+    code, text = run("uninstall", "--apply")             # P403: it may come back, so it is named and the home stays
+    assert code == L.INCOMPLETE and "is not there" in text and pbh.exists(), text
+    a.mkdir()                                            # the step: an empty folder in its place
     code, text = run("uninstall", "--apply")
     assert code == 0 and str(a) not in text and not pbh.exists(), text
 

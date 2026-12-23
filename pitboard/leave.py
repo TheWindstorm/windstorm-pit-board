@@ -1377,6 +1377,7 @@ class Census:
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
         self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.away = set()          # P400: the real path of each folder that cannot be reached now
+        self.folder = None         # P403: the one folder this run is for (--folder)
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
     def stop(self, e, where=None):
@@ -2188,6 +2189,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     how = now_how if how is None or not now_how.startswith("already as before") else how      # P166: what the run did
     how += (f"; {via}" if via else "") + mode_said
     os.remove(rec)
+    if not by_setup:                                          # setup's own undo puts the record back itself (P391)
+        _strike(home, folder)
     if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
     census.gone(f"{ls}: Pit Board's settings", how)
@@ -2733,12 +2736,35 @@ def clear_steps(census):
 
 def out_of_reach(folder):
     """P400: (what is not there, the step) for a folder that is not there now, else None. A folder deleted and one whose
-    drive is away look the same from here, so the step is for both."""
+    drive is away look the same from here, so the step is for both. P403: also where it, its .claude or a folder above
+    is a link whose target is not there. A folder with no .claude in it can be reached, and holds nothing of ours."""
     folder = os.path.abspath(folder)
+    at, below = os.path.join(folder, ".claude"), None
+    while at != below:
+        if os.path.islink(at) and not os.path.exists(at):
+            to = link_target(at)
+            return (f"{_short(at)} is a link, and what it leads to, {_short(to)}, is not there", f"Bring back what "
+                    f"{path_in(at)} leads to, {path_in(to)} (attach its drive, say). Is it gone for good? Then put an "
+                    "empty folder in that link's place.")
+        at, below = os.path.dirname(at), at
     if os.path.isdir(folder):
         return None
     return (f"the folder {_short(folder)} is not there", f"Bring {path_in(folder)} back to its place (attach its drive, "
             "or move it back). Did you delete it? Then make an empty folder there.")
+
+
+def _strike(home, folder):
+    """P403: a folder whose setup was taken out leaves the home's record, so no later uninstall looks for it. Where the
+    record cannot be read or written, the folder stays named there, as before."""
+    path = os.path.join(home, SETUP_RECORD)
+    try:
+        rec = read_object(path) or {}
+        had = [f for f in rec.get("folders") or [] if isinstance(f, str)]
+        left = [f for f in had if os.path.realpath(f) != folder]
+        if left != had:
+            write_atomic(path, json.dumps(dict(rec, folders=left), indent=1, ensure_ascii=False) + "\n")
+    except (Unread, OSError, TypeError):
+        pass
 
 
 def own_line_said(home):
@@ -2995,7 +3021,7 @@ def held_steps(census, homes, apply):
         else:
             return None, [], None
         tell = first + tell
-        if not apply:
+        if not apply or census.folder:                        # P403: one folder's run says nothing of the computer
             return None, tell, line
         return NOT_YET_OFF.get(len(tell), NOT_YET_OFF_MANY).rstrip(), tell, line
     kept = [h for h, _ in census.held]
@@ -3576,14 +3602,28 @@ def alarm_off(census, apply, homes):
 def uninstall(apply=True, folder=None, run=None, census=None):
     """G18.3. Returns (lines to print before the census, kept lines, census, homes)."""
     census = census or Census(apply)
-    out, kept_lines = [], []
+    out, kept_lines, census.folder = [], [], folder
     before, went = {p: _print(p) for p in claude_files()}, []       # P30: what Claude Code's own uninstall does
     if folder:
         try:
             lines, _ = folder_undo(folder, run=run, census=census, apply=apply, went=went)
             out += lines
         except NoRecord as e:
-            census.kept(folder, f"{e}; nothing changed", INCOMPLETE)
+            away, mine = out_of_reach(folder), []
+            if away:                                          # P403: never "did not set up here"; its own line (P388)
+                why = f"{away[0]}, so setup's record there could not be read; nothing changed"
+                census.pointed(folder, why, f"{why}. {away[1]}", away[1])
+                census.clear.append((away[1], None))
+                census.steps.append(("Then run uninstall for that folder once more:", keeps_step(folder)))
+                return out, kept_lines, census, []
+            try:                                              # an install Claude Code's list holds there has its line
+                mine = [n for n, scope, f in registry(claude_dir()) if scope == "local" and f
+                        and os.path.realpath(f) == os.path.realpath(folder) and not unusual(n)]
+            except Unread:                                    # not known: nothing said of one
+                pass
+            census.kept(folder, f"{e}; nothing changed" + "".join(
+                ". Claude Code's list names the plugin for it; to take it off there, run:"
+                + _install_off_step(n, "local", folder) for n in mine[:1]), INCOMPLETE)
         except Unread as e:
             census.kept(folder, f"{e}; nothing changed", INCOMPLETE)
         if went:
@@ -3621,7 +3661,6 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for name, scope, project in rows or []:
         if scope == "local" and project:
             folders.append(project)
-    listed = list(folders)
 
     def named_in(rec):                                        # the folders a home's record names
         return [f for f in (rec or {}).get("folders", []) if isinstance(f, str)]
@@ -3637,7 +3676,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         try:
             os.stat(rec_path)
         except (FileNotFoundError, NotADirectoryError):
-            away = f in listed and out_of_reach(f)            # P400: Claude Code's line works in that folder only
+            away = out_of_reach(f)                            # P400, P403: named, with its step; the home stays
             if away:
                 census.out_of_reach(f, *away)
             continue
