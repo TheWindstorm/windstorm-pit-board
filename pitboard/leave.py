@@ -806,6 +806,8 @@ def on_path(name, environ=None, nt=None, isfile=os.path.isfile):
 NO_CLAUDE = "the claude command is not on the PATH"
 _FOUND = {}     # P56: the claude found on a PATH, once in a run
 _NAMED = []     # P247: the claude this run was named with (uninstall --claude PATH), by its full path; empty for none
+_DELETE = []    # P399: the flag, in a run asked to delete the asks and the log too: each line it hands keeps it
+DELETE_FLAG = "--delete-asks-and-log"
 
 
 def claude_path():
@@ -1667,8 +1669,9 @@ def must_hear(census, folder=None, delete=False, *before):
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
     if delete:
-        lines.append("You gave --delete-asks-and-log. As things are now, nothing of yours is deleted, whatever you type: "
-                     "that is done only in a run that takes Pit Board's own files away too." if stay else
+        lines.append("You gave --delete-asks-and-log. This run deletes nothing of yours: that is done only in a run "
+                     "that takes Pit Board's own files away too. The line this run ends with does both, and asks "
+                     "you for the count." if census.code else                 # P399
                      f"Because you gave --delete-asks-and-log, {named or 'what is yours in its home'} "
                      f"{'are' if many else 'is'} deleted too, once you have typed their count.")
         return lines
@@ -2936,6 +2939,9 @@ def _home_line(h, tail):
     return line
 
 
+_THEN_THE_ASKS = ", and deletes your asks and their log once you have typed their count"       # P399
+
+
 def held_steps(census, homes, apply):
     """P306 (c), P251, P335 (seen 2026-12-19 on a stock Linux guest and three Windows accounts): a run that kept a home
     of Pit Board's because a step before it was not finished, with no failed read or removal of its own (so
@@ -2967,12 +2973,12 @@ def held_steps(census, homes, apply):
     tell, line = [], None
     if census.claude_line:                                    # P236, P247: one line takes both off, in each shell
         tell = first + [f"Pit Board's files stay in {where} until Claude Code's own entry for the plugin is taken off. This "
-                f"one line takes both off:\n{census.claude_line}"]
+                f"one line takes both off{_THEN_THE_ASKS if _DELETE else ''}:\n{census.claude_line}"]
         line = census.claude_line
     else:
         tell = first + [f"{words}\n{cmd}" for words, cmd in census.steps]
         for h, why in census.held:
-            again = _home_line(h, " --apply")
+            again = _home_line(h, " ".join([" --apply"] + _DELETE))
             if again is None:
                 continue
             if census.busy:                                   # P335: the wait's own words (P70)
@@ -3020,7 +3026,7 @@ def next_step(census, homes, apply):
         what = f"Pit Board's uninstall did not finish at {where}: " + why.replace(_home_dir() + os.sep, "~" + os.sep)
     else:
         what = "Pit Board's uninstall did not finish"
-    tail = " --apply" if apply else ""
+    tail = " ".join([" --apply"] + _DELETE) if apply else ""
     found = []                                                # P306: one line for each home the run has, in its order
     for h in ([census.apart] if census.apart else []) + list(homes):
         line = _home_line(h, tail)
@@ -3262,11 +3268,12 @@ def home_off(home, census, apply, blocked="", homes=None):
     back = ("A setup after this leave takes up what is kept here as it is"                # P63: the way back in
             + (": the same lanes, the same open asks.\n" if asks else ".\n"))
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
+    named = ["--claude", _NAMED[0]] if _NAMED else []         # P399: as this run was told, or the line stops there
     if not apply and os.path.isfile(copy):                    # P48 (rule 23): the one way offered is Pit Board's own
         return back + ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
                 "plain one takes this command away), at your own terminal:"                  # no line is ever `rm -r`
-                + (f"\n{home_steps(home, 'uninstall', '--apply', '--delete-asks-and-log')}" if os.name == "nt"   # P216
-                   else f" {_shell(copy)} uninstall --apply --delete-asks-and-log"))        # P104: in place of
+                + (f"\n{home_steps(home, 'uninstall', '--apply', DELETE_FLAG, *named)}" if os.name == "nt"   # P216
+                   else " " + " ".join([_shell(copy), "uninstall --apply", DELETE_FLAG, *map(_shell, named)])))   # P104
     return back + (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "
                     "no Pit Board command is left that deletes them.")
 
@@ -3942,11 +3949,11 @@ def no_claude(census, homes, cmd, where=None):
         # the line is one in each shell (P235: PowerShell starts the launcher, and the launcher starts the program,
         # with no .exe too: Python starts a program by its full path, as Command Prompt does).
         if os.name == "nt":                                   # P184: no ~; P216: said in each shell's quoting
-            steps = [_again_argv(homes) + ["uninstall", "--apply", "--claude", place]]
+            steps = [_again_argv(homes) + ["uninstall", "--apply", *_DELETE, "--claude", place]]
             census.claude_line = _win_steps(steps)
             return (f"{NO_CLAUDE}; it is at {place}, so Claude Code's own entry for the plugin stays until this is "
                     f"run:\n{census.claude_line}", INCOMPLETE)
-        census.claude_line = f"{again} uninstall --apply --claude {_shell(place)}"
+        census.claude_line = " ".join([again, "uninstall --apply", *_DELETE, "--claude", _shell(place)])
         return (f"{NO_CLAUDE}; it is at {_short(place)}, so Claude Code's own entry for the plugin stays until this is "
                 f"run:\n{census.claude_line}", INCOMPLETE)
     if place or why:
@@ -4453,14 +4460,15 @@ def left_items(census, homes):
     copy = any(os.path.isfile(os.path.join(h, "bin", "pitboard")) for h in homes)
     for text, line, more, again in census.left:
         if again:
-            line = (Steps([_again_argv(homes) + ["uninstall", "--apply"]]) if os.name == "nt"     # P216
-                    else f"{_again(homes)} uninstall --apply")
+            line = (Steps([_again_argv(homes) + ["uninstall", "--apply", *_DELETE]]) if os.name == "nt"     # P216
+                    else " ".join([_again(homes), "uninstall --apply", *_DELETE]))
             text += "One next step, if Claude Code is still on this account: put its claude command on the PATH, then run:"
         else:
             text += "One next step, to take it off Claude Code's list:"
             if more and copy:
-                line = (line.then(_again_argv(homes) + ["uninstall", "--apply"]) if isinstance(line, Steps)  # P216
-                        else f"{line} && {_again(homes)} uninstall --apply")
+                line = (line.then(_again_argv(homes) + ["uninstall", "--apply", *_DELETE])          # P216
+                        if isinstance(line, Steps) else
+                        " ".join([line, "&&", _again(homes), "uninstall --apply", *_DELETE]))
             elif more:
                 text = text[:-1] + ". After it, run Pit Board's uninstall once more. The step:"
         out.append((text, line))
@@ -4476,7 +4484,8 @@ def _no_claude_line(census, homes):
     return ("The claude command was not found on the PATH, so Claude Code's own entry for the plugin stays"
             + ("; your status line is already back" if back else "")
             + ", and Pit Board's files stay where the line below says. If Claude Code is still on this account, put "
-            f"its claude command on the PATH and run {again} uninstall --apply again. If Claude Code is gone, nothing of Pit "
+            f"its claude command on the PATH and run {again} uninstall --apply again"
+            + (f", with {DELETE_FLAG} once more" if _DELETE else "") + ". If Claude Code is gone, nothing of Pit "
             "Board runs any more")
 
 USAGE_LINE = ("usage: pitboard uninstall [--folder DIR] [--apply] [--claude PATH] [--delete-asks-and-log] [--lane KEY] "
@@ -4648,7 +4657,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     try:
         return _main(apply, delete, folder, as_json, stdin, stdout, stderr, run)
     finally:
-        _NAMED[:] = []                                        # never carried into another call in this process
+        _NAMED[:], _DELETE[:] = [], []                        # never carried into another call in this process
 
 
 def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
@@ -4667,6 +4676,11 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                          f"and the log, run:\n{keeps_step()}"])) + "\n")
         return USAGE
     counted, went_on = {}, False
+    try:                                                      # P399: what there is to delete; None: could not be read
+        theirs = countable(_homes()) if delete else {}
+    except Unread:
+        theirs = None
+    _DELETE[:] = [] if theirs == {} else [DELETE_FLAG]
     found = [install_before(folder)] if folder else []        # P165: read before anything is taken away
     if apply:                                                 # P122: the plan is made first, without a change; an
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
@@ -4681,11 +4695,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                 **({"tell": tell_items(tell)} if tell else {}),     # P28: "next", a path inside its sentence
                 next=line or (tell_lines(tell[-1], in_sentence=True)[0] if tell else step[-1].split("\n")[0]).strip()))
     if apply and not as_json and at_terminal(stdin, stdout):  # P28: the person's own eyes, before anything changes
-        try:                                                  # the delete is said only where there is one to make
-            deleting = delete and bool(countable(_homes()))
-        except Unread:
-            deleting = False                                  # the count, next, says what could not be read and stops
-        tell = must_hear(p_census, folder, deleting, *found)
+        tell = must_hear(p_census, folder, bool(theirs), *found)  # the delete is said only where there is one to make;
+        #                                                     one not read: the count, next, says so and stops
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
             p_census.settle(tell)                             # P384: this block has no step yet: the rows give theirs
@@ -4693,7 +4704,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                 [] if delete else [ln.replace(UNREAD_STEP, "") for ln in p_kept])      # P328: this block has no step
             stdout.write("".join(_shown(ln) + "\n" for ln in shown + tell_block(tell, here=True)))   # P123
             went_on = True
-    if delete:                                                # the count first: a wrong one changes nothing at all
+    if delete and not (theirs and p_census.code):             # the count first: a wrong one changes nothing at all.
+        #                                                     P399: none is asked by a run that will delete nothing
         try:
             counted = ask_count(_homes(), stdin, stdout)
         except Unread as e:
@@ -4708,6 +4720,12 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         if code is not None:
             return code
     out, kept_lines, census, homes = _pass(apply, folder, run)
+    not_yet = []
+    if theirs and census.code:                                # P399: said, whether their count was typed or not asked
+        not_yet = ["Nothing of yours was deleted yet: the last line below does that too, and asks you for the count."]
+        for h in theirs:
+            census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}", "you asked to delete them; "
+                        "that is done only in a run that takes Pit Board's own files away too, so nothing there was deleted")
     if counted and census.code == 0:
         for h, expected in counted.items():
             delete_kept(h, expected, census)
@@ -4754,6 +4772,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
             text = [ln.replace(IN_USE.rstrip(), (lead + IN_USE_TAIL).rstrip()) for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
     text += [held_lead] if held_lead else []                  # a home kept: not yet off, then its steps, counted
+    text += not_yet if DELETE_FLAG in "\n".join(str(x) for x in tell) else []                    # P399
     left_line = lefts[-1][1] if lefts else None
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
     nxt = line or held_line or ("\n".join(tell_lines(todo[-1], in_sentence=True)) if todo   # P28: a path inside

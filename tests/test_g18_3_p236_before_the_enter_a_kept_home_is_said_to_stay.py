@@ -35,10 +35,10 @@ def test_G18_3_P236_before_the_count_what_stays_with_its_home_is_never_said_to_b
         world, tmp_path, monkeypatch):  # noqa: F811
     home, pb, st = world
     at_home(home, tmp_path, monkeypatch)
-    code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("2\n"), stdout=Tty())
-    heard = one(parts(out)[0][1].split("This deletes ")[0])
-    assert code == 11 and (pb / "lanes" / "api.jsonl").exists(), out            # the count typed, and they stay
-    assert "deleted too" not in heard and "nothing of yours is deleted, whatever you type" in heard, out
+    code, out, _ = run("--apply", "--delete-asks-and-log", stdin=Tty("\n"), stdout=Tty())
+    heard = one(parts(out)[0][1])
+    assert code == 11 and (pb / "lanes" / "api.jsonl").exists(), out            # P399: no count is asked, and they stay
+    assert "deleted too" not in heard and "This run deletes nothing of yours" in heard, out
 
 
 def test_G18_3_P236_before_the_enter_a_home_that_goes_is_said_as_before(world):  # noqa: F811

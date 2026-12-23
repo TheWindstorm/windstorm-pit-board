@@ -5167,6 +5167,23 @@
    "test": "test_G18_3_P395_a_repositorys_row_names_claude_by_its_place_where_it_is_off_the_path",
    "proven": "",
    "issue": 553
+  },
+  {
+   "id": "P399",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux at a pseudo terminal, by whole commands in made homes with two asks, with 0.1.6, with the code of 0.1.7 (b3cbeb5) and with the code of 0.1.8 before this row, Claude Code's program (a stand-in) at ~/.local/bin/claude and not on the PATH: `pitboard uninstall --apply --delete-asks-and-log` said \"This deletes 2 asks (2 open) in 1 lane log and the log of what Pit Board did\" and \"Type 2 to do both\". The right count was typed. It ended 11, both asks were still there, and no line said so. The one line it handed, `~/.pitboard/bin/pitboard uninstall --apply --claude ~/.local/bin/claude`, typed as printed, ended 0, took Pit Board off and kept the asks, and said that no Pit Board command is left that deletes them. That second run's own advice for deleting them too named the line without --claude, which leads back to the first stop. In tests, the same silence where the count was typed and the run then stopped: Claude Code's own uninstall failed, or a session was writing. No ask is lost; who asked for the deletion is told of it before it does not happen, and is left with the asks. Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "`pitboard uninstall --apply --delete-asks-and-log` asks for the count only in a run that can delete. Where its plan already keeps Pit Board's home (`claude` not on the PATH, say), it asks for no count and says why before the Enter: the asks and the log are deleted only in a run that takes Pit Board's own files away too. Where the count was typed and the run then stops, nothing of the person's is deleted. In both, the census says that nothing there was deleted, the words above the numbered block say it too, and the last line of the block does the whole: it keeps --delete-asks-and-log, beside --claude and its path where Claude Code's program is not on the PATH, in each shell's own form on Windows. The advice for deleting the asks too, in a run told of the program by --claude, names --claude and its path as well. A run without the flag says nothing of it. Tests: the line handed run until the asks and Pit Board's home are gone; both stops after the count; the advice; --json; and, with Windows stood in, each shell's line. Seen red first, but for the run without the flag, which says what it said before.",
+   "test": "test_G18_3_P399_no_count_is_asked_where_nothing_will_be_deleted_and_the_line_handed_does_it_all",
+   "proven": "",
+   "issue": 554
   }
  ],
  "declined": [
