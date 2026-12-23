@@ -409,7 +409,8 @@ def test_G18_3_a_project_scope_install_is_kept_and_named(world):
     code, out, _ = run("--apply", calls=calls)
     assert code == 0 and calls == []
     assert any(r.startswith("  kept: plugin windstorm-pit-board@thewindstorm in /repo (project scope)") and
-               "cd /repo && claude plugin uninstall" in r for r in census(out))
+               r.endswith("to take it off there:)") for r in census(out)), out
+    assert any("cd /repo && claude plugin uninstall" in r for r in census(out)), out        # P395: a line of its own
 
 
 # ---------------------------------------------------------------- folders, and the old spelling

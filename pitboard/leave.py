@@ -3714,10 +3714,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             where = project if scope in ("local", "project") and project else _home_dir()
             cmd = f"claude plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope or 'user')}"
             if scope == "project":
-                step = person_step(f" cd {_shell(project)} && {cmd}",                  # P216
-                                   [["pushd", os.path.abspath(project)], ["claude", "plugin", "uninstall", name, "--scope", scope]])
                 census.kept(f"plugin {name} in {project} (project scope)", "it lives in that repository's shared "
-                            f"settings; to take it off there:{step if os.name != 'nt' else chr(10) + step}")
+                            f"settings; to take it off there:{_install_off_step(name, scope, project)}")     # P395
                 continue
             named = other_config()                                # P56: claude is not run; said as that
             if named:                                             # P169: the line works in the shell that set it
