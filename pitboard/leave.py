@@ -512,7 +512,7 @@ def through_link(path):
     if _theirs(target):
         raise LinkStop(path, target, *LINK_FOUND["theirs"])
     if read_only_mark(target):                                # P370: never "no permission" where the mark is read
-        raise LinkStop(path, target, "is read-only", CLEAR_IT, clear_line(target))
+        raise LinkStop(path, target, f"is {marks(target)}", clear_it(target), clear_line(target))
     if not (os.access(target, os.W_OK) and os.access(os.path.dirname(target), os.W_OK)):
         raise LinkStop(path, target, *LINK_FOUND["shut"])
     return target
@@ -1213,6 +1213,7 @@ class Census:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
         self.steps = []            # P251: (words, line) of a step of Claude Code's that the numbered block holds
         self.clear = []            # P370: (words, line) that takes a settings file's read-only mark off, each once
+        self.hide = []             # P376: the step that puts that file's hidden mark back, said last
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
         self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
@@ -2365,21 +2366,44 @@ MADE_PRIVATE = ("0.1.3", "0.1.4")
 def read_only_mark(path):
     """P250: on Windows, whether the file's read-only mark is read as set (the file a link leads to); False elsewhere,
     and where it cannot be read: never guessed. P370: False for a folder, whose mark stops nothing on Windows."""
+    return _file_mark(path, stat.FILE_ATTRIBUTE_READONLY)
+
+
+def _file_mark(path, mark):
     if os.name != "nt":
         return False
     try:
         st = os.stat(path)
-        return stat.S_ISREG(st.st_mode) and bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
+        return stat.S_ISREG(st.st_mode) and bool(st.st_file_attributes & mark)
     except (OSError, AttributeError):
         return False
 
 
-CLEAR_IT = "Clear its read-only mark with the line below"
+def hidden_mark(path):
+    """P376: read_only_mark's question of the hidden mark. attrib clears no other mark of a hidden file: it says "Not
+    resetting hidden file", ends 0 and changes nothing. So where both are set, one line clears both."""
+    return _file_mark(path, stat.FILE_ATTRIBUTE_HIDDEN)
+
+
+def marks(path):
+    return "read-only and hidden" if hidden_mark(path) else "read-only"
+
+
+def clear_it(path):
+    return f"Clear {'both marks' if hidden_mark(path) else 'its read-only mark'} with the line below"
 
 
 def clear_line(path):
-    """P370: the one line that takes the read-only mark off the file (the file a link leads to), in each shell's form."""
-    return Steps([["attrib", "-r", os.path.abspath(link_target(path) or path)]])
+    """P370: the one line that takes the read-only mark off the file (the file a link leads to), in each shell's form;
+    P376: the hidden mark with it."""
+    return Steps([["attrib", "-r"] + (["-h"] if hidden_mark(path) else [])
+                  + [os.path.abspath(link_target(path) or path)]])
+
+
+def hide_steps(path, done):
+    """P376: the last step, where clear_line takes the hidden mark off too: the line that puts it back; else none."""
+    return [f"Last, with {done}, and if that file is still there, put its hidden mark back:\n"
+            + Steps([["attrib", "+h", os.path.abspath(link_target(path) or path)]])] if hidden_mark(path) else []
 
 
 class ReadOnly(OSError):
@@ -2403,9 +2427,11 @@ def read_only_row(census, what, path, e):
     said = (e.said() if link else "cannot be written: the file is read-only" if isinstance(e, ReadOnly)
             else f"could not be written ({type(e).__name__}): the file is read-only")
     census.kept(what, f"{said}; {BLOCK_HOLDS}", INCOMPLETE)
-    step = (f"{path_in(link_target(path) or path)} is read-only. Clear its read-only mark:", clear_line(path))
+    step = (f"{path_in(link_target(path) or path)} is {marks(path)}. Clear "
+            + ("both marks:" if hidden_mark(path) else "its read-only mark:"), clear_line(path))
     if step not in census.clear:
         census.clear.append(step)
+        census.hide += hide_steps(path, "the uninstall done")
     return True
 
 
@@ -4369,6 +4395,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     text += [held_lead] if held_lead else []                  # a home kept: not yet off, then its steps, counted
     lefts = left_items(census, homes)
     tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo + held_tell     # P158; P236: the line by its place last
+    tell += census.hide                                       # P376: after the uninstall that the block has them run
     left_line = lefts[-1][1] if lefts else None
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
     nxt = line or held_line or ("\n".join(tell_lines(todo[-1], in_sentence=True)) if todo   # P28: a path inside

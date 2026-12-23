@@ -375,7 +375,8 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     except Unusable as e:
         raise Refused(f"{e}\nNothing changed.")
     except leave.LinkStop as e:
-        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]) from None
+        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]
+                      + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
     if "statusLine" in d:
         raise Refused("this folder sets its own statusLine; the wrapper wraps only the shared one.\nNothing changed.")
     if (d.get("enabledPlugins") or {}).get(plugin) is not None:

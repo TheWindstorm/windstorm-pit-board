@@ -202,12 +202,13 @@ def ask_first(items):
         spots += [leave.path_in(d) for d in home]
         tell = []
         if clear:                                         # one file, however many items ask it
-            tell.append(told(f"changed nothing: {leave.path_in(clear[0])} is read-only", leave.CLEAR_IT)
-                        + f"\n{leave.clear_line(clear[0])}")
+            tell.append(told(f"changed nothing: {leave.path_in(clear[0])} is {leave.marks(clear[0])}",
+                             leave.clear_it(clear[0])) + f"\n{leave.clear_line(clear[0])}")
         raise Stop(f"stopped before any write: {what} cannot be written.\n"      # P349: two items may ask one file
                    + "".join(f"  {n}\n" for n in dict.fromkeys(mine + list(home.values()))) + "Nothing changed.",
                    tell=tell + ([told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
-                                      "Give yourself write permission there")] if spots else []))
+                                      "Give yourself write permission there")] if spots else [])
+                   + (leave.hide_steps(clear[0], "setup done") if clear else []))         # P376
     return list(dict.fromkeys(unasked))
 
 
@@ -1328,7 +1329,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         try:                                                  # P144: a link's file, before anything is written
             leave.through_link(settings_path)
         except leave.LinkStop as e:
-            raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]) from None
+            raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]
+                       + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
         ask_folder(settings_path, home)
     try:
         with open(settings_path, encoding="utf-8") as f:

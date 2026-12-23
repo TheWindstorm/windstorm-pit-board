@@ -4861,7 +4861,10 @@
    ],
    "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: with the settings file both read-only and hidden, the line Pit Board prints to clear the read-only mark (`attrib -r` and the path, P370) printed \"Not resetting hidden file\", ended 0 and changed nothing. `attrib -r -h` cleared both marks. Not in any release: 0.1.7 is the first that prints this line. Nothing lost. Kind: FALSE.",
    "promise": "Where the settings file is read-only and hidden, the step says so, its line clears both marks for the time of the write, and the last line puts the hidden mark back. A test on Windows runs the printed lines as they are and reads the marks before and after; seen red first.",
-   "test": "",
+   "test": "test_G18_1_P376_the_step_clears_both_marks_and_the_last_line_puts_the_hidden_one_back",
+   "test_on": {
+    "win32": "test_G18_1_P376_on_windows_the_printed_lines_are_typed_and_the_marks_read"
+   },
    "proven": "",
    "issue": 534
   },
