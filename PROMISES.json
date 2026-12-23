@@ -2199,7 +2199,7 @@
    "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-07 by the maintainer (the sort of 0.1.6's rows): the words of both stops are right; only the numbered block is missing. The delete stop's own command, bare off Windows, is put right in 0.1.6 with P162. Only a loss, a run or a false statement on a road a person reaches holds a release. Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340).",
    "seen": "Seen 2026-12-03 at the 0.1.5 final head, on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in: two stops print their words for the person with no numbered block. The line that deletes the asks and the log, typed with no terminal, is refused (exit 2) and says that nothing changed and which command takes Pit Board off and keeps them. A folder's setup under another config folder is refused (exit 2), says that Pit Board does not work there in this version and that nothing changed, and names no step.",
    "promise": "Both stops print their words for the person as one numbered block, the last thing printed, as Pit Board's other stops do. The refused delete line names the step that keeps the asks. The refusal under another config folder says plainly that no step of Pit Board's is known there, and still names none (P56). A test reads the last lines of both stops, seen red first.",
-   "test": "",
+   "test": "test_G6_3_P171_the_refused_delete_and_a_folder_under_another_config_folder_end_with_one_block",
    "proven": "",
    "issue": 244
   },

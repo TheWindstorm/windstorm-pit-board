@@ -395,7 +395,10 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     if named:                                             # P56: claude plugin acts only on the list Pit Board reads
         raise Refused(f"Claude Code here runs under another config folder: {leave._short(named)} "
                       "(CLAUDE_CONFIG_DIR).\nPit Board does not work there in this version: it works with Claude "
-                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.")
+                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.",
+                      tell=["Pit Board's setup for one folder changed nothing: Claude Code here runs under "    # P171
+                            f"another config folder, {leave.path_in(named)}, and Pit Board works only with Claude "
+                            "Code's default one in this version. There is no step for Pit Board to name."])
     return folder, text, d
 
 

@@ -120,7 +120,8 @@ def test_G21_4_P56_another_config_folder_stops_setup_for_a_folder_before_anythin
         F.plan(str(lane)) if step == "plan" else F.apply(str(lane), run=run)
     said = str(e.value)
     assert "CLAUDE_CONFIG_DIR" in said and "other-claude" in said and said.endswith("Nothing changed.")
-    assert "Pit Board does not work there in this version" in said and not getattr(e.value, "tell", None)   # no step
+    assert "Pit Board does not work there in this version" in said, said
+    assert [t.endswith("There is no step for Pit Board to name.") for t in e.value.tell] == [True], e.value.tell
     assert max(len(ln) for ln in said.replace(str(home), "~").splitlines()) <= 100, said   # G6.8: no line is cut
     assert run.calls == [] and not (lane / ".claude").exists() and not (home / ".pitboard").exists()
 

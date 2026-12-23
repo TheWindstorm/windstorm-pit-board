@@ -285,7 +285,7 @@ def test_G18_3_delete_is_refused_without_a_terminal(world):
         assert code == L.USAGE and "runs only at your own terminal" in err and tree(home) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.8): on Windows the line is Python on a launch.py, the builder's")
+@pytest.mark.skipif(os.name == "nt", reason="on Windows the line is Python on a launch.py: read in P171's own file")
 @pytest.mark.parametrize("copy", ["the home's copy there", "no copy in the home"])
 def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it_keeps_the_asks(world, copy):
     """P171 with P162: the refused delete line's own next step is never the bare word `pitboard`, which a plain
@@ -297,9 +297,10 @@ def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it
         (pb / "bin" / "pitboard").unlink()
     code, out, err = run("--apply", "--delete-asks-and-log", stdin=io.StringIO("2\n"))
     lines = err.splitlines()
-    assert code == L.USAGE and lines[-2] == "Nothing changed. This takes Pit Board off and keeps them:", err
-    line = lines[-1][2:]
-    assert lines[-1].startswith("  ") and line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), err
+    assert code == L.USAGE and "Nothing changed." in lines, err
+    assert " ".join(err.split()).endswith("keep your asks and the log, run: " + lines[-1].strip()), err
+    line = lines[-1][4:]
+    assert lines[-1].startswith("    ") and line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), err
     if copy == "the home's copy there":
         assert line == "~/.pitboard/bin/pitboard uninstall --apply", line
     env = {"HOME": str(home), "PATH": os.environ["PATH"]}               # the world's: its stand-in claude, no pitboard

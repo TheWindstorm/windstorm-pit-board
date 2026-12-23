@@ -4117,6 +4117,16 @@ def copy_line(home, *words):
     return kept(own + " ".join([str(_running_copy()), *words]))
 
 
+def keeps_step():
+    """P171: the line that takes Pit Board off and keeps the asks, for the home this call acts for: off Windows
+    copy_line's; there each shell's own form, the home named where it is not the default one (P270)."""
+    home = os.environ.get("PITBOARD_HOME") or default_home()
+    if os.name != "nt":
+        return copy_line(home, "uninstall", "--apply")
+    return Steps([_again_argv([home]) + ["uninstall", "--apply"]],
+                 home=None if _same_place(home, default_home()) is True else os.path.abspath(home))
+
+
 def home_steps(home, *words):
     """P216: on Windows, Python by its full path on a home's own launch.py (P184's road; the sh launcher is not run by
     a Windows shell), with the words after it; on the running copy where that home has none."""
@@ -4358,10 +4368,11 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
 
 def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
-        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.8
-                else copy_line(os.environ.get("PITBOARD_HOME") or default_home(), "uninstall", "--apply"))   # P171
         stderr.write("pitboard: --delete-asks-and-log runs only at your own terminal, with --apply: your asks are "
-                     f"yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n  {line}\n")
+                     "yours to delete.\nNothing changed.\n" + "\n".join(tell_block([      # P171: the last thing printed
+                         "Pit Board's uninstall changed nothing: the line that deletes your asks and their log too "
+                         "runs only at your own terminal, with --apply. To take Pit Board off and keep your asks "
+                         f"and the log, run:\n{keeps_step()}"])) + "\n")
         return USAGE
     counted, went_on = {}, False
     found = [install_before(folder)] if folder else []        # P165: read before anything is taken away
