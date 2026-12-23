@@ -357,6 +357,7 @@ class Kernel:
 
     def __init__(self):
         self.calls, self.open, self.n, self.error, self.refuse = [], {}, 100, 0, None
+        self.child = None                                            # the handle of the child that was started last
 
     def new(self, kind, name=None):
         self.n += 1
@@ -390,7 +391,7 @@ class Kernel:
         self.calls.append("resume")
 
     def DuplicateHandle(self, me, h, child, access, inherit, options):
-        assert (child, access, inherit, options) == (7, 0, False, 2) and h in self.open
+        assert (child, access, inherit, options) == (self.child, 0, False, 2) and h in self.open
         if self.refuse:
             raise OSError(5, "refused")
         self.calls.append("hand over")
@@ -413,7 +414,9 @@ def windows(monkeypatch):
         monkeypatch.setattr(W.sys, "platform", system)               # the start itself is this system's
         p = real(argv, **kw)
         monkeypatch.setattr(W.sys, "platform", "win32")
-        p._handle = 7
+        if system != "win32":
+            p._handle = 7                                     # on Windows the child has its own: it is ended by it
+        k.child = int(p._handle)
         made.append(p)
         return p
     monkeypatch.setattr(W.subprocess, "Popen", popen)

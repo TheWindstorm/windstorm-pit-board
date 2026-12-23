@@ -82,12 +82,17 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     return home, a, b, other, path
 
 
+def names(text, other):
+    """Whether a text names that home: Windows takes "/" and "\\" alike, and setup writes a setting with "/" (P217)."""
+    return str(other) in str(text).replace("/", os.sep)
+
+
 def left(folder, other):
     """What a folder still holds of its setup for that home."""
     out = ["Pit Board's record"] if rec_of(folder).exists() else []
     if ls_of(folder).exists():
         s = json.loads(ls_of(folder).read_text())
-        if str(other) in json.dumps(s.get("statusLine", "")):
+        if names((s.get("statusLine") or {}).get("command"), other):
             out.append("a status line setting that names the home")
         if (s.get("env") or {}).get("PITBOARD_HOME") == str(other):
             out.append("a PITBOARD_HOME entry that names the home")
@@ -119,7 +124,7 @@ def walk(label, home, folders, other):
             faults.append(f"{label}: after uninstall --apply, folder {d.name} still holds {what}")
     if other.exists():
         faults.append(f"{label}: the second home is still there: {text!r}")
-    elif any(str(other) in ls_of(d).read_text() for d in folders if ls_of(d).exists()):
+    elif any(names(ls_of(d).read_text().replace("\\\\", "\\"), other) for d in folders if ls_of(d).exists()):  # as JSON
         faults.append(f"{label}: the home is gone and a folder's settings still name it")
 
     code, text = run("uninstall", "--apply")

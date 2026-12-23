@@ -22,6 +22,7 @@ from pitboard import cli, lane as L, store
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "00000000-0000-4000-8000-000000000062"
 KEY = "api-server"
+ENDED = signal.SIGTERM if os.name == "nt" else -signal.SIGTERM   # how a process ended by os.kill(its id, SIGTERM) reads
 CHILD = """
 import io, os, signal, sys
 target, real = sys.argv[1], os.replace
@@ -91,7 +92,7 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
             target, L.read_map()[SID]["lane_name"])        # a new name: the lane map and the minute's note are written
         code, out, pid = status(name, cut_at=target)
         left = f"{files[target]}.{pid}.tmp"
-        if code != -signal.SIGTERM or out != "" or not os.path.exists(left):
+        if code != ENDED or out != "" or not os.path.exists(left):
             faults.append(f"cut at {target}: exit {code}, printed {out!r}, leftover there: {os.path.exists(left)}")
             continue
         leftovers.append(left)
@@ -110,19 +111,14 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
     old = time.time() - 120
     stays = {"young": state / f"{KEY}.json.4242.tmp", "not our name": state / "My Notes.4242.tmp",
              "no process id": state / f"{KEY}.json.tmp", "a folder": state / f"{SID}.seg.4243.tmp",
-             "a link": state / f"{KEY}.json.4244.tmp", "in another folder": pb / "lanes" / f"{KEY}.jsonl.4242.tmp"}
-    outside = pb.parent / "outside.txt"
-    outside.write_text("the person's")
+             "in another folder": pb / "lanes" / f"{KEY}.jsonl.4242.tmp"}
     for what, p in stays.items():
         if what == "a folder":
             p.mkdir()
-        elif what == "a link":
-            make_link(outside, p)
         else:
             p.write_text("x")
         if what != "young":
-            os.utime(p, (old, old), follow_symlinks=False)
-    os.utime(outside, (old, old))
+            os.utime(p, (old, old))
     ours_in_home = pb / "lanes.json.4245.tmp"
     ours_in_home.write_text("cut short")
     for p in leftovers + [str(ours_in_home)]:
@@ -130,6 +126,21 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
     code, out, _ = status("Renamed Twice")
     assert code == 0 and "1 ask" in out
     assert [p for p in leftovers + [str(ours_in_home)] if os.path.exists(p)] == []          # older than a minute: gone
-    assert [what for what, p in stays.items() if not os.path.lexists(p)] == [] and outside.read_text() == "the person's"
+    assert [what for what, p in stays.items() if not os.path.lexists(p)] == []
     assert [whole_or_none(f) is not None for f in files.values()] == written
     assert store.TMP_LEFT_SECONDS == 60
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Python's os.utime sets no link's own time on Windows, so no link can be "
+                                            "made older than a minute there")
+def test_G10_5_P62_a_link_under_a_writes_own_name_is_never_taken_away(pb):
+    old, outside = time.time() - 120, pb.parent / "outside.txt"
+    outside.write_text("the person's")
+    link, file = pb / "state" / f"{KEY}.json.4244.tmp", pb / "state" / f"{KEY}.json.4245.tmp"
+    make_link(outside, link)
+    file.write_text("cut short")
+    for p in (link, file, outside):
+        os.utime(p, (old, old), follow_symlinks=False)
+    code, out, _ = status("Renamed")
+    assert code == 0 and "1 ask" in out
+    assert not file.exists() and link.is_symlink() and outside.read_text() == "the person's"

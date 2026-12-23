@@ -108,13 +108,13 @@ def on_windows(tmp_path, monkeypatch):
     words say, so the line is still run. The folder world is not here: setup --folder refuses on Windows (P191).
     The faults, every one."""
     from test_g18_p216_every_line_runs_in_each_windows_shell import _form_for, _run_in, _shells, forms
-    faults, n = [], 0
+    faults, n, shells = [], 0, _shells()            # found before a made world's PATH, which holds no PowerShell
     worlds = [("set up for the account", dict()),
               ("launch.py gone, so the step is leave.py's own line", dict()),   # on Windows the launcher is launch.py
               ("a home whose name holds a space and a quote", dict(pb="other pb's")),
               ("the default home (the control)", dict(pb=None))]
     for label, kw in worlds:
-        for shell, exe in _shells().items():
+        for shell, exe in shells.items():
             if exe is None and shell == "pwsh":       # not part of Windows; its form is PowerShell's, run above
                 continue
             if exe is None:

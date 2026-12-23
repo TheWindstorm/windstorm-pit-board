@@ -58,7 +58,11 @@ class World:
         """A made home of its own with Pit Board in Claude Code's plugin list and a stand-in for `claude` on its PATH.
         Pit Board is set up for a home PITBOARD_HOME names, for the account or for one folder; in the second world the
         default home was set up before it. The variable stays set here, as at setup: the lines are printed with it."""
-        self.top, self.home = top, top / "home"
+        self.top, self.home, self.said_as = top, top / "home", [str(top)]
+        top.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":                          # P217: a setting can hold the short form of the same folder
+            self.said_as += [s for s in [S.short_path(str(top))] if s]
+        self.said_as += [s.replace("\\", "/") for s in self.said_as if "\\" in s]       # P191: the setting's "/" form
         (self.home / ".claude" / "plugins").mkdir(parents=True)
         (self.home / ".claude" / "settings.json").write_text(json.dumps(MINE))
         self.listed()
@@ -88,8 +92,9 @@ class World:
 
     def flat(self, text):
         """The words without what differs between twin worlds: the made folder's name, the time in a backup's name."""
-        return re.sub(r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?", ".bak-<time>", text.replace(str(self.top), "<top>")
-                      .replace(str(self.top).replace("\\", "/"), "<top>"))     # P191: the setting's "/" form
+        for form in self.said_as:
+            text = text.replace(form, "<top>")
+        return re.sub(r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?", ".bak-<time>", text)
 
     def take_in_powershell(self, line, variable):
         """A person's line on Windows, as printed, by Windows PowerShell 5.1 (what a stock Windows 11 opens), whose
@@ -116,7 +121,7 @@ class World:
             env["PITBOARD_HOME"] = str(self.other)
         sh = (W.git_bash() if os.name == "nt" else None) or "sh"   # a line printed for Git Bash, taken by it (P241)
         r = subprocess.run([sh, "-c", line], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                           timeout=120, cwd=str(self.home))
+                           encoding="utf-8", errors="replace", timeout=120, cwd=str(self.home))
         return r.returncode, self.flat(r.stdout + r.stderr)
 
     def end(self):
@@ -249,7 +254,8 @@ def test_G21_4_P134_the_status_lines_word_after_claude_codes_own_uninstall_taken
         w.listed(rows=False)                                 # Claude Code's own uninstall: no row for Pit Board
         argv, env = as_agent([w.other / "bin" / "pitboard", "status"],            # on Windows by Git Bash
                              {"HOME": str(w.home), "PATH": w.path, "PITBOARD_HOME": str(w.other)})
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
+        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL,
+                           env=env)
         if os.name == "nt":                     # P200: PowerShell's line in that one line, or a pointer to the README
             assert r.returncode == 0 and (winform.STEP_LEAD in r.stdout
                                           or winform.POINTER.format("uninstall") in r.stdout), (r.stdout, r.stderr)
@@ -319,7 +325,7 @@ def test_G21_4_P134_versions_step_for_an_older_setups_line_taken_as_printed_ends
         assert "other pb" in line, line
         return line
     w, rc, said, faults = both_ways(short, monkeypatch, which, line_of, pb="other pb")
-    cmd = json.loads(w.end()["the account's settings"].replace("<top>", str(w.top)))["statusLine"]["command"]
+    cmd = json.loads((w.home / ".claude" / "settings.json").read_text())["statusLine"]["command"]
     assert rc == 0 and L.reads_as(cmd, S.wrapper_path(str(w.other))) is True, (said, cmd)                  # the control
     assert not faults, "\n".join(faults)
 
