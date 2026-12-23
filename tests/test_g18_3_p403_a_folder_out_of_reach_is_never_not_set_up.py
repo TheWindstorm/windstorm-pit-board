@@ -111,3 +111,75 @@ def test_G18_3_P403_a_folder_only_the_homes_record_names_is_named_too(made, tmp_
     back()
     code, out, _ = run_cli("uninstall", "--apply")
     assert ls.read_text() == PLAIN and not (home / ".pitboard").exists(), out
+
+
+def stopped_at(monkeypatch, name, error, argv, call="write_atomic"):
+    """Runs the command with `error` in the place of one step: the write of the file `name`, or its removal."""
+    where = L if call == "write_atomic" else L.os
+    real = getattr(where, call)
+
+    def step(path, *a, **k):
+        if str(path).endswith(name):
+            raise error("stopped here")
+        return real(path, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(where, call, step)
+        if error is KeyboardInterrupt:
+            with pytest.raises(KeyboardInterrupt):
+                run_cli(*argv)
+            return None
+        return run_cli(*argv)
+
+
+def named_by(home):
+    return json.loads((home / ".pitboard" / L.SETUP_RECORD).read_text())["folders"]
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, PermissionError], ids=["a Ctrl-C", "a refused write"])
+def test_G18_3_P403_a_folders_uninstall_stopped_before_its_last_step_is_finished_by_the_same_line(
+        made, monkeypatch, error):  # noqa: F811
+    """The folder is off and its record gone; the home's record still names it. Seen 2026-12-23 on the code made for
+    0.1.8: the same line once more ended 11 with "setup --folder did not set up here"."""
+    home, lane, ls = made(PLAIN, account=True)
+    line = ("uninstall", "--folder", str(lane), "--apply")
+    stopped_at(monkeypatch, L.SETUP_RECORD, error, line)
+    assert named_by(home) == [str(lane)] and not (lane / ".claude" / L.FOLDER_RECORD).exists()
+    code, out, _ = run_cli(*line[:-1])                        # the plan says it, and changes nothing
+    assert code == 0 and "did not set up here" not in out and named_by(home) == [str(lane)], out
+    code, out, _ = stopped_at(monkeypatch, L.SETUP_RECORD, PermissionError, line)      # refused once more: said
+    assert code == L.INCOMPLETE and "did not set up here" not in out and "could not be written" in out, out
+    code, out, _ = run_cli(*line)
+    assert code == 0 and "did not set up here" not in out and "already off" in out, out
+    assert "this run only takes it out of that list" in " ".join(out.split()) and "is taken off too" not in out, out
+    assert named_by(home) == [] and ls.read_text() == PLAIN, out
+    code, out, _ = run_cli(*line)                             # nothing names it now: as before
+    assert code == L.INCOMPLETE and "setup --folder did not set up here; nothing changed" in out, out
+
+
+@pytest.mark.parametrize("name, call", [(L.SETUP_RECORD, "write_atomic"), (L.FOLDER_RECORD, "remove")],
+                         ids=["at the home's record", "at the folder's record"])
+def test_G18_3_P403_after_a_folders_uninstall_was_stopped_the_accounts_leaves_nothing_there(
+        made, monkeypatch, name, call):  # noqa: F811
+    """Why the folder's record goes first: Claude Code's list has let go of the folder by then, so with the home's
+    record written first no list would name a folder that still holds setup's record."""
+    home, lane, ls = made(PLAIN, account=True)
+    stopped_at(monkeypatch, name, KeyboardInterrupt, ("uninstall", "--folder", str(lane), "--apply"), call)
+    code, out, _ = run_cli("uninstall", "--apply")
+    assert code == 0 and not (home / ".pitboard").exists() and ls.read_text() == PLAIN, out
+    assert not (lane / ".claude" / L.FOLDER_RECORD).exists(), out
+
+
+@pytest.mark.parametrize("left", ["the status line", "the plugin's switch", "the home in env", "no JSON"])
+def test_G18_3_P403_a_folder_that_still_holds_something_of_pit_boards_is_never_said_to_be_off(
+        made, left):  # noqa: F811
+    home, lane, ls = made(PLAIN, account=True)
+    pb = home / ".pitboard"
+    (lane / ".claude" / L.FOLDER_RECORD).unlink()
+    (home / ".claude" / "plugins" / "installed_plugins.json").unlink()
+    ls.write_text({"the status line": json.dumps({"statusLine": json.loads(ls.read_text())["statusLine"]}),
+                   "the plugin's switch": json.dumps({"enabledPlugins": {NAME: True}}),
+                   "the home in env": json.dumps({"env": {"PITBOARD_HOME": str(pb)}}), "no JSON": "{"}[left])
+    was = ls.read_text()
+    code, out, _ = run_cli("uninstall", "--folder", str(lane), "--apply")
+    assert code == L.INCOMPLETE and "already off" not in out, out
+    assert ls.read_text() == was and named_by(home) == [str(lane)], out

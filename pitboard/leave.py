@@ -1585,6 +1585,7 @@ class Census:
         self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.away = set()          # P400: the real path of each folder that cannot be reached now
         self.linked = {}           # P404: (plugin, path in Claude Code's list): (the link on it, where that leads)
+        self.let_go = False                                   # P403: this run only takes a folder off the home's list
         self.folder = None         # P403: the one folder this run is for (--folder)
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
@@ -1878,6 +1879,10 @@ def must_hear(census, folder=None, delete=False, *before):
     where the caller read it (a run that is over has taken the record away)."""
     if not any(state in ("gone", "would go") for state, _, _ in census.rows):
         return []
+    if folder and census.let_go:                              # P403: nothing in the folder is changed by this run
+        return [f"Pit Board is already off in {path_in(os.path.realpath(folder))}. Pit Board's own list of folders "
+                "still named it, and this run only takes it out of that list.",
+                "Your asks and your account's own settings are not touched by it."]
     if folder:
         before = before[0] if before else install_before(folder)                      # P165: whose the install is
         setups = "what setup changed in that folder (the {}folder's status line setting)"
@@ -2416,11 +2421,11 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         return out, home
     how = now_how if how is None or not now_how.startswith("already as before") else how      # P166: what the run did
     how += (f"; {via}" if via else "") + mode_said
-    os.remove(rec)
-    if not by_setup:                                          # setup's own undo puts the record back itself (P391)
-        _strike(home, folder)
+    os.remove(rec)                                            # P403: before the home's record lets go of the folder:
     if not r.get("claude_dir_existed", True) and not cd_link and os.path.isdir(cd) and not os.listdir(cd):
-        os.rmdir(cd)
+        os.rmdir(cd)                                          # Claude Code's list has by now, and one must name it
+    if not by_setup:                                          # setup's own undo puts the record back itself (P391)
+        _strike(home, folder)                                 # stopped before this: let_go, at the next run
     census.gone(f"{ls}: Pit Board's settings", how)
     out.append(f"{ls}: {how}")
     if left:                                                  # P158: never "off" while Claude Code may still list it
@@ -3023,6 +3028,38 @@ def _strike(home, folder):
             write_atomic(path, json.dumps(dict(rec, folders=left), indent=1, ensure_ascii=False) + "\n")
     except (Unread, OSError, TypeError):
         pass
+
+
+def _naming(folder):
+    """The homes whose own record names this folder."""
+    named = {h: (read_object(os.path.join(h, SETUP_RECORD)) or {}).get("folders") for h in _homes()}
+    return [h for h, fs in named.items() if isinstance(fs, list)
+            and folder in [os.path.realpath(f) for f in fs if isinstance(f, str)]]
+
+
+def let_go(folder, apply, census):
+    """P403: the last step of an uninstall for one folder that was stopped before it (or run by a version before 0.1.8,
+    which had no such step): setup's record there is gone, and the home's record still names the folder. The lines to
+    print; None where that is not so, or where the folder's settings still hold anything of Pit Board's. Unread where
+    one of the files cannot be read."""
+    folder = os.path.realpath(folder)
+    homes, d = _naming(folder), read_object(_folder_settings(folder)) or {}
+    sl, on, env = ([d.get(k)] if isinstance(d.get(k), dict) else [] for k in ("statusLine", "enabledPlugins", "env"))
+    if (not homes or any(n.split("@", 1)[0] == PLUGIN for x in on for n in x)
+            or any(x.get("PITBOARD_HOME") == h for x in env for h in homes)
+            or any(setting_kind(x.get("command"), os.path.join(h, wrapper_name())) != "other"
+                   for x in sl for h in homes)):
+        return None
+    for h in homes if apply else ():
+        _strike(h, folder)
+    still, census.let_go = _naming(folder) if apply else [], True
+    for h in homes:
+        what = f"{_short(folder)} in the list of folders in {_short(os.path.join(h, SETUP_RECORD))}"
+        if h in still:
+            census.kept(what, "that file could not be written, so it still names this folder", INCOMPLETE)
+        else:
+            census.gone(what, "it was still named there")
+    return [f"Pit Board is already off in {folder}."]
 
 
 def own_line_said(home):
@@ -3889,7 +3926,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             lines, _ = folder_undo(folder, run=run, census=census, apply=apply, went=went, plan=plan)
             out += lines
         except NoRecord as e:
-            away, mine = out_of_reach(folder), []
+            away, mine, last = out_of_reach(folder), [], None
             if away:                                          # P403: never "did not set up here"; its own line (P388)
                 why = f"{away[0]}, so setup's record there could not be read; nothing changed"
                 census.pointed(folder, why, f"{why}. {away[1]}", away[1])
@@ -3900,9 +3937,12 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 mine = [n for n, scope, f in registry(claude_dir()) if scope == "local" and f
                         and os.path.realpath(f) == os.path.realpath(folder) and not unusual(n)
                         and (n, f) not in census.linked]
+                last = None if mine else let_go(folder, apply, census)       # stopped before its last step
             except Unread:                                    # not known: nothing said of one
                 pass
-            if census.linked and not mine:                    # P404: a later run: link_rows says what is left
+            if last:
+                out += last
+            elif census.linked and not mine:                    # P404: a later run: link_rows says what is left
                 out += ["Nothing changed."] if apply else []
             else:
                 census.kept(folder, f"{e}; nothing changed" + "".join(
