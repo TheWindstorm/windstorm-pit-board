@@ -88,6 +88,7 @@ CASES = {
     "cli.py cmd_update raise Fail 4": ARGS,
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
+    "cli.py _status_input raise Fail 1": "agent: the call it prints, which closes its input (P353)",
     "cli.py cmd_list raise Fail 1": ARGS,                                         # P354: --seen with --all-lanes
     "cli.py cmd_board raise Fail 1": ARGS,
     "cli.py _home_unread raise Fail 1": "none: on Windows, the words setup's plan says for a character this "

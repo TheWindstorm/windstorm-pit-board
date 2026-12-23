@@ -1307,11 +1307,133 @@ def cmd_board(args):
 STATUSLINE_SEEN_SECONDS = 60
 
 
+INPUT_LIMIT_SECONDS = 3   # P353: how long `status` and a hook wait for their standard input to come whole
+
+
+def _is_whole(raw):
+    """One JSON object, whole: whatever may still come, it is no part of it."""
+    if not raw.rstrip().endswith(b"}"):
+        return False
+    try:
+        return isinstance(json.loads(raw.decode("utf-8", "replace")), dict)
+    except ValueError:
+        return False
+
+
+def _peeked(fd):
+    """Windows, which cannot wait on a pipe with a limit: it is asked how much is there, so no read ever waits. See
+    _parts for what the answer is."""
+    import _winapi
+    import msvcrt
+    handle = msvcrt.get_osfhandle(fd)
+
+    def there():                                           # how many bytes wait; None once its writer is gone
+        try:
+            return _winapi.PeekNamedPipe(handle, 0)[0]
+        except OSError as e:
+            if getattr(e, "winerror", None) in (109, 232, 233):
+                return None
+            raise
+
+    def more(left):
+        end = time.monotonic() + left
+        while True:
+            n = there()
+            if n is None:
+                return b""
+            if n:
+                return os.read(fd, n)
+            if time.monotonic() >= end:
+                return None
+            time.sleep(0.01)
+    there()                                                # not a pipe that can be asked: said now, and nothing is read
+    return more
+
+
+def _threaded(fd):
+    """The road for an input that can be neither waited on nor asked (a console on Windows): a thread of its own reads,
+    and one still waiting when the command is done ends with it."""
+    import queue
+    import threading
+    got = queue.Queue()
+
+    def read():
+        try:
+            part = os.read(fd, 65536)
+            while part:
+                got.put(part)
+                part = os.read(fd, 65536)
+        except OSError:
+            pass
+        got.put(b"")
+    threading.Thread(target=read, daemon=True).start()
+
+    def more(left):
+        try:
+            return got.get(timeout=max(0, left))
+        except queue.Empty:
+            return None
+    return more
+
+
+def _parts(fd):
+    """P353: a function that gives the next part of an open file that may stay open for ever: its bytes, b"" at its
+    end, None when nothing came within the seconds it is given. None in place of the function for a file that always
+    answers (a file on the disk, the null device)."""
+    mode = os.fstat(fd).st_mode
+    if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode) or os.isatty(fd)):
+        return None
+    if sys.platform == "win32":
+        try:
+            return _peeked(fd)
+        except OSError:
+            return _threaded(fd)
+    import select
+
+    def more(left):
+        return os.read(fd, 65536) if select.select([fd], [], [], max(0, left))[0] else None
+    return more
+
+
+def read_input(stream, seconds=None):
+    """P353: the text of standard input, or None when nothing whole came within the limit. Whole is what was closed, as
+    ever, or one JSON object on an input that is left open: that one is taken as soon as nothing follows it."""
+    try:
+        more = _parts(stream.fileno())
+    except (AttributeError, OSError, ValueError):          # no file under it (a caller's own text): it never waits
+        more = None
+    if more is None:
+        return stream.read()
+    end, raw = time.monotonic() + (INPUT_LIMIT_SECONDS if seconds is None else seconds), b""
+    while True:
+        left, whole = end - time.monotonic(), _is_whole(raw)
+        part = more(min(left, 0.1) if whole else left)
+        if part:
+            raw += part
+        elif part is not None or whole:
+            return raw.decode("utf-8", "replace")
+        elif time.monotonic() >= end:
+            return None
+
+
+def _left_open():
+    """P353: the one line for a `status` whose input did not come whole, and a call that works, in each system's form."""
+    head = (f"pitboard: status got no whole input in {INPUT_LIMIT_SECONDS} s and its input was left open, so it shows "
+            "no count. ")
+    from . import leave
+    if os.name == "nt":
+        return leave.kept(f"{head}In PowerShell run: $null | {leave.ps_pitboard(store.home())} status")
+    return leave.kept(f"{head}Run: {_own_word()} status </dev/null")
+
+
 def _status_input(stdin):
     try:
         if stdin is None or stdin.isatty():
             return {}
-        obj = json.loads(stdin.read() or "{}")
+        text = read_input(stdin)
+        if text is None:                                   # never a count for a lane it could not tell
+            raise Fail(2, _left_open())
+        obj = json.loads(text or "{}")
         return obj if isinstance(obj, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -1522,8 +1644,9 @@ def _not_recorded(out, sid):
 
 
 def cmd_status(args, stdin=None):
-    """G10: one line, no newline; never fails loudly (G10.4). Nothing only when the reads were made and nothing is
-    open (P66): a read that could not be made is said in the segment's place."""
+    """G10: one line, no newline; never fails loudly (G10.4), but for an input that stays open (P353), which the status
+    line's own script never gives. Nothing only when the reads were made and nothing is open (P66): a read that could
+    not be made is said in the segment's place."""
     out = Out("")
     out.raw, out.nonl = True, True
     t0, inp, sid, new, cfg = _launch_ns(), {}, None, False, {}
@@ -1611,6 +1734,8 @@ def cmd_status(args, stdin=None):
                               + [store.seen_path(k) for k, d in hurt.items() if d])           # P354: marked, or no more
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
+    except Fail:                                          # P353: said on standard error, by main
+        raise
     except store.Unread as e:                             # P66: an error is never shown as nothing
         _unread(out, f"{e.what}: {e.why}", e.path)
     except Exception as e:  # noqa: BLE001
@@ -1903,7 +2028,10 @@ def cmd_hook(args, stdin=None):
     out = Out("")
     out.raw, out.nonl = True, True
     try:
-        raw = (sys.stdin if stdin is None else stdin).read()
+        raw = read_input(sys.stdin if stdin is None else stdin)
+        if raw is None:                                   # P353: the session goes on, and the hook log says why
+            hooks.log(args.event, None, f"its input did not come whole in {INPUT_LIMIT_SECONDS} s: nothing done")
+            return out
         obj = hooks.handle(args.event, raw)
         if obj is not None:
             out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed

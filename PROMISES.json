@@ -4544,7 +4544,7 @@
    "systems": ["win32", "darwin", "linux"],
    "seen": "Seen 2026-12-22 while the status line was measured on Linux and on a Mac: `pitboard status`, started by a program that gives it a standard input and neither writes to it nor closes it, waits for ever, because it reads that input to its end before it does anything. Claude Code writes the session's JSON there and closes it, and the status line's own script stops the call after 1 s, so an installed status line does not hang; a person's own script, a scheduled task or a remote shell that calls `pitboard status` does. Kind: none: nothing false is said and nothing is lost.",
    "promise": "`pitboard status` never waits for ever for its standard input: where nothing whole has come within a limit of its own, it ends with one line on standard error that says so and names a call that works (`pitboard status </dev/null` on Linux and macOS, its like on Windows), and never shows a count for a lane it could not tell. Input that comes slowly but whole within the limit is read as now. The same holds for each hook, which then lets the session go on. On Linux, macOS and Windows. Test worlds: an input never closed, an input cut in the middle and left open, and one that comes whole in two parts. Seen red first.",
-   "test": "",
+   "test": "test_G10_3_P353_status_and_every_hook_end_on_an_input_that_stays_open",
    "proven": "",
    "issue": 513
   },

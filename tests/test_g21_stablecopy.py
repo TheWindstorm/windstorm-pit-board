@@ -164,8 +164,11 @@ def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
     env.pop("CLAUDE_ENV_FILE", None)
     procs = [subprocess.Popen([str(ver / "bin" / "pitboard"), "hook", "session-start"], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) for _ in range(12)]
-    outs = [p.communicate(json.dumps({"session_id": f"s{i}", "source": "resume", "cwd": str(home / f"lane{i}")}).encode(),
-                          timeout=120) for i, p in enumerate(procs)]
+    for i, p in enumerate(procs):       # each has its input at once, as Claude Code gives it: a hook waits 3 s for it (P353)
+        with p.stdin:
+            p.stdin.write(json.dumps({"session_id": f"s{i}", "source": "resume", "cwd": str(home / f"lane{i}")}).encode())
+        p.stdin = None
+    outs = [p.communicate(timeout=120) for p in procs]
     assert [p.returncode for p in procs] == [0] * 12 and all(e == b"" for _, e in outs)
     assert all(json.loads(o)["hookSpecificOutput"]["hookEventName"] == "SessionStart" for o, _ in outs)
     assert copy_of(pb) == new_of(ver) and (pb / "pitboard" / "copied-from").read_text() == V + "\n"
