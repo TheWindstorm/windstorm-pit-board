@@ -118,10 +118,16 @@ def width_of(flag_value=None, environ=None):
     return DEFAULT_WIDTH
 
 
-def plain_wanted(plain_flag=False, environ=None):
-    """G5.3: NO_COLOR (any value) or --plain."""
+def plain_wanted(plain_flag=False, environ=None, out=None):
+    """G5.3: NO_COLOR (any value) or --plain. P301: and an `out` that is no terminal (a pipe, a file, an agent's
+    captured output). `status` gives none: Claude Code reads it through a pipe and draws its colour (G10.2)."""
     env = os.environ if environ is None else environ
-    return bool(plain_flag) or "NO_COLOR" in env
+    if plain_flag or "NO_COLOR" in env:
+        return True
+    try:
+        return out is not None and not out.isatty()
+    except (OSError, ValueError, AttributeError):          # a stream that is closed, or cannot say: no terminal
+        return True
 
 
 class _Row:

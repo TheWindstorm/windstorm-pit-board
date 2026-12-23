@@ -403,7 +403,7 @@ Reset after each coloured span: `\x1b[0m`.
 
 **G5.2 Rank** (for "worst" and for sorting by severity): `blinking-red` 0, `red` 1, `blue` 2, `yellow` 3, `chequered` 4, `grey` 5. Lower is worse.
 
-**G5.3 No colour.** When the env var `NO_COLOR` is set (any value) or `--plain` is passed, print no ANSI codes and no blinking; print the flag word in capitals instead of the colour (`RED`, `BLINK-RED`, `BLUE`, `YELLOW`, `GREY`; a chequered ask shows its status: `ANSWERED` or `DONE`).
+**G5.3 No colour.** When the env var `NO_COLOR` is set (any value) or `--plain` is passed, print no ANSI codes and no blinking; print the flag word in capitals instead of the colour (`RED`, `BLINK-RED`, `BLUE`, `YELLOW`, `GREY`; a chequered ask shows its status: `ANSWERED` or `DONE`). The same where standard output is not a terminal: a pipe, a file, an agent's captured output (P301). One command is the exception: `pitboard status` writes its colour into a pipe too, because Claude Code reads it there and draws the status line with it (G10.2); `NO_COLOR` and `--plain` hold for it as for the others.
 
 **G5.4 Sort orders**, used by the board, list and page:
 - `severity`: rank, then deadline (none last), then `asked_at` oldest first.

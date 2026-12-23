@@ -159,7 +159,7 @@ def test_G11_board_and_list_commands(home, monkeypatch):
     at = next(i for i, ln in enumerate(rows) if ln.startswith("Pit Board's home here: "))    # so the view names it last
     assert [ln.split()[0] for ln in rows[1:at - 1]] == ["A1", "A2", "A3"]
     code, out, _ = run("list", "--lane", "api")
-    assert code == 0 and len(out.splitlines()) == 2 and "\x1b[" in out
+    assert code == 0 and len(out.splitlines()) == 2 and "\x1b[" not in out     # P301: no terminal, no colour
     monkeypatch.setenv("NO_COLOR", "1")
     code, out, _ = run("list", "--lane", "api", "--all", "--sort", "age")
     assert [ln.split()[0] for ln in out.splitlines()] == ["A1", "A2", "A3"] and "\x1b[" not in out

@@ -1221,7 +1221,7 @@ def _list_every_lane(args):
         except Exception:  # noqa: BLE001
             unread.append(key)
     asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
-                                   plain=render.plain_wanted(), order=args.sort, cfg=cfg)
+                                   plain=_plain(args), order=args.sort, cfg=cfg)
     n, short, width = len(names), unread or damaged, render.width_of()
     read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
     word = "ask" if args.all else "open ask"
@@ -1270,7 +1270,7 @@ def cmd_list(args):
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
-                             plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
+                             plain=_plain(args), order=args.sort or "stopped", cfg=ctx.cfg)
     damage, marked = _mark_seen(ctx.key) if args.seen else (_damage(ctx.key), None)
     for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of(), damage),
                  _wrapped(marked, render.width_of()) if marked else None):
@@ -1280,6 +1280,11 @@ def cmd_list(args):
     out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw, out.width = True, render.width_of()  # render cut it to the terminal width already
     return out
+
+
+def _plain(args):
+    """P301 (G5.3): no colour for this view: NO_COLOR, --plain, or a standard output that is no terminal."""
+    return render.plain_wanted(getattr(args, "plain", False), out=getattr(args, "io", (None, sys.stdout))[1])
 
 
 def _own_session(ctx, args, asks):
@@ -1309,7 +1314,7 @@ def cmd_board(args):
         raise Fail(2, "pitboard: --limit must be 0 (all) or more")
     ctx = _Ctx(args)
     tz = timefmt.zone(ctx.cfg["display_tz"])
-    width, plain = render.width_of(args.width), render.plain_wanted(args.plain)
+    width, plain = render.width_of(args.width), _plain(args)
     asks = _lane_asks(ctx, args.all)
     damage = _damage(ctx.key)
     if args.all:
@@ -1733,7 +1738,7 @@ def cmd_status(args, stdin=None):
         cfg = store.config()
         st = store.peek_state(key, cfg) if new else store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
-        plain = render.plain_wanted(args.plain)
+        plain = render.plain_wanted(args.plain)           # P301: its pipe is Claude Code's, which draws the colour
         other = lane.of_its_name(key, name, cfg)          # P299: what waits in the lane its name now gives
         hurt = {k: store.damage(k, s) for k, s in [(key, st)] + ([other] if other else [])}              # P354: said
         says = {k: _segment_words(k, d) for k, d in hurt.items() if d and not d["seen"]}                 # until seen
