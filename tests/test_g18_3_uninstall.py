@@ -422,6 +422,7 @@ STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
 ''' + LIST + r'''with open(os.environ["STAND_IN_LOG"], "a") as f:
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
+as_claude_code_does()                     # P56: its list, as Claude Code's own does; a refusal ends here, with exit 1
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
@@ -432,16 +433,6 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"), indent=2)
-if sys.argv[2] == "install":
-    as_claude_code_does()                 # P56: an install puts its row in the list, as Claude Code's own does
-reg = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")   # and its list: the row goes
-if sys.argv[2] == "uninstall" and os.path.exists(reg):
-    r = json.load(open(reg))
-    scope = sys.argv[sys.argv.index("--scope") + 1] if "--scope" in sys.argv else "user"
-    rows = [e for e in r.get("plugins", {}).get(sys.argv[3], []) if (e.get("scope") or "user") != scope]
-    r["plugins"].pop(sys.argv[3], None)
-    if rows: r["plugins"][sys.argv[3]] = rows
-    json.dump(r, open(reg, "w"))
 '''
 
 
