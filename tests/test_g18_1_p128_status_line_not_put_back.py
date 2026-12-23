@@ -7,16 +7,17 @@ or the record gone or empty) and a status line wrapper that was not there, unins
 out, left no status line entry and said nothing; the backups of the settings file, which held the person's command,
 were called "yours to keep or delete". With an unreadable record `--apply` took the plugin off before it stopped.
 
-Each test builds its own home; the stand-in for Claude Code's own command notes every call."""
+Each test builds its own home; the stand-in for Claude Code's own command notes every call. The wrapper is the one
+setup writes on this system (leave.wrapper_name): statusline.sh on Linux and macOS, statusline.py on Windows, where
+the setting names statusline.cmd beside it (P217). A file that cannot be opened is made as each system makes one."""
 import io
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link, native
+from conftest import IS_ROOT, NO_CLAUDE_PATH, make_link, native, unreadable
 from claude_list import found_only, listed_for_the_account
 from pitboard import cli, leave as L, setup as S
 from told import step_line
@@ -25,24 +26,39 @@ MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kep
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"
 OURS = "# Written by pitboard setup"                     # the wrapper's own second line
 COMMAND_LINE = "# pitboard-original-command: "
-CLOSED = []
 CUT_MARK = "\u2026"                                           # where the CLI cut a line at its width
 
 
-@pytest.fixture(autouse=True)
-def reopen():
-    yield
-    while CLOSED:
-        p = CLOSED.pop()
-        if os.path.lexists(p):
-            os.chmod(p, 0o600)
+def text_of(path):
+    return path.read_bytes().decode("utf-8")
+
+
+def put(path, text):
+    """The text as it is: Windows' write_text would change its line ends and its letters' code."""
+    path.write_bytes(text.encode("utf-8"))
+
+
+def opens(path):
+    """Whether this account can open the file to read it: asked by opening it, on every system."""
+    try:
+        with open(path, "rb"):
+            return True
+    except PermissionError:
+        return False
+
+
+def opened_again(path):
+    """What unreadable() took, given back at the place the file has now: the person's step, done."""
+    if os.name == "nt":
+        subprocess.run(["icacls", str(path), "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+    else:
+        os.chmod(path, 0o600)
+    assert opens(path), path
 
 
 def world(root, monkeypatch, record="gone", own=True):
     """A made HOME that setup set up over the person's own status line, with Pit Board in Claude Code's plugin list.
     record: "gone" (as a home first set up before 0.1.3), "empty" (0 bytes) or "whole"."""
-    if sys.platform == "win32":
-        pytest.skip(SH_WRAPPER_ONLY)
     home = root / "home"
     (home / ".claude" / "plugins").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT if own else json.dumps({"model": "kept"}) + "\n")
@@ -50,12 +66,13 @@ def world(root, monkeypatch, record="gone", own=True):
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(root / "nowhere"), "version": "0"}]}}))
     listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", found_only(root) + os.pathsep + NO_CLAUDE_PATH)       # P56: a claude to be found; the
     out, err = io.StringIO(), io.StringIO()                                          # run is the test's own stand-in
     assert cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err) == 0, err.getvalue()
     pb = home / ".pitboard"
-    assert COMMAND_LINE + json.dumps("echo mine" if own else "") in (pb / "statusline.sh").read_text()
+    assert COMMAND_LINE + json.dumps("echo mine" if own else "") in text_of(pb / L.wrapper_name())
     if record == "gone":
         os.remove(pb / "setup-record.json")
     elif record == "empty":
@@ -64,27 +81,27 @@ def world(root, monkeypatch, record="gone", own=True):
 
 
 def damage(pb, how):
-    w = pb / "statusline.sh"
+    w = pb / L.wrapper_name()
     if how == "not there":
         os.remove(w)
     elif how == "empty":
         w.write_bytes(b"")
     elif how == "Pit Board's own, without the line for the command":
-        w.write_text("".join(ln for ln in w.read_text().splitlines(True) if not ln.startswith(COMMAND_LINE)))
-        assert OURS in w.read_text() and COMMAND_LINE not in w.read_text()
+        put(w, "".join(ln for ln in text_of(w).splitlines(True) if not ln.startswith(COMMAND_LINE)))
+        assert OURS in text_of(w) and COMMAND_LINE not in text_of(w)
     elif how == "the person's own file":
-        w.write_text("#!/bin/sh\necho a line of my own\n")
+        put(w, "#!/bin/sh\necho a line of my own\n")
     elif how == "cannot be opened":
-        os.chmod(w, 0)
-        CLOSED.append(str(w))
+        unreadable(w)
+        assert not opens(w), "the world was not made: the wrapper opens"
     elif how == "the line for the command cut":
-        t = w.read_text()
+        t = text_of(w)
         assert t.count(COMMAND_LINE + json.dumps("echo mine")) == 1
-        w.write_text(t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + '"echo mi'))
+        put(w, t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + '"echo mi'))
     elif how == "written anew, the command not known":
-        t = w.read_text()
+        t = text_of(w)
         assert t.count(COMMAND_LINE + json.dumps("echo mine")) == 1
-        w.write_text(t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + "null"))
+        put(w, t.replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + "null"))
     else:
         assert how == "whole", how
 
@@ -134,7 +151,7 @@ def stop_words(name, text):
         faults.append(f"{name}: a backup of the settings file is called \"yours to keep or delete\"")
     if "fix that file" in text:
         faults.append(f"{name}: \"fix that file\" with no word on which file or how")
-    if "Nothing changed." not in text:
+    if "Nothing changed." not in " ".join(text.split()):
         faults.append(f"{name}: does not say that nothing changed")
     return faults
 
@@ -149,6 +166,7 @@ def test_G18_1_P128_a_status_line_that_could_not_be_put_back_is_said_in_the_bloc
     home, pb = world(tmp_path, monkeypatch, record)
     damage(pb, wrapper)
     kept_before, faults = backups(home), []
+    settings_before = (home / ".claude" / "settings.json").read_bytes()
     assert kept_before and all(json.loads(b)["statusLine"] == MINE["statusLine"] for b in kept_before.values())
     for apply in (False, True):
         code, text, calls = run(*(["--apply"] if apply else []))
@@ -175,7 +193,7 @@ def test_G18_1_P128_a_status_line_that_could_not_be_put_back_is_said_in_the_bloc
                 faults.append(f"--apply: the settings file holds {sorted(now)}: the entry out, the rest kept")
             if calls != ["plugin uninstall windstorm-pit-board@thewindstorm --scope user"]:
                 faults.append(f"--apply: Claude Code's own uninstall was called {len(calls)} time(s)")
-        elif settings(home)["statusLine"]["command"] != str(pb / "statusline.sh"):
+        elif (home / ".claude" / "settings.json").read_bytes() != settings_before:
             faults.append("the plan changed the settings file")
         if backups(home) != kept_before:
             faults.append(f"{name}: a backup of the settings file was changed, renamed or removed")
@@ -187,17 +205,18 @@ def test_G18_1_P128_a_file_at_the_wrappers_path_that_is_the_persons_own_stays_wi
         tmp_path, monkeypatch, record):
     home, pb = world(tmp_path, monkeypatch, record)
     damage(pb, "the person's own file")
-    file_before, settings_before, faults = (pb / "statusline.sh").read_bytes(), (home / ".claude" / "settings.json").read_bytes(), []
+    file_before, faults = (pb / L.wrapper_name()).read_bytes(), []
+    settings_before = (home / ".claude" / "settings.json").read_bytes()
     for apply in (False, True):
         code, text, calls = run(*(["--apply"] if apply else []))
         name = "--apply" if apply else "the plan"
         if "Traceback" in text:
             faults.append(f"{name}: a Python error")
-        if not os.path.exists(pb / "statusline.sh") or (pb / "statusline.sh").read_bytes() != file_before:
+        if not os.path.exists(pb / L.wrapper_name()) or (pb / L.wrapper_name()).read_bytes() != file_before:
             faults.append(f"{name}: the person's own file at the wrapper's path is gone or changed")
         if (home / ".claude" / "settings.json").read_bytes() != settings_before:
             faults.append(f"{name}: the settings file changed, though its entry runs the person's own file")
-        said = [ln for ln in text.split("\n") if "statusline.sh" in ln and "yours" in ln]
+        said = [ln for ln in text.split("\n") if L.wrapper_name() in ln and "yours" in ln]
         if not said:
             faults.append(f"{name}: no line says that the file at the wrapper's path is the person's and stays")
         if not any("that file is yours, so the entry and the file stay" in ln for ln in said):
@@ -213,7 +232,7 @@ def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing
     if wrapper == "cannot be opened" and IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
-    whole = (pb / "statusline.sh").read_bytes()
+    whole = (pb / L.wrapper_name()).read_bytes()
     damage(pb, wrapper)
     settings_before, faults = (home / ".claude" / "settings.json").read_bytes(), []
     for apply in (False, True):
@@ -225,7 +244,7 @@ def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing
             faults.append(f"{name}: Claude Code's own uninstall was called, though the plan already stops")
         if (home / ".claude" / "settings.json").read_bytes() != settings_before:
             faults.append(f"{name}: the settings file changed")
-        if "statusline.sh" not in text:
+        if L.wrapper_name() not in text:
             faults.append(f"{name}: the wrapper is not named")
         row = [ln for ln in text.split("\n") if "status line setting in" in ln]
         if not any("(do not delete it" in ln for ln in row):
@@ -238,9 +257,9 @@ def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing
         if not os.path.exists(pb / "bin" / "pitboard"):
             faults.append(f"{name}: the home's launcher, which the step needs, is gone")
     if wrapper == "cannot be opened":
-        os.chmod(pb / "statusline.sh", 0o755)             # put right what the lines name; then the step finishes
+        opened_again(pb / L.wrapper_name())                # put right what the lines name; then the step finishes
     else:
-        (pb / "statusline.sh").write_bytes(whole)
+        (pb / L.wrapper_name()).write_bytes(whole)
     code, text, calls = run("--apply")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
     assert code == 0 and settings(home) == MINE, text
@@ -310,8 +329,8 @@ def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plug
     elif how == "a list":
         rec.write_bytes(b'["a list"]\n')
     else:
-        os.chmod(rec, 0)
-        CLOSED.append(str(rec))
+        unreadable(rec)
+        assert not opens(rec), "the world was not made: the record opens"
     settings_before, faults = (home / ".claude" / "settings.json").read_bytes(), []
     for apply in (False, True):
         code, text, calls = run(*(["--apply"] if apply else []))
@@ -325,7 +344,7 @@ def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plug
         if "setup-record.json" not in text:
             faults.append(f"{name}: the record is not named")
         faults += stop_words(name, text)
-        if "do not delete it" not in text:
+        if "do not delete it" not in " ".join(text.split()):
             faults.append(f"{name}: no line says to move the record out of Pit Board's home and not to delete it")
         if "uninstall" not in (step_line(text) or ""):        # P20: in the numbered block printed last
             faults.append(f"{name}: the block printed last is not the one next step and its line to type")
@@ -337,7 +356,7 @@ def test_G18_1_P128_a_record_that_cannot_be_read_stops_uninstall_before_the_plug
 
 
 def command_line(pb):
-    return [ln for ln in (pb / "statusline.sh").read_text().splitlines() if ln.startswith(COMMAND_LINE)]
+    return [ln for ln in text_of(pb / L.wrapper_name()).splitlines() if ln.startswith(COMMAND_LINE)]
 
 
 @pytest.mark.parametrize("wrapper", CANNOT_TELL + ("the line for the command cut",))
@@ -353,7 +372,7 @@ def test_G18_1_P128_a_wrapper_setup_writes_anew_does_not_say_that_there_was_no_c
         if command_line(pb) != [COMMAND_LINE + "null"]:
             faults.append(f"setup, run {n}: the new wrapper's line for the command is {command_line(pb)}: it does "
                           "not say 'not known'")
-    assert OURS in (pb / "statusline.sh").read_text()
+    assert OURS in text_of(pb / L.wrapper_name())
     for apply in (False, True):
         code, text, calls = run(*(["--apply"] if apply else []))
         name = "--apply" if apply else "the plan"
@@ -436,16 +455,18 @@ def test_G18_1_P128_setup_makes_no_change_it_cannot_record(tmp_path, monkeypatch
     elif how == "a list":
         rec.write_bytes(b'["a list"]\n')
     else:
-        os.chmod(rec, 0)
-        CLOSED.append(str(rec))
+        unreadable(rec)
+        assert not opens(rec), "the world was not made: the record opens"
     if to_change == "the config file":                        # something for setup to make, were it to go on
         os.remove(pb / "config.json")
     elif to_change == "the wrapper":
-        os.remove(pb / "statusline.sh")
+        os.remove(pb / L.wrapper_name())
     (home / "proj").mkdir()
     before, faults = snapshot(home), []
-    for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"], ["setup", "--folder", str(home / "proj")],
-                 ["setup", "--folder", str(home / "proj"), "--apply"], ["setup", "--minimal", "--apply", "--json"]):
+    folder = [] if os.name == "nt" else [["setup", "--folder", str(home / "proj")],        # refused on Windows (P191)
+                                         ["setup", "--folder", str(home / "proj"), "--apply"]]
+    for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"], *folder,
+                 ["setup", "--minimal", "--apply", "--json"]):
         out, err = io.StringIO(), io.StringIO()
         code = cli.main(argv, stdout=out, stderr=err)
         text, name = out.getvalue() + err.getvalue(), " ".join(argv).replace(str(home), "~")
@@ -455,14 +476,14 @@ def test_G18_1_P128_setup_makes_no_change_it_cannot_record(tmp_path, monkeypatch
             faults.append(f"{name}: exit {code}, not 6")
         if "setup-record.json" not in text:
             faults.append(f"{name}: the record is not named")
-        if "Nothing changed." not in text:
+        flat = " ".join(text.split())                          # P20: in the block, wrapped
+        if "Nothing changed." not in flat:
             faults.append(f"{name}: does not say that nothing changed")
-        if "tell the person 1 of " not in text or "do not delete it" not in " ".join(text.split()):   # P20: in the
-                                                                                                     # block, wrapped
+        if "tell the person 1 of " not in text or "do not delete it" not in flat:
             faults.append(f"{name}: no next step that says to move the record and not to delete it")
         if "unexpected error" in text or "Traceback" in text:
             faults.append(f"{name}: an error setup does not know")
-        if argv[-1] != "--json" and (CUT_MARK in text or "once more." not in text):
+        if argv[-1] != "--json" and (CUT_MARK in text or "once more." not in flat):
             faults.append(f"{name}: a line is cut, or the next step does not reach its end")
         after = snapshot(home)
         if after != before:
@@ -553,7 +574,7 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
     if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
-    w = pb / "statusline.sh"
+    w = pb / L.wrapper_name()
     whole = w.read_bytes()
     damage(pb, "cannot be opened")
     faults = []
@@ -570,7 +591,7 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
         if "Look for a statusLine entry" in text or "is not there" in text:
             faults.append(f"{name}: the words send the person to a backup, or say that the wrapper is not there")
     if half == "made readable":
-        os.chmod(w, 0o600)
+        opened_again(w)
         code, text, calls = run("--apply")
         if code != 0 or settings(home) != MINE or "your own status line is back" not in text:
             faults.append(f"made readable: exit {code}; the person's own status line is not back")
@@ -584,9 +605,9 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
                           "person's own status line could not be put back")
         if "Look for a statusLine entry in " not in last:
             faults.append("moved out: the block does not name the look in the backup")
-        if os.stat(aside).st_mode & 0o777 != 0:
-            faults.append(f"moved out: the moved file's mode is {os.stat(aside).st_mode & 0o777:o}, it was 0")
-        os.chmod(aside, 0o600)
+        if opens(aside):
+            faults.append("moved out: the moved file opens now: something changed who may read it")
+        opened_again(aside)
         if aside.read_bytes() != whole:
             faults.append("moved out: the moved file is not byte for byte what the person moved")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
@@ -594,20 +615,20 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_cannot_be_opened_names_one_step_a
 
 @pytest.mark.parametrize("record", ("gone", "whole"))
 def test_G18_1_P128_setup_writes_nothing_over_a_wrapper_it_cannot_open(tmp_path, monkeypatch, record):
-    """A control: it passed before the one-step words too. It holds only that the wrapper keeps its bytes and its
-    mode; what setup says and does over such a wrapper is not this promise's and is not cured here."""
+    """A control: it passed before the one-step words too. It holds only that the wrapper keeps its bytes and
+    stays closed; what setup says and does over such a wrapper is not this promise's and is not cured here."""
     if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, record)
-    w = pb / "statusline.sh"
+    w = pb / L.wrapper_name()
     whole = w.read_bytes()
     damage(pb, "cannot be opened")
     faults = []
     for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"]):
         cli.main(argv, stdout=io.StringIO(), stderr=io.StringIO())
-        if not os.path.isfile(w) or os.stat(w).st_mode & 0o777 != 0:
-            faults.append(f"{' '.join(argv)}: the wrapper is gone, or its mode changed")
-    os.chmod(w, 0o600)
+        if not os.path.isfile(w) or opens(w):
+            faults.append(f"{' '.join(argv)}: the wrapper is gone, or it opens now")
+    opened_again(w)
     if w.read_bytes() != whole:
         faults.append("the wrapper's bytes changed")
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
@@ -620,7 +641,7 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_could_not_be_read_has_its_words_i
     if IS_ROOT:
         pytest.skip("root opens every file")
     home, pb = world(tmp_path, monkeypatch, "gone")
-    w = str(pb / "statusline.sh")
+    w = str(pb / L.wrapper_name())
     damage(pb, how)
     faults = []
     one_place = getattr(L, "wrapper_stop", None)
@@ -704,11 +725,11 @@ def test_G18_1_P128_where_what_is_put_back_runs_another_home_the_line_says_so_an
 
 def test_G18_1_P128_a_line_of_the_persons_that_is_no_marked_wrapper_is_still_called_their_own(tmp_path, monkeypatch):
     home, pb = world(tmp_path, monkeypatch)
-    own = home / "mine" / L.WRAPPER
+    own = home / "mine" / L.wrapper_name()
     own.parent.mkdir()
     own.write_text("#!/bin/sh\necho mine\n")
-    w = pb / L.WRAPPER
-    w.write_text(w.read_text().replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + json.dumps(str(own))))
+    w = pb / L.wrapper_name()
+    put(w, text_of(w).replace(COMMAND_LINE + json.dumps("echo mine"), COMMAND_LINE + json.dumps(str(own))))
     code, text, _ = run("--apply")
     assert code == 0 and settings(home)["statusLine"]["command"] == str(own), text
     assert "your own status line is back" in text and "runs Pit Board in" not in text, text

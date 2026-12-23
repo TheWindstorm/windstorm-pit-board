@@ -180,6 +180,32 @@ def make_link(to, at, target_is_directory=False):
         if getattr(e, "winerror", None) == 448:
             (os.rmdir if target_is_directory else os.unlink)(at)
             pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
+
+
+def junction(to, at):
+    """`at`, a folder link as an ordinary Windows account can make one, with no right asked: a junction (what
+    mklink /J makes), or a skip by name where Windows follows none this account made (WinError 448). Off Windows a
+    symbolic link to the folder stands in its place."""
+    if os.name != "nt":
+        make_link(str(to), str(at), target_is_directory=True)
+        return
+    import _winapi
+    _winapi.CreateJunction(str(to), str(at))
+    try:
+        os.listdir(at)
+    except OSError as e:
+        if getattr(e, "winerror", None) == 448:
+            os.rmdir(at)
+            pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
+        raise
+
+
+def still_leads(at, to):
+    """The link is there, is a link, and leads where it led."""
+    from pitboard import leave
+    return bool(leave.link_entry(str(at))) and os.path.samefile(str(at), str(to))
+
+
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0

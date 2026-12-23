@@ -20,7 +20,7 @@ import pytest
 
 import modes
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, make_link
 from pitboard import cli
 from pitboard import leave as L
 from told import WITH_THE_LINE, told
@@ -129,14 +129,14 @@ def test_G18_1_P370_uninstall_gives_the_step_for_the_read_only_file_and_then_its
     assert code == 0 and st.read_bytes() == own and not (home / ".pitboard").exists(), said
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a link needs a right most Windows accounts lack; the road is the same")
 def test_G18_1_P370_a_link_to_a_read_only_file_names_that_file_on_every_road(world, tmp_path):
     home, st = world
     kept = tmp_path / "dotfiles"
     kept.mkdir()
     real = kept / "settings.json"
     st.rename(real)
-    st.symlink_to(real)
+    before = real.read_text()
+    make_link(str(real), str(st))
     os.chmod(real, 0o444)
     for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"]):
         code, said = run(*argv)
@@ -151,6 +151,7 @@ def test_G18_1_P370_a_link_to_a_read_only_file_names_that_file_on_every_road(wor
         assert code == L.INCOMPLETE and "ermission" not in said, said
         assert _clears(_block(said)[0][1], st) and len(_block(said)) == 2, said
     os.chmod(real, 0o600)
+    assert run("uninstall", "--apply")[0] == 0 and os.path.islink(st) and real.read_text() == before    # P144
 
 
 def test_G18_1_P370_the_step_stands_first_on_every_road_that_ends_unfinished(world, monkeypatch):
