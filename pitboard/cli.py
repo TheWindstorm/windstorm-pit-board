@@ -2267,7 +2267,8 @@ def _setting_lines(home):
     from . import leave, setup as setup_mod
     try:
         spath, wpath = setup_mod.claude_settings_path(), setup_mod.wrapper_path(home)
-        if not os.path.exists(wpath):
+        gone = sys.platform == "win32" and not os.path.exists(os.path.join(home, leave.WRAPPER_CMD))     # P371
+        if not gone and not os.path.exists(wpath):
             return []
         try:
             d = leave.read_object(spath) or {}
@@ -2278,6 +2279,10 @@ def _setting_lines(home):
         kind = leave.setting_kind(cmd, wpath)
         if kind == "unread":
             return [f"status line setting: statusLine.command in {leave._short(spath)} could not be read"]
+        if gone and kind in ("ours", "changed"):              # P371: never silent about a setting that starts nothing
+            return (["status line setting: the statusline.cmd it names is not there, so nothing of it runs",
+                     "  to write it anew:"]
+                    + leave.indented(leave.home_steps(home, *STEP.split()), "    ").split("\n"))
         if kind == "changed":
             return ["status line setting: names the wrapper in a form setup did not write (yours, left as it is)"]
         if kind == "ours" and leave.reads_as(cmd, wpath) is not True:
@@ -2288,6 +2293,8 @@ def _setting_lines(home):
             copy = leave._shell(os.path.join(home, "bin", "pitboard"))
             return ["status line setting: written by an older setup, and not read as one path here",
                     f"  to write it as one word: {copy}{STEP}"]
+        if kind == "unsure":                                  # P371
+            return [f"status line setting: {leave.UNSURE.format('a statusline.cmd')}"]
         if kind == "other":
             rec = leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}
             if any(isinstance(e, dict) and e.get("path") == spath for e in rec.get("files") or []):

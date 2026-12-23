@@ -19,8 +19,8 @@ from test_g10_5_p217_on_windows_a_status_line_with_no_python_says_so import user
 OURS = ["~/.pitboard/statusline.cmd", " ~/.pitboard/statusline.cmd ", "~/.PitBoard/StatusLine.CMD"]
 CHANGED = ["~/.pitboard/statusline.cmd --mine", "~\\.pitboard\\statusline.cmd", "~\\.PITBOARD/statusline.cmd --mine",
            '"~/.pitboard/statusline.cmd"', "python -I ~/.pitboard/statusline.py", "echo a && ~/.pitboard/statusline.cmd"]
-OTHER = ["~/.pitboard2/statusline.cmd", "~/statusline.cmd", "~/.pitboard/mine.cmd", "~other/.pitboard/statusline.cmd",
-         "echo ~", "~"]
+OTHER = ["~/statusline.cmd", "~/.pitboard/mine.cmd", "echo ~", "~"]
+UNSURE = ["~/.pitboard2/statusline.cmd", "~other/.pitboard/statusline.cmd"]      # P371: in a folder that is not there
 
 
 @pytest.fixture
@@ -51,11 +51,13 @@ def put(home, command):
 
 def test_G18_3_P271_a_setting_from_the_home_sign_is_read_as_on_linux(windows):
     w = str(windows / ".pitboard" / "statusline.py")
-    got = {c: leave.setting_kind(c, w) for c in OURS + CHANGED + OTHER}
+    got = {c: leave.setting_kind(c, w) for c in OURS + CHANGED + OTHER + UNSURE}
     assert got == {**dict.fromkeys(OURS, "ours"), **dict.fromkeys(CHANGED, "changed"),
-                   **dict.fromkeys(OTHER, "other")}, got
+                   **dict.fromkeys(OTHER, "other"), **dict.fromkeys(UNSURE, "unsure")}, got
     apart = str(windows.parent / "apart" / "statusline.py")         # a home that is not under the person's: no ~ names it
-    assert {leave.setting_kind(c, apart) for c in OURS + CHANGED} == {"other"}
+    # P371: ~/.pitboard is not there in this world, so a statusline.cmd in it is nobody's for sure
+    assert {leave.setting_kind(c, apart) for c in OURS + CHANGED} == {"other", "unsure"}
+    assert leave.setting_kind("python -I ~/.pitboard/statusline.py", apart) == "other"
 
 
 def test_G18_3_P271_a_home_in_the_other_case_or_in_windows_short_form_is_the_same_home(windows, monkeypatch):

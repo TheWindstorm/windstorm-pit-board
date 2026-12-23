@@ -1255,8 +1255,18 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         raise ValueError("statusLine.command could not be read: it is not text, or a quote in it is left open.\n"
                          f"  in: {leave._short(settings_path)}\n"       # short lines: none is cut at the CLI's width
                          "Setup cannot tell whether that line is its own. Nothing changed.")
+    if kind == "unsure" and setting:                   # P371: never kept as the person's: it could run itself
+        gone = leave.win_gone_cmd(current)
+        raise Stop("the status line setting names a statusline.cmd in a folder that is not there. It may be Pit\n"
+                   f"Board's own, from before that folder went.\n  names: {leave._short(gone)}\n{where}{correct}",
+                   tell=[told(f"changed nothing: the status line in {yours[:-1]} names {leave.path_in(gone)}, in a "
+                              "folder that is not there, and Pit Board cannot tell whose it is", "Put that folder "
+                              "back if the status line is your own, or take the statusLine entry out of that file if "
+                              "it is not")])
     if kind in ("ours", "changed"):
         original = original_from_wrapper(wpath)       # already wrapped: keep the recorded original
+        if original and leave.setting_kind(original, wpath) != "other":     # P371: 0.1.6 could keep Pit Board's own
+            original = None                           # line there: never the person's, and what theirs was is not told
         known = bool(original) or says_none(wpath)    # P128: a wrapper that does not tell is never read as "none"
         if not known:                                 # P130: then setup's own record of the file before it
             original, known = original_from_record(home, settings_path, wpath)
@@ -1385,8 +1395,8 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
         old = next((e for e in files if e.get("path") == spath), None)
         if old and before is not None and old.get("after_sha256") == leave.sha256(before):
             entry = dict(old, after_sha256=leave.sha256(after))    # unchanged since Pit Board wrote it: the first
-        elif switch and (old or _runs_wrapper(before, home)):      # before stays
-            entry = dict(old or {"path": spath})        # P349: no text from before setup but the one it has, or none
+        elif switch and old or _runs_wrapper(before, home):        # before stays
+            entry = dict(old or {"path": spath})    # P349, P371: no text from before setup but the one it has, or none
         else:
             entry = {"path": spath, "before": None if before is None else before.decode("utf-8"),
                      "before_mode": mode, "after_sha256": leave.sha256(after)}
