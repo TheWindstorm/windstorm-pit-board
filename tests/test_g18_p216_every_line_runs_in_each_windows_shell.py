@@ -33,6 +33,7 @@ import types
 import pytest
 
 import winform as W
+from claude_list import listed_for_the_account
 from test_g18_1_folder import PLUGIN
 from conftest import with_python
 from pitboard import cli, leave as L, setup as S, store
@@ -266,6 +267,8 @@ def test_G18_1_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_boar
         said = (r.stdout + r.stderr).decode("utf-8", "replace")
         assert r.returncode != 0 and "Nothing changed." in said and "keeps your asks." not in said, said
         assert not refused.exists(), said
+    (user / ".claude").mkdir()
+    listed_for_the_account(user / ".claude")               # P63 (c): Pit Board installed, as on the README's road
     env = _env(user, pb)
     r = subprocess.run([sys.executable, "-I", LAUNCH, "setup", "--minimal", "--apply"], env=env, cwd=str(tmp_path),
                        capture_output=True, timeout=120)

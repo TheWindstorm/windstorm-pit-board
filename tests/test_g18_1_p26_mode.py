@@ -83,6 +83,7 @@ def _made_private_by_an_earlier_setup(home, st, was, version="0.1.4"):
     os.chmod(st, 0o600)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="P26 is for Linux and macOS: Windows keeps no such modes")
 @pytest.mark.parametrize("version", ["0.1.3", "0.1.4"])
 def test_G18_1_P26_uninstall_leaves_a_file_an_earlier_setup_made_600_as_closed_and_hands_the_line(world, version):
     home, st = world
