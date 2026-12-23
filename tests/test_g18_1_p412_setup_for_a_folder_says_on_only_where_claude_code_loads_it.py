@@ -19,7 +19,7 @@ from conftest import make_link
 from pitboard import folder as F, setup as S
 from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 - `world` is a fixture
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="setup for one folder stops on Windows: it counts no sessions")
+not_on_windows = pytest.mark.skipif(os.name == "nt", reason="setup for one folder stops on Windows: it counts no sessions")
 ON = "Pit Board is on in "
 
 
@@ -51,6 +51,7 @@ def moved(world, tmp_path, request):  # noqa: F811
     return home, lane, now
 
 
+@not_on_windows
 @pytest.mark.parametrize("by", ["its path now", "the link"])
 def test_G18_1_P412_a_folder_that_was_moved_gets_claude_codes_install_where_it_is_now(moved, tmp_path, by):
     home, lane, now = moved
@@ -74,6 +75,7 @@ def stops(monkeypatch):
     monkeypatch.setattr(S, "read_back", read_back)
 
 
+@not_on_windows
 def test_G18_1_P412_a_setup_that_stops_takes_off_its_own_install_and_not_the_older_entry(moved, monkeypatch):
     home, lane, now = moved
     stops(monkeypatch)
@@ -93,6 +95,7 @@ def entry_alone(world, tmp_path):  # noqa: F811
     return home, lane
 
 
+@not_on_windows
 def test_G18_1_P412_an_entry_that_no_settings_file_switches_on_gets_claude_codes_install(entry_alone, tmp_path):
     home, lane = entry_alone
     code, out, err = run("setup", "--folder", str(lane))
@@ -103,6 +106,7 @@ def test_G18_1_P412_an_entry_that_no_settings_file_switches_on_gets_claude_codes
     assert json.loads((lane / ".claude" / F.RECORD).read_text())["installed_before"] is True    # P165's words
 
 
+@not_on_windows
 def test_G18_1_P412_a_setup_that_stops_leaves_an_entry_that_was_there(entry_alone, monkeypatch):
     home, lane = entry_alone
     was = rows(home)
@@ -111,6 +115,7 @@ def test_G18_1_P412_a_setup_that_stops_leaves_an_entry_that_was_there(entry_alon
     assert code != 0 and "; undone" in err and rows(home) == was and not ls_of(lane).exists(), (rows(home), err)
 
 
+@not_on_windows
 @pytest.mark.parametrize("where", ["the account's settings", "the folder's shared settings"])
 def test_G18_1_P412_an_entry_that_loads_already_is_kept_and_nothing_is_installed(entry_alone, tmp_path, where):
     home, lane = entry_alone

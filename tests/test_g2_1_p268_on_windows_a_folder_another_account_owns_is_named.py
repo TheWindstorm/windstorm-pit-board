@@ -69,6 +69,12 @@ def way(home, pb):
     return S.way_open(str(pb), str(home / ".claude" / "settings.json"))
 
 
+def row_is(row, full):
+    """`row` is that text, or its start where `version` cut a row wider than the page (a long temporary folder)."""
+    row = row.strip()
+    return row == full or row.endswith("…") and len(row) > 60 and full.startswith(row[:-1])
+
+
 def test_G2_1_P268_a_folder_another_account_owns_is_named_with_no_command(world):
     home, pb, owners = world
     assert way(home, pb) == []                                         # this account's own, and the machine's above it
@@ -80,7 +86,7 @@ def test_G2_1_P268_a_folder_another_account_owns_is_named_with_no_command(world)
     assert "setup does not change it read from its owner; its access list (ACL) is not read" in flat, out
     assert run("setup", "--minimal", "--apply")[0] == 0
     rows = run("version")[1].splitlines()
-    at = [i for i, r in enumerate(rows) if r.strip() == f"open to other accounts: {home / '.claude'}"]
+    at = [i for i, r in enumerate(rows) if row_is(r, f"open to other accounts: {home / '.claude'}")]
     assert len(at) == 1 and rows[at[0] + 1].strip() == WHY, rows
 
 
@@ -102,7 +108,8 @@ def test_G2_1_P268_an_owner_that_cannot_be_read_is_said_as_that_never_as_nobody_
     owners[str(home / ".claude" / "settings.json")] = PermissionError(13, "Access is denied")
     assert way(home, pb) == [(str(home / ".claude"), 0, "who owns it could not be read (nor of 1 more)", None)]
     rows = [r.strip() for r in run("version")[1].splitlines()]
-    assert f"not read: {home / '.claude'}" in rows and "who owns it could not be read (nor of 1 more)" in rows, rows
+    assert any(row_is(r, f"not read: {home / '.claude'}") for r in rows), rows
+    assert "who owns it could not be read (nor of 1 more)" in rows, rows
     owners[str(home / ".claude")] = owners[str(home / ".claude" / "settings.json")] = FileNotFoundError(2, "gone")
     assert way(home, pb) == []                                                 # gone since it was listed: nobody's
 

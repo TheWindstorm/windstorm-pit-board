@@ -163,7 +163,8 @@ def set_up(w, monkeypatch, place):
 
 
 def flat(text):
-    return " ".join(text.split())
+    """One line. A path wider than the page stands alone on its line, and its full stop begins the next."""
+    return " ".join(text.split()).replace(" . ", ". ").replace(" , ", ", ")
 
 
 @pytest.mark.parametrize("place,argv", [(p, a) for p, runs in CASES.items() for a in runs],
