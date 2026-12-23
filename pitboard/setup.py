@@ -311,7 +311,7 @@ class HomeBefore:
             except (OSError, leave.Unread):                   # it stays, and is read again below
                 return None
         if tried(leave.read_bytes, self.rec) != NOTED[self.rec]:
-            return [self.home]
+            return [self.home] if os.path.lexists(self.rec) else [p for p in self.new if os.path.lexists(p)]  # P407
         wrote, left = {it.path: it.content for it in self.items if not it.new}, []    # P393: not made by this run
         for it in self.items:
             if it.bak and tried(leave.read_bytes, it.path) == it.content:
