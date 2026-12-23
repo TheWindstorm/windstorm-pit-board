@@ -27,7 +27,7 @@ def four_roads(faults, why):
     code, out, err = run("list", "--all-lanes")
     if "1 lane could not be read: beta" not in out + err or "Beta question" in out:
         faults.append(f"{why}: list --all-lanes: {code}\n{out}{err}")
-    names, asks, unread = page.collect(store.config())
+    names, asks, unread, _ = page.collect(store.config())
     if unread != ["beta"] or any("Beta question" in a.get("title", "") for a in asks):
         faults.append(f"{why}: the page: unread {unread}, {len(asks)} asks")
     lines = cli._unread_lines(store.home())

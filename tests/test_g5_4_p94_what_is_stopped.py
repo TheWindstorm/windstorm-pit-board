@@ -75,7 +75,7 @@ def line_of(text, ref):
 
 def views(monkeypatch):
     """Every view's text over the planted asks, at one moment: {the view's name: its text}."""
-    monkeypatch.setattr(page, "collect", lambda cfg: ({"api": "API Server"}, list(ASKS), []))
+    monkeypatch.setattr(page, "collect", lambda cfg: ({"api": "API Server"}, list(ASKS), [], {}))
     html = page.build(now=NOW, cfg=dict(store.DEFAULTS, machine="studio-1", display_tz="America/New_York"))
     heads = re.findall(r"<h3>(.*?)</h3>", html)
     as_lines = "\n".join(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).replace("API Server · ", "").strip()

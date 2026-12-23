@@ -10,7 +10,9 @@ many lines of the log are not events, with the file; `version` says how many lan
 naming them. Before the state file is made anew from a log that holds fewer asks than it knew, the asks it lacks are
 named, in the board and the list only, in one line: "these asks were in the log and are not now: <IDs>. Pit Board
 repairs nothing; the file is <path>. If you have a copy of it, putting it back ends this line." It stands until the
-log holds those asks again, never ended by time; the status line and the hooks say nothing of it. The state file keeps
+log holds those asks again, never ended by time; the status line and the hooks do not say this line (P354: the status
+line says in a few words that asks are gone, until the person marks it as seen; a hook's board says this line where
+nothing is open). The state file keeps
 the highest number ever given (max_given), so `add` never gives out a number the log or the state file shows as given.
 No road of Pit Board's own shortens a log while its state file stays: a write that fails is cut back to the length it
 found (P289), and uninstall takes the state folder before it deletes the log (its delete runs only once all of the
