@@ -117,7 +117,7 @@ It runs while you are signed in to this computer (on Linux also when you are not
 
 None is needed. Each one is an environment variable, read when Pit Board runs (the status line keeps the home that setup wrote into it):
 
-- `PITBOARD_HOME`: the folder Pit Board keeps its files in (default `~/.pitboard`): a folder for Pit Board alone, never your home folder.
+- `PITBOARD_HOME`: the folder Pit Board keeps its files in (default `~/.pitboard`), by its full path: a folder for Pit Board alone, never your home folder.
 - `PITBOARD_MACHINE`: the machine name asks are recorded with (default: this computer's name).
 - `PITBOARD_TZ`: the time zone times are shown in, such as `America/New_York` (default: the computer's own). On Windows a name like that is read only where Python has a time zone list (the `tzdata` package); python.org's Python for Windows has none. There `UTC`, `EST5EDT`, `CST6CDT`, `MST7MDT`, `PST8PDT` and a form with one offset for the whole year, such as `EST5`, are read all the same; with any other name times are shown in Windows' own zone, and `pitboard board` says the zone was not read (the board you get with `pb` does not).
 - `PITBOARD_SELF_UPDATE`: `0` stops a session start from refreshing the launcher copy in Pit Board's home, `1` lets it (default: on).

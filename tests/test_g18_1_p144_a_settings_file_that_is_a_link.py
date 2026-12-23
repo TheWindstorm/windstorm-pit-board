@@ -488,6 +488,7 @@ def a_folder_of(home, its_home, monkeypatch, at="work/lane"):
         m.chdir(str(home))
         if its_home is not None:
             m.setenv("PITBOARD_HOME", its_home)
+            m.setattr(L, "part_home", lambda: None)           # P397: a home that is no full path: an older setup's
         code, said = run("setup", "--folder", str(lane), "--apply")
         assert code == 0, said
     return lane, lane / ".claude" / "settings.local.json"

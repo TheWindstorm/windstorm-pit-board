@@ -168,7 +168,7 @@ def _nearest(d):
     gone = None
     while not os.path.lexists(d) and os.path.dirname(d) != d:
         gone, d = d, os.path.dirname(d)
-    return d, gone
+    return d or os.curdir, gone                               # P397: a name alone is in this folder
 
 
 def ask_first(items):
@@ -1518,6 +1518,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
             was, more = "in this version's form", [
                 "an older setup's line shows nothing when no Python starts" if leave.win_cmd(word)
                 else "this folder's path cannot be named in the line that says so when no Python starts"] + more
+        elif kind == "ours" and leave.part_wrapper(current):                      # P397
+            was, more = "by its full path", ["an older setup wrote it so that it runs from one folder only"] + more
         elif kind == "ours":                            # the plain path an older setup wrote, not one word here
             was, more = "as one word", ["an older setup wrote it in a form that is not read as one path here"] + more
         elif current:                                   # never the person's command itself: it can hold a secret

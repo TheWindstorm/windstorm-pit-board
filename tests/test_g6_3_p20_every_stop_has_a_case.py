@@ -128,6 +128,8 @@ CASES = {
     "cli.py cmd_self_update raise Fail 7": ARGS,
     "cli.py _followed raise Fail 1": "test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step.py::"
         "test_G18_1_P389_a_link_the_system_does_not_follow_is_named_with_one_step_and_nothing_is_written",
+    "cli.py _part_home raise Fail 1": "test_g2_1_p397_a_home_by_a_relative_path_is_refused_with_one_step.py::"
+        "test_G2_1_P397_what_writes_refuses_a_relative_home_before_any_write_and_names_the_step",
     "cli.py main return 1": "launcher: the launcher's floor (G21.15), printed before Pit Board runs; not in P20's row",
     "cli.py main return 2": PASS,
     # ---------------------------------------------------------------- folder.py

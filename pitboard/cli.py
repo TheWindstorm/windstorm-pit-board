@@ -1706,6 +1706,9 @@ def cmd_status(args, stdin=None):
     try:
         inp = _status_input(sys.stdin if stdin is None else stdin)
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
+        from . import leave
+        if leave.part_home():                             # P397: said, never another folder's count or nothing
+            return _unread(out, f"PITBOARD_HOME is not a full path: {leave.part_home()}")
         key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
         name = None                                       # P299: the present name of a session the map holds
         if sid and not args.lane:
@@ -2878,6 +2881,23 @@ def _left(stdout, text):
         return True
 
 
+def _part_home(args):
+    """P397: PITBOARD_HOME is not a full path: a command that writes stops here, before it reads or makes anything, with
+    one step. One that only reads goes on: the step is returned, to be said after what it shows."""
+    from . import leave
+    if args.command == "status" or not leave.part_home():     # the status line says it itself
+        return None
+    setup, records = args.command == "setup", args.command in WRITES
+    if setup or records or args.command in ("page", "self-update") or getattr(args, "seen", False):
+        last = "Nothing was recorded." if records else "Nothing changed."
+        raise Fail(2 if setup else LOG_UNWRITTEN,
+                   f"pitboard: {args.command}: stopped: PITBOARD_HOME is not a full path: {leave.part_home()}\n{last}",
+                   tell=[leave.part_told("Pit Board's setup changed nothing" if setup else "Pit Board recorded nothing"
+                                         if records else "Pit Board changed nothing",
+                                         ". Then run setup once more" if setup else "")])
+    return leave.part_told("Pit Board looked only at what is in this folder")
+
+
 def _followed(args):
     """P389: a link on the way that the system does not follow stops a command before it reads or writes there, with one
     step. Not a hook nor the status line, which go on, nor `version`, which names it with the rest."""
@@ -2978,7 +2998,7 @@ def main(argv=None, stdout=None, stderr=None):
                          "as:\n" + leave.indented(line, "  ") + "\n")                                    # `pitboard`
             return leave.main(["--folder", a.folder, "--apply"] + (["--json"] if a.json else []), stdout=stdout,
                               stderr=stderr)
-    as_json = "--json" in argv
+    as_json, part = "--json" in argv, None
     if argv[:1] == ["hook"]:
         try:
             args = parser().parse_args(argv)
@@ -2998,6 +3018,7 @@ def main(argv=None, stdout=None, stderr=None):
             return int(e.code or 0)
         args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
         take_words(args, real, marked)                     # P295 (c)
+        part = _part_home(args)                            # P397
         _followed(args)                                    # P389
         out = COMMANDS[args.command](args)
         code = out.code
@@ -3038,4 +3059,8 @@ def main(argv=None, stdout=None, stderr=None):
         _RUN["after"].append(f"printing its line failed: {type(e).__name__}")
     if _RUN["after"]:
         stderr.write(_after_lines(_RUN["after"]))
+    if part:                                               # P397: once, after what was read
+        from . import leave
+        stdout.flush()
+        stderr.write("\n".join(leave.tell_block([part])) + "\n")
     return code

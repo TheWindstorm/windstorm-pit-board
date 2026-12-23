@@ -553,6 +553,89 @@ def ways(homes=(), folder=None, at="settings.json"):
                if folder else []))
 
 
+# ------------------------------------------------------------------ a home that is not named by a full path (P397)
+def _full(path):
+    """Does this path lead to one place from every folder? On Windows it begins with a drive or a share: Python there
+    has taken \\pb for a full path, and it is on whichever drive the command runs from."""
+    return os.path.isabs(path) and (os.path.sep != "\\" or bool(os.path.splitdrive(path)[0]))
+
+
+def part_home():
+    """P397: PITBOARD_HOME where it is set and is not a full path, else None. Never made a full one by ourselves: from
+    another folder that is another home."""
+    mine = os.environ.get("PITBOARD_HOME")
+    return mine if mine and not _full(mine) else None
+
+
+def part_there(rel, folder=None):
+    """P397: the full path of the Pit Board home `rel` leads to from `folder`, else from the one this runs in; None
+    where none is there."""
+    try:
+        at = os.path.abspath(os.path.join(folder or os.getcwd(), rel))
+    except OSError:                                           # the folder this runs in was taken away
+        return None
+    there = (os.path.isdir(os.path.join(at, "lanes")) or os.path.isfile(os.path.join(at, SETUP_RECORD))
+             or marked(at, wrapper_name()))
+    return at if there else None
+
+
+def part_told(did, then=""):
+    """P397: the one step for a PITBOARD_HOME that is not a full path, as a "tell the person" line: `did`, why, the
+    value to set, where the variable is set as far as that can be read, and the line for one terminal."""
+    rel = part_home()
+    home, at = part_there(rel), None
+    said = (f"{did}, because PITBOARD_HOME is not a full path: {_shown(rel)}. With it each folder has a home, and "
+            "asks, of its own. ")
+    for path in (os.path.join(".claude", "settings.local.json"), os.path.join(".claude", "settings.json"),
+                 os.path.join(claude_dir(), "settings.json")):
+        try:
+            env = (read_object(path) or {}).get("env")
+        except Unread:
+            continue
+        if isinstance(env, dict) and env.get("PITBOARD_HOME") == rel:
+            at = path
+            break
+    value = path_in(home) if home else "a full path"
+    if at and os.path.isfile(os.path.join(os.path.dirname(at), FOLDER_RECORD)):      # setup for one folder wrote it
+        here = os.path.dirname(os.path.dirname(os.path.abspath(at)))
+        return (f"{said}An older setup wrote it in {path_in(os.path.abspath(at))}. The line below takes Pit Board off "
+                "that folder and keeps your asks. Then set the folder up once more, with PITBOARD_HOME set to "
+                f"{value}:\n"
+                f"{keeps_step(here, home or default_home())}")
+    said += (f"Set PITBOARD_HOME to the full path of the one here, {value} (its asks are then found from every folder)"
+             if home else f"Set PITBOARD_HOME to a full path, such as {path_in(default_home())}. If asks were recorded "
+             f"before, their home is a folder named {_shown(rel)} in the folder they were recorded from: name that one")
+    said += (f". It is set under env in {path_in(os.path.abspath(at))}" if at else
+             ". Change it where it is set: your shell's startup file, or env in a Claude Code settings file")
+    return (f"{said}; a session takes it at its next start{then}. For one terminal, the line is:\n"
+            f"{set_home(home or default_home())}")
+
+
+def part_wrapper(command):
+    """P397: the path to Pit Board's wrapper in a status line command of setup's form, where that path is not a full
+    one (setup ran with such a PITBOARD_HOME); None for any other command."""
+    if not isinstance(command, str):
+        return None
+    if sys.platform == "win32":
+        path = win_line(command) or win_cmd(command) or ""
+    else:
+        got = _literal_word(command)
+        path = got[0] if isinstance(got, tuple) and not got[1] else ""
+    name = os.path.basename(path)
+    ours = name.lower() in (WRAPPER_WIN, WRAPPER_CMD) if sys.platform == "win32" else name == WRAPPER
+    return path if ours and os.path.dirname(path) and not _full(path) else None
+
+
+def ends_in(home, rel):
+    """P397: can `rel`, from some folder, be this home? By its last names."""
+    tail = re.sub(r"^(\.\.?[\\/])+", "", os.path.normpath(rel))
+    home = os.path.normpath(home)
+    if sys.platform == "win32":
+        home, tail = home.lower().replace("/", "\\"), tail.lower().replace("/", "\\")
+    sep = "\\" if sys.platform == "win32" else os.sep
+    return tail not in ("", ".", "..") and (home == tail or home.endswith(sep + tail))
+
+
 # ------------------------------------------------------------------ a settings file that is a link (P144)
 class LinkStop(OSError):
     """P144: a settings file is a symbolic link, and the file it leads to is not one Pit Board can write into.
@@ -1940,6 +2023,9 @@ def setting_kind(command, wpath, userhome=None):
     if not isinstance(command, str):
         return "unread"
     if command == wpath or reads_as(command, wpath, userhome) is True:
+        return "ours"
+    part = part_wrapper(command)                              # P397: an older setup's, from the folder it ran in
+    if part and ends_in(os.path.dirname(wpath), os.path.dirname(part)):
         return "ours"
     h = userhome or _home_dir()
     names = {wpath, one_word(wpath)} | ({"~" + wpath[len(h):]} if wpath.startswith(h + os.sep) else set())
@@ -3571,9 +3657,21 @@ def _apart(homes, acct=None):
     return home, any(isinstance(e, dict) and e.get("path") == acct for e in (files if isinstance(files, list) else []))
 
 
+def _account_part():
+    """P397: the folder of the wrapper the account's status line names, where that is not a full path; else None."""
+    try:
+        sl = (read_object(os.path.join(claude_dir(), "settings.json")) or {}).get("statusLine")
+    except Unread:                                            # the step that puts that file back says so
+        return None
+    path = part_wrapper(sl.get("command")) if isinstance(sl, dict) else None
+    return os.path.dirname(path) if path else None
+
+
 def _homes(extra=()):
-    out = []
-    for h in [default_home(), os.environ.get("PITBOARD_HOME")] + list(extra):
+    out, mine = [], os.environ.get("PITBOARD_HOME")
+    part = [at for rel in (part_home(), _account_part()) if rel   # P397: by its full path, where it is found
+            for at in (part_there(rel), part_there(rel, _home_dir())) if at]
+    for h in [default_home()] + (part or [mine]) + ([mine] if part and not part_home() else []) + list(extra):
         if h and os.path.realpath(h) not in [os.path.realpath(x) for x in out]:
             out.append(h)
     home, its_setup_set_it = _apart(out)                      # P133: where that home's own record names the file, it
@@ -3594,7 +3692,8 @@ def alarm_off(census, apply, homes):
         if mine is None:
             return
         at = (mine.get("env") or {}).get("PITBOARD_HOME")
-        if isinstance(at, str) and not any(os.path.realpath(at) == os.path.realpath(h) for h in homes):
+        if isinstance(at, str) and not any(os.path.realpath(at) == os.path.realpath(h)
+                                           or not _full(at) and ends_in(h, at) for h in homes):      # P397
             return
         r = subprocess.run([sys.executable, "-I", prog, "leave", "pit-board"] + ([] if apply else ["--plan"]),
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=CLAUDE_LIMIT_SECONDS)
@@ -3647,7 +3746,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     except Unread as e:
         rows = None
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
-    homes = _homes()
+    homes, parts = _homes(), {part_home()} - {None}           # P397: the names an older setup had for a home
 
     def set_apart(at):                                        # P133: in every other case that home is named, with the
         apart, _ = _apart(homes, at)                          # one line; neither closing sentence is said
@@ -3704,7 +3803,9 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             lines, h = folder_undo(real, run=run, census=census, apply=apply, went=went, homes=homes,
                                    plan=plan)
             out += lines
-            if h not in homes:
+            if not _full(h):                                  # P397: looked for with the others, below
+                parts.add(h)
+            elif h not in homes:
                 homes.append(h)
                 record_of(h)                                  # P23: a home that only a folder's record names: its
                 folders += named_in(records[h])               # setup record is read too, before anything changes;
@@ -3716,6 +3817,27 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 folders += named_in(records[h])
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
+    account = _account_part()
+    off = ("To take one off, set PITBOARD_HOME to its full path and run uninstall from Pit Board's own copy in that "
+           "folder")
+    for rel, f in [(rel, f) for rel in sorted(parts | ({account} - {None})) for f in [None, _home_dir()] + folders]:
+        at = part_there(rel, f)                               # P397: from each folder this run knows of
+        if at and os.path.realpath(at) not in [os.path.realpath(h) for h in homes]:
+            homes.append(at)
+            record_of(at)
+    if [h for h in homes if _full(h) and any(ends_in(h, rel) for rel in parts)]:
+        homes[:] = [h for h in homes if _full(h)]             # found: the name itself is no home of this run's
+    if account and not any(ends_in(h, account) for h in homes):
+        census.kept(f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}",
+                    f"it runs {_shown(os.path.join(account, wrapper_name()))}, which is not a full path, so whose it "
+                    "is cannot be told from here: left as it is. If it is Pit Board's, its home is a folder named "
+                    f"{_shown(account)} in one of your other folders. {off}")
+    elif account:
+        parts.add(account)
+    for rel in sorted(parts):
+        census.kept(f"Pit Board homes named {_shown(rel)}", "PITBOARD_HOME was not a full path, so each folder Pit "
+                    "Board ran in could get one. Those in the folders this run knows of are in this census; more may "
+                    "be in other folders, with asks of yours. " + off)
     for real in sorted(seen_folders):                         # P133: with every home of this run known: what a folder's
         set_apart(_folder_settings(real))                     # setting, changed by hand since setup, still runs
     settings_ok, said = {}, {}
@@ -4136,6 +4258,8 @@ def _ps_quote(word):
 
 
 def _ps_line(argv):
+    if argv[0] == "export":                                   # P397: a variable for this window: [export, NAME, value]
+        return f"$env:{argv[1]} = {_ps_quote(argv[2])}"
     if argv[0] in ("pushd", "cd") and len(argv) == 2:          # P292: a folder by its letters, never a pattern
         return f"{'Push-Location' if argv[0] == 'pushd' else 'Set-Location'} -LiteralPath {_ps_quote(argv[1])}"
     words = [w if _plain(i, w) else "'" + "".join(c * 2 if c in _PS_QUOTES else c for c in w) + "'"
@@ -4144,10 +4268,14 @@ def _ps_line(argv):
 
 
 def _cmd_line(argv):
+    if argv[0] == "export":
+        return f'set "{argv[1]}={argv[2]}"'
     return " ".join(w if _plain(i, w) else f'"{w}"' for i, w in enumerate(argv))
 
 
 def _bash_line(argv):
+    if argv[0] == "export":
+        return f"export {argv[1]}='" + argv[2].replace("'", "'\\''") + "'"
     return " ".join(w if _plain(i, w) else "'" + w.replace("'", "'\\''") + "'" for i, w in enumerate(argv))
 
 
@@ -4214,7 +4342,7 @@ def _win_steps(cmds, clear=None, home=None):
     said = no_cmd_line(quoted, child=bool(clear or home))
     if said:
         return "\n".join(out + ["In Git Bash:"] + bash + [said])
-    if clear or home or any(_BASH_OWN.search(w) for w in quoted):
+    if clear or home or cmds[0][0] == "export" or any(_BASH_OWN.search(w) for w in quoted):
         return "\n".join(out + ["In Command Prompt:"] + cmd + ["In Git Bash:"] + bash)
     return "\n".join(out + ["In Command Prompt or Git Bash:"] + cmd)
 
@@ -4323,6 +4451,11 @@ def person_step(posix, cmds, clear=None):
     (posix), on Windows the commands (argument lists) in each shell's own form (Steps). P169: clear, a variable the
     step runs without (on Linux and macOS posix says it with env -u)."""
     return Steps(cmds, clear) if os.name == "nt" else kept(posix)           # P254: whole
+
+
+def set_home(home):
+    """P397: the line that sets PITBOARD_HOME for the terminal it is typed in."""
+    return person_step(f"export PITBOARD_HOME={shlex.quote(home)}", [["export", "PITBOARD_HOME", home]])
 
 
 def unconfigured(posix_cmd):

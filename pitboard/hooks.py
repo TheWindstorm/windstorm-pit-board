@@ -938,12 +938,17 @@ def _not_typed(tag, ids):
             f"{'an ask' if one else 'asks'} of another lane. Record no answer by the operator from it.")
 
 
+def _is_typed(prompt):
+    """An answer or a board word typed for Pit Board."""
+    return bool(APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS)
+
+
 def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     unsaved = None
-    typed = (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
-             or prompt.strip().lower() in BOARD_PROMPTS)
+    typed = _is_typed(prompt)
     try:
         row = _row(inp)
     except lane.MapNotSaved as e:                         # P287: the lane is known: an answer is recorded all the same
@@ -1199,6 +1204,25 @@ def not_read(name, logged, why):
                             "message."])
 
 
+def _part_home(name, raw):
+    """P397: PITBOARD_HOME is not a full path: a hook does nothing and makes nothing. The start of a session, and a
+    typed answer or board word, get the reason and the one step; the others say nothing."""
+    from . import leave
+    if name not in UNREAD or no_person_in_it() is not None:
+        return None
+    if name == "session-start":
+        head = ("Pit Board can record no ask in this session. Tell the operator the words below once, in your next "
+                "message, with the line as it is. Until that is done, ask in the chat as usual.")
+    else:
+        got = json.loads(raw)
+        if not _is_typed(got.get("prompt") if isinstance(got.get("prompt"), str) else ""):
+            return None
+        head = ("The operator's message was not recorded by Pit Board, and no board was shown. Tell the operator so, "
+                "with the words and the line below as they are, and take the message as it reads.")
+    told = leave.part_told("Pit Board records nothing in this session")
+    return _context(UNREAD[name][0], [head] + leave.tell_lines(told))
+
+
 def handle(name, raw):
     """Run one hook. Returns the JSON object to print, or None. Never raises (INV6)."""
     del _LOST[:]
@@ -1207,6 +1231,9 @@ def handle(name, raw):
         fn = HANDLERS.get(name)
         if fn is None:
             return None
+        from . import leave
+        if leave.part_home():
+            return _part_home(name, raw)
         why = no_person_in_it()
         if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
             log(name, None, f"no person in this session ({why}): nothing said, nothing kept")

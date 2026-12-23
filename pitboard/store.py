@@ -141,6 +141,10 @@ def _mkdir(path):
     while not os.path.isdir(p) and (p == top or p.startswith(top + os.sep)):
         todo.append(p)
         p = os.path.dirname(p)
+    if todo:
+        from . import leave
+        if leave.part_home():                            # P397: never made in whichever folder this runs in
+            raise OSError(errno.EINVAL, "PITBOARD_HOME is not a full path", path)
     if not os.path.isdir(p):
         os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
     for d in reversed(todo):
