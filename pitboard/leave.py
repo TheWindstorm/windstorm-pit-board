@@ -1564,6 +1564,7 @@ class Census:
         self.stopped = None        # P122: the error uninstall does not know that stopped it, in a line
         self.not_back = []         # P128: (settings file, why, its backups by name): a status line not put back
         self.own_at = {}           # P411: {a status line file of Pit Board's: own_line_of's answer}
+        self.home_stays = {}       # P415: {home: why its own folder stays when it is empty, "" where it goes}
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
@@ -3623,6 +3624,10 @@ def home_off(home, census, apply, blocked="", homes=None):
         ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())
     except OSError as e:                                      # P312: could not tell: never removed as Pit Board's,
         ours, ours_err = False, e                             # and said so where it is kept for it (below)
+    stays = census.home_stays[home] = "" if ours else (       # P415: by the record as it was read above, before it goes
+        f"Pit Board could not read whether {_short(home)} is the folder it made ({_err_words(ours_err)}), so it kept "
+        "it; yours to delete after looking inside") if ours_err else (                                  # P312
+        "empty; it was there before the last setup, so it stays") if had is not None else HOME_UNKNOWN
     if record_goes and _remove(rec, census, apply):
         census.gone(_short(rec), "setup's record; last, once every step above was done")
     kept = [n for n in PERSON if os.path.lexists(os.path.join(home, n)) and not (n == SETUP_RECORD and record_goes)
@@ -3630,13 +3635,8 @@ def home_off(home, census, apply, blocked="", homes=None):
             and not (n in ("logs", "lanes") and os.path.isdir(os.path.join(home, n))
                      and not os.listdir(os.path.join(home, n)))]
     if not kept and not left:
-        if not yours_folder and not ours:
-            census.kept(_short(home), (f"Pit Board could not read whether {_short(home)} is the folder it made "
-                                       f"({_err_words(ours_err)}), so it kept it; yours to delete after looking "
-                                       "inside") if ours_err else                                      # P312
-                        "empty; it was there before setup made anything in it, so it is yours" if had is not None else
-                        "empty; Pit Board does not know who made it, for setup's record is not there: it can be "
-                        "deleted by hand if nothing else uses it")
+        if not yours_folder and stays:
+            census.kept(_short(home), stays)
         elif not yours_folder:                                # P48 (rule 8): the home goes too, named, when empty
             try:
                 if apply:
@@ -3714,6 +3714,10 @@ LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Bo
              "taken off by hand once you have looked at where it leads")
 
 
+HOME_UNKNOWN = ("empty; Pit Board does not know who made it, for setup's record is not there: it can be deleted by "
+                "hand if nothing else uses it")                    # P415
+
+
 def delete_kept(home, expected, census):
     """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since."""
     mine = f"your asks and the log of what Pit Board did, in {_short(home)}"
@@ -3752,12 +3756,17 @@ def delete_kept(home, expected, census):
                 os.remove(p)
         except OSError as e:
             stayed[n] = f"it could not be deleted ({type(e).__name__}" + (f": {e.strerror}" if e.strerror else "") + ")"
-    try:
-        os.rmdir(home)
+    stays, empty = census.home_stays.get(home, HOME_UNKNOWN), False    # P415: the folder itself goes only where it is
+    try:                                                               # Pit Board's
+        empty = not os.listdir(home)
+        if not stays:
+            os.rmdir(home)
     except OSError:
         pass
-    if not os.path.lexists(home):                             # P293: gone only when read back as gone
+    if not os.path.lexists(home) or stays and empty:          # P293: gone only when read back as gone
         census.gone(mine, "you typed the count")
+        if stays:
+            census.kept(_short(home), stays)
         return
     went = [n for n in there if not os.path.lexists(os.path.join(home, n))]
     for n in PERSON:
@@ -5253,7 +5262,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if counted and census.code == 0:
         for h, expected in counted.items():
             delete_kept(h, expected, census)
-            kept_lines = [ln for ln in kept_lines if _short(h) not in ln or os.path.isdir(h)]
+            kept_lines = [ln for ln in kept_lines if _short(h) not in ln
+                          or any(os.path.lexists(os.path.join(h, n)) for n in PERSON)]    # P415: the folder may stay
     if delete:                                                # P40: say why a home's asks were not offered for deleting
         for h in homes:
             if h in (counted or {}) or not any(os.path.exists(os.path.join(h, n)) for n in PERSON):

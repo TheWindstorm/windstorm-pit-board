@@ -1108,7 +1108,7 @@ def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path,
     assert code == 0 and not DELETE.search(out), out
     if there_before:
         assert pbh.is_dir() and os.listdir(pbh) == []
-        assert census(out)[-1] == f"  kept: {pbh} (empty; it was there before setup made anything in it, so it is yours)"
+        assert census(out)[-1] == f"  kept: {pbh} (empty; it was there before the last setup, so it stays)"
     else:
         assert listing(tmp_path) == before and census(out)[-1] == f"  gone: {pbh} (Pit Board's home, empty)"
 
