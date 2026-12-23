@@ -5408,6 +5408,22 @@
    "test": "",
    "proven": "",
    "issue": 565
+  },
+  {
+   "id": "P409",
+   "codon": "G21.9",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen on a Windows laptop: Pit Board there went from 0.1.5 to 0.1.6 by itself, and nobody was told. Read in the code of 0.1.7: the first session start of a newer version writes one line to the hook log, and says nothing to anyone. The plan's G21.9 promises the operator a line, and it was not built; P276's line says that a newer release is out, never that it came in. Kind: MISS.",
+   "promise": "After the version of Pit Board that runs here changed, the first session start with a person in it says so in one line the operator sees and the model does not get: from which version to which, where to read what changed (the CHANGELOG on GitHub at that version's tag), and what to do in a session that was open before: type /reload-plugins there or start it again, for until then it keeps the hooks it started with. A step back to an earlier version says that Pit Board went back. The line comes once per home. A first install, a -dev version and a copy Claude Code did not install say nothing. A start with no person in it says nothing and keeps the version before, so that the next person is told. Two installs of two versions, one folder's and the account's, never take turns with the line. Where the version file cannot be written the line comes once at most, never at every start; where no note of it can be kept either, it does not come, and the hook log says so. A version file that cannot be read is no first install and no update: nothing is said, and the hook log says that the version before is not known. No network call, and nothing of Claude Code's is changed. Not covered: the first update from 0.1.7 or before, where Pit Board was never set up in that home or setup was run between the update and the next session start, for then nothing holds the version before; and a step back made by a pin, where the newer version stays installed. Tests: whole commands in a made home, each of these. Seen red first.",
+   "test": "test_G21_9_P409_the_first_start_after_an_update_tells_the_person_once",
+   "proven": ""
   }
  ],
  "declined": [

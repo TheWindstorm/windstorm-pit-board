@@ -2943,7 +2943,7 @@ def _followed(args):
 # P396: every file of Pit Board's code beside this one (a test holds the list to the folder's own).
 CODE = """
         __init__ alarm cli compiled contract flags folder from_powershell hooks lane launch leave newer
-        oldwrapper page render setup stablecopy store timefmt updates winacl winline
+        oldwrapper page render setup stablecopy store timefmt updated updates winacl winline
 """.split()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

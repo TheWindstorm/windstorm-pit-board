@@ -19,10 +19,11 @@ from test_g7_p201_a_session_with_no_person_in_it import (
 
 
 def _store(tmp):
-    """What is in Pit Board's home but its log, the launcher copy with its backups, and the compiled code (P86)."""
+    """What is in Pit Board's home but its log, the launcher copy with its backups, the compiled code (P86), and the
+    version that ran before, kept for the next person's start (P409; a -dev version keeps none)."""
     copy = {rel.replace(os.sep, "/") for rel, _ in SC.FILES} | {SC.MARKER.replace(os.sep, "/")}
     return [p for p in _kept(tmp) if p not in copy and not (p.endswith(".prev") and p[:-5] in copy)
-            and not p.startswith("update/generation-shown/compiled")]
+            and not p.startswith("update/generation-shown/compiled") and p != "update/last-seen-version"]
 
 
 @pytest.mark.parametrize("way", sorted(WAYS))

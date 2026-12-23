@@ -270,6 +270,7 @@ def test_G21_9_P276_the_step_is_the_one_that_moves_this_install(w, tmp_path):
     w.install("0.9.1")                                       # Claude Code moved it, and the launcher follows (P344)
     w.rows[f"{PB}@{CAT}"].pop(0)
     (w.claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": w.rows}))
+    assert w.start(d).startswith("Pit Board was updated from 0.9.0 to 0.9.1. ")             # P409's line, once
     assert silent(w, d) and w.run(d, "version").startswith("0.9.1 (")
     (w.pb / "update" / "good-versions").write_text("0.9.0\n")                    # this home holds the older one
     assert w.run(d, "version").startswith("0.9.0 (")

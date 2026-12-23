@@ -28,6 +28,7 @@ LAUNCHER = ((os.path.join("bin", "pitboard"), 0o755), (os.path.join("pitboard", 
 # without those words (an older launcher reads a newer leave.py as it did its own).
 FILES = LAUNCHER[:1] + ((os.path.join("pitboard", "leave.py"), 0o644),) + LAUNCHER[1:]
 MARKER = os.path.join("pitboard", "copied-from")
+NO_VERSION = "no version in it"
 CHECK_SECONDS = 3
 VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+(?:-dev)? \(installed ")                  # P341: -dev, not the release
 LEFTOVER_SECONDS = 600
@@ -55,16 +56,21 @@ def _read(path):
 
 
 def marker(home):
-    """Three answers (P23) for the version the home's copy came from: (version, None); (None, None) when there is no
-    file (a copy from before 0.1.2); (None, why) when the file is there and names no version that could be read."""
-    raw, why = _read3(os.path.join(home, MARKER))
+    """version_in for the version the home's copy came from; no file: a copy from before 0.1.2."""
+    return version_in(home, MARKER)
+
+
+def version_in(home, rel):
+    """Three answers (P23) for a file of the home that holds a version: (version, None); (None, None) when there is no
+    file; (None, why) when the file is there and names no version that could be read."""
+    raw, why = _read3(os.path.join(home, rel))
     if why or raw is None:
         return None, why
     try:
         v = raw.decode("utf-8").strip()
     except UnicodeDecodeError as e:
         return None, type(e).__name__
-    return (v, None) if launch._vkey(v) else (None, "no version in it")
+    return (v, None) if launch._vkey(v) else (None, NO_VERSION)
 
 
 def _rel(rel):
@@ -88,8 +94,9 @@ def _write_whole(path, data, mode):
         raise
 
 
-def _once(home, name, data=b""):
-    """P317: True for the one hook that notes `name` first; where the note cannot be kept, said again rather than never.
+def _once(home, name, data=b"", unkept=True):
+    """P317: True for the one hook that notes `name` first; where the note cannot be kept, said again rather than never
+    (`unkept`; P409 asks for the other way).
     The folder is one whose names every release takes as Pit Board's own (leave.OWN_NAMES), so no uninstall minds it."""
     from . import store
     try:
@@ -99,7 +106,7 @@ def _once(home, name, data=b""):
     except FileExistsError:
         return False
     except OSError:
-        return True
+        return unkept
     return True
 
 

@@ -536,13 +536,23 @@ def _not_known(e):
 
 
 def _refresh_copy(key, cfg, tell):
-    """G7.1 step 5: the home's launcher copy brought to this version. It never stops the reminder (INV6)."""
+    """G7.1 step 5: the home's launcher copy brought to this version. It never stops the reminder (INV6). Returns P409's
+    line for the operator or None: made first, for the refresh writes the version it reads."""
+    line = None
+    try:
+        from . import updated
+        line, what = updated.at_start(store.home(), tell is not None)
+    except Exception as e:  # noqa: BLE001
+        what = f"the version that ran here before was not read ({type(e).__name__})"
+    if what:
+        log("session-start", key, what)
     try:
         what = stablecopy.refresh(store.home(), cfg, tell=tell)
     except Exception as e:  # noqa: BLE001
         what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
     if what:
         log("session-start", key, what)
+    return line
 
 
 def session_start(inp, cfg):
@@ -573,15 +583,17 @@ def session_start(inp, cfg):
         " (row kept, last seen not)" if unsaved.had_row else "")
     log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
     told = []
-    _refresh_copy(key, cfg, told)                                            # P317: told gets the person's line
+    moved = _refresh_copy(key, cfg, told)                                    # P317: told gets the person's line
     out = _with_outside("session-start", key, inp.get("session_id"), cfg,
                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
                         + told + _alarm_line(key))
-    try:                                                     # P276: the operator's own line, never the model's
+    if moved:                                                # P409: the operator's own line, never the model's
+        out["systemMessage"] = moved
+    try:                                                     # P276: so is this one, under it
         from . import leave, newer
         line = newer.at_start(inp.get("session_id"), cfg)
         if line:
-            out["systemMessage"] = leave.ps_beside(line, store.home())
+            out["systemMessage"] = "\n".join(filter(None, (moved, leave.ps_beside(line, store.home()))))
     except Exception as e:  # noqa: BLE001 - INV6
         log("session-start", key, f"catalog not read ({type(e).__name__})")
     return out
