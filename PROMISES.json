@@ -4650,7 +4650,7 @@
    "test": "test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher",
    "proven": "",
    "issue": "521",
-   "promise_changed": "Its second sentence (\"One thing does not\") was added on 2026-12-22 by the maintainer's ruling. The promise read before: \"a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher\", with no exception named. Seen that day on a Windows 11 laptop of ours: 0.1.4's and 0.1.5's starters do not mark an ask's words as whole, so words given as arguments are refused there."
+   "promise_changed": "Part (a) (its second sentence, \"One thing does not\") changed on 2026-12-22 by the maintainer's ruling: it was added. The promise read before: \"a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher\", with no exception named. Seen that day on a Windows 11 laptop of ours: 0.1.4's and 0.1.5's starters do not mark an ask's words as whole, so words given as arguments are refused there."
   },
   {
    "id": "P364",
