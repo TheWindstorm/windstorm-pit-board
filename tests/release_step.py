@@ -28,6 +28,7 @@ import platform
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,23 @@ def own_folder():
     makes it so), and a name of a few characters."""
     where = "/var/tmp" if os.path.isdir("/var/tmp") and os.access("/var/tmp", os.W_OK | os.X_OK) else None
     return tempfile.mkdtemp(prefix="pb", dir=where)
+
+
+def _without_the_mark(call, path, _):
+    """For rmtree: git makes the files of its store read-only, and Windows removes no file with that mark (elsewhere
+    the folder alone decides). The mark is taken off that one entry, and it is removed once more. A link is left."""
+    if os.name != "nt" or os.path.islink(path):
+        return
+    try:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+        call(path)
+    except OSError:
+        pass                                                   # as ignore_errors: what stays is looked at by the caller
+
+
+def take_away(folder):
+    """The step's own folder removed with all that is in it; what cannot be removed stops nothing."""
+    shutil.rmtree(folder, **{"onexc" if sys.version_info >= (3, 12) else "onerror": _without_the_mark})
 
 
 def _value(raw):
@@ -209,7 +227,9 @@ def main(argv):
         print(f"release step: REFUSED. {e}." + ("" if pushed else " Nothing was pushed."))
         return 1
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        take_away(work)
+        if os.path.lexists(work):
+            print(f"release step: {work} could not be removed whole")
 
 
 if __name__ == "__main__":
