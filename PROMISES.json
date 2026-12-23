@@ -3848,7 +3848,7 @@
    "promise_changed": "Part (b) (the status line) changed on 2026-12-22 by the maintainer: added, with its two test worlds. The promise spoke only of the hook and the board, so a session showed nothing on its status line while asks waited under its name.",
    "test": "test_G3_4_P299_a_renamed_session_that_recorded_nothing_takes_its_names_lane",
    "systems": ["win32", "darwin", "linux"],
-   "proven": "",
+   "proven": "Seen 2026-12-22 at commit 785ec00 on a Linux computer of ours, in real Claude Code sessions (2.1.356, in a made home, a stand-in for the model). A session branched, then renamed to the name of a lane with two open asks, nothing recorded: at its next hook it had that lane's key, and its board held both asks. A session that recorded one ask and was then renamed so kept its lane; its status line showed 1 ask and `2 more in lane harbour`, and its board said that its name now gives another lane, with 2 open, and how to see it. That session's branch had a key of its own and showed nothing of the other lanes as its own. Not seen: Windows, macOS, and a lane that could not be read. Log: sha256 0ab90582e2c5a512.",
    "issue": 453
   },
   {
