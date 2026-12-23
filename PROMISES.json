@@ -4618,6 +4618,7 @@
    "promise": "The status line's silence means that nothing waits, and nothing else. Where the launcher in Pit Board's home is damaged (either half: bin/pitboard or launch.py), the status line shows its mark, `Pit Board: not read this time`, beside the person's own line, on Linux, macOS and Windows; `pitboard status` typed by hand says what is damaged and the one step, and ends 12; a hook stays quiet. The mark is not kept, and once the launcher is whole the line is as before. The launchers of older versions, which a way back puts in the home, are known as whole, so nothing open stays silent there. The status line of a person who has no damage is as it was, byte for byte, and no slower: what is checked is checked with no further program, and only where nothing is to be shown. The wrapper's own check comes with the next setup, which the changelog says; the rest comes with the update. Tests, seen red first, in each shell: each half damaged each way, then whole again; the older launchers; nothing open.",
    "systems": ["win32", "darwin", "linux"],
    "test": "test_G10_4_P360_a_damaged_launcher_shows_the_mark_and_never_silence",
+   "test_on": {"win32": "test_G10_4_P360_on_windows_a_damaged_launcher_shows_the_mark_and_never_silence"},
    "proven": "",
    "issue": "519"
   },
