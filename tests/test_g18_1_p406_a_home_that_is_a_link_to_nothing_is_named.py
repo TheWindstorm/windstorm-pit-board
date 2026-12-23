@@ -1,8 +1,8 @@
 """P406 (G18.1): where Pit Board's home is a link to a folder that is not there, setup says so.
 
 Seen 2026-12-23 on Linux by whole commands, in 0.1.7's code and in 0.1.8's: ~/.pitboard was a link to a folder that was
-gone. Setup, for the account and for one folder, said "no write permission in ~/.pitboard", and its one step was "Give
-yourself write permission there", which nobody can do. P391 names this for the .claude folder only."""
+gone. Setup for the account said "no write permission in ~/.pitboard", and its one step was "Give yourself write
+permission there", which nobody can do. In 0.1.7, setup for one folder said only "[Errno 2] No such file or directory". P391 names this for the .claude folder only."""
 import os
 
 import pytest
