@@ -5376,6 +5376,22 @@
    "test": "test_G18_1_P398_a_ctrl_c_in_one_folders_setup_puts_everything_back_and_the_next_run_goes_through",
    "proven": "",
    "issue": 562
+  },
+  {
+   "id": "P411",
+   "codon": "G2.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by whole commands in made homes, a stand-in for Claude Code, with the code of 0.1.6, of 0.1.7 and of 0.1.8 before this row: ~/.pitboard was a link to a folder that held an open ask, and the folder was then taken away, as when a drive is not attached. `pitboard list --all-lanes` said \"no open ask in 0 lanes\", `lanes` \"no lane yet\"; `list --lane` said \"no asks are on record here\" (0.1.6: nothing at all, exit 0); `add` ended \"unexpected error: FileNotFoundError\". `uninstall --apply` ended 0, took off Pit Board's status line setting and the plugin, and said \"Pit Board holds no ask of yours here, so nothing of yours goes with it\"; the person's own status line, kept in that folder, was not put back, which it said. `uninstall --folder` ended 0 and said that the asks stay in ~/.pitboard. An `ok A1` typed in a session was not recorded: 0.1.6 and 0.1.7 said nothing, 0.1.8 said so (P282) and named FileNotFoundError, not the link. With the folder there again the ask was open still, and `ok A1` typed once more was recorded. Once the folder was there again the lane's log was byte for byte as before, an answer recorded before with it. After an uninstall made while the folder was away, the person's own status line was in the backup that setup made of settings.json, which the uninstall named; an uninstall once more, or setup and an uninstall, did not put it back. Windows and macOS: not seen. Kind: FALSE.",
+   "promise": "Where Pit Board's home, or a folder above it, is a link (on Windows a junction too) to a folder that is not there, every command that reads or writes asks stops with exit 14 before it reads or writes, names the link and the folder it leads to, and gives the one step: make that folder reachable, or, to begin without what it holds, asks too, take the link away; then run the command once more. None says that there are no asks or no lane. Uninstall, for the account and for one folder, plan and --apply, stops with exit 11 before any change and before Claude Code's own command is started; so it does where only the home that a folder's own record names is away. `version` names the link beside the rest, and `status` says that the asks could not be read. The session start tells the agent in one line that the asks could not be read, with the link and the step; an `ok`, a `no` or a board word typed then is said as not recorded, with the link; another prompt gets no line. Not covered: the status line that setup wrote shows nothing, for its script is in the folder that is away; an empty folder where a drive is attached, with no link, looks like a new home. Where the folder could not be looked at (no permission, an error of the system) it is never said to be away; what each command says there is not changed by this row. Setup (P406) and these commands take their words from one place, and setup sees a junction too. Tests: each command, the home itself a link and a folder above it, a junction, both halves of the step, the hooks, a folder that could not be looked at; and once the folder is back, the ask, an answer and the person's own status line are there. Seen red first.",
+   "test": "test_G2_1_P411_every_command_names_the_link_and_the_folder_that_is_away",
+   "proven": ""
   }
  ],
  "declined": [

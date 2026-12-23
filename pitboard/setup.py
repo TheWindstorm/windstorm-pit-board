@@ -442,22 +442,17 @@ class HomeBefore:
 
 def folder_there(d, who="setup", what="the folder .claude", else_=", or put a folder in the link's place, then"):
     """P391: a .claude that is a link to nothing is a Stop with its step, never read as "no .claude folder"."""
-    if not os.path.islink(d) or os.path.lexists(os.path.realpath(d)):
-        return
-    to = os.path.realpath(d)
-    raise Stop(f"{what} is a link, and the folder it leads to is not there.\n"
-               f"  the link: {leave._short(d)}\n  the folder it leads to: {leave._short(to)}\nNothing changed.", tell=[
-                   f"Pit Board's {who} changed nothing: {leave.path_in(d)} is a link, and the folder it leads to, "
-                   f"{leave.path_in(to)}, is not there. Make that folder reachable (a folder not yet fetched, a drive "
-                   f"not attached){else_} run {who} once more."])
+    told_ = leave.away(d, f"Pit Board's {who} changed nothing", f"{else_} run {who} once more.")          # P411
+    if os.path.lexists(d) and told_:                          # d itself is that link, not a folder above it
+        raise Stop(f"{what} is a link, and the folder it leads to is not there.\n  the link: {leave._short(d)}\n"
+                   f"  the folder it leads to: {leave._short(os.path.realpath(d))}\nNothing changed.", tell=[told_])
 
 
 def home_there(home, who="setup"):
     """P406: the same for Pit Board's home, or a folder above it: a link to nothing is never "no write permission"."""
     home = os.path.abspath(home)
     d = _nearest(home)[0]
-    folder_there(d, who, "Pit Board's home" if d == home else "a folder above Pit Board's home",
-                 ". Or, to begin without what that folder holds, asks too, take the link away. Then")
+    folder_there(d, who, "Pit Board's home" if d == home else "a folder above Pit Board's home", leave.OR_WITHOUT)
 
 
 def home_stop_text(e, home, left):

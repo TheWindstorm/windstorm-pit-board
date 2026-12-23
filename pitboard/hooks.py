@@ -1206,6 +1206,29 @@ def not_read(name, logged, why):
                             "message."])
 
 
+def _away(name, raw):
+    """P411: Pit Board's home is a link to a folder that is not there: as _part_home, in one line. None: go on."""
+    from . import leave
+    if name not in UNREAD or not leave.away(store.home(), "", "") or no_person_in_it() is not None:
+        return None
+    if name == "session-start":
+        did, more = ("Pit Board could not read its asks, and can record none in this session",
+                     "start a new session. Tell the operator this once, in your next message; until then, ask in the "
+                     "chat as usual.")
+    else:
+        did, more = ("The operator's message was not recorded by Pit Board, and no board was shown",
+                     "the operator types it once more. Tell the operator so, and take the message as it reads.")
+        if not _is_typed(_prompt(raw)):
+            return None
+    told = leave.away(store.home(), did, f"{leave.OR_WITHOUT} {more}")
+    return _context(UNREAD[name][0], [" ".join(leave.tell_lines(told, in_sentence=True))])
+
+
+def _prompt(raw):
+    got = json.loads(raw)
+    return got.get("prompt") if isinstance(got.get("prompt"), str) else ""
+
+
 def _part_home(name, raw):
     """P397: PITBOARD_HOME is not a full path: a hook does nothing and makes nothing. The start of a session, and a
     typed answer or board word, get the reason and the one step; the others say nothing."""
@@ -1216,8 +1239,7 @@ def _part_home(name, raw):
         head = ("Pit Board can record no ask in this session. Tell the operator the words below once, in your next "
                 "message, with the line as it is. Until that is done, ask in the chat as usual.")
     else:
-        got = json.loads(raw)
-        if not _is_typed(got.get("prompt") if isinstance(got.get("prompt"), str) else ""):
+        if not _is_typed(_prompt(raw)):
             return None
         head = ("The operator's message was not recorded by Pit Board, and no board was shown. Tell the operator so, "
                 "with the words and the line below as they are, and take the message as it reads.")
@@ -1236,6 +1258,9 @@ def handle(name, raw):
         from . import leave
         if leave.part_home():
             return _part_home(name, raw)
+        out = _away(name, raw)
+        if out:
+            return out
         why = no_person_in_it()
         if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
             log(name, None, f"no person in this session ({why}): nothing said, nothing kept")

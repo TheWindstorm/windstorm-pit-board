@@ -1711,6 +1711,8 @@ def cmd_status(args, stdin=None):
         from . import leave
         if leave.part_home():                             # P397: said, never another folder's count or nothing
             return _unread(out, f"PITBOARD_HOME is not a full path: {leave.part_home()}")
+        if leave.away(store.home(), "", ""):              # P411
+            return _unread(out, "its home is a link to a folder that is not there")
         key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
         name = None                                       # P299: the present name of a session the map holds
         if sid and not args.lane:
@@ -2402,7 +2404,8 @@ def cmd_version(args):
         data["updates"], more = "could not be read", []
     from . import leave
     told = leave.not_followed("A link on the way is not followed", "then run the same command once more.",    # P389
-                              *leave.ways([store.home()]))
+                              *leave.ways([store.home()])) or leave.away(
+        store.home(), "Pit Board's home is away", leave.OR_WITHOUT + " run the same command once more.")      # P411
     said = (leave.tell_lines(told, WIDTH) if told else []) + said
     said = (said + more + _self_update_lines() + _config_lines(store.home())
             + _unread_lines(store.home()) + _open_lines(store.home()) + setting
@@ -2920,9 +2923,12 @@ def _followed(args):
     else:
         code, did, last = LOG_UNWRITTEN, "Pit Board read and recorded nothing", "Nothing was recorded."
         again, places = "run the same command once more.", leave.ways([store.home()])[:1]
-    told = leave.not_followed(did, "then " + again, *places)
+    told, why = leave.not_followed(did, "then " + again, *places), "a link on the way is not followed"
+    if not told and args.command != "setup":                  # P411; setup's own words: P406
+        told = leave.away(store.home(), did, f"{leave.OR_WITHOUT} {again}")
+        why = "Pit Board's home is a link to a folder that is not there"
     if told:
-        raise Fail(code, f"pitboard: {args.command}: stopped: a link on the way is not followed. {last}", tell=[told])
+        raise Fail(code, f"pitboard: {args.command}: stopped: {why}. {last}", tell=[told])
 
 
 # P396: every file of Pit Board's code beside this one (a test holds the list to the folder's own).

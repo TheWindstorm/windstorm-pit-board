@@ -555,6 +555,29 @@ def ways(homes=(), folder=None, at="settings.json"):
                if folder else []))
 
 
+OR_WITHOUT = ". Or, to begin without what that folder holds, asks too, take the link away. Then"
+
+
+def away(place, did, more):
+    """P406, P411: the person's one line where `place`, or a folder above it, is a link to a folder that is not there:
+    `did`, that link, the folder, and the one step, then `more`. None where there is no such link, and where the folder
+    could not be looked at: that is never said as "not there"."""
+    d = os.path.abspath(place)
+    while not os.path.lexists(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    try:
+        if not link_entry(d):                                 # a junction too, which os.path.islink does not see
+            return None
+        to = os.path.realpath(d)
+        os.lstat(to)
+        return None
+    except (FileNotFoundError, NotADirectoryError):
+        return (f"{did}: {path_in(d)} is a link, and the folder it leads to, {path_in(to)}, is not there. Make that "
+                f"folder reachable (a folder not yet fetched, a drive not attached){more}")
+    except OSError:
+        return None
+
+
 # ------------------------------------------------------------------ a home that is not named by a full path (P397)
 def _full(path):
     """Does this path lead to one place from every folder? On Windows it begins with a drive or a share: Python there
@@ -5005,14 +5028,23 @@ def end_with(code):
     return code
 
 
+def _its_home(folder):
+    """P411: the Pit Board home a folder's own record names; None for none, or for a record that could not be read."""
+    try:
+        its = (read_object(os.path.join(os.path.realpath(folder), ".claude", FOLDER_RECORD)) or {}).get("home")
+    except (Unread, OSError):                                 # said by the uninstall itself, as before
+        return None
+    return its if isinstance(its, str) and its else None
+
+
 def _way_stop(folder):
     """P389: uninstall's words where the system does not follow a link on its way: for one folder that folder and Claude
     Code's (its list is there); else the homes, the account's settings, and each folder that list or a home's record
-    names. None: go on."""
+    names. P411: and where the folder of a home it acts for is away: its asks and its record are there. None: go on."""
     did, more = "Pit Board's uninstall changed nothing", "then run uninstall once more."
+    homes, without = [h for h in (os.environ.get("PITBOARD_HOME"), default_home()) if h], OR_WITHOUT + more[4:]
     if folder:
-        return not_followed(did, more, *ways((), folder, ""))
-    homes = [h for h in (os.environ.get("PITBOARD_HOME"), default_home()) if h]
+        return not_followed(did, more, *ways((), folder, "")) or away(_its_home(folder) or homes[0], did, without)
     told, found = not_followed(did, more, *ways(homes)), []
     if told:
         return told
@@ -5022,7 +5054,9 @@ def _way_stop(folder):
             found += read()
         except Unread:                                        # said by the uninstall itself, as before
             pass
-    return not_followed(did, more, *[(_folder_settings(f), None) for f in found if isinstance(f, str)])
+    found = [f for f in found if isinstance(f, str)]
+    return not_followed(did, more, *[(_folder_settings(f), None) for f in found]) or next(filter(None, (
+        away(h, did, without) for h in homes + [_its_home(f) for f in found] if h)), None)
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
