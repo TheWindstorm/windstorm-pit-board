@@ -91,7 +91,8 @@ def test_G2_6_P373_nothing_else_is_tried_again(moves, monkeypatch, case):
 @pytest.mark.skipif(not ON_WINDOWS, reason="only Windows refuses a move onto an open file")
 @pytest.mark.parametrize("held", [0.12, 2.0, "read-only"])
 def test_G2_6_P373_on_windows_a_file_held_for_a_moment_is_written_and_one_held_on_is_not(tmp_path, monkeypatch, held):
-    monkeypatch.setattr(L, "_MOVE_LEFT", [L._MOVE_LEFT[0]])
+    if hasattr(L, "_MOVE_LEFT"):                               # the code before has none: it is to fail at the held file
+        monkeypatch.setattr(L, "_MOVE_LEFT", [L._MOVE_LEFT[0]])
     to = tmp_path / "state.json"
     to.write_text("before")
     inside = threading.Event()
