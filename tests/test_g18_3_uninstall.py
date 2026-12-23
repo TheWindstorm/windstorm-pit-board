@@ -1212,12 +1212,20 @@ def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_f
         assert half in said, (half, said)
 
 
-def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world):
+def not_at_first(m):
+    """P400: a start that failed is no longer "not on the PATH", so the PATH here holds no claude at the first look, and
+    one at the second: never "not here", P58's middle answer."""
+    m.setenv("PATH", NO_CLAUDE_PATH)
+    m.setattr(L, "claude_place", lambda: (os.path.join(NO_CLAUDE_PATH.split(os.pathsep)[0], "claude"), None))
+
+
+def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world, monkeypatch):
     """P58, its 0.1.3 half (seen on a real Mac's test account: the stop said "run yourself: claude plugin uninstall",
     which a person who took Claude Code off first cannot do). With no `claude`, the line says so, says the status line
     is back, says Pit Board's files stay, and names the step there is."""
     home, pb, st = world
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
+    not_at_first(monkeypatch)
 
     def no_claude(args, **kw):
         raise FileNotFoundError("claude")
@@ -1619,7 +1627,9 @@ def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_n
 
     def cut(*argv):
         out, err = io.StringIO(), io.StringIO()
-        return L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude), out.getvalue()
+        with monkeypatch.context() as m:
+            not_at_first(m)
+            return L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude), out.getvalue()
     first, second = cut("--apply"), cut("--apply")                                # no claude on the PATH
     step = "put its claude command on the PATH and run ~/.pitboard/bin/pitboard uninstall --apply again"
     assert first[0] == second[0] == L.INCOMPLETE

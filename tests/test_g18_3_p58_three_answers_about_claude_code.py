@@ -398,7 +398,8 @@ def test_G18_3_P58_a_folder_of_the_path_is_the_same_folder_with_and_without_its_
     code, out = leave("--apply", run=run)
     said = flat(out)
     assert code == L.INCOMPLETE and exe.exists(), out
-    assert "it is at" not in said and "The claude command was not found on the PATH" in said, said
+    assert "it is at" not in said and "not found on the PATH" not in said, said                   # P400: it is there,
+    assert ".local/bin/claude is there and could not be started" in said.replace(os.sep, "/"), said      # and that is said
 
 
 def test_G18_3_P58_the_systems_places_are_these_five():

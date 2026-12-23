@@ -1048,6 +1048,9 @@ def start_claude(exe, args, run, **how):
     return run([exe] + args, **how), None
 
 
+NO_FOLDER = CMD_NOT_RUN + " the folder {} is not there, so Claude Code's command was not started in it"      # P400
+
+
 def claude(args, cwd, run=None, said=None):
     """Run `claude ...` in cwd: (ok, Claude Code's error when it failed, whether `claude` was missing). A list given
     as `said` receives what it printed when it ended without an error (P105), its last lines. P56: in the person's
@@ -1060,12 +1063,17 @@ def claude(args, cwd, run=None, said=None):
     exe = claude_path()
     if exe is None:
         return False, NO_CLAUDE, True
+    if cwd and not os.path.isdir(cwd):                        # P400: asked first: a program started in a folder that
+        return False, NO_FOLDER.format(_short(cwd)), False    # is not there fails as if it were not there itself
     try:
         r, not_run = start_claude(exe, args, run, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=CLAUDE_LIMIT_SECONDS, env=person_env())
-    except FileNotFoundError:
-        return False, NO_CLAUDE, True
-    except (OSError, subprocess.SubprocessError) as e:
+    except (OSError, subprocess.SubprocessError) as e:        # P400: the folder went meanwhile (Windows' error 267
+        if cwd and not os.path.isdir(cwd):                    # is NotADirectoryError); else the program, by a look
+            return False, NO_FOLDER.format(_short(cwd)), False
+        if isinstance(e, FileNotFoundError):
+            return (False, f"{CMD_NOT_RUN} {_short(exe)} is there and could not be started: a program it needs is not "
+                    "there", False) if os.path.exists(exe) else (False, NO_CLAUDE, True)
         return False, str(e), False
     if r is None:                                             # P290: never started, said as that
         return False, not_run, False
@@ -1311,7 +1319,10 @@ def cache_left(census, skip, apply):
                         + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
                         "its log). To take that install off too, run")
                 own = f"{said}:{_install_off_step(name, scope, project)}"
-                if census.claude_line or census.steps or census.left:    # P384, P251: the block holds this very step
+                if project and os.path.realpath(project) in census.away:       # P400: that line cannot run now
+                    own = said[:said.index(" Sessions started")] + (" That folder cannot be reached now, as a line "
+                                                                    "above says")
+                elif census.claude_line or census.steps or census.left:    # P384, P251: the block holds this very step
                     census.points.append((_short(d), f"{said} {STEP_BELOW}", own,
                                           _steps_of(census, name, scope, project)))
                     own = f"{said} {STEP_BELOW}"
@@ -1365,6 +1376,7 @@ class Census:
         self.hide = []             # P376: the step that puts that file's hidden mark back, said last
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
         self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
+        self.away = set()          # P400: the real path of each folder that cannot be reached now
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
     def stop(self, e, where=None):
@@ -1400,6 +1412,14 @@ class Census:
         """P251: a kept row that points at the block's step; `full` is its why where the block does not hold it (P384)."""
         self.kept(what, f"{why}; {BLOCK_HOLDS}", INCOMPLETE)
         self.points.append((what, f"{why}; {BLOCK_HOLDS}", full, [step]))
+
+    def out_of_reach(self, folder, found, step):
+        """P400: a folder that cannot be reached now, named once, with the step the block holds before every other."""
+        self.away.add(os.path.realpath(folder))
+        self.pointed(f"Pit Board in {_short(folder)}", f"{found}, so what is there of Pit Board's could not be read; it "
+                     "stays, and so do Pit Board's own files, which that folder's status line runs", f"{found}. {step}",
+                     step)
+        self.clear.append((step, None))
 
     def settle(self, block):
         """P384: a row points at the numbered block only where `block`, the one printed with it, holds its step;
@@ -2708,7 +2728,17 @@ def read_only_row(census, what, path, e):
 
 
 def clear_steps(census):
-    return [f"{words}\n{cmd}" for words, cmd in census.clear]
+    return [f"{words}\n{cmd}" if cmd else words for words, cmd in census.clear]           # P400: one in words alone
+
+
+def out_of_reach(folder):
+    """P400: (what is not there, the step) for a folder that is not there now, else None. A folder deleted and one whose
+    drive is away look the same from here, so the step is for both."""
+    folder = os.path.abspath(folder)
+    if os.path.isdir(folder):
+        return None
+    return (f"the folder {_short(folder)} is not there", f"Bring {path_in(folder)} back to its place (attach its drive, "
+            "or move it back). Did you delete it? Then make an empty folder there.")
 
 
 def own_line_said(home):
@@ -3591,6 +3621,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for name, scope, project in rows or []:
         if scope == "local" and project:
             folders.append(project)
+    listed = list(folders)
 
     def named_in(rec):                                        # the folders a home's record names
         return [f for f in (rec or {}).get("folders", []) if isinstance(f, str)]
@@ -3600,12 +3631,15 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     for f in folders:                                         # the folders first: each holds its own settings
         # (P131: the list grows while it is walked, by the folders of each home met on the way)
         real = os.path.realpath(f)
-        if real in seen_folders or real in unseen:
+        if real in seen_folders or real in unseen or real in census.away:
             continue
         rec_path = os.path.join(real, ".claude", FOLDER_RECORD)
         try:
             os.stat(rec_path)
         except (FileNotFoundError, NotADirectoryError):
+            away = f in listed and out_of_reach(f)            # P400: Claude Code's line works in that folder only
+            if away:
+                census.out_of_reach(f, *away)
             continue
         except OSError as e:                                  # P23: not seen is never "not set up there": the folder
             unseen.add(real)                                  # is named, its install stays, and so does the home
@@ -3719,7 +3753,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
 
     def take_plugins():
         for name, scope, project in rows or []:                   # then the plugin installs
-            if scope == "local" and os.path.realpath(project) in seen_folders:
+            if scope == "local" and os.path.realpath(project) in seen_folders | census.away:       # P400: named above
                 continue
             if census.unread:                                     # P128: nothing is taken off in a run that stops at
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: this run stops at the line "
@@ -3842,7 +3876,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             take_plugins()
         else:
             for name, scope, project in rows or []:
-                if scope == "local" and os.path.realpath(project) in seen_folders:
+                if scope == "local" and os.path.realpath(project) in seen_folders | census.away:
                     continue
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: Pit Board's own step above "
                             f"did not finish, so {_shell(_NAMED[0])} was not run", INCOMPLETE)

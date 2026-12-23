@@ -736,7 +736,12 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         undone = RuntimeError("\n".join([f"{first}; undone"] + ([rest] if rest else []) + more))
         undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
         raise undone
-    out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
+    try:                                                     # P400: "only" where Claude Code's list holds no other
+        alone = all(scope == "local" and os.path.realpath(at) == folder
+                    for _, scope, at in leave.registry(leave.claude_dir()))
+    except leave.Unread:
+        alone = False
+    out += [f"Pit Board is on in {folder}{' only' if alone else ''}.", "A session started (or resumed) there picks it up."]
     return out
 
 
