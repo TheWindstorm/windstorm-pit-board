@@ -2523,8 +2523,6 @@ def _setting_lines(home):
     from . import leave, setup as setup_mod
     try:
         spath, wpath = setup_mod.claude_settings_path(), setup_mod.wrapper_path(home)
-        file = os.path.join(home, leave.WRAPPER_CMD) if sys.platform == "win32" else wpath
-        gone = _not_there(file)                               # P371; P377: on Linux and macOS too
         try:
             d = leave.read_object(spath) or {}
         except leave.Unread:
@@ -2534,6 +2532,12 @@ def _setting_lines(home):
         kind = leave.setting_kind(cmd, wpath)
         if kind == "unread":
             return [f"status line setting: statusLine.command in {leave._short(spath)} could not be read"]
+        # The file this setting names. On Windows statusline.cmd, or statusline.py where setup wrote Python's own line (a
+        # path the Windows shells do not read alike) and no .cmd at all.
+        win, low = sys.platform == "win32", cmd.lower() if isinstance(cmd, str) else ""
+        file = (os.path.join(home, leave.WRAPPER_CMD)
+                if win and (leave.WRAPPER_CMD in low or leave.WRAPPER_WIN not in low) else wpath)
+        gone = _not_there(file)                               # P371; P377: on Linux and macOS too
         if gone and kind in ("ours", "changed"):              # P371: never silent about a setting that starts nothing
             row = f"status line setting: the {os.path.basename(file)} it names is not there, so nothing of it runs"
             if sys.platform != "win32":
