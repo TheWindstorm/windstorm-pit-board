@@ -481,7 +481,7 @@ def _lane_name(key):
         except lane.MapUnread:                            # P103: the name then comes from the lane's own state
             row = None
         if isinstance(row, dict) and row.get("lane") == key and row.get("lane_name"):
-            return row["lane_name"]
+            return contract.kept_name(row["lane_name"])       # P358: before a hook has mended an older version's row
     st = store.read_json(store.state_path(key))
     if isinstance(st, dict) and st.get("lane_name"):
         return st["lane_name"]
@@ -1249,12 +1249,13 @@ def cmd_list(args):
     return out
 
 
-def _own_session(ctx, args):
-    """P299: what the board says of this session's own name; nothing on a board asked for by --lane."""
+def _own_session(ctx, args, asks):
+    """P299, P358: what the board says of this session's own name; nothing on a board asked for by --lane."""
     sid = _session_id()
     if not sid or args.lane:
         return {}
-    return {"also": lane.also(ctx.key, ctx.name, sid, ctx.cfg), "shared": lane.shared_once(sid)}
+    return {"also": lane.also(ctx.key, ctx.name, sid, ctx.cfg), "shared": lane.shared_once(sid),
+            "names": lane.other_names(ctx.key, ctx.name, sid, asks)}
 
 
 NO_ALARM = "Pit Board can tell you what waits, on your desktop and with no session open: pitboard setup --minimal shows how"
@@ -1284,7 +1285,7 @@ def cmd_board(args):
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
                                  lane=ctx.key if args.lane else None, whole=not damage,      # P354
                                  elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg),       # P297
-                                 **_own_session(ctx, args))                                  # P299
+                                 **_own_session(ctx, args, asks))                            # P299
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
@@ -1436,7 +1437,8 @@ def _launch_ns():
 def _note_session_name(sid, name, row):
     """G10.6: session_name sets lane_name only, at most once a minute per session. Returns None when nothing is left to
     note, else the time (seconds since 1970) the name is due to be noted (P54: the kept segment ends then)."""
-    if not name or not isinstance(name, str) or row.get("lane_name") == name:
+    name = contract.kept_name(name) if isinstance(name, str) else None                             # P358: as it is kept
+    if not name or row.get("lane_name") == name:
         return None
     seen_path = os.path.join(store.home(), "state", "statusline-seen.json")
     seen = store.read_json(seen_path, {})
@@ -1446,7 +1448,7 @@ def _note_session_name(sid, name, row):
     if isinstance(last, str) and contract.TS.match(last):
         if (contract.parse_ts(now) - contract.parse_ts(last)).total_seconds() < STATUSLINE_SEEN_SECONDS:
             return int(contract.parse_ts(last).timestamp()) + STATUSLINE_SEEN_SECONDS
-    lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05, given=False)       # P299
+    lane.resolve(sid, name, lock_timeout=0.05, given=False)       # P299
     seen[sid] = now
     store.own_dir(os.path.dirname(seen_path))
     store.write_json_atomic(seen_path, seen)
@@ -1987,7 +1989,7 @@ def lane_names():
     try:
         for row in lane.read_map().values():
             if isinstance(row, dict) and row.get("lane") and row.get("lane_name"):
-                names[row["lane"]] = row["lane_name"]
+                names[row["lane"]] = contract.kept_name(row["lane_name"])
     except lane.MapUnread:                                # the names then come from each lane's own state
         pass
     found = {}

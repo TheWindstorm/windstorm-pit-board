@@ -4,7 +4,8 @@ the cause. P119 said why for three causes (the ask is done, it is withdrawn, it 
 Read 2026-12-13 in the code, and seen here first: with a session renamed to a name longer than the lane log's
 contract takes (120 characters), "ok A1", "no A1" and "ok all" each wrote nothing, told the agent nothing or only that
 the message mentions A1, and left no word of the refusal in the log. Every other road to "nothing was recorded" that
-this file walks was as silent.
+this file walks was as silent. Since P358 such a name is cut and recorded, so the test plants an event the contract
+refuses.
 """
 import io
 import json
@@ -12,11 +13,10 @@ import json
 import pytest
 
 from conftest import before_windows_lines
-from pitboard import cli, lane, leave, store
+from pitboard import cli, contract, lane, leave, store
 
 SID = "00000000-0000-4000-8000-000000000282"
 KEY, NAME = "api-server", "API Server"
-LONG = "API Server " + "and more " * 13                         # what /rename lets a person type: over 120 characters
 TELL = "Tell the operator that the board does not hold that message."
 RULE = "lane_name must be 1 to 120 characters"
 
@@ -86,23 +86,24 @@ def check(home, faults, text, want, logged, title=NAME, writes=False):
         faults.append(f"{text!r}, the log does not say {logged!r}: {last_log(home)}")
 
 
-def test_G7_2_P282_an_ok_or_no_the_contract_refuses_is_said_with_its_cause(home):
+def test_G7_2_P282_an_ok_or_no_the_contract_refuses_is_said_with_its_cause(home, monkeypatch):
     add("Merge now?", "merge now")                              # A1
     add("Second?")                                              # A2
-    faults = []
+    faults, name_of = [], contract.logged_name
+    monkeypatch.setattr(contract, "logged_name", lambda name: "")       # an event the lane log's contract refuses
     for text, logged in (("ok A1", "refused A1:contract"), ("no A1", "refused A1:contract"),
                          ("approve a1, a2.", "refused A1,A2:contract"), ("ok all", "refused all:contract")):
         more = {"approve a1, a2.": " Nothing was written for any of A1, A2.",
                 "ok all": " Nothing was written for any ask."}.get(text, "")
-        check(home, faults, text, f'{where(LONG.strip())}: nothing was recorded for the operator\'s "{text}": {RULE}.'
-              f"{more} {TELL}", logged, title=LONG)
-    check(home, faults, "pb ok A1", f'{where(LONG.strip())}: nothing was recorded for the operator\'s "pb ok A1": '
-          f"{RULE}. {TELL}", "pb refused A1:contract", title=LONG)
+        check(home, faults, text, f'{where()}: nothing was recorded for the operator\'s "{text}": {RULE}.'
+              f"{more} {TELL}", logged)
+    check(home, faults, "pb ok A1", f'{where()}: nothing was recorded for the operator\'s "pb ok A1": '
+          f"{RULE}. {TELL}", "pb refused A1:contract")
     assert [a["status"] for a in store.all_asks(KEY).values()] == ["open", "open"]
-    hook("session-start", source="resume")
-    said = hook("user-prompt-submit", prompt="ok A1")           # a name the contract takes again: recorded as ever
+    monkeypatch.setattr(contract, "logged_name", name_of)
+    said = hook("user-prompt-submit", prompt="ok A1")           # an event the contract takes again: recorded as ever
     if not said.startswith(f'{where()}: the operator approved A1: "merge now".'):
-        faults.append(f"with a shorter name again: {said}")
+        faults.append(f"with a whole event again: {said}")
     assert not faults, "\n".join(faults)
 
 

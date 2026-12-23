@@ -234,9 +234,20 @@ def every_lane_way(width=DEFAULT_WIDTH):
     return "\n".join(ln for part in EVERY_LANE_WAY for ln in wrap(part, width))
 
 
-def session_lines(also, shared, width):
+def names_line(names):
+    """P358: that other names give this lane too, in one line; "" where none does."""
+    if not names:
+        return ""
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    said = contract.shown(", ".join(f'"{n}"' for n in names[:3]) + more)
+    return (f"{'Another name gives' if len(names) == 1 else 'Other names give'} this lane too: {said}. A lane is made "
+            "from the start of a name, 64 characters at most, so their asks and this session's stand in one list. For a "
+            "lane of its own, rename a session before its first ask, so that its name starts with other words.")
+
+
+def session_lines(also, shared, width, names=()):
     """P299: what a session's own board says of its name: the other lane its name now gives, with that lane's open
-    count and its board's command; and, once, that other running sessions share this lane."""
+    count and its board's command; and, once, that other running sessions share this lane. P358: names_line."""
     out = []
     if also:
         other, n = also
@@ -247,18 +258,18 @@ def session_lines(also, shared, width):
     if shared:
         out += wrap(f"This session took its name's lane, and shares it with {shared} other running "
                     f"session{'' if shared == 1 else 's'}: one name, one lane.", width)
-    return out
+    return out + (wrap(names_line(names), width) if names else [])
 
 
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
-               lane=None, elsewhere=None, also=None, shared=0, whole=True):
+               lane=None, elsewhere=None, also=None, shared=0, whole=True, names=()):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
     lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
-    that a cut line's way and the line for the asks not shown name it too. `also`, `shared`: session_lines. `whole` (P354): false for a lane whose log
-    could not be read whole: then never "nothing waits"."""
+    that a cut line's way and the line for the asks not shown name it too. `also`, `shared`, `names`:
+    session_lines. `whole` (P354): false for a lane whose log could not be read whole: then never "nothing waits"."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    own = session_lines(also, shared, width)
+    own = session_lines(also, shared, width, names)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks and elsewhere:                           # P297: never "nothing waits" for a lane its name is not

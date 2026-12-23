@@ -225,7 +225,7 @@ The event format is the most important part of this plan. Every other gene can b
 | `uid` | string | 32 lowercase hex characters. The ask's global ID, set by its `asked` event and repeated on every later event for that ask. |
 | `ask` | string | The ask's short ID in its lane: `A` followed by a positive integer, no leading zeros (`A1`, `A12`). |
 | `lane` | string | Lane key ([G3](#g3-lane-identity)). |
-| `lane_name` | string | The lane's display name at the time of the event, 1 to 120 characters. |
+| `lane_name` | string | The lane's display name at the time of the event, 1 to 120 characters; a longer name is cut (G3.2). |
 | `machine` | string | Machine name, `[a-z0-9][a-z0-9-]{0,62}`. |
 | `session_id` | string or null | The Claude Code session that wrote it, or null (hub, operator tools). |
 | `ts` | string | UTC time of the event, `YYYY-MM-DDTHH:MM:SS.mmmZ`. |
@@ -348,6 +348,8 @@ A lane must keep the same key across restarts, compactions and resumes, and two 
 3. None: the key falls back to `session-<first 8 of session id>`.
 
 `session_name` from the status line input (documented: the `--name` or `/rename` value, or else Claude Code's generated title) only ever sets `lane_name` (G10.6), never the key, because two unrelated sessions can get the same generated title.
+
+A name is kept and compared by one rule (P358): one of at most 120 characters as it is; a longer one cut to its start, `…#` and eight characters made from the whole masked name, so that two names that part only after the cut are still two. The key (G3.1) is made from the kept name's start, without that mark; the map, a rename (G3.4), the status line and every event use the kept name, and an older map's long name is put right at the session's next hook. Where another name gives the same lane only because a key holds 64 characters, the board and the session's reminder say so with that name.
 
 **G3.3 The map.** `lanes.json` maps `session_id` → `{"lane": key, "lane_name": name, "first_seen": ts, "last_seen": ts}`. It is written atomically under a lock on `lanes.json.lock`. From 0.1.4 (plan 1.33, P31) a session that records nothing leaves nothing behind: a headless or harness session that starts, never adds an ask and ends leaves no row in the map, no `lanes/<key>.lock` and no `state/<key>.json` or `state/<key>.activity`; the README says what a session writes and when each piece goes (the family's rule 26). Seen 2026-11-24 with the plugin at user scope: eighteen such sessions in an hour and a half, each a nameless `session-<id>` row, an empty lock file and two state files that nothing removed. A write of the map at a session's end that fails is logged as the map's, with its error (`nothing taken out: the lane map could not be saved (PermissionError)`), never as the lane's lock, which keeps its own words (P227).
 

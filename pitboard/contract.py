@@ -197,6 +197,37 @@ def cut(text, limit):
     return text[: max(0, limit - 1)] + CUT_MARK
 
 
+_NAME_CUT = re.compile(CUT_MARK + r"#[0-9a-f]{8}\Z")
+
+
+def kept_name(name):
+    """P358: a lane's name as Pit Board keeps and compares it, everywhere by this one rule. One of at most LANE_NAME_MAX
+    characters is left as it is. A longer one is its start and a mark made from the whole of it, so that two names
+    that part only after the cut are still two (letter case and spacing apart). The mark is made from the masked name,
+    and the cut never leaves the start of a secret that the mask knows only whole (G1.9: mask, then cut)."""
+    if not isinstance(name, str):
+        return name
+    name = name.strip()
+    if len(name) <= LANE_NAME_MAX:
+        return name
+    import hashlib                                       # P86: only for such a name
+    whole, n = mask(name), LANE_NAME_MAX - 10
+    while not whole.startswith(mask(name[:n])):
+        n -= 1
+    same = " ".join(whole.lower().split()).encode("utf-8", "surrogatepass")
+    return name[:n] + CUT_MARK + "#" + hashlib.sha256(same).hexdigest()[:8]
+
+
+def name_start(name):
+    """P358: a kept name without the mark of its cut: what the lane's key is made from (G3.1)."""
+    return _NAME_CUT.sub("", kept_name(name))
+
+
+def logged_name(name):
+    """P358: the kept name as an event holds it: masked, and within the limit after that too."""
+    return kept_name(mask(kept_name(name)))
+
+
 def clean_where(where):
     """G1.3: keep only known keys; drop (never refuse) values that fail their pattern."""
     if not isinstance(where, dict):
@@ -592,6 +623,6 @@ def make_event(etype, *, uid, ask, lane, lane_name, machine, session_id, by, dat
     """Build an envelope (not yet prepared or validated)."""
     return {
         "v": V, "event_id": event_id or new_id(), "type": etype, "uid": uid, "ask": ask,
-        "lane": lane, "lane_name": lane_name, "machine": machine, "session_id": session_id,
+        "lane": lane, "lane_name": logged_name(lane_name), "machine": machine, "session_id": session_id,
         "ts": ts or now_ts(), "origin": origin, "by": by, "data": data,
     }

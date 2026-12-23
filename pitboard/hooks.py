@@ -217,7 +217,7 @@ def _row(inp, refresh=False, reminded=None):
             row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK)
         else:
             lane.settle_unnamed(sid, row.get("lane_name"))
-    return row
+    return lane.mended(sid, row, lock_timeout=store.LOCK_WAIT_HOOK)
 
 
 def _lane(inp, refresh=False, reminded=None):
@@ -253,16 +253,18 @@ def _log_unread(key, width):
     return cli._log_unread_line(key, width)               # None too where the lane has no log yet (P81 says that)
 
 
-def _reminder(key, name, cfg):
+def _reminder(key, name, cfg, sid=None):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
         asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
     except store.LaneBusy:
         asks = []
     notes = [ln for ln in (store.home_note(), _log_unread(key, 10 ** 4)) if ln]                    # P39, P126
+    names = render.names_line(lane.other_names(key, name, sid, asks))     # P358
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
                                  home_note="\n".join(notes), win_line=_win_line(), win_words=_win_words(key),
-                                 no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
+                                 no_log=not os.path.lexists(store.log_path(key)))      # P81: no log of its own yet
+            + ("\n" + names if names else ""),
             sum(a["status"] == "open" for a in asks))
 
 
@@ -523,7 +525,7 @@ def session_start(inp, cfg):
         log("session-start", None, "no session id")
         return None
     env = add_env_line(key)
-    text, n_open = _reminder(key, name, cfg)
+    text, n_open = _reminder(key, name, cfg, inp.get("session_id"))
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
     nosave = "" if unsaved is None else f" map-not-saved {type(unsaved.cause).__name__}" + (
         " (row kept, last seen not)" if unsaved.had_row else "")
@@ -584,6 +586,7 @@ def _board(key, name, every, cfg, sid=None):
     return above + render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
                                      elsewhere=lane.elsewhere(key, name, cfg),                             # P297
                                      also=lane.also(key, name, sid, cfg) if sid else None, whole=not damage,    # P299
+                                     names=lane.other_names(key, name, sid, st["asks"]) if sid else (),         # P358
                                      shared=lane.shared_once(sid) if sid else 0) + note
 
 
@@ -959,7 +962,7 @@ def user_prompt_submit(inp, cfg):
         did.append(f"map-not-saved {type(unsaved.cause).__name__}")
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
         try:
-            text, n_open = _reminder(key, name, cfg)
+            text, n_open = _reminder(key, name, cfg, sid)
         except Exception as e:  # noqa: BLE001 - P282: it never stops a typed answer; not marked, so still owed
             if not typed:
                 raise
