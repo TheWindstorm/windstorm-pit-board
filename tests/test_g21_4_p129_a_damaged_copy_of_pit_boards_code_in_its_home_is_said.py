@@ -154,10 +154,11 @@ def with_self_update_off_and_the_plugin_list_unread_the_step_says_so_never_a_gue
     assert "setup --minimal --apply" not in said and NEW_SESSION not in said, said
 
 
-def the_status_line_stays_quiet_and_harmless(home, how):
+def the_status_lines_part_fails_with_its_one_line_so_the_wrapper_marks_it(home, how):
     damage(home / ".pitboard" / "pitboard" / "launch.py", how)
     r = run(home, ["status"], stdin=json.dumps({"session_id": "s-p129"}))
-    assert r.returncode == 0 and "Traceback" not in r.stdout + r.stderr, r.stdout + r.stderr
+    assert r.returncode == DAMAGED_CODE and r.stdout == "" and "Traceback" not in r.stderr, r.stdout + r.stderr    # P360
+    assert DAMAGED in r.stderr.split("\n"), r.stderr
 
 
 def uninstall_with_a_damaged_leave_copy_runs_the_installed_versions_own(home, how):
@@ -258,7 +259,7 @@ CASES = (
                     id="launcher, self-update off"),
        pytest.param(with_self_update_off_and_the_plugin_list_unread_the_step_says_so_never_a_guessed_path, {},
                     id="launcher, self-update off, plugin list unread")]
-    + [pytest.param(the_status_line_stays_quiet_and_harmless, {"how": how}, id=f"status line, {how}")
+    + [pytest.param(the_status_lines_part_fails_with_its_one_line_so_the_wrapper_marks_it, {"how": how}, id=f"status line, {how}")
        for how in LAUNCHER_WAYS]
     + [pytest.param(uninstall_with_a_damaged_leave_copy_runs_the_installed_versions_own, {"how": how},
                     id=f"leave.py, {how}") for how in LEAVE_WAYS]

@@ -21,7 +21,8 @@ case "$1" in setup|uninstall) ;; *)
     esac ;;
 esac
 # P129: launch.py runs only whole: it ends with its own last line and compiles. Else one line names the file, one step
-# follows that does not pass through it, and the code is 12 (G6.3); a hook and the status line stay quiet (0, nothing said).
+# follows that does not pass through it, and the code is 12 (G6.3); a hook stays quiet (0, nothing said). P360: status
+# ends 12 too, so the status line's wrapper shows its mark: silence there means that nothing waits.
 B='import json, os, shlex, sys
 DAMAGED = 12
 L = sys.argv[1]
@@ -42,7 +43,7 @@ if c is not None:
     sys.modules["__main__"] = m
     exec(c, m.__dict__)
     sys.exit(0)
-if sys.argv[2:3] in (["hook"], ["status"]):
+if sys.argv[2:3] == ["hook"]:
     sys.exit(0)
 u = os.path.expanduser("~")
 def short(p):

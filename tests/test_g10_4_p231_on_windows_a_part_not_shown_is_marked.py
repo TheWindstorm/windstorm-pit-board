@@ -16,7 +16,7 @@ from test_g10_5_p191_the_status_line_on_windows import (OWN_BASH, SHELLS, SID, i
 
 PARTS = {                                               # a planted Pit Board part, as the launcher the wrapper starts
     "a segment": "import sys; sys.stdin.buffer.read(); sys.stdout.write('SEG')",
-    "nothing open": "import sys; sys.stdin.buffer.read()",
+    "nothing open": "import sys\nmain = sys.stdin.buffer.read\nsys.exit(main() and 0)",      # whole to its last line (P360)
     "past the cap": "import time; time.sleep(30)",
     "a failed run": "import sys; sys.stdout.write('HALF'); sys.exit(1)",
 }

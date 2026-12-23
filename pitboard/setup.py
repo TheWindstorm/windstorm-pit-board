@@ -666,6 +666,10 @@ def sh_wrapper_text(original, home, known=True):
     lines += segment_read_lines(home) + [
         f"cap() {{ python3 -I -c {shlex.quote(CAP_RUNNER)} {STATUS_CAP_SECONDS} \"$@\"; }}",
         f"[ -n \"$hit\" ] || pb=$(export PITBOARD_HOME={shlex.quote(home)}; printf '%s' \"$in\" | cap {shlex.quote(launcher)} status 2>/dev/null) || pb=" + shlex.quote(NOT_READ),
+        # P360: nothing printed and exit 0 means nothing open only from a launcher that is whole to its last line, which
+        # in every version hands "$@" on. Shell words alone, no program, and only where there is nothing to show.
+        f"[ -n \"$hit$pb\" ] || {{ l=; while IFS= read -r x; do l=$x; done < {shlex.quote(launcher)}; "
+        f"case $l in 'exec \"$P\"'*'\"$@\"') ;; *) pb={shlex.quote(NOT_READ)} ;; esac; }} 2>/dev/null",
         "[ -n \"$hit\" ] || command -v python3 >/dev/null 2>&1 || pb=" + shlex.quote(NO_PYTHON),
         "nl='\n'",
         'if [ -n "$own" ] && [ -n "$pb" ]; then',

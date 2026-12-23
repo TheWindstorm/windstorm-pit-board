@@ -432,6 +432,18 @@ def join(own, pb):
     return own + pb
 
 
+def whole(home):
+    """P360: does the home's launch.py end as every version's ends, with the line that runs it? A damaged one can end 0
+    and print nothing, which would read as nothing open. Read only where a run printed nothing."""
+    try:
+        with open(os.path.join(home, "pitboard", "launch.py"), "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - 400))
+            last = f.read().rstrip().rsplit(b"\n", 1)[-1].strip()
+    except OSError:
+        return False
+    return last.startswith(b"# P129: the last line of launch.py") or (last.startswith(b"sys.exit(") and b"main()" in last)
+
+
 def main(home, original, stdin=None, stdout=None, bash=None, python=None):
     data = (stdin or sys.stdin.buffer).read()
     out = stdout or sys.stdout.buffer
@@ -452,7 +464,7 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
         code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],
                            data, env=env)
-        pb = _trim(got) if code == 0 else (          # P231: a cut or a failure is said, never nothing
+        pb = _trim(got) if code == 0 and (_trim(got) or whole(home)) else (     # P231: a cut or a failure is said, never nothing
             closed_words(home) if shut(home) else NOT_READ).encode("utf-8", "replace")
     out.write(join(own, pb))
     out.flush()

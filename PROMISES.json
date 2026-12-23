@@ -1721,6 +1721,7 @@
    "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 and 2026-11-26 in made homes, with the 0.1.3 release head and a stand-in for Claude Code's own command, on the copies of Pit Board's own code in its home. With a damaged `~/.pitboard/pitboard/leave.py` (0 bytes, cut short, not Python, cannot be opened), `pitboard uninstall` ends in a Python error, the plan and `--apply` alike, and nothing is changed. With no copy there it runs the plugin's own. With a `~/.pitboard/pitboard/launch.py` of 0 bytes, or one that holds any text that is valid Python and does nothing, every command run through the home's launcher ends with exit 0 and says nothing: an empty board, an `add` that records nothing. The released 0.1.2 does the same. `setup --apply` ends in \"unexpected error: Unread\" where the launcher, the file that names the copies' version, the status line wrapper, or the copy of `leave.py` cannot be opened. Not seen: on a real home; with Claude Code's real command. Seen again 2026-12-20 in made homes on Linux, on the released 0.1.5 and on the release head of 0.1.6, the same in both: with an empty launch.py in the home, `add` and `list` by the home's launcher printed nothing and ended 0; with an empty leave.py, uninstall ended in a traceback (KeyError), exit 1. Kind: LOSES.",
    "promise": "A damaged copy of Pit Board's own code in its home is said, never run as if whole. A command that could not run ends with an exit that is not 0 and one line that names the file and the one next step, and an `add` never ends 0 without having recorded; a hook and the status line stay as quiet and harmless as they are today. Uninstall with a damaged copy of `leave.py` runs the plugin's own copy, as it does when the copy is not there, or names the file and the next step, never a traceback. Setup names a file of its own that it cannot read, never \"unexpected error\". A test damages each copy each way, reads the exit and the line, and is seen red first.",
+   "promise_changed": "The words \"a hook and the status line stay as quiet and harmless as they are today\" changed on 2026-12-22 by the maintainer's ruling (P360): a hook does; the status line shows its mark, since its silence reads as nothing waits.",
    "test": "test_G21_4_P129_a_damaged_copy_of_pit_boards_code_in_its_home_is_said",
    "proven": "",
    "issue": 210,
@@ -4594,6 +4595,30 @@
    "test": "test_G21_14_P357_every_row_of_the_newest_release_stands_here",
    "proven": "",
    "issue": "517"
+  },
+  {
+   "id": "P359",
+   "codon": "G9.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Read 2026-12-22 while P282 was built: the skill told the agent that a typed `ok A12` or `no A12` \"is already recorded; just act on it\". That is not true where the answer was refused or could not be written. Mostly the prompt hook says so beside the message; for some refusals it says nothing at all (P282). An agent that goes by the skill then acts on an answer the board does not hold, and tells nobody.",
+   "promise": "The skill says of a typed `ok A12` or `no A12` only what is true: Pit Board's line beside that message says whether it was recorded; what to do where it was, where it was not and where that is not known; and, where there is no such line, to record the answer itself and to tell the operator if that is refused. A test ties the words the skill quotes to the prompt hook's own, for an answer that is recorded, one that is refused, one that could not be written, one of which that is not known, and one the hook says nothing of. Seen red first.",
+   "test": "test_G9_1_P359_the_skill_says_of_a_typed_ok_what_the_hook_says",
+   "proven": "",
+   "issue": "518"
+  },
+  {
+   "id": "P360",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 in a real Claude Code session on Linux, while P231 was read: with launch.py in Pit Board's home damaged, the status line showed the person's own line alone, though asks were open. The home's launcher ended its `status` with 0 and printed nothing (P129 had asked for that quiet), and the wrapper reads exit 0 with nothing printed as nothing open. On Windows the wrapper starts launch.py itself, and one that is empty or cut ends 0 as well. An agent or a person who goes by the status line then takes it that nothing waits.",
+   "promise": "The status line's silence means that nothing waits, and nothing else. Where the launcher in Pit Board's home is damaged (either half: bin/pitboard or launch.py), the status line shows its mark, `Pit Board: not read this time`, beside the person's own line, on Linux, macOS and Windows; `pitboard status` typed by hand says what is damaged and the one step, and ends 12; a hook stays quiet. The mark is not kept, and once the launcher is whole the line is as before. The launchers of older versions, which a way back puts in the home, are known as whole, so nothing open stays silent there. The status line of a person who has no damage is as it was, byte for byte, and no slower: what is checked is checked with no further program, and only where nothing is to be shown. The wrapper's own check comes with the next setup, which the changelog says; the rest comes with the update. Tests, seen red first, in each shell: each half damaged each way, then whole again; the older launchers; nothing open.",
+   "test": "test_G10_4_P360_a_damaged_launcher_shows_the_mark_and_never_silence",
+   "proven": "",
+   "issue": "519"
   }
  ],
  "declined": [
