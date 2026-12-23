@@ -254,6 +254,9 @@ CASES = {
     "setup.py plan_minimal raise Stop 5": BEFORE,
     "setup.py plan_minimal raise Stop 6": BEFORE,
     "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py plan_minimal.unsure raise Stop 1": (
+        "test_g10_5_p371_setup_never_takes_its_own_line_for_the_persons.py::"
+        "test_G10_5_P371_P20_a_statusline_cmd_in_a_folder_that_is_gone_ends_with_one_block"),
     "setup.py apply raise Stopped 1": AFTER,
     "setup.py _switch_on raise Unread 1": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
     "setup.py _switch_on raise Unread 2": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",

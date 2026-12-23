@@ -18,6 +18,7 @@ import sys
 
 import pytest
 
+import modes
 from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
@@ -52,9 +53,7 @@ def world(tmp_path, monkeypatch):
         monkeypatch.setattr(os, "replace", replace)
         monkeypatch.setattr(L, "read_only_mark", lambda p: os.path.isfile(p) and _marked(p))
     yield home, st
-    for p in st.parent.iterdir():
-        if p.is_file():
-            os.chmod(p, 0o666 if os.name == "nt" else 0o600)     # so that pytest can take the folder away
+    modes.chmod_files(st.parent, 0o666 if os.name == "nt" else 0o600)     # so that pytest can take the folder away
 
 
 def run(*argv):

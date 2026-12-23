@@ -250,6 +250,26 @@ def test_G10_5_P371_a_line_that_cannot_be_told_stops_setup_and_is_named_by_versi
     assert st.read_bytes() == before
 
 
+def test_G10_5_P371_P20_a_statusline_cmd_in_a_folder_that_is_gone_ends_with_one_block(world):
+    """The whole of what the command prints, read as every other stop's block; then its step, done: setup goes on."""
+    import io
+
+    from pitboard import cli
+    from test_g6_3_p20_one_block import block_faults
+    user, home = world
+    st = user / ".claude" / "settings.json"
+    st.write_text(json.dumps({"statusLine": {"type": "command", "command": "~/old/.pitboard/statusline.cmd"}}))
+    before = st.read_bytes()
+    out, err = io.StringIO(), io.StringIO()
+    code = cli.main(["setup", "--minimal", "--apply"], stdout=out, stderr=err)
+    err = err.getvalue()
+    faults = ([f"exit {code}"] if code != 6 else []) + block_faults(err)
+    faults += [] if st.read_bytes() == before and not list(home.iterdir()) else ["something was changed"]
+    st.write_text("{}")                                       # the step: the entry taken out of that file
+    faults += [] if "status line setting" in _plan(home) else ["setup does not go on after the step"]
+    assert not faults, "\n".join(faults) + "\n" + err
+
+
 @pytest.mark.skipif(not ON_WINDOWS, reason="Windows' own short names, from setup to uninstall")
 @pytest.mark.parametrize("gone", ["the .cmd", "the whole home"])
 def test_G10_5_P371_on_windows_setup_version_and_uninstall_after_the_file_is_gone(tmp_path, monkeypatch, capsys, gone):
