@@ -1330,10 +1330,9 @@ def cmd_board(args):
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
-    from . import page
-    late = page.not_anew()                # P281: with asks open or none
+    late = _page_late(width)              # P281: with asks open or none
     if late:
-        text += "\n" + contract.shown("\n".join(render.wrap(late, width)))
+        text += "\n" + contract.shown("\n".join(late))
     if not args.all and _no_alarm(asks):  # P340 (b)
         text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
@@ -2175,6 +2174,16 @@ def _own_line(*words):
     if os.name == "nt":
         return str(leave.home_steps(store.home(), *words))
     return leave.kept(" ".join((_own_word(),) + words))                  # P254: printed whole
+
+
+def _page_late(width):
+    """P281: the board's lines on a page that could not be written anew; none where it holds what the lanes say. (a)
+    Where something in the page's place is not Pit Board's, they end with the command that says what to do."""
+    from . import leave, page
+    late, theirs = page.not_anew()
+    return (render.wrap(late, width) if late else []) + (
+        ["What to do about it is said by this command:"]
+        + leave.indented(leave.own_step("pitboard page", store.home(), "page"), "  ").split("\n") if theirs else [])
 
 
 def cmd_page(args):

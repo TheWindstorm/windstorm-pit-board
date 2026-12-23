@@ -503,21 +503,23 @@ def age_text(now=None):
 
 
 def not_anew():
-    """P281: for the board, one sentence where the page is behind the lanes and cannot be written anew now; else None.
+    """P281: for the board, one sentence where the page is behind the lanes and cannot be written anew now, else None;
+    and whether that is because what is in the page's place is not Pit Board's: `pitboard page` has a step for it.
     A page that is behind is written anew here first; where no lane has a log, no page is made."""
     now = _lanes_now()
     if (now is not None and not any(name for name, _, _ in now)) or not behind():
-        return None
+        return None, False
     try:
         rebuild()
-        return None
+        return None, False
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
-        why = e.what if isinstance(e, NotOurs) else f"{type(e).__name__}: {getattr(e, 'strerror', None) or e}"
+        theirs = isinstance(e, NotOurs)
+        why = e.what if theirs else f"{type(e).__name__}: {getattr(e, 'strerror', None) or e}"
     old, unseen = age_text(), seen()[1]                    # P23: could not be looked at is not "no page"
     return (f"The page of every lane's open asks could not be written anew ({why}): "
             + (f"the page there is {old} old." if old else
                f"whether a page is there could not be seen ({unseen})." if unseen else
-               "there is no page Pit Board wrote."))
+               "there is no page Pit Board wrote.")), theirs
 
 
 def door(write=True):

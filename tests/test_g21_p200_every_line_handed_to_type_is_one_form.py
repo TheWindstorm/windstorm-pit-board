@@ -269,12 +269,23 @@ def _page_not_written(w, monkeypatch):
     return str(out.message), [own_argv(w.home, "list", "--all-lanes")], "  "
 
 
+def _own_file_in_the_pages_place(w, monkeypatch):
+    def refuse(**_):
+        raise page.NotOurs("views/asks.html in Pit Board's home is a file that is not known as a page Pit Board wrote",
+                           str(w.home / "views" / "asks.html"))
+    monkeypatch.setattr(page, "rebuild", refuse)
+    monkeypatch.setattr(page, "behind", lambda: True)
+    monkeypatch.setattr(page, "_lanes_now", lambda: None)
+    return "\n".join(cli._page_late(100)), [own_argv(w.home, "page")], "  "
+
+
 ROADS = {
     "a status line setting an older setup wrote": _setting_written_by_an_older_setup,
     "claude found nowhere, the line for the day it comes back": _claude_found_nowhere,
     "the page's last line in setup's plan": _passing,
     "the page's line for an ask whose number was given twice": _to_answer,
     "the page could not be written": _page_not_written,
+    "the board, with a file of the person's in the page's place": _own_file_in_the_pages_place,
 }
 
 
