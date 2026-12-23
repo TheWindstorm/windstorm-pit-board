@@ -146,7 +146,7 @@ def _refused(home, version, was_text, rel, e, whole, tell):
             why = "stays" if time.time() - os.stat(os.path.join(home, *NOTES, name + ".first")).st_mtime > LEFTOVER_SECONDS else None
         except OSError:
             pass
-    if why and _once(home, name, b"whole" if whole else b"part"):
+    if why and tell is not None and _once(home, name, b"whole" if whole else b"part"):       # P256: with nobody there
         tell.append(_words(os.path.join(home, rel), version, was_text, why, type(e).__name__, whole))
     return ("no session start tries again until it can be replaced" if whole and held(home, version)
             else "the next session start tries again")
@@ -332,10 +332,10 @@ def _answers(folder, home):
 
 def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=None):
     """Refresh the stable copy if plan 1.16 says so. Returns one log text, or None when nothing was done. P317: `tell`,
-    a list, gets the line for the person, if there is one. P327: a folder of a refresh that could not be removed is in
-    the log text."""
+    a list, gets the line for the person, if there is one; P256: None where no person is there to be told. P327: a
+    folder of a refresh that could not be removed is in the log text."""
     kept = []
-    said = _refresh(home, cfg, root, claude_dir, version, [] if tell is None else tell, kept)
+    said = _refresh(home, cfg, root, claude_dir, version, tell, kept)
     return "; ".join([said or "stable launcher: " + kept.pop(0)] + kept) if said or kept else None
 
 
@@ -381,6 +381,10 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         return None
     if held(home, version):                                  # P317: told; not tried again until it can be replaced
         return None
+    closed = next((_rel(rel) for rel, _ in FILES if _shut(home, rel)), None) if tell is None else None
+    if closed:                                               # P256: not tried at each such start, and still to be told
+        return (f"stable launcher: this hook left the copy as it was (it read {was_text} when it started): {closed} "
+                "cannot be replaced; the next session start with a person in it tells them")
     tmp = _staging_folder(home)
     try:
         for rel, mode in FILES:

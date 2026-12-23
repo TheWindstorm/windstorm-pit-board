@@ -5,7 +5,7 @@ Each handler appends one line to logs/pitboard.log: time, hook name, lane key, w
 did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
 key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
 user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8). In a session with no person in
-it (P201) every handler only logs its line.
+it (P201) every handler only logs its line, and session-start refreshes the home's launcher copy (P256).
 Standard library only.
 """
 import errno
@@ -505,6 +505,16 @@ def _not_known(e):
             "it still waits, and if it does it can be typed again once Pit Board's home can be written.")
 
 
+def _refresh_copy(key, cfg, tell):
+    """G7.1 step 5: the home's launcher copy brought to this version. It never stops the reminder (INV6)."""
+    try:
+        what = stablecopy.refresh(store.home(), cfg, tell=tell)
+    except Exception as e:  # noqa: BLE001
+        what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
+    if what:
+        log("session-start", key, what)
+
+
 def session_start(inp, cfg):
     unsaved = None
     try:
@@ -533,12 +543,7 @@ def session_start(inp, cfg):
         " (row kept, last seen not)" if unsaved.had_row else "")
     log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
     told = []
-    try:                                                     # G7.1 step 5: never stops the reminder (INV6)
-        what = stablecopy.refresh(store.home(), cfg, tell=told)              # P317: told gets the person's line
-    except Exception as e:  # noqa: BLE001
-        what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
-    if what:
-        log("session-start", key, what)
+    _refresh_copy(key, cfg, told)                                            # P317: told gets the person's line
     out = _with_outside("session-start", key, inp.get("session_id"), cfg,
                         [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
                         + told + _alarm_line(key))
@@ -1151,6 +1156,8 @@ def handle(name, raw):
         why = no_person_in_it()
         if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
             log(name, None, f"no person in this session ({why}): nothing said, nothing kept")
+            if name == "session-start":         # P256: but the home's launcher copy is refreshed as at a person's start
+                _refresh_copy(None, store.config(), None)
             return None
         inp = json.loads(raw or "{}")
         if not isinstance(inp, dict):
