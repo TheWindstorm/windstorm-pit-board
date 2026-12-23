@@ -184,9 +184,13 @@ def test_G21_4_P23_version_never_says_create_of_a_launcher_copy_it_could_not_rea
         if "what else that step changes could not be read; its plan form (without --apply) shows it" not in got:
             faults.append(f"{rel} at mode 000: `version` does not say that the step's changes could not be read")
     reopen()
-    os.remove(pb / "statusline.sh")                                     # the control: a file that is not there
+    os.remove(pb / "statusline.sh")                                     # P377: said by a row of its own, once
     got = rows()
-    assert "that step also changes:" in got and "status line wrapper: create" in got, got
+    assert any(r.startswith("status line setting: the statusline.sh it names is not there") for r in got), got
+    assert "status line wrapper: create" not in got, got
+    os.remove(pb / "pitboard" / "copied-from")                          # the control: a file that is not there
+    got = rows()
+    assert "that step also changes:" in got and any(r.endswith(": create") for r in got), got
     assert not faults, "\n".join(faults)
 
 
