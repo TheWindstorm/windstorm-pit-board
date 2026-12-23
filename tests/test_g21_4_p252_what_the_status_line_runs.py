@@ -89,14 +89,15 @@ def test_G21_4_P252_version_never_says_the_status_line_runs_a_version_whose_code
 
 
 def test_G21_4_P252_code_that_raises_at_its_import_is_said_as_the_launcher_meets_it(world):
-    """A version whose code can be read but raises at its import: the launcher raises there and runs nothing (a hook
-    ends 0, the status line and every command end with the error), so the line says it stops at its import."""
+    """A version whose code can be read but raises at its import: the launcher runs nothing (a hook ends 0, the status
+    line and every command end 1 with P253's words), so the line says it stops at its import."""
     home, pb, ver = world
     with open(ver / "pitboard" / "render.py", "a", encoding="utf-8") as f:
         f.write("\nraise ImportError('planted at the import')\n")
     assert last_line() == f"status line runs nothing: the code of {V} stops at its import (ImportError)"
     status = by_copy(home, "status")
-    assert status.returncode != 0 and "ImportError: planted at the import" in status.stderr, status.stderr[-400:]
+    assert (status.returncode, status.stdout) == (1, "") and status.stderr.startswith(
+        f"pitboard: the code of {V} stops at its import (ImportError); nothing run\n"), status.stderr[-400:]
     assert by_copy(home, "hook", "stop").returncode == 0                         # a hook never breaks the session
 
 

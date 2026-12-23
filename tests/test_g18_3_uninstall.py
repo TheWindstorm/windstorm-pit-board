@@ -1475,6 +1475,8 @@ AGAIN = {
     ("setup.py", "Run again with --apply"): "other command",
     ("render.py", "Do not ask again in chat"): "no stop",
     ("leave.py", "then run the same command again."): "change first",
+    ("leave.py", "to put it right, update Pit Board or install it again"): "change first",   # P253: another copy of the code first
+    ("leave.py", "put that right, then run the command again"): "change first",   # P253: the file the system refused first
     ("leave.py", "then run uninstall again"): "change first",
     ("leave.py", "uninstall can run again"): "no stop",
     ("leave.py", "run uninstall again in a moment"): "wait",

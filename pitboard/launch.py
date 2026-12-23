@@ -684,10 +684,10 @@ def main(argv=None):
     if root is not None:                               # its code imported before anything is said of it
         try:
             cli = load(root)                           # P252: version's last line asks this same function
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             if is_hook:
                 return 0
-            raise                                      # P234: its code could not be read at its import: P19's words
+            return _nowhere(argv, (root, e), False)     # P253: said in words, never a traceback
         root = root if cli else None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:                                   # P232: its words load only now, from nowhere.py

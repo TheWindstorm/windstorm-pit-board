@@ -4464,6 +4464,23 @@ def held_said(why, v, path, where):
             "taken off {1}, {0} runs again\n".format(v, path))
 
 
+def raised_said(L, root, e):
+    """P253: the code in `root` can be read and raised `e` at its import. Taking the folder away (P232's step) is said
+    only of the one Claude Code's plugin list names (any other may be a person's own checkout), and never where the
+    system refused a file outside it: a new folder would meet the same refusal."""
+    root = os.path.normpath(root)
+    rows = [r for r in L._registry(L._claude_dir(), True) or [] if os.path.normpath(r[0]) == root]
+    said = "pitboard: the code {} stops at its import ({}); nothing run\n".format(
+        "of " + rows[0][1] if rows else "in " + root, type(e).__name__)
+    if isinstance(e, OSError) and e.filename:
+        return said + f"  the system refused {e.filename}; put that right, then run the command again\n"
+    if not rows:
+        return said + "  to put it right, update Pit Board or install it again\n"
+    where = " in " + rows[0][3] if rows[0][2] in ("local", "project") and isinstance(rows[0][3], str) else ""
+    return said + (f"  to put it back, take away the folder {root} (that folder only), then run{where}:\n"
+                   f"    claude plugin list\n  {SEEN}\n")
+
+
 def unread_home_step(home, e):
     """P325: Pit Board's home could not be read: nothing was removed, why, and the one next step, whole."""
     look = (f'open that folder in File Explorer, or run dir "{home}"' if os.name == "nt"
@@ -4474,6 +4491,9 @@ def unread_home_step(home, e):
 
 def nowhere(L, argv, unread, is_hook):
     """The launcher's answer when no folder runs: the exit code, its words written here."""
+    if isinstance(unread, tuple):                  # P253: a folder was picked, and its code raised at its import
+        sys.stderr.write(raised_said(L, *unread))
+        return 1                                   # `status` too, with nothing on stdout: P231's mark
     if unread:                                     # P19: nothing run, and say which read failed
         if is_hook:
             _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "launcher could not read " + unread + "; nothing run")
