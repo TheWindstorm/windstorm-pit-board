@@ -183,6 +183,9 @@ def test_G18_1_P393_a_setup_that_fails_later_takes_back_only_the_config_it_made(
     monkeypatch.setattr(setup, "note", note)
     code, out, err = run("setup", "--folder", str(w.lane), "--apply")
     assert code == 6 and "; undone" in err and not (w.lane / ".claude" / "pitboard-folder.json").exists(), (code, err)
+    if theirs == DEFAULTS_AS_WRITTEN:                                # and the step, as setup for the account says it
+        said = " ".join(err.split())
+        assert f"undone: {leave._short(str(config))} changed since its plan was read. {setup.PLAN_ANEW}" in said, err
     if theirs is None:
         assert not w.pb.exists(), list(w.pb.iterdir())
         return

@@ -188,7 +188,8 @@ def test_G21_4_P56_setup_for_a_folder_whose_install_is_not_read_back_says_it_and
     assert not (lane / ".claude" / "settings.local.json").exists() and not (lane / ".claude" / F.RECORD).exists()
     if lists == "unreadable":
         assert "Setup cannot tell whether the plugin is installed for this folder." in text
-        assert "tell the person" not in text, text                      # P106's stop names no step
+        assert "could not be read after it. Put right what stops that, then run setup for that folder once more." in (
+            " ".join(text.split())), text                               # P391: its step
     else:
         assert text.rstrip().splitlines()[-1] == "    claude plugin list", text
         block = text[text.index("tell the person 1 of 1"):]

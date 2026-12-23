@@ -208,14 +208,16 @@ def test_G18_1_P394_a_setup_that_stops_later_puts_the_older_wrapper_back(old, tm
 @NOT_THERE
 @pytest.mark.parametrize("which", ["another folder", "the same folder"])
 @pytest.mark.parametrize("since", ["changed by hand", "another program's file"])
-def test_G18_1_P394_a_wrapper_changed_after_the_plan_was_read_is_not_written_over(old, tmp_path, monkeypatch, which, since):
-    """The change comes while Claude Code's own install runs, or, for a folder that is set up, while setup waits for the
-    person's Enter. Setup stops, puts the folder back and says to run it once more; that run leaves the file and says so."""
+def test_G18_1_P394_a_wrapper_changed_after_the_plan_was_read_is_not_written_over(old, tmp_path, monkeypatch, which,
+                                                                                  since):
+    """The change comes while Claude Code's own install runs, or, for a folder that is set up, just before the write.
+    Setup stops, puts the folder back and says to run it once more; that run leaves the file and says so."""
     home, pb, lane, wrapper = old
     work = lane if which == "the same folder" else tmp_path / "work" / "second"
     work.mkdir(exist_ok=True)
     mine = wrapper.read_text() + "# mine\n" if since == "changed by hand" else "#!/bin/sh\necho hello\n"
-    local, at = ls_of(work).read_bytes() if ls_of(work).exists() else None, (F, "_claude") if work != lane else (S, "note")
+    local = ls_of(work).read_bytes() if ls_of(work).exists() else None
+    at = (F, "_claude") if work != lane else (S, "note")
     real = getattr(*at)
     with monkeypatch.context() as m:
         m.setattr(*at, lambda *a, **k: (wrapper.write_text(mine), real(*a, **k))[1])

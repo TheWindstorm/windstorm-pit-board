@@ -18,6 +18,7 @@ from conftest import make_link, stand_in_claude
 from pitboard import cli, folder, leave
 from pitboard import setup as S
 from test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step import done, flat, run, w  # noqa: F401
+from told import told
 
 CLAUDES = ("claude.log", "installed_plugins.json")            # what Claude Code's own stand-in writes: its own
 NOTHING = "Nothing changed."
@@ -253,6 +254,43 @@ def test_G18_1_P391_a_later_stop_takes_back_what_this_run_made_and_nothing_else(
     assert "[Errno" not in said and "Traceback" not in said, said
     if "broke" in case:
         assert NOTHING in flat(said) and not w.log.exists(), said
+        return
+    words, _ = told(said) or ([""], None)                     # the last thing printed: what stopped it, and one step
+    assert len(words) == 1 and words[0].startswith("Pit Board's setup for ") and " was undone: " in words[0], said
+    assert words[0].endswith("setup for that folder once more."), said
+    assert (leave._short(str(w.lane / ".claude" / "settings.local.json")) if "of its own" in case else
+            "Put right what stopped it" if "install fails" in case else "Put that right") in words[0], said
+    assert ".tmp" not in said, said
+
+
+@pytest.mark.parametrize("newer, why", [("", "is empty now"), (None, "is not there any more")])
+def test_G18_1_P391_a_settings_file_lost_while_setup_ran_is_a_stop_with_a_step_that_works(
+        w, monkeypatch, newer, why):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    local = w.lane / ".claude" / "settings.local.json"
+    local.write_text('{"env": {"X": "1"}}')
+    does = f"open({str(local)!r}, 'w').close()" if newer == "" else f"os.unlink({str(local)!r})"
+    answers(w, does)
+    code, said = run("setup", "--folder", w.lane, "--apply")
+    words, _ = told(said) or ([""], None)
+    assert code == 6 and why in said and words[0].endswith(S.PLAN_ANEW), (code, said)
+    answers(w, "pass")
+    code, said = run("setup", "--folder", w.lane, "--apply")
+    assert code == 0 and "statusLine" in json.loads(local.read_text()), (code, said)
+
+
+def test_G18_1_P391_the_systems_refusal_names_the_file_and_not_the_name_it_is_first_written_under(
+        w, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    real = leave.write_atomic
+
+    def write(path, *a, **k):
+        if str(path).endswith("setup-record.json"):
+            refused(f"{path}.4711.tmp")
+        return real(path, *a, **k)
+    monkeypatch.setattr(leave, "write_atomic", write)
+    code, said = run("setup", "--folder", w.lane, "--apply")
+    assert code == 6 and f"Permission denied: {leave._short(str(w.pb / leave.SETUP_RECORD))}; undone" in said, said
 
 
 def test_G18_1_P391_what_another_program_put_in_the_home_meanwhile_stays_and_is_named(w, monkeypatch):  # noqa: F811

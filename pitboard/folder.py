@@ -6,6 +6,7 @@ the settings file exactly as it was, so the undo can put it back byte for byte. 
 """
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -129,13 +130,13 @@ def again(folder, home=None, plugin=PLUGIN):
 
 
 def _write(items, home):
-    """P394: the home's steps, written; but where the wrapper there is no older setup's any more, somebody changed it since
-    the plan was read: nothing is written, and the stop says to run setup once more."""
+    """P394: the home's steps, written; but where the wrapper there is no older setup's any more, somebody changed it
+    since the plan was read: nothing is written, and the stop says to run setup once more."""
     it = next((it for it in items if it.name == WRAPPER and not it.action.startswith("keep")), None)
     if it is not None and os.path.lexists(it.path) and not older(home):
         stop = setup_mod.Stopped(items, it, [], setup_mod.Moved("it is not the file that the plan read"))
-        stop.tell = [f"Pit Board's setup for one folder stopped, and its steps were taken back: {leave.path_in(it.path)} "
-                     f"changed since its plan was read. {setup_mod.PLAN_ANEW}"]
+        stop.tell = [f"Pit Board's setup for one folder stopped, and its steps were taken back: "
+                     f"{leave.path_in(it.path)} changed since its plan was read. {setup_mod.PLAN_ANEW}"]
         raise stop
     setup_mod.apply(items, home=home)
 
@@ -505,8 +506,29 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
 
 def _said(e):
     """P391: an error in words: never a bare system error with its number."""
-    return (f"{setup_mod.why(e)}: {leave._short(e.filename)}" if isinstance(e, OSError)
+    return (f"{setup_mod.why(e)}: {leave._short(_TMP.sub('', e.filename))}" if isinstance(e, OSError)
             and isinstance(e.filename, str) else str(e))
+
+
+_TMP = re.compile(r"\.\d+\.tmp$")                            # leave.write_atomic's name for a file not whole yet
+ONCE_MORE = "then run setup for that folder once more."
+
+
+def _late(e, folder, first, rest):
+    """P391, P393: the one step of a setup that stopped after a write and was undone, where the stop names none."""
+    if leave.NOT_SET_UP in " ".join(rest.split()):        # its own lines hold the step already
+        return None
+    if isinstance(getattr(e, "error", None), setup_mod.Moved):
+        first, step = f"{leave.path_in(e.at.path)} changed since its plan was read", setup_mod.PLAN_ANEW
+    else:
+        step = getattr(e, "step", None) or "Put that right, " + ONCE_MORE
+    return [f"Pit Board's setup for {leave.path_in(folder)} was undone: {first.partition(';')[0]}. {step}"]
+
+
+def _stop(text, step):
+    e = RuntimeError(text)
+    e.step = step
+    return e
 
 
 def _home_items(home, root=None):
@@ -666,13 +688,16 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
             if not ok:                                       # P290: a program never started is not "failed"
-                raise RuntimeError(f"claude plugin install {tail}" if tail.startswith(leave.CMD_NOT_RUN)
-                                   else f"claude plugin install failed\n{tail}")
+                never = tail.startswith(leave.CMD_NOT_RUN)
+                raise _stop("claude plugin install " + (tail if never else f"failed\n{tail}"),
+                            "Put right what stopped it, as named above, " + ONCE_MORE)
             try:                                             # P56: read what it did (C13); go on only on "as set"
                 listed = installed_here(folder, plugin)
             except leave.Unread as e:                        # P106's own stop for that list, and undone
-                raise RuntimeError(f"claude plugin install ended without an error\n{e}\n"
-                                   "Setup cannot tell whether the plugin is installed for this folder.")
+                raise _stop(f"claude plugin install ended without an error\n{e}\n"
+                            "Setup cannot tell whether the plugin is installed for this folder.",
+                            f"Claude Code's plugin list, {leave.path_in(_registry_path())}, could not be read after it. "
+                            "Put right what stops that, " + ONCE_MORE)
             if not listed:                                   # the person's own read is the one step
                 e = RuntimeError("claude plugin install ended without an error\n"
                                  "  Claude Code's plugin list, read after, does not name it for this folder\n"
@@ -699,9 +724,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         lost = ("is not there any more" if then is None and text is not None else        # P381: another program's
                 "is empty now" if then is not None and not then.strip() and (text is None or text.strip()) else None)
         if lost:                                             # write that is not at its end is never written over
-            raise RuntimeError(f"this folder's settings file {lost}; setup wrote nothing over it")
+            raise _stop(f"this folder's settings file {lost}; setup wrote nothing over it", setup_mod.PLAN_ANEW)
         if "statusLine" in now:                              # P381: none was there when this setup began
-            raise RuntimeError("this folder got a statusLine of its own while setup ran; setup wrote nothing over it")
+            raise _stop("this folder got a statusLine of its own while setup ran; setup wrote nothing over it",
+                        f"If you want Pit Board's there, take that one out of {leave.path_in(ls)}, " + ONCE_MORE)
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
@@ -746,7 +772,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         if gi_before is False and os.path.lexists(gi):
             more.append(f"Claude Code's own install made {leave._short(gi)}; it is Claude Code's, and it stays.")
         undone = RuntimeError("\n".join([f"{first}; undone"] + ([rest] if rest else []) + more))
-        undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
+        undone.tell = getattr(e, "tell", None) or _late(e, folder, first, rest)    # P56: cli prints the step last
         raise undone
     try:                                                     # P400: "only" where Claude Code's list holds no other
         alone = all(scope == "local" and os.path.realpath(at) == folder
