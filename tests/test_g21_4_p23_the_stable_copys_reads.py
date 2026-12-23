@@ -87,6 +87,12 @@ class World:
         return self.pb
 
     def close(self, path, mode=0):
+        """`mode` as it closes `path` on Linux and macOS; a file that may still be read (S_IREAD) gets Windows' own
+        read-only mark there: it can be read and not replaced, where an access list would close its reading."""
+        if os.name == "nt" and mode & stat.S_IREAD and os.path.isfile(path):
+            os.chmod(path, stat.S_IREAD)
+            self.shut.append(lambda: os.chmod(path, stat.S_IREAD | stat.S_IWRITE))
+            return
         self.shut.append(shut(path, mode))                       # what opens it again
 
     def reopen(self):
