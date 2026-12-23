@@ -4324,11 +4324,11 @@ def copy_line(home, *words):
     return kept(own + " ".join([str(_running_copy()), *words]))
 
 
-def keeps_step(folder=None):
-    """P171: the line that takes Pit Board off (P388: out of `folder` alone) and keeps the asks, for the home this call
-    acts for: off Windows copy_line's; there each shell's own form, the home named where it is not the default one
-    (P270)."""
-    home = os.environ.get("PITBOARD_HOME") or default_home()
+def keeps_step(folder=None, home=None):
+    """P171: the line that takes Pit Board off (P388: out of `folder` alone) and keeps the asks, for `home`, else the
+    one this call acts for: off Windows copy_line's; there each shell's own form, the home named where it is not the
+    default one (P270)."""
+    home = home or os.environ.get("PITBOARD_HOME") or default_home()
     folder = os.path.abspath(folder) if folder else None
     if os.name != "nt":
         return copy_line(home, "uninstall", *(["--folder", _shell(folder)] if folder else []), "--apply")

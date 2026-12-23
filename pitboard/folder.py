@@ -496,9 +496,11 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     if not _home_made(home):
         lines.append(f"Pit Board's own files go in {leave.path_in(home)}; your account's own status line setting "
                      "is not touched.")
-    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
+    words = ["uninstall", "--folder", folder, "--apply"]     # P20: on Windows in each shell's own form (P216)
+    back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} {shlex.join(words)}",
+                             [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + words])
     return lines + ["The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
-                    f"{copy} uninstall --folder {shlex.quote(folder)} --apply"]
+                    + back]
 
 
 def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, make=None):
@@ -594,15 +596,13 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         if left and failed is not None:            # P379: both are said, and what is left
             raise _both(first, rest, failed, folder, ls, rec, text, home) from None
         if left:                                   # P23: "undone" is said only when the folder was put back
-            copy = os.path.join(home, "bin", "pitboard")
             raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
                 "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
                 f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
                 f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo could not put "
                 f"that folder's settings back. Put right what stops {leave.path_in(ls)} or its record, "
                 f"{leave.path_in(rec)}, being read, then run:\n"
-                f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
-                f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
+                f"{leave.keeps_step(folder, home)}"])     # P20: the person's step, the block printed last
         if not had and os.path.isdir(cd) and not os.listdir(cd):        # P391: no record in it yet
             os.rmdir(cd)
         more = [f"Pit Board's home stays, with what this run made in it: another program uses it by now, or it could\n"
@@ -627,15 +627,13 @@ def _both(first, rest, failed, folder, ls, rec, before, home):
         state = "as they were before" if now == (None if before is None else before.encode("utf-8")) else "not put back"
     except leave.Unread:
         state = "could not be read"
-    copy = os.path.join(home, "bin", "pitboard")
     return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
         "The undo stopped too. This folder's record stays for the next run."] + (
         [f"  where: {leave._short(at)}"] if at else []) + [
         f"  why: {why}", f"  the settings, {state}: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
         f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo stopped too ({why}"
         + (f", at {leave.path_in(at)}" if at else "") + "). Put that right, then run:\n"
-        + f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
-        + f"{leave._shell(folder)} --apply"])
+        + leave.keeps_step(folder, home)])
 
 
 def undo(folder, run=None, envhome=None, by_setup=False):

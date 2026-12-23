@@ -15,6 +15,7 @@ from conftest import IS_ROOT, NO_CLAUDE_PATH, given_back, stand_in_claude
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = '{\n  "mine": "kept for years"\n}\n'
 # The install fails and shuts .claude on its way: "early" before it wrote anything, "late" after its own key went in.
 STAND_IN = r'''#!/usr/bin/env python3
@@ -64,7 +65,8 @@ def test_G18_1_P379_a_failed_folder_setup_whose_undo_fails_too_says_both_and_wha
     assert f"  the settings, {state}: ~/work/a/.claude/settings.local.json" in lines, text
     assert "  the record: ~/work/a/.claude/pitboard-folder.json" in lines and rec.exists(), text
     assert (json.loads(ls.read_text()) == json.loads(MINE)) is (when == "early")
-    assert step_line(text) == "pitboard uninstall --folder ~/work/a --apply", text
+    own = os.path.join(ROOT, "bin", "pitboard")         # P162: no copy in the home yet: the running one, no bare word
+    assert step_line(text) == f"{own} uninstall --folder ~/work/a --apply", text
     assert max(map(len, lines)) <= 100, text
     opened()                                                                    # the person puts it right, and runs it
     code, text = run("uninstall", "--folder", str(a), "--apply")

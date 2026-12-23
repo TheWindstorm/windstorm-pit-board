@@ -256,9 +256,10 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         faults.append(f"the record that stays is not named in a line of its own: {text!r}")
     if ends == 0 and lines[1:3] != [native("  where: ~/work/a/.claude/settings.local.json"), "  why: Permission denied"]:
         faults.append(f"what stopped it is not followed by its file and its reason, each on a line: {text!r}")
-    want = ("  ~/.pitboard/bin/pitboard" if ends == 0 else "  pitboard") + " uninstall --folder ~/work/a --apply"
+    own = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "pitboard")   # P162: it runs
+    want = ("~/.pitboard/bin/pitboard" if ends == 0 else own) + " uninstall --folder ~/work/a --apply"
     step = step_line(text) or ""
-    if step != want.strip() and not (                       # On Windows setup --folder is refused by design before it
+    if step != want and not (                       # On Windows setup --folder is refused by design before it
             #                                                 gets here (its sessions cannot be counted; this world
             #                                                 hands it none), so only what the step does is held there
             os.name == "nt" and " uninstall --folder " in step and str(a) in step and step.endswith(" --apply")):
