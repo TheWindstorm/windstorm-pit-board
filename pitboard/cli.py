@@ -1519,8 +1519,15 @@ def _write_kept(path, lines, t0_ns):
     except FileNotFoundError:
         pass
     leave.write_new(tmp, b"\n".join(lines) + b"\n", 0o600)
-    os.utime(tmp, ns=(t0_ns, t0_ns))                  # set before the rename: never seen newer than the read
-    os.replace(tmp, path)
+    try:
+        os.utime(tmp, ns=(t0_ns, t0_ns))              # set before the rename: never seen newer than the read
+        leave._move(tmp, path)                        # P288
+    except OSError:
+        try:
+            os.unlink(tmp)                            # nothing of ours is left beside it
+        except OSError:
+            pass
+        raise
     return True
 
 
@@ -2135,7 +2142,7 @@ def cmd_page(args):
     p, address, width = page.path(), page.url(), render.width_of()
     data, seen = {"page": p, "link": address}, {}
     try:
-        done = page.rebuild(wait=store.LOCK_WAIT_COMMAND, seen=seen)
+        done = page.rebuild(wait=store.LOCK_WAIT_COMMAND, seen=seen, left=[leave.MOVE_TYPED])      # P288
     except page.NotOurs as e:                              # nothing is written over what is not shown to be ours
         out = Out(contract.shown("\n".join(render.wrap(f"pitboard: the page of every lane's open asks was not written: "
                                                         f"{e.what}:", width)
@@ -2149,7 +2156,7 @@ def cmd_page(args):
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()
         lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
-                            f"({type(e).__name__}: {e}).", width)
+                            f"({type(e).__name__}{'' if leave.move_refused(e) else f': {e}'}).", width)      # P288
         why = None if old else page.seen()[1]              # P23: could not be looked at is not "no page"
         lines += ([f"The page there is {old} old:", "  " + p] if old else
                   [f"Whether a page is there could not be seen ({why}):", "  " + p] if why else ["There is no page."])

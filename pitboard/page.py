@@ -142,10 +142,11 @@ def _nameless(folder, raw, name):
     return True
 
 
-def _write(p, text_):
+def _write(p, text_, left=None):
     """The page at `p`: whole or not at all, mode 600. Each write has a name of its own beside the page (this
     process's id and the clock's nanoseconds), never a fixed one; a name that is taken is left as it is and another
-    is tried. The page is renamed into place from it. Only the name this write made is ever removed here."""
+    is tried. The page is renamed into place from it. Only the name this write made is ever removed here.
+    P288: `left`, as leave._move takes it."""
     raw = text_.encode("utf-8")
     for _ in range(NAMES):
         tmp = f"{p}.{os.getpid()}.{time.time_ns()}.tmp"
@@ -158,7 +159,7 @@ def _write(p, text_):
     else:
         raise FileExistsError(f"{NAMES} names for a write of the page were all taken")
     try:
-        os.replace(tmp, p)
+        leave._move(tmp, p, left)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -420,13 +421,13 @@ def _lanes_now():
     return seen
 
 
-def rebuild(wait=LOCK_WAIT, seen=None):
+def rebuild(wait=LOCK_WAIT, seen=None, left=None):
     """Write the page anew: whole or not at all, mode 600, one writer at a time. The lanes are read once more after
     the page is written, and it is written once more when a lane changed meanwhile: so a writer that finds another
     one at it leaves the page to that one (None is returned), and its own change is still on the page. Returns the
     page's path. Whatever stops the write is raised: the caller decides who hears of it. Nothing is written through
     a link named views, nor over a file there that is not a page Pit Board wrote (NotOurs). `seen`: as build's, from
-    the read of the page that was written last."""
+    the read of the page that was written last. `left`: as _write's."""
     p = path()
     folder = os.path.dirname(p)
     if os.path.lexists(folder) and (leave._linked(folder) or not os.path.isdir(folder)):     # P326
@@ -446,7 +447,7 @@ def rebuild(wait=LOCK_WAIT, seen=None):
             _clear_cut_writes(folder)
             for _ in range(ROUNDS):
                 before = _lanes_now()
-                _write(p, build(seen=seen))
+                _write(p, build(seen=seen), left)
                 if _lanes_now() == before:
                     break
     except store.LaneBusy:

@@ -403,19 +403,27 @@ LEFT_TMP = []
 
 _MOVE_LEFT = [0.45]        # P373: the seconds this process may wait for refused moves, all together: a hook waits 1 s for
                            # a lane's lock, and one hold of it can make more than one move
+MOVE_TYPED = 3.5           # P288: and in a command a person typed, for a move under no lock: with Windows' clock, whose
+                           # sleeps run up to a quarter longer, it ends within 5 seconds
 
 
-def _move(tmp, path):
+def move_refused(e):
+    """P288: Windows' refusal of a move because a file is held, or may not be written: it does not tell which."""
+    return isinstance(e, PermissionError) and getattr(e, "winerror", 0) in (5, 32)
+
+
+def _move(tmp, path, left=None, how=None):
     """P373: a move into place. Windows refuses it (error 5 or 32) while another program holds that file open, if only
-    to read it: such a refusal alone is tried again, and the last one is raised as it came."""
+    to read it: such a refusal alone is tried again, and the last one is raised as it came. P288: `left`, a list of
+    the seconds it may wait (else the process's own, _MOVE_LEFT); `how`, os.rename where nothing may be moved over."""
+    left = _MOVE_LEFT if left is None else left
     while True:
         try:
-            return os.replace(tmp, path)
+            return (how or os.replace)(tmp, path)
         except PermissionError as e:
-            if (sys.platform != "win32" or getattr(e, "winerror", 0) not in (5, 32) or read_only_mark(path)
-                    or _MOVE_LEFT[0] < 0.05):
+            if sys.platform != "win32" or not move_refused(e) or read_only_mark(path) or left[0] < 0.05:
                 raise
-        _MOVE_LEFT[0] -= 0.05
+        left[0] -= 0.05
         time.sleep(0.05)
 
 

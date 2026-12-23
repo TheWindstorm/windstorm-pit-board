@@ -73,12 +73,13 @@ def _rel(rel):
 
 def _write_whole(path, data, mode):
     """Write under a temporary name beside the file, then rename (never a half-written file)."""
+    from . import leave
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        leave._move(tmp, path)                               # P288
     except BaseException:
         try:
             os.unlink(tmp)
@@ -183,6 +184,7 @@ def _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell):
     """P314: a refresh refused one file of the copy. The files it already replaced get their old forms back (a file
     that was not there before goes again), last first; the line says what is really left, and nothing is raised.
     P280: a file that could not be put back keeps its old form beside it (.prev), and the line names both kinds."""
+    from . import leave
     cut = f"{_rel(rel)} could not be replaced ({type(e).__name__})"
     left, kept, lost = [], [], []
     for r in reversed(done):
@@ -191,7 +193,7 @@ def _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell):
             if olds[r] is None:
                 os.unlink(dst)
             else:
-                os.replace(os.path.join(tmp, r + ".old"), dst)
+                leave._move(os.path.join(tmp, r + ".old"), dst)               # P288
         except OSError as e2:
             if olds[r] == new[r]:                            # replaced by the same bytes: as before all the same
                 continue
@@ -338,6 +340,7 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
 
 
 def _refresh(home, cfg, root, claude_dir, version, tell, kept):
+    from . import leave
     claude_dir = claude_dir or launch._claude_dir()
     if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
         return None
@@ -400,7 +403,7 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         done = []
         for rel, _ in FILES:
             try:
-                os.replace(os.path.join(tmp, rel), os.path.join(home, rel))
+                leave._move(os.path.join(tmp, rel), os.path.join(home, rel))                             # P288
             except OSError as e:                             # P314: refused (on Windows a read-only file): the copy is
                 return _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell)   # never left half
             done.append(rel)

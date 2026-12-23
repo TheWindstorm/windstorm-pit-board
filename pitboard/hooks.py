@@ -124,7 +124,9 @@ def _shift(path):
     another), and the shift fills the lowest free number first: only with .1 to .LOG_KEPT all there does the oldest
     go (with any past it). So a rotation that a failed move ended partway (on Windows a reader that does not share
     delete refuses the move; the OSError ends the rotation) leaves a gap the next one fills, never deleting a kept
-    file early."""
+    file early. P288: a move Windows refuses is tried again for less than half a second in all; the next writer waits
+    as long for the lock, then leaves the turn to a later one."""
+    from . import leave
     try:
         if os.stat(path).st_size < LOG_MAX:
             return
@@ -138,8 +140,8 @@ def _shift(path):
             os.remove(f"{path}.{n}")
         free = LOG_KEPT
     for n in range(free - 1, 0, -1):
-        os.rename(f"{path}.{n}", f"{path}.{n + 1}")
-    os.rename(path, f"{path}.1")
+        leave._move(f"{path}.{n}", f"{path}.{n + 1}", how=os.rename)
+    leave._move(path, f"{path}.1", how=os.rename)
 
 
 def _kernel32():

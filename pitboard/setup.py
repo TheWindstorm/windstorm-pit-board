@@ -127,7 +127,10 @@ class Stopped(RuntimeError):
 
 
 def why(e):
-    """The system's own words for an error, without its number and without a path (the line above names it)."""
+    """The system's own words for an error, without its number and without a path (the line above names it). P288: not
+    those of Windows' error 32, which say that another program holds the file: a move refused is said by its name."""
+    if getattr(e, "winerror", 0) == 32:
+        return type(e).__name__
     return getattr(e, "strerror", None) or type(e).__name__
 
 
