@@ -1327,6 +1327,10 @@ def cmd_board(args):
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
+    from . import page
+    late = page.not_anew()                # P281: with asks open or none
+    if late:
+        text += "\n" + contract.shown("\n".join(render.wrap(late, width)))
     if not args.all and _no_alarm(asks):  # P340 (b)
         text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
