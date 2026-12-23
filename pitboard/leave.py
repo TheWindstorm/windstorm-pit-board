@@ -1367,16 +1367,16 @@ def _steps_of(census, name, scope, project):
             + [cmd for _, cmd in census.steps if scope == "user" and f" {shlex.quote(name)} --scope user" in str(cmd)])
 
 
-def _install_off_step(name, scope, project):
-    """P236: Claude Code's own line that takes one install off, as P216 builds a person's line; it stands on a line of
-    its own below its row, on every system, so it is run as printed."""
+def _install_off_step(name, scope, project, verb="uninstall"):
+    """P236: Claude Code's own line that takes one install off (P413: or, with the verb "install", puts it on), as P216
+    builds a person's line; it stands on a line of its own below its row, on every system, so it is run as printed."""
     place = None if _NAMED or claude_path() else claude_place()[0]     # P235, P384: never a bare claude off the PATH
     if os.name == "nt" and place and os.path.splitext(place)[1].lower() not in STARTED:
         place = None
     prog = _NAMED[0] if _NAMED else place or "claude"         # P247: the claude this run was named with, by its path
-    cmd = (f"{prog if prog == 'claude' else _shell(prog)} plugin uninstall {shlex.quote(name)} "
+    cmd = (f"{prog if prog == 'claude' else _shell(prog)} plugin {verb} {shlex.quote(name)} "
            f"--scope {shlex.quote(scope)}")
-    argv = [prog, "plugin", "uninstall", name, "--scope", scope]
+    argv = [prog, "plugin", verb, name, "--scope", scope]
     clear = "CLAUDE_CONFIG_DIR" if other_config() else None   # P169: the line works in the shell that set it
     cmd = unconfigured(cmd) if clear else cmd
     if scope in ("local", "project") and project:

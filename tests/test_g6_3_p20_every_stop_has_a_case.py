@@ -153,7 +153,8 @@ CASES = {
     "folder.py check raise Refused 6": READ,
     "folder.py check raise Refused 7": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
     "folder.py check raise Refused 8": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
-    "folder.py check raise Refused 9": "agent: undo it first, the agent's own command",
+    "folder.py check raise Refused 9": "agent: undo it first, the agent's own command; where the folder was "
+                                           "moved, the person's one line (P413's test runs it)",
     "folder.py check raise Refused 10": READ,
     "folder.py check raise Refused 11": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
     "folder.py check raise Refused 12": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",

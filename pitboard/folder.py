@@ -189,7 +189,7 @@ def _anew(folder, home, root, make=None):
         return [f"made the Pit Board home {home}; the user's own status line setting is not touched"] + [
             ln for it in _speaks(items) if it.name_only for ln in _step(it)] + [
             f"{folder} was set up already; nothing in that folder changed."]
-    return _written(items) + [f"Pit Board was on in {folder} already; nothing else changed."]
+    return _written(items) + [f"{folder} was set up already; nothing else changed."]
 
 
 def _written(items):
@@ -460,6 +460,25 @@ def _kept(folder, plugin):
         return False
 
 
+def unloaded(folder):
+    """P413: for a folder that setup set up: (what a person must hear where Claude Code loads nothing of Pit Board's
+    there, or None; why that is not known, or None). It loads there by an entry of its list for the account, or for this
+    folder as it is now; after a move the entry has the old path."""
+    folder = os.path.realpath(folder)
+    try:
+        rec = leave.read_object(_paths(folder)[2])
+        if not rec or any(scope == "user" or os.path.realpath(at) == folder and not leave.linked_since(
+                [(name, "local", at)]) for name, scope, at in leave.registry(leave.claude_dir())):
+            return None, None
+    except leave.Unread as e:
+        return None, f"Whether Pit Board's reminders run in this folder is not known: {e}"
+    plugin = rec.get("plugin")
+    plugin = plugin if isinstance(plugin, str) and not leave.unusual(plugin) else PLUGIN
+    return (f"In {leave.path_in(folder)} Pit Board's reminders do not run: Claude Code's plugin list does not name "
+            "that folder. That happens when a folder is moved after setup. To put it right, run this, then start a new "
+            f"session there:{leave._install_off_step(plugin, 'local', folder, 'install')}"), None
+
+
 def check(folder, home=None, plugin=PLUGIN, sessions=None):
     """The refusals of the folder mode, step 1. Returns (folder, settings text or None, settings dict)."""
     if leave.unusual(plugin):                             # P96: never into the record, a command or a printed line
@@ -506,7 +525,9 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
             line = str(leave.keeps_step(folder, home)).replace("\n", "\n  ")               # P408
-            raise Refused(f"already set up here: {rec}\nUndo it first (the asks stay):\n  {line}")
+            told, why = unloaded(folder)                  # P413
+            raise Refused(f"already set up here: {rec}" + (f"\n{why}" if why else "") + (
+                "" if told else f"\nUndo it first (the asks stay):\n  {line}"), tell=[told] if told else ())
         try:
             to = leave.through_link(ls)                   # P144: a link's file, before the first write anywhere
         except leave.LinkStop as e:
@@ -694,7 +715,8 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     files = [] if _home_made(home) else [f"Pit Board's own files go in {leave.path_in(home)}; your account's own "
                                          "status line setting is not touched."]
     if again(folder, home, plugin):
-        return files + anew + [_way_back(folder, home)]
+        told = unloaded(folder)[0]                           # P413
+        return files + anew + ([told] if told else []) + [_way_back(folder, home)]
     here = _kept(folder, plugin)
     lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
              + ("the plugin is already installed for that folder, and" if here else

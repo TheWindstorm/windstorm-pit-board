@@ -2418,6 +2418,12 @@ def cmd_version(args):
                               *leave.ways([store.home()])) or leave.away(
         store.home(), "Pit Board's home is away", leave.OR_WITHOUT + " run the same command once more.")      # P411
     said = (leave.tell_lines(told, WIDTH) if told else []) + said
+    try:                                                     # P413: the folder it runs in; it never fails `version`
+        from . import folder
+        told, why = folder.unloaded(os.getcwd())
+        said += leave.tell_lines(told, WIDTH) if told else [why] if why else []
+    except Exception:  # noqa: BLE001
+        pass
     said = (said + more + _self_update_lines() + _config_lines(store.home())
             + _unread_lines(store.home()) + _open_lines(store.home()) + setting
             + oldwrapper.version_lines(store.home()))                                    # P362

@@ -5452,6 +5452,22 @@
    "promise": "Setup for one folder keeps an install only where Claude Code loads it there already: its list names that folder by a path that leads through no link now, and a settings file of the account or of the folder switches the plugin on. Anywhere else it runs Claude Code's own install in that folder, and says so in the plan, in what a person must hear and at the end. Another spelling of the path with no link on the way counts as the folder's, and the install still runs unless a settings file switches the plugin on; how Claude Code compares such a path on macOS was not seen. Where setup stops and is undone, and where that folder is uninstalled later, an entry for the folder's old path stays; an entry of the folder's own that was there before setup stays when setup is undone. Tests: a folder moved, and one above it moved, each named by the link and by its new path, up to the uninstall; an entry that nothing switches on; a stop in both; an entry that the account's or the folder's shared settings switch on, as a control. Seen red first.",
    "test": "test_G18_1_P412_a_folder_that_was_moved_gets_claude_codes_install_where_it_is_now",
    "proven": ""
+  },
+  {
+   "id": "P413",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with the real Claude Code 2.1.356 in made homes, with the code of 0.1.7 (b3cbeb5) and of 0.1.8 (25fb581). A folder was set up with `setup --folder` and then moved, with a link left in its old place and with none. Claude Code's plugin list kept the old path, and no session in that folder ran a hook of Pit Board's: no reminder, no lane, no line in its log. `pitboard version`, also run in that folder, `list --all-lanes` and `add` said nothing of it; `setup --folder` was refused with \"already set up here\" and \"Undo it first\"; the status line said \"this session is not recorded yet\", as in any new session. `claude plugin install windstorm-pit-board@thewindstorm --scope local`, run in the folder where it is now, brought the hooks back. A folder set up by a link's path from the start is not concerned. Windows and macOS: not seen. Kind: MISS.",
+   "promise": "In a folder that `setup --folder` set up, where Claude Code's plugin list names neither that folder as it is now nor an install for the account, `pitboard version` run there says that Pit Board's reminders do not run in it, that this happens when a folder is moved after setup, and gives the one line that puts it right: Claude Code's own install in that folder, in each shell's own form on Windows. Setup for that folder says the same in place of \"Undo it first\", and so does a setup that only makes Pit Board's own files anew. Where the list or the folder's record cannot be read, `version` and setup's refusal say that it is not known, never that the reminders do not run. A list that names the folder while no settings file switches the plugin on is not said. Tests: a folder moved with a link left and with none, the line run as printed; the folder's own, the account's and a repository's entry, and a folder with no record, where nothing is said; a list and a record that cannot be read; setup's refusal; the home made anew. Seen red first.",
+   "test": "test_G18_1_P413_version_in_a_folder_that_was_moved_says_it_and_gives_the_one_line",
+   "proven": ""
   }
  ],
  "declined": [
