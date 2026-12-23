@@ -770,7 +770,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         if not _home_made(home):                             # P407: an uninstall in another window, say
             raise _stop("Pit Board's own files were taken out of its home while setup ran",
-                        "Run setup for that folder once more: it puts them there again.")
+                        "Run setup for that folder once more: it makes them anew.")
         out.append(f"folder status line: {ls}")
         setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
         if made:                                             # P394: last, so that no later stop calls it undone

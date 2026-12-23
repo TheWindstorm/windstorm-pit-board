@@ -40,7 +40,7 @@ def test_G18_1_P407_a_home_taken_away_while_a_folders_setup_ran_is_a_stop_whose_
     assert w.pb.exists() is asks and not (w.pb / leave.SETUP_RECORD).exists() and "stays" not in flat(said), said
     words, _ = told(said) or ([""], None)
     assert "Pit Board's own files were taken out of its home while setup ran" in words[0], said
-    assert words[0].endswith("Run setup for that folder once more: it puts them there again."), said
+    assert words[0].endswith("Run setup for that folder once more: it makes them anew."), said
     code, said = run("setup", "--folder", w.lane, "--apply")          # the step, taken
     assert code == 0 and (w.pb / "bin" / "pitboard").exists(), (code, said)
     assert "statusLine" in json.loads(local.read_text()) and (not asks or "Merge it?" in run("list", *LANE)[1])
