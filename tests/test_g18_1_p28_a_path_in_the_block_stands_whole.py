@@ -10,10 +10,11 @@ import io
 import json
 import os
 import re
+import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import C0_IN_A_NAME, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST, listed_for_the_account
 from pitboard import cli, folder as F, leave as L
 
@@ -172,6 +173,7 @@ def every_string(v):
             yield from every_string(x)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason=C0_IN_A_NAME)
 def test_G18_1_P28_a_folder_named_with_the_marks_own_character_comes_out_by_the_rule_whole(world):
     """A person's value can never carry the mark: the character in a folder's name is shown by the one rule (P123)
     before the path is marked, so the name comes out whole, the mark in its place, nothing split, nothing lost."""

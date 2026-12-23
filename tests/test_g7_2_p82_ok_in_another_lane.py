@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, before_windows_lines, unreadable
 
 from pitboard import cli, store
 
@@ -83,8 +83,9 @@ def test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every
             faults.append(f"{word} A3 in gamma, the log: {last_log_line(home)}")
 
     said = typed("alpha", "ok A3")                             # alpha's own A3, and the line names the lane
-    if said != ('Pit Board (lane "Alpha", key alpha): the operator approved A3: "yes 3". Carry them out now. '
-                "When each is finished, run: pitboard done <ID>."):
+    want = ('Pit Board (lane "Alpha", key alpha): the operator approved A3: "yes 3". Carry them out now. '
+            "When each is finished, run: pitboard done <ID>.")
+    if before_windows_lines(said) != want:                     # on Windows PowerShell's line stands under it (P298)
         faults.append(f"ok A3 in alpha:\n{said}")
     now = logs()
     if now["alpha"] == before["alpha"] or (now["beta"], now["gamma"]) != (before["beta"], before["gamma"]):

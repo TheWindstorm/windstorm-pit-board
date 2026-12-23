@@ -15,7 +15,8 @@ NOT_OURS = {".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"
 
 
 def texts(root):
-    """Every text file of the tree: (its name under root, its text). A file that is not text is not one of them."""
+    """Every text file of the tree: (its name under root, by forward slashes on every system, its text). A file that is
+    not text is not one of them."""
     for at, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in NOT_OURS)
         for name in sorted(files):
@@ -24,7 +25,7 @@ def texts(root):
                 continue
             try:
                 with open(path, encoding="utf-8") as f:
-                    yield os.path.relpath(path, root), f.read()
+                    yield os.path.relpath(path, root).replace(os.sep, "/"), f.read()
             except UnicodeDecodeError:
                 continue
 

@@ -14,11 +14,12 @@ import os
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude
+from conftest import NO_CLAUDE_PATH, native, stand_in_claude
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NAMED = native("~/.config/git/ignore")                # as Pit Board shows its path on this system
 LINE = "**/.claude/settings.local.json\n"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -68,7 +69,7 @@ def run(*argv):
 
 
 def census_row(text):
-    rows = [ln for ln in text.split("census:\n", 1)[-1].splitlines() if "~/.config/git/ignore" in ln]
+    rows = [ln for ln in text.split("census:\n", 1)[-1].splitlines() if NAMED in ln]
     return rows
 
 
@@ -79,7 +80,7 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
 
     # the plan names it, as Claude Code's doing, and makes nothing
     code, plan = run("setup", "--folder", str(a))
-    if code != 0 or "~/.config/git/ignore" not in plan or "Claude Code's" not in plan or ignore.exists():
+    if code != 0 or NAMED not in plan or "Claude Code's" not in plan or ignore.exists():
         faults.append(f"the plan of setup --folder does not name the file as Claude Code's doing: {plan!r}")
     if any(len(ln) > 100 or ln.endswith("…") for ln in plan.splitlines()       # its own lines: since P153 a
            if "git" in ln or "Claude Code's" in ln):                            # path line is whole, past 100 too
@@ -92,7 +93,7 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
         faults.append(f"the stand-in did not make the file: exit {code}: {said!r}")
     if rec.get("git_ignore") != {"path": str(ignore), "was_there": False}:
         faults.append(f"the record does not keep that the file was not there before: {rec.get('git_ignore')!r}")
-    if "~/.config/git/ignore" not in said or "new" not in said:
+    if NAMED not in said or "new" not in said:
         faults.append(f"setup does not say that the file is new since it began: {said!r}")
 
     # a second folder: the file is there by now, and the person has added a line of their own
@@ -114,7 +115,7 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
         for more in ((), ("--apply",)):
             code, text = run("uninstall", "--folder", str(folder), *more)
             rows = census_row(text)
-            if code != 0 or len(rows) != 1 or not rows[0].startswith("  kept: ~/.config/git/ignore (") \
+            if code != 0 or len(rows) != 1 or not rows[0].startswith(f"  kept: {NAMED} (") \
                     or "Claude Code's" not in rows[0] or words not in rows[0] or "never edits or removes it" not in rows[0]:
                 faults.append(f"uninstall --folder {folder.name} {' '.join(more)}: the census does not name the file "
                               f"as kept and Claude Code's, with \"{words}\": exit {code}: {rows or text[-500:]!r}")
