@@ -1491,6 +1491,7 @@ AGAIN = {
     ("leave.py", "taken off {1}, {0} runs again"): "change first",          # P232: the line off update/bad-versions first
     ("launch.py", "its hooks write the copy again"): "change first",        # P232: claude plugin list, a new session
     ("launch.py", "then run the same uninstall command again"): "change first",   # P247: Pit Board installed again first
+    ("from_powershell.py", "then run the same command again. If it says this again"): "change first",   # P303: a new session
     ("setup.py", "if that Python is moved or removed, run setup again"): "change first",   # P260: the fallback's Python
     ("hooks.py", "the session's next message tries to save it again"): "no stop",   # P287: the lane goes on
     ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
