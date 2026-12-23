@@ -489,7 +489,8 @@ def stand_in_claude(folder, text):
 
 def _libraries():
     out = [sys.prefix, sys.base_prefix, sys.exec_prefix, getattr(sys, "base_exec_prefix", sys.exec_prefix),
-           *sysconfig.get_paths().values()]
+           *sysconfig.get_paths().values(),
+           sys.pycache_prefix]                               # Apple's Python keeps what it compiles under the home
     try:
         out.append(site.getusersitepackages())
     except AttributeError:
