@@ -709,8 +709,8 @@ def _file_item(name, path, content, mode):
         raise Stop(f"a file of Pit Board's own could not be read: the {name}.\n  file: {leave._short(path)}\n"
                    f"  why: {why(e)}\nSetup writes nothing over a file it could not read. Nothing changed.",
                    tell=[told(f"changed nothing: it could not read a file of its own, {leave.path_in(path)}",
-                              "Give yourself read permission on that file" if isinstance(e, PermissionError)
-                              else "Put right what stops that file being read")])
+                              leave.or_held("Give yourself read permission on that file")
+                              if isinstance(e, PermissionError) else "Put right what stops that file being read")])
     if old == content:
         action = "keep (already up to date)"
     elif old is None:
@@ -1236,8 +1236,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     except OSError as e:
         raise Stop(f"the settings file could not be read.\n{where}  why: {why(e)}\nNothing changed.",
                    tell=[told(f"changed nothing: it could not read {yours[:-1]}",
-                              "Give yourself read permission on that file" if isinstance(e, PermissionError)
-                              else "Put right what stops that file being read")])
+                              leave.or_held("Give yourself read permission on that file")
+                              if isinstance(e, PermissionError) else "Put right what stops that file being read")])
     except ValueError as e:                                   # never the file's own text: it can hold a secret
         at = f" (line {e.lineno}, column {e.colno})" if isinstance(e, json.JSONDecodeError) else ""
         raise Stop(f"the settings file could not be read as JSON{at}.\n{where}{correct}",

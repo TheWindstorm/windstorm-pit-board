@@ -4775,6 +4775,24 @@
    },
    "proven": "",
    "issue": "529"
+  },
+  {
+   "id": "P372",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: with the settings file, or Pit Board's own statusline.py, held open by another program that shares it with no one, setup's plan and --apply changed nothing and said \"Give yourself read permission on that file, then run setup once more\". The person had it; the other program was in the way, and the step could not work. Windows' refusal reaches Python as the same error in both cases. 0.1.6 does this. Kind: FALSE.",
+   "promise": "On Windows, where setup cannot read the settings file or a file of its own because the read was refused, its one step names both causes: close any program that has that file open, or give yourself read permission on it, then run setup once more. Uninstall's step for a wrapper it cannot open says the same first. On Linux and macOS, where a program that has a file open stops no read, the steps stay as they were. Seen red first.",
+   "test": "test_G18_1_P372_the_step_names_the_other_program_on_windows_only",
+   "test_on": {
+    "win32": "test_G18_1_P372_on_windows_the_step_is_done_and_setup_then_ends_0"
+   },
+   "proven": "",
+   "issue": "530"
   }
  ],
  "declined": [

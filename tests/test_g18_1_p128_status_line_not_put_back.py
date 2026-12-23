@@ -230,7 +230,7 @@ def test_G18_1_P128_a_wrapper_that_cannot_be_opened_stops_uninstall_with_nothing
         row = [ln for ln in text.split("\n") if "status line setting in" in ln]
         if not any("(do not delete it" in ln for ln in row):
             faults.append(f"{name}: the line for the status line setting gives no step that keeps the file")
-        if wrapper != "cannot be opened" and any("Let your account read" in ln for ln in row):
+        if wrapper != "cannot be opened" and any("et your account read" in ln for ln in row):
             faults.append(f"{name}: the step is to let the account read a file it can read")
         faults += stop_words(name, text)
         if "uninstall" not in (step_line(text) or ""):        # P20: in the numbered block printed last
@@ -542,7 +542,8 @@ def test_G18_1_P128_a_stop_says_if_you_had_one_only_where_the_wrappers_line_was_
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-OPEN_STEP = "Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete it)"
+OPEN_STEP = L.or_held("Let your account read that file; if you cannot, move it out of Pit Board's home (do not "
+                          "delete it)")                       # P372: on Windows a program may hold it open
 
 
 @pytest.mark.parametrize("half", ("made readable", "moved out"))

@@ -111,4 +111,4 @@ def test_G7_2_P313_the_step_for_a_wrapper_that_cannot_be_read_comes_from_a_read(
         holds, then = leave.wrapper_stop(str(wrapper), "the wrapper could not be read (PermissionError)")
     finally:
         back()
-    assert holds.endswith(leave.IF_ONE) and then.startswith("Let your account read that file"), (holds, then)
+    assert holds.endswith(leave.IF_ONE) and then.startswith(leave.or_held("Let your account read that file")), (holds, then)

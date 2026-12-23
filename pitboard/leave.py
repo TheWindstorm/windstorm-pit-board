@@ -1974,6 +1974,13 @@ NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "la
 IF_ONE = "if you had one before Pit Board"
 
 
+def or_held(step):
+    """P372: a step for a file whose read was refused. On Windows a program that has the file open can refuse it with
+    the very error a missing permission gives (seen 2026-12-23), so there the step names both; elsewhere it cannot."""
+    return "Close any program that has that file open, or " + step[0].lower() + step[1:] if sys.platform == "win32" \
+        else step
+
+
 def wrapper_stop(wpath, e):
     """P128: the words of a stop at a wrapper that is there and could not be read (`e` is the reader's Unread), and
     its one next step: (what the file holds, the step). In one place, so that every reader of the wrapper stops with
@@ -1982,7 +1989,8 @@ def wrapper_stop(wpath, e):
         return (f"{e}, and it holds your own status line command",
                 "Move that file out of Pit Board's home (do not delete it: what is left of your command is in it)")
     return (f"{e}, and it holds your own status line command {IF_ONE}",
-            "Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete it)")
+            or_held("Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete "
+                    "it)"))
 
 
 def not_back_lines(census):

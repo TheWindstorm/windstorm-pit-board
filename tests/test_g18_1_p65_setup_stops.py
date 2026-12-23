@@ -104,7 +104,7 @@ def unread(home):
             "  file: ~/.claude/settings.json\n"
             "  why: Permission denied\n"
             + told("Pit Board's setup changed nothing: it could not read your settings file, ~/.claude/settings.json. "
-                   "Give yourself read permission on that file, then run setup once more."))
+                   + leave.or_held("Give yourself read permission on that file") + ", then run setup once more."))
 
 
 def not_json(home):
