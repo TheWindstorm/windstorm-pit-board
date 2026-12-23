@@ -3266,7 +3266,7 @@
    "systems": ["win32"],
    "seen": "2026-12-09 at 5f01c85, on a Windows laptop with Python 3.14.2 from python.org and Python 3.9.13 from the PSF's nuget package, no tzdata; not a stock machine (no stock Windows VM yet): with TZ set to UTC, EST5EDT or PST8PDT, or PITBOARD_TZ set to UTC, Pit Board showed times in Windows' own zone with the note that the zone was not read, as P185 says where Python has no zone list (logs sha256 ee17e7b47e900ee7, 30b8f57e196214d2). These forms need no zone list: UTC is a fixed offset, and EST5EDT and PST8PDT are POSIX rules that name their own offsets.",
    "promise": "On Windows where Python has no zone list, a zone asked for by TZ, PITBOARD_TZ or display_tz that is UTC, or an offset-only form such as EST5EDT or PST8PDT, is honoured, each time at its own date's offset, by one road for all three; any other name falls back as P185 says. A test on the Windows leg reads each form through each setting, seen red first.",
-   "test": "",
+   "test": "test_G4_5_P255_a_form_that_needs_no_list_is_read_at_each_dates_own_offset",
    "proven": "",
    "issue": "403"
   },
