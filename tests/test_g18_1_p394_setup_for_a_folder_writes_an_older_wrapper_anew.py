@@ -110,7 +110,14 @@ def test_G18_1_P394_a_wrapper_a_person_changed_or_a_newer_setups_is_never_writte
         assert STEP not in run("version")[1] and "for one folder does not write it anew" in run("version")[1]
     by_hand = "that file was changed by hand: yours, left as it is"
     assert (by_hand in run("setup", "--folder", str(second))[1]) is (what != "a newer setup's")     # named in the plan
-    assert run("setup", "--folder", str(lane), "--apply")[0] == 2                         # refused, as before
+    if launcher == "gone":                                    # P408: the home is made whole for that folder, but for it
+        assert (by_hand in run("setup", "--folder", str(lane))[1]) is (what != "a newer setup's")
+        rec = (pb / "setup-record.json").read_bytes()
+        assert run("setup", "--folder", str(lane), "--apply")[0] == 0 and wrapper.read_bytes() == mine and not baks(pb)
+        (pb / "bin" / "pitboard").unlink()
+        (pb / "setup-record.json").write_bytes(rec)           # the newer setup's own: it says whose the wrapper is
+    else:
+        assert run("setup", "--folder", str(lane), "--apply")[0] == 2                     # refused, as before
     code, out, err = run("setup", "--folder", str(second), "--apply")
     assert ls_of(second).exists() and wrapper.read_bytes() == mine and not baks(pb), (code, out, err)
     assert (pb / "bin" / "pitboard").exists()

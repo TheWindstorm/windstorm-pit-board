@@ -30,7 +30,7 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD, NEW = "0.1.2", "0.1.9"                     # two installed versions; a copy from 0.1.2 on is refreshed
 NONE_INSTALLED = "status line runs nothing: the launcher copy finds no installed version"
-NO_COPY = "status line runs: no launcher copy in this home"
+NO_COPY = "status line runs: no launcher copy in this home; setup makes one"
 BEFORE = "launcher copy from before-0.1.2; the next session start refreshes it"
 
 

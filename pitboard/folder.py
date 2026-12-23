@@ -21,6 +21,7 @@ PLUGIN = "windstorm-pit-board@thewindstorm"
 RECORD = "pitboard-folder.json"
 CLAUDE_LIMIT_SECONDS = 120   # as G21.3
 WRAPPER = "status line wrapper"
+MINE = "   that file was changed by hand: yours, left as it is"
 OLDER = "an older setup wrote the one there; this version's is put in its place"       # P394
 
 
@@ -121,12 +122,13 @@ def _by_hand(home, newer=False):
 
 def again(folder, home=None, plugin=PLUGIN):
     """P394: is this folder set up already for this home, with a wrapper of an older setup's? Then setup for it writes
-    that file anew and nothing else. P285: so too where the home has no statusline.cmd, which the setting names."""
+    that file anew and nothing else. P285: so too where the home has no statusline.cmd, which the setting names. P408:
+    and where the home was deleted, or its launcher copy or wrapper: setup makes them there."""
     home = home or store.home()
     try:
         d = leave.read_object(_paths(os.path.realpath(folder))[2])
         return bool(d) and d.get("plugin") == plugin and (d.get("home") or default_home()) == home \
-            and not leave.other_config() and (older(home) or no_speaker(home) == "missing")
+            and not leave.other_config() and (not _home_made(home) or older(home) or no_speaker(home) == "missing")
     except (leave.Unread, OSError, ValueError, Unusable):
         return False
 
@@ -150,16 +152,26 @@ def _write(items, home):
     setup_mod.apply(items, home=home)
 
 
-def _anew(folder, home, root):
-    """P394: again()'s one step, done; a stop leaves the home as it was (P391)."""
-    items = _home_items(home, root)
+def _anew(folder, home, root, make=None):
+    """P394, P408: again()'s one step, done; a stop leaves the home as it was (P391)."""
+    whole, items = _home_made(home), _home_items(home, root)
     before = setup_mod.HomeBefore(home, items)
     try:
+        if make and not whole:                            # P408, as apply() does it
+            make()
+            if any(it.action == setup_mod.SPEAKER_LATER for it in items):
+                items = _home_items(home, root)
+                before.watch(items)
         setup_mod.note(home, folder=folder)
         _write(items, home)                               # last: no later stop calls it undone
-    except (OSError, setup_mod.Stopped) as e:             # P20: with its one step
+    except (OSError, setup_mod.Stopped, Refused) as e:    # P20: with its one step
         left = before.take_back()
-        if isinstance(e, OSError):
+        if isinstance(e, Refused):                        # the second plan's own words
+            raise
+        if not whole:                                     # P408: its many steps are taken back, never "left on disk"
+            text, tell = _said(e) + "\n" + ("\n".join(["Left on disk:"] + [f"  {leave._short(p)}" for p in left])
+                                            if left else "Nothing changed."), _late(e, folder, _said(e), "")
+        elif isinstance(e, OSError):
             text, tell = setup_mod.home_stop_text(e, home, left)
         else:
             e.kept = e.kept or left
@@ -167,6 +179,10 @@ def _anew(folder, home, root):
         stop = RuntimeError(text)
         stop.tell = tell
         raise stop from e
+    if not whole:
+        return [f"made the Pit Board home {home}; the user's own status line setting is not touched"] + [
+            ln for it in _speaks(items) if it.name_only for ln in _step(it)] + [
+            f"{folder} was set up already; nothing in that folder changed."]
     return _written(items) + [f"Pit Board was on in {folder} already; nothing else changed."]
 
 
@@ -468,7 +484,8 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
         raise Refused(str(e), tell=e.tell) from None
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
-            raise Refused(f"already set up here: {rec}\nUndo it first.")
+            line = str(leave.keeps_step(folder, home)).replace("\n", "\n  ")               # P408
+            raise Refused(f"already set up here: {rec}\nUndo it first (the asks stay):\n  {line}")
         try:
             to = leave.through_link(ls)                   # P144: a link's file, before the first write anywhere
         except leave.LinkStop as e:
@@ -577,13 +594,22 @@ def precheck(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     return folder, here
 
 
+def _makes(n, home, items):
+    return [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
+            "(the user's own status line setting is not touched)"] + [
+            ln for it in _speaks(items) for ln in _step(it, "   ")]                                         # P285
+
+
 def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """The numbered plan for one folder (nothing changes). Raises Refused."""
     home = home or store.home()
     if again(folder, home, plugin):                       # P394
         items = _home_items(home, root)
         lines = [f"already set up here: {_paths(os.path.realpath(folder))[2]}",
-                 "One step is left:" if len(items) == 1 else f"{len(items)} steps are left:"]
+                 "One step is left:" if len(items) == 1 or not _home_made(home) else f"{len(items)} steps are left:"]
+        if not _home_made(home):                          # P408
+            return lines + _makes(1, home, items) + ([f"   the wrapper: {setup_mod.wrapper_path(home)}", MINE]
+                                                     if _by_hand(home) else [])
         for n, it in enumerate(items, 1):
             head, *rest = _step(it)
             lines += [f"{n}. {head}"] + rest
@@ -610,14 +636,12 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
                   "   --apply changes nothing in this folder until that list can be read"]
     n = 3
     if not _home_made(home):
-        lines += [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
-                  "(the user's own status line setting is not touched)"]
-        lines += [ln for it in _speaks(items) for ln in _step(it, "   ")]                                # P285
+        lines += _makes(n, home, items)
         n += 1
     lines += [f"{n}. folder status line: {ls}",
               "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
     lines += [f"   the wrapper: {setup_mod.wrapper_path(home)}"]
-    lines += ["   that file was changed by hand: yours, left as it is"] if _by_hand(home) else []         # P394, P362
+    lines += [MINE] if _by_hand(home) else []                # P394, P362
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
     for it in items if _home_made(home) else []:             # P394, P285
@@ -638,8 +662,10 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     if _home_made(home) and no_speaker(home) == "missing":   # P285
         anew.append(f"Pit Board's setup makes {leave.path_in(setup_mod.speaker_path(home))}, the file that a status "
                     "line setting of this Pit Board home names on Windows. It is not there now.")
+    files = [] if _home_made(home) else [f"Pit Board's own files go in {leave.path_in(home)}; your account's own "
+                                         "status line setting is not touched."]
     if again(folder, home, plugin):
-        return anew + [_way_back(folder, home)]
+        return files + anew + [_way_back(folder, home)]
     here = installed_here(folder, plugin)
     lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
              + ("the plugin is already installed for that folder, and" if here else
@@ -648,10 +674,7 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     if not here:                                             # P109
         lines.append(f"Claude Code's own install makes {leave.path_in(leave.git_ignore())}, or adds a line to it, so "
                      "that git does not list the folder's settings file. Pit Board never edits or removes that file.")
-    if not _home_made(home):
-        lines.append(f"Pit Board's own files go in {leave.path_in(home)}; your account's own status line setting "
-                     "is not touched.")
-    return lines + anew + [_way_back(folder, home)]
+    return lines + files + anew + [_way_back(folder, home)]
 
 
 def _way_back(folder, home):
@@ -667,7 +690,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
     home = home or store.home()
     folder, here = precheck(folder, home, plugin, sessions, root)
     if again(folder, home, plugin):                          # P394
-        return _anew(folder, home, root)
+        return _anew(folder, home, root, make)
     _, text, d = check(folder, home, plugin, sessions)
     made, items = _home_made(home), _home_items(home, root)
     before = setup_mod.HomeBefore(home, items)

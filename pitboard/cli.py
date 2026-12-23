@@ -2621,9 +2621,9 @@ try:
     spec = importlib.util.spec_from_file_location("_pitboard_home_launch_copy", sys.argv[1])
     copy = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(copy)
-    copy.keep_named()
-    if not hasattr(copy, "load"):
+    if hasattr(copy, "choose") and not (hasattr(copy, "keep_named") and hasattr(copy, "load")):
         raise Older()
+    copy.keep_named()
     root, said["step"] = copy.choose(home=sys.argv[2], own_root=sys.argv[2])
     said["unread"] = list(copy.UNREAD)
     if root is not None:
@@ -2652,11 +2652,11 @@ def _status_line(home):
     try:
         os.stat(path)
     except (FileNotFoundError, NotADirectoryError):
-        return "status line runs: no launcher copy in this home"
+        return "status line runs: no launcher copy in this home; setup makes one"
     except OSError as e:                                     # P23: there, and could not be looked at
         return f"status line runs: not known: the launcher copy could not be looked at ({type(e).__name__})"
     if not os.path.isfile(path):
-        return "status line runs: no launcher copy in this home"
+        return "status line runs: no launcher copy in this home; setup makes one"
     if not sys.executable:                                   # never a python looked up on the PATH
         return "status line runs: not known: this Python's own path is not known"
     from . import winline
