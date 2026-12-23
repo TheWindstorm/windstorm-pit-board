@@ -14,7 +14,7 @@ import pytest
 
 from conftest import IS_ROOT, unreadable
 
-from pitboard import cli, render, store
+from pitboard import cli, leave, render, store
 
 LANES = {"web-shop": "Web Shop", "api-server": "API Server", "night-batch": "Night Batch"}
 
@@ -97,6 +97,15 @@ def led_by(text):
     return got
 
 
+def own_lines(out):
+    """The list's own lines. On Windows a list that names `pitboard` ends with one line for PowerShell (P298): it is
+    typed as it stands, so it is never broken, and it is the one line the width does not hold."""
+    lines = out.splitlines()
+    copy = [ln for ln in lines if ln.startswith(leave.PS_IN_PLACE.split("{}")[0])]
+    assert copy == (lines[-1:] if os.name == "nt" and leave.TYPED.search("\n".join(lines[:-1])) else []), out
+    return lines[:-1] if copy else lines
+
+
 def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_first(home, monkeypatch):
     for p in (home / "pb" / "state").glob("*.json"):           # the lanes' caches gone: a read must not make them
         p.unlink()
@@ -109,7 +118,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     assert led_by("\n".join(asks_of(out))) == [("API Server", "A2"), ("Web Shop", "A2"), ("API Server", "A1"),
                                                 ("Night Batch", "A1"), ("Night Batch", "A2"), ("Web Shop", "A1")], out
     lines = asks_of(out)
-    assert max(render.cols(ln) for ln in out.splitlines()) <= 100
+    assert max(render.cols(ln) for ln in own_lines(out)) <= 100
     assert "BLINK-RED" in lines[0] and "BLUE" in lines[4] and "YELLOW" in lines[5]
     # P155: at 100 a deadline's ask keeps fewer than 20 columns of its own words after its line's date and wait, so
     # they stand whole on the indented line under it, the operator's zone with them
@@ -138,7 +147,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     assert [x[0] for x in led_by("\n".join(asks_of(out)))] == ["API Server"] * 2 + ["Night Batch"] * 2 + ["Web Shop"] * 2
     monkeypatch.setenv("COLUMNS", "40")                        # within the terminal's width, as the list is
     code, out, _ = run("list", "--all-lanes")
-    assert code == 0 and max(render.cols(ln) for ln in out.splitlines()) <= 40 and len(out.splitlines()) == 6
+    assert code == 0 and max(render.cols(ln) for ln in own_lines(out)) <= 40 and len(own_lines(out)) == 6
     monkeypatch.delenv("COLUMNS")
 
     code, out, _ = run("list", "--all-lanes", "--json")
@@ -153,10 +162,10 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
             code, out, _ = run("list", "--all-lanes")
         finally:
             give_back()
-        assert code == 0 and out.splitlines()[-1] == "1 lane could not be read: night-batch" and len(asks_of(out)) == 5
+        assert code == 0 and own_lines(out)[-1] == "1 lane could not be read: night-batch" and len(asks_of(out)) == 5
     for key in LANES:                                          # nothing open anywhere is said, never an empty answer
         for i in ("A1", "A2"):
             run("withdraw", i, "--lane", key, "--reason", "over")
     assert run("list", "--all-lanes")[1] == "no open ask in 3 lanes\n"
     code, out, _ = run("list", "--lane", "web-shop", "--all")  # one lane's list is as it was
-    assert code == 0 and not out.startswith("Web Shop") and len(out.splitlines()) == 2
+    assert code == 0 and not out.startswith("Web Shop") and len(own_lines(out)) == 2
