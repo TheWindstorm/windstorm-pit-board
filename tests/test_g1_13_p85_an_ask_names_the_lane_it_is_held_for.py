@@ -172,6 +172,26 @@ def test_G1_13_P85_every_view_says_whose_ask_it_is_and_nothing_where_it_is_not_s
     assert said.count("Held for") == 2
 
 
+@pytest.mark.parametrize("title, said", [
+    ("Raise the price?", "Raise the price?"), ("Raise the price", "Raise the price."), ("Raise it.", "Raise it."),
+    ("Raise it…", "Raise it…"), ("Raise it now!", "Raise it now!"), ("上げますか？", "上げますか？"),
+    ("One of three:", "One of three:"),
+    ('Say "Go?"', 'Say "Go?"'), ("Raise it (by 5)", "Raise it (by 5)."), ("Raise A2", "Raise A2.")])
+def test_G1_13_P85_the_sessions_note_ends_a_title_before_what_it_says_next(home, title, said):
+    """The title ran on into the words after it: `Raise the price Suggested: yes.` One end mark, never two."""
+    for n, (more, then) in enumerate((((), " Suggested: yes."), (("--held-for", "Billing API"),
+                                                                " Held for Billing API. Suggested: yes.")), 1):
+        run("add", "--lane", KEY, "--title", title, "--suggested", "yes", *more)
+        note = render.reminder_text(KEY, KEY, "studio-1", list(store.all_asks(KEY).values()),
+                                    timefmt.zone("America/New_York"))
+        item = next(ln for ln in note.split("\n") if ln.startswith(f"- A{n} ["))
+        assert item.endswith(f"] {said}{then}"), item
+    run("add", "--lane", KEY, "--kind", "hand", "--title", title, "--step", "Do it", "--yours", "card")
+    note = render.reminder_text(KEY, KEY, "studio-1", list(store.all_asks(KEY).values()),
+                                timefmt.zone("America/New_York"))
+    assert next(ln for ln in note.split("\n") if ln.startswith("- A3 [")).endswith(f"] {said}"), note
+
+
 def test_G1_13_P85_the_name_is_kept_as_a_lanes_name_is_and_an_ask_is_never_refused_for_it(home):
     long = "The Lane With A Name " * 8
     out = run("add", "--lane", KEY, "--title", "Long?", "--suggested", "yes", "--held-for", long)

@@ -556,15 +556,23 @@ def segment_until(state, now=None, cfg=None, other=None, hurt=False):
 REMINDER_MAX_CHARS = 3000
 
 
+def _ended(title):
+    """P85 (a): a title with other words after it, as a sentence: a full stop where it has no end mark of its own."""
+    title = (title or "").rstrip()
+    return title + ("" if title.rstrip("\"')]}\u00bb\u2019\u201d").endswith(tuple(".!?:\u2026\u3002\uff0e\uff01\uff1f"))
+                    else ".")
+
+
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
     head = (f"- {a['ask']} [{flags.word(f)}, asked {timefmt.asked(a['asked_at'], tz)}, "     # P155
             f"waiting {timefmt.waited(a['asked_at'], now_dt)}, {contract.stops_said(a)}] ")
     held = f" Held for {a['held_for']}." if a.get("held_for") else ""        # P85
     if a.get("kind") == "hand":                              # P92: its heading says whose hands
-        text = f"{a.get('title')}.{held}"
+        text = _ended(a.get("title")) + held
     else:
-        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "") + held
+        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (
+            _ended(a.get("title")) if held or a.get("suggested") or a.get("deadline") else a.get("title") or "") + held
         if a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):
