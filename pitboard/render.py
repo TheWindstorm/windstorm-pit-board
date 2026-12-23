@@ -269,6 +269,22 @@ def session_lines(also, shared, width, names=()):
     return out + (wrap(names_line(names), width) if names else [])
 
 
+NAME_ROOM = 12       # P386: the least a cut lane name keeps on the board's one-line header
+
+
+def _header(lane_name, rest, width):
+    """P386: the board's header as lines: the lane's name, then `rest`, what it says of the lane and the time. Too long
+    for the width, the name is cut, never the rest. Where the name would keep fewer than NAME_ROOM columns, nothing of
+    the rest is cut either: the header goes over as many lines as it needs, the name as in the list of every lane."""
+    name = contract.shown(lane_name)
+    room = width - cols(f"PIT BOARD ·  · {rest}")
+    if cols(name) > room >= NAME_ROOM:
+        name = cut(name, room)
+    elif cols(name) > room:
+        return wrap(f"PIT BOARD · {cut(name, LANE_COLUMN)} · {rest}", width)
+    return [f"PIT BOARD · {name} · {rest}"]
+
+
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
                lane=None, elsewhere=None, also=None, shared=0, whole=True, names=()):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
@@ -289,7 +305,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
                                                                          width) + own)
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         nothing = "nothing waits on you" if whole else "no open ask in what could be read"
-        return cut(contract.shown(f"PIT BOARD · {lane_name} · {nothing} · {clock}"), width) + (
+        return "\n".join(_header(lane_name, f"{nothing} · {clock}", width)) + (
             "\n" + every_lane_way(width) if every_lane else "") + "".join("\n" + ln for ln in own)
     ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
@@ -303,7 +319,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in shown}          # P155: the day and time asked,
     waits = {a["uid"]: timefmt.waited(a["asked_at"], now_dt) for a in shown}     # and how long it has waited
     when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
-    rows = [_Row(f"PIT BOARD · {lane_name} · {len(open_asks)} open · {clock}")]
+    rows = [_Row(ln) for ln in _header(lane_name, f"{len(open_asks)} open · {clock}", width)]
     for heading, every, part in ((f"{YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word,
                                   word[:n_word]),
                                  (f"{YOUR_HANDS} · {len(hands)} · only you can do these", hands, hands[:n_hands])):
@@ -383,10 +399,10 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     total = len(ordered)
     if limit and total > limit:
         ordered = ordered[-limit:]
-    head = f"PIT BOARD · {lane_name} · history · {total} asks"
+    head = f"history · {total} asks"
     if len(ordered) < total:
         head += f" (newest {len(ordered)})"
-    rows = [_Row(f"{head} · {clock}")] + history_rows(ordered, tz, now_dt, cfg)
+    rows = [_Row(ln) for ln in _header(lane_name, f"{head} · {clock}", width)] + history_rows(ordered, tz, now_dt, cfg)
     if shared_line(ordered):                                  # P76
         rows.append(_Row(shared_line(ordered)))
     rows.append(_Row("pb = open asks · pitboard show A1 = one ask in full"))

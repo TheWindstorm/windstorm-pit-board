@@ -4987,6 +4987,18 @@
    "test": "test_G6_2_P385_each_command_that_writes_to_an_ask_prints_the_ask_as_it_stands_after_the_write",
    "proven": "",
    "issue": null
+  },
+  {
+   "id": "P386",
+   "codon": "G11.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-23 on Linux with the code of 0.1.8 before this row: the board's first line is cut from its end where it is too long, and a lane's name may have 120 characters. In made homes, by a real session start and `pitboard board --plain`: with a session name of 67 characters the line ended \"· nothing waits on …\" at width 100, and with one of 64 characters it ended \"· …\" at width 80, no word of the answer left. Counted with the same code: \"nothing waits on you\" is cut from a name of 65 characters at width 100 and of 45 at width 80, the time from 41 to 45 and from 21 to 25. The count of open asks (\"3 open\") and the history's first line are cut in the same way. The person asks what waits and gets no answer. Nothing false is said and nothing is lost. Kind: not yet ruled.",
+   "promise": "The board's first line always says whole what it says of the lane (\"nothing waits on you\", \"no open ask in what could be read\", \"3 open\", or the history's count) and the time. Where the line is too long for the width, the lane's name is cut, with …, and nothing after it. The lower limit: where a cut name would keep fewer than 12 columns, the line is not cut but goes over as many lines as it needs, broken between words, with at most 24 columns of the name; so at every width down to 20 columns, the least the board takes, the answer and the time are whole. A name that fits is never cut. A test reads all four at widths from 20 to 150, with names of 1 to 120 characters and one of wide characters, and the whole way from a session's start to the command at 100 and 80; seen red first.",
+   "test": "test_G11_2_P386_the_lanes_name_is_cut_and_never_the_verdict_or_the_time",
+   "proven": "",
+   "issue": null
   }
  ],
  "declined": [

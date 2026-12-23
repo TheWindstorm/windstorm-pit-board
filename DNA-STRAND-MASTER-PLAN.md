@@ -622,7 +622,7 @@ A15 🟡 YELLOW  3h  Keep the old pricing page?
 Answer: ok A12 A15 · no A15 · or just reply · pb all = history
 ```
 
-**G11.2** Line 1 is the header. Each ask is one title line plus one line for `suggested` (prefixed `→ `) or steps (numbered, joined on one line). The last line is the answer hint. With no open asks: `PIT BOARD · <lane_name> · nothing waits on you · <time>`.
+**G11.2** Line 1 is the header. Each ask is one title line plus one line for `suggested` (prefixed `→ `) or steps (numbered, joined on one line). The last line is the answer hint. With no open asks: `PIT BOARD · <lane_name> · nothing waits on you · <time>`. Where the header is too long for the width, the lane's name is cut and never what follows it; where fewer than 12 columns of the name would be left, the header goes over as many lines as it needs (P386).
 
 **G11.3 History view** (`pitboard board --all`): every ask in the lane, sorted by `asked_at`, oldest first, so the newest is at the bottom next to the cursor. Default `--limit 50` (the newest 50); `--limit 0` shows all. Closed asks show their flag, status word, when, and the answer: `A9 🏁 DONE  Nov 12  Use staging first? → yes (ok)`. P155: when it was asked and how long it waited, `A9 🏁 DONE  12NOV26 2:04 PM ET  2 h 0 min  Use staging first? → yes (ok)`.
 
