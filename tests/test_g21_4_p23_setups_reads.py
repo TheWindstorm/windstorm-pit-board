@@ -21,8 +21,8 @@ import os
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import IS_ROOT, NO_CLAUDE_PATH, native, shut
-from pitboard import cli
+from conftest import IS_ROOT, NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE, native, shut
+from pitboard import cli, leave
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000")
 SHUT = []                                       # what opens each path again: every one is opened after each test
@@ -113,7 +113,8 @@ def test_G21_4_P23_a_file_of_pit_boards_own_that_could_not_be_read_is_never_plan
     kept = actions(out)
     assert code == 0 and kept["stable launcher copy"] == ["keep (already up to date)"] * 4, out
     assert kept["status line wrapper"] == ["keep (already up to date)"], out
-    for rel, item in (("statusline.sh", "status line wrapper"), ("pitboard/launch.py", "stable launcher copy"),
+    wrapper = leave.wrapper_name()                                      # statusline.sh; on Windows statusline.py
+    for rel, item in ((wrapper, "status line wrapper"), ("pitboard/launch.py", "stable launcher copy"),
                       ("pitboard/leave.py", "stable launcher copy"), ("bin/pitboard", "stable launcher copy"),
                       ("pitboard/copied-from", "stable launcher copy")):
         reopen()
@@ -133,10 +134,10 @@ def test_G21_4_P23_a_file_of_pit_boards_own_that_could_not_be_read_is_never_plan
         if tree(home) != before:
             faults.append(f"{rel}: after the file is opened again the home is not as it was")
     reopen()
-    os.remove(pb / "statusline.sh")                                     # the control: a file that is not there
+    os.remove(pb / wrapper)                                             # the control: a file that is not there
     code, out, err = run("setup", "--minimal")
     assert code == 0 and actions(out)["status line wrapper"] == ["create"], (out, err)
-    assert run("setup", "--minimal", "--apply")[0] == 0 and os.path.isfile(pb / "statusline.sh")
+    assert run("setup", "--minimal", "--apply")[0] == 0 and os.path.isfile(pb / wrapper)
     assert not faults, "\n".join(faults)
 
 
@@ -157,6 +158,7 @@ def test_G21_4_P23_a_settings_file_that_could_not_be_read_is_never_no_settings_f
     assert not faults, "\n".join(faults)
 
 
+@NOT_ON_WINDOWS_MODE                                       # `version` prints that step for a mode alone (P188)
 @NOT_ROOT
 def test_G21_4_P23_version_never_says_create_of_a_launcher_copy_it_could_not_read(home):
     """Seen: copied-from at mode 000: under the step `version` prints, "stable launcher copy: create"."""
@@ -230,7 +232,8 @@ def test_G21_4_P23_a_status_line_that_is_there_and_is_not_an_object_is_never_no_
         code, out, err = run("setup", "--minimal")
         assert code == 0 and want in out, (kind, out, err)
     assert run("setup", "--minimal", "--apply")[0] == 0
-    assert json.loads(settings.read_text())["statusLine"]["command"].endswith("statusline.sh")
+    assert json.loads(settings.read_text())["statusLine"]["command"].endswith(
+        "statusline.cmd" if os.name == "nt" else "statusline.sh")       # P217: what setup's setting names here
     assert not faults, "\n".join(faults)
 
 
@@ -257,13 +260,13 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     mine = '{"mine": 1}\n'
     for kind, change, key in cases:
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)                # the person took the status line out: setup has a change to record
+        settings.write_bytes(mine.encode())      # the person took the status line out: setup has a change to record
         before, was = tree(home), record.read_text()
         for label, argv in ((f"{kind}, the plan", ("setup", "--minimal")),
                             (f"{kind}, --apply", ("setup", "--minimal", "--apply"))):
             code, out, err = run(*argv)
             faults += stop_faults(label, code, out, err, ("its own record of what it changed cannot be read",
-                                                          "~/.pitboard/setup-record.json", key,
+                                                          native("~/.pitboard/setup-record.json"), key,
                                                           "Setup makes no change it cannot record."))
             if record.read_text() != was:
                 faults.append(f"{label}: the record was written over: {' '.join(record.read_text().split())[:200]!r}")
@@ -275,7 +278,7 @@ def test_G21_4_P23_a_record_with_a_value_of_the_wrong_kind_is_never_read_as_empt
     for kind, change in (("as setup wrote it (a control)", {}), ("\"files\" is null (a control)", {"files": None}),
                          ("\"folders\" is a list of texts (a control)", {"folders": ["/a/lane"]})):
         record.write_text(json.dumps(dict(whole, **change), indent=1) + "\n")
-        settings.write_text(mine)
+        settings.write_bytes(mine.encode())
         code, out, err = run("setup", "--minimal", "--apply")
         assert code == 0, (kind, out, err)
         now = json.loads(record.read_text())

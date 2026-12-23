@@ -248,7 +248,7 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
     if any(ln.endswith("…") for ln in lines if "Traceback" not in ln and "File " not in ln and "uninstall said" not in ln
            and "nothing in it was changed" not in ln):
         faults.append(f"a line of Pit Board's own is cut: {text!r}")
-    if "; undone" in text or "undone" in text.replace("NOT undone", ""):
+    if "undone" in text.replace(str(home.parent), "").replace("NOT undone", ""):       # not in the made folder's name
         faults.append(f"'undone' is said though the folder's record stays: {text!r}")
     if native("~/work/a/.claude/settings.local.json") not in text:
         faults.append(f"the file is not named: {text!r}")
@@ -403,11 +403,12 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
     if (home / ".pitboard" / "bin" / "pitboard").read_bytes() != held or rec_of(b).exists() \
             or ls_of(b).read_text() != MINE or len(calls(home)) != n:
         faults.append("something was written or started")
-    wrapper = home / ".pitboard" / "statusline.sh"   # the second of the two: a link into a folder that is shut
+    assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)       # said even where no link can be made below
+    wrapper = home / ".pitboard" / L.wrapper_name()   # the second of the two: a link into a folder that is shut
     (home / "shut").mkdir()
-    (home / "shut" / "statusline.sh").write_bytes(wrapper.read_bytes())
+    (home / "shut" / wrapper.name).write_bytes(wrapper.read_bytes())
     wrapper.unlink()
-    make_link(str(home / "shut" / "statusline.sh"), wrapper)
+    make_link(str(home / "shut" / wrapper.name), wrapper)
     close(home / "shut")
     # the command itself stops earlier at such a link (a home that is not Pit Board's alone, nothing changed), so
     # the look is asked of the folder road's own steps: the plan, and the apply
@@ -416,7 +417,7 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
             got = (0, "\n".join(step()))
         except F.Refused as e:
             got = (2, f"pitboard: setup --folder refused:\n{e}")
-        refused(faults, f"the wrapper out of reach, {label}", got, "~/.pitboard/statusline.sh",
+        refused(faults, f"the wrapper out of reach, {label}", got, f"~/.pitboard/{wrapper.name}",
                 'that is never taken for "no home yet"', "Permission denied")
     if rec_of(b).exists() or ls_of(b).read_text() != MINE or len(calls(home)) != n or not os.path.islink(wrapper):
         faults.append("the wrapper out of reach: something was written or started")

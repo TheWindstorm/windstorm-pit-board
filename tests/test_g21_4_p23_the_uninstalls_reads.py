@@ -199,7 +199,7 @@ def test_G21_4_P23_a_lane_lock_that_cannot_be_opened_is_never_no_writer(world):
                           "whether a session is writing there now could not be told; nothing in this home was changed)")
             if want not in lines:
                 faults.append(f"{label}: the lock is not named as not opened: {text!r}")
-            if goes(text) or not lock.exists() or not launcher.exists() or not (pbh / "statusline.sh").exists():
+            if goes(text) or not lock.exists() or not launcher.exists() or not (pbh / WRAPPER).exists():
                 faults.append(f"{label}: Pit Board's files went, or are said to go, under the writer: {goes(text)}")
             if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
                 faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
@@ -478,7 +478,7 @@ def test_G21_4_P23_no_backup_beside_it_is_never_said_of_a_folder_that_could_not_
     st.write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
     pbh = whole(home, ask=False)
     (pbh / "setup-record.json").unlink()                 # as a home set up before 0.1.3 has none
-    (pbh / "statusline.sh").write_text("")               # and the wrapper holds no command
+    (pbh / WRAPPER).write_text("")                       # and the wrapper holds no command
     baks = sorted(p.name for p in cd.iterdir() if ".bak-" in p.name)
     assert len(baks) == 1, baks
     code, text = run("uninstall")
@@ -512,7 +512,7 @@ def test_G21_4_P23_a_folders_status_line_setting_that_could_not_be_read_is_never
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
     taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
-    ls, wrapper = ls_of(a), str(home / ".pitboard" / "statusline.sh")
+    ls, wrapper = ls_of(a), str(home / ".pitboard" / L.wrapper_name())
     as_set_up, n = ls.read_text(), len(calls(home))
     d = json.loads(as_set_up)
     for form, command in (("a quote left open", "'" + wrapper), ("a number", 5)):
