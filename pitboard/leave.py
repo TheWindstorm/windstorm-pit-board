@@ -1563,6 +1563,7 @@ class Census:
         self.failed = False        # P122: a removal or a read in a home failed; the last lines give the one step
         self.stopped = None        # P122: the error uninstall does not know that stopped it, in a line
         self.not_back = []         # P128: (settings file, why, its backups by name): a status line not put back
+        self.own_at = {}           # P411: {Pit Board's status line file: (the numbered line, whether the file stays)}
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
@@ -2531,7 +2532,39 @@ def not_back_lines(census):
                  "and for a statusLine entry in each; delete none before you have looked.")    # P23
         out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {path_in(path)}: "
                    f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
-    return out
+    return out + [said for said, _ in census.own_at.values()]                                # P411
+
+
+def own_line_at(home, homes, census, plan):
+    """P411: Pit Board's status line file in this home holds the person's own command and their settings do not (as
+    0.1.7 left it): the backup that holds it is named, and with none that is read to hold it the file stays. Nothing
+    is put back: they may have chosen another line since, or none. The command itself is never printed."""
+    path, wpath = os.path.join(claude_dir(), "settings.json"), os.path.join(home, wrapper_name())
+
+    def runs(p):                                              # the status line command in that settings file, or None
+        try:
+            return json.loads(bare(plan[p] if plan and p in plan else read_bytes(p)))["statusLine"]["command"]
+        except (Unread, ValueError, TypeError, KeyError):
+            return None
+    try:
+        state, own = wrapper_read(wpath)
+    except Unread:
+        census.own_at[wpath] = (f"Your own status line command may be in {path_in(wpath)}, and it could not be read: "
+                                "uninstall leaves that file. Look in it before you delete it.", True)
+        return
+    if (state != "command" or runs(path) == own or any(p == path and baks for p, _, baks in census.not_back)     # P139
+            or any(setting_kind(own, os.path.join(h, wrapper_name())) in ("ours", "changed") for h in homes)):
+        return                                                # (a line that runs another of these homes is not theirs)
+    head = (f"Your own status line command is not in {path_in(path)}, and Pit Board does not put it back by itself: "
+            "you may have chosen another since, or none. It is in ")
+    for b in [os.path.join(os.path.dirname(path), n) for n in reversed(_backups(path) or [])]:
+        if runs(b) == own:
+            census.own_at[wpath] = (f"{head}{path_in(b)}. To have it back, copy the statusLine entry of that file into "
+                                    f"{path_in(path)} yourself; do not delete that file before.", False)
+            return
+    census.own_at[wpath] = (f"{head}{path_in(wpath)}, after {MARK.strip()}, and in no backup of your settings that Pit "
+                            "Board could read: uninstall leaves that file. To have it back, put a statusLine entry "
+                            f"with that command into {path_in(path)} yourself; then delete that file.", True)
 
 
 def made_dirs_off(path, entry, census, apply):
@@ -3492,8 +3525,9 @@ def home_off(home, census, apply, blocked="", homes=None):
             census.kept(_short(path), "not made by Pit Board; yours")
             left = True
             continue
-        theirs_why = not_our_config(home, name)
-        if theirs_why:                                        # P393
+        theirs_why = not_our_config(home, name) or (         # P393; P411
+            "your own status line command may be only there" if census.own_at.get(path, ("", False))[1] else "")
+        if theirs_why:
             census.kept(_short(path), theirs_why)
             left = True
             continue
@@ -4254,6 +4288,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                    else "a status line setting still runs its wrapper; fix that file" if not settings_ok.get(h, True)
                    else "a step above was not finished" if unfinished else "")
         try:
+            if not blocked:                                   # P411: before its files go
+                own_line_at(h, homes, census, plan)
             line = home_off(h, census, apply, blocked, homes)
         except Exception as e:  # noqa: BLE001 - P122: whatever it is, it is said and nothing is done after it
             census.stop(e, h)
