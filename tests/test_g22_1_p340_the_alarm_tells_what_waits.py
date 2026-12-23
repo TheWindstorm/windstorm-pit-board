@@ -633,7 +633,7 @@ def test_G22_1_P340_the_alarm_is_one_file_that_needs_nothing_of_pit_board(home):
 
 
 def test_G22_1_P340_adds_beside_a_looping_alarm_never_fail(own):
-    """P288's fault must not come back: the alarm's own reading stops no write, on Windows too."""
+    """P373's fault must not come back: the alarm's own reading stops no write, on Windows too."""
     end, runs = threading.Event(), []
     ask(lane="busy")
     cli.alarm_join()

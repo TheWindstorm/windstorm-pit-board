@@ -3701,7 +3701,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.8",
-   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340). One condition: the alarm's own reading must be seen, on Windows, to stop no write; if it does, this row comes back into 0.1.7.",
+   "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340). One condition: the alarm's own reading must be seen, on Windows, to stop no write; if it does, this row comes back into 0.1.7. On 2026-12-23 that condition was met: one of 25 adds beside the looping alarm was refused. The part that was seen, the one move in write_atomic, went into 0.1.7 as P373; the asks page, the stable copy, the kept status line segment and the log's turn-over stay here.",
    "systems": ["win32"],
    "seen": "Seen 2026-12-13 on a Windows 11 laptop of ours (Python 3.13), on the release head's code, in a made home, while a second program read the files in a loop (a plain open and read): 67 of 200 `pitboard add` runs recorded the ask, then said \"writing the lane's state file failed: PermissionError\" (every ask was in the lane's log and on the list, none twice); 15 of 30 `pitboard uninstall --apply` runs kept the status line setting and said it \"could not be written (PermissionError)\". With `pitboard status` as the reader in place of the plain read (682 runs), 0 of 400 session starts and adds failed. Windows refuses a move onto a file another program holds open (Access is denied). Read in the code: every whole-or-nothing write moves into place once, with no second try: leave.py:325 (write_atomic), cli.py:875 (the kept status line segment), page.py:162 (the asks page), stablecopy.py:75 and the loop at stablecopy.py:200 (the stable copy). The log's turn-over renames at hooks.py:140-141 meet the same refusal. Said, nothing lost.",
    "promise": "On Windows only, a move into place that Windows refuses with error 5 (access denied) or 32 (file in use) is tried again, and no other error is: for well under a second in a hook or the status line, and up to 5 seconds in a command a person typed. A retry made while one of Pit Board's locks is held lasts less than the time a hook waits for that lock (1 second), so that a hook is never kept from the lock by it. After the last try the words say the file could not be saved, never that another program holds it. A file with the read-only mark keeps its own words. Each place named in seen is covered. On Windows, a test holds a file open for less than the limit and sees the write land, then for longer than the limit and reads the words; seen red first.",
@@ -4793,6 +4793,24 @@
    },
    "proven": "",
    "issue": "530"
+  },
+  {
+   "id": "P373",
+   "codon": "G2.6",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 11 laptop of ours, by the test that adds asks beside the looping alarm (P340), the first time it ran there whole: 1 of 25 `pitboard add` runs, in one run, recorded its ask and then said \"writing the lane's state file failed: PermissionError. It is on the board: do not record it a second time.\" What held the file is not proven. Windows refuses a move onto a file another program holds open, and the one function that writes a file whole or not at all (leave.py, write_atomic) made that move once. 0.1.6 does the same. The first of P288's places; the others stay with P288. Nothing lost, and said. Kind: MISS.",
+   "promise": "On Windows only, where write_atomic's move into place is refused with error 5 (access denied) or 32 (file in use), the move is tried again, and no other error is, for less than half a second in all the moves of one command together, so a hook that waits 1 second for a lane's lock is not kept from it. A file with the read-only mark is not tried again: its own words come at once. A move that works the first time is made as before. After the last try the words are the ones said before, they name no cause, and no file of ours is left beside it. On Windows, a test holds a file open for less than that time and sees the write land, then for longer and sees it refused in time. Seen red first.",
+   "test": "test_G2_6_P373_a_move_windows_refuses_is_tried_again_and_the_write_lands",
+   "test_on": {
+    "win32": "test_G2_6_P373_on_windows_a_file_held_for_a_moment_is_written_and_one_held_on_is_not"
+   },
+   "proven": "",
+   "issue": "531"
   }
  ],
  "declined": [

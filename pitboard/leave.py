@@ -395,6 +395,24 @@ def _unlink_ours(tmp):
 LEFT_TMP = []
 
 
+_MOVE_LEFT = [0.45]        # P373: the seconds this process may wait for refused moves, all together: a hook waits 1 s for
+                           # a lane's lock, and one hold of it can make more than one move
+
+
+def _move(tmp, path):
+    """P373: a move into place. Windows refuses it (error 5 or 32) while another program holds that file open, if only
+    to read it: such a refusal alone is tried again, and the last one is raised as it came."""
+    while True:
+        try:
+            return os.replace(tmp, path)
+        except PermissionError as e:
+            if (sys.platform != "win32" or getattr(e, "winerror", 0) not in (5, 32) or read_only_mark(path)
+                    or _MOVE_LEFT[0] < 0.05):
+                raise
+        _MOVE_LEFT[0] -= 0.05
+        time.sleep(0.05)
+
+
 def write_atomic(path, data, mode=0o600):
     """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename."""
     tmp = f"{path}.{os.getpid()}.tmp"
@@ -404,7 +422,7 @@ def write_atomic(path, data, mode=0o600):
         pass
     write_new(tmp, data, mode)
     try:
-        os.replace(tmp, path)
+        _move(tmp, path)
     except BaseException:                                # P250: a refused rename leaves no file of ours beside it
         try:
             _unlink_ours(tmp)
