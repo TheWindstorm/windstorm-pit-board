@@ -190,10 +190,9 @@ SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows
 SETTING_NAMES = "statusline.cmd" if os.name == "nt" else "statusline.sh"   # the file setup's setting names here (P217)
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
 # On Windows an account is its SID, not a POSIX number: a test that reads an owner or a group by its number (os.getuid,
-# pwd, grp) is not run there, by name. P268's own tests read a folder's owner there; whether the settings file itself is
-# another account's is not asked on Windows (leave._theirs, P183).
-OWNER_BY_NUMBER_ONLY = ("whose a file is, is asked by its POSIX owner, on Linux and macOS only (P183); on Windows the "
-                        "owners of folders are read by SID (P268)")
+# pwd, grp) is not run there, by name. P268's own tests read a folder's owner there, and P402's a settings file's.
+OWNER_BY_NUMBER_ONLY = ("an owner by its number, and a file's group, are Linux and macOS only (P183); on Windows the "
+                        "owners are read by SID (P268, P402)")
 NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
 # Windows gives a file or folder no POSIX mode: what keeps Pit Board's home and files the account's own there is their
 # access list, and P267's own tests read it. A test that checks only modes, and the sibling named ..._mode that holds a

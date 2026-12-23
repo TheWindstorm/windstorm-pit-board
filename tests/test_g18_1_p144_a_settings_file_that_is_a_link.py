@@ -16,8 +16,7 @@ On Windows every test reads what the product writes there, never the POSIX form:
 P205 reads it) and taken in Git Bash found as Claude Code finds it, with the running Python's folder on its PATH (the
 made world's PATH holds none there), and links are made as Windows makes them (a folder link said to be one before its
 folder is there; a relative target in Windows' own separator). A stop Windows gives no way to make is skipped there by
-name, never passed: a mode that keeps a file from being read or a folder from being written, and another account's
-owner (P183 reads none on Windows). A home of half a letter is a legal name on Windows: there the record is read and
+name, never passed: a mode that keeps a file from being read or a folder from being written. A home of half a letter is a legal name on Windows: there the record is read and
 the folder taken as another home's, a stop as well."""
 import io
 import json
@@ -328,15 +327,13 @@ def test_G18_1_P144_uninstall_for_a_folder_goes_through_a_link_made_since_setup(
 
 def test_G18_1_P144_a_file_of_another_account_stops_setup_by_a_stand_in_for_the_owner_read(world, monkeypatch):
     """Stand-in: another account's file cannot be made in a test, so the owner read answers another account."""
-    if os.name == "nt":
-        pytest.skip("P183 reads no owner on Windows, so this stand-in cannot reach the code there")
     home = world
     target, settings = home / "dots" / "claude-settings.json", home / ".claude" / "settings.json"
     target.write_text(MINE)
     says = link(settings, target, "absolute")
     real = os.path.realpath(str(target))
-    monkeypatch.setattr(L, "_owner", lambda path: os.geteuid() + 1 if os.path.realpath(path) == real
-                        else os.geteuid(), raising=False)
+    them, owner = "S-1-5-21-1-1-1-1002" if os.name == "nt" else os.geteuid() + 1, L._owner       # P402: by its SID
+    monkeypatch.setattr(L, "_owner", lambda path: them if os.path.realpath(path) == real else owner(path))
     before = {p.name: (p.is_dir(), p.read_bytes()) for p in target.parent.iterdir()}
     code, said = run("setup", "--minimal", "--apply")
     faults = stop_faults(code, said, settings, says, target, before)

@@ -3,27 +3,25 @@ whole account and for one folder, before anything is written, with no step, as a
 uninstall leaves it as it is, named in its plan.
 
 Read in the code of the build for 0.1.5: only a link's file was asked whose it is; a plain file of another account
-went to the write. Stand-in: another account's file cannot be made in a test, so the owner read (leave._owner)
-answers another account for that one file."""
+went to the write. Stand-in: another account's file cannot be made in a test, so the owner read (leave._owner: the
+account's number, on Windows its SID, P402) answers another account for that one file."""
 import json
 import os
 
-from conftest import NOT_ON_WINDOWS_OWNER
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, MINE, run, world  # noqa: F401  the same homes
 from pitboard import leave as L, setup as S
 
 
 def theirs(monkeypatch, p):
-    real = os.path.realpath(str(p))
-    monkeypatch.setattr(L, "_owner", lambda path: os.geteuid() + 1 if os.path.realpath(path) == real
-                        else os.stat(path).st_uid)
+    real, owner = os.path.realpath(str(p)), L._owner
+    them = "S-1-5-21-1-1-1-1002" if os.name == "nt" else os.geteuid() + 1
+    monkeypatch.setattr(L, "_owner", lambda path: them if os.path.realpath(path) == real else owner(path))
 
 
 def names(root):
     return sorted(os.path.relpath(os.path.join(d, n), str(root)) for d, ds, fs in os.walk(str(root)) for n in ds + fs)
 
 
-@NOT_ON_WINDOWS_OWNER
 def test_G18_1_setup_for_the_account_stops_at_a_plain_settings_file_of_another_account(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
@@ -39,7 +37,6 @@ def test_G18_1_setup_for_the_account_stops_at_a_plain_settings_file_of_another_a
     assert os.stat(str(settings)).st_mtime_ns == st.st_mtime_ns
 
 
-@NOT_ON_WINDOWS_OWNER
 def test_G18_1_setup_for_one_folder_stops_at_a_plain_settings_file_of_another_account(world, monkeypatch):
     d = world / "work" / "lane"
     (d / ".claude").mkdir(parents=True)
@@ -55,7 +52,6 @@ def test_G18_1_setup_for_one_folder_stops_at_a_plain_settings_file_of_another_ac
     assert names(world) == before and ls.read_text() == LOCAL
 
 
-@NOT_ON_WINDOWS_OWNER
 def test_G18_3_uninstall_leaves_a_settings_file_that_is_now_another_accounts_as_it_is(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)

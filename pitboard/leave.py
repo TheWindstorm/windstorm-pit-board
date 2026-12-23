@@ -700,17 +700,110 @@ LINK_FOUND = {   # what the file a link leads to was found to be: (the words, th
 }
 
 
+# ------------------------------------------------------------------ whose a file is, on Windows (P268, P402)
+EVERYONE = "S-1-1-0"
+# SYSTEM, the Administrators group and Windows' own installer: as root on Linux and macOS, never "another account"
+MACHINE = {"S-1-5-18", "S-1-5-32-544", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"}
+_WIN_SECURITY = []
+
+
+def sid_text(b):
+    return "-".join(["S", str(b[0]), str(int.from_bytes(b[2:8], "big"))]
+                    + [str(int.from_bytes(b[at:at + 4], "little")) for at in range(8, 8 + 4 * b[1], 4)])
+
+
+def win_security():
+    """Windows' own calls for an owner, an access list and this process's account."""
+    import ctypes
+    from ctypes import wintypes as w
+    if _WIN_SECURITY:
+        return _WIN_SECURITY[0]
+    a, k = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    p = ctypes.POINTER(ctypes.c_void_p)
+    a.GetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, w.DWORD, p, p, p, p, p]
+    a.GetNamedSecurityInfoW.restype = w.DWORD
+    a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+    a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+    a.LookupAccountSidW.argtypes = [w.LPCWSTR, ctypes.c_char_p, w.LPWSTR, ctypes.POINTER(w.DWORD), w.LPWSTR,
+                                    ctypes.POINTER(w.DWORD), ctypes.POINTER(ctypes.c_int)]
+    k.GetCurrentProcess.restype = w.HANDLE
+    k.CloseHandle.argtypes = [w.HANDLE]
+    k.LocalFree.argtypes, k.LocalFree.restype = [ctypes.c_void_p], ctypes.c_void_p
+    _WIN_SECURITY.append((ctypes, w, a, k))
+    return _WIN_SECURITY[0]
+
+
+def sid_at(ctypes, at):
+    return sid_text(ctypes.string_at(at, 8 + 4 * ctypes.string_at(at, 2)[1]))
+
+
+def win_me():
+    """This account's SID, from the process's own token."""
+    if os.name != "nt":
+        raise OSError(0, "no Windows here")
+    ctypes, w, a, k = win_security()
+    token, buf, n = w.HANDLE(), ctypes.create_string_buffer(256), w.DWORD()
+    if not a.OpenProcessToken(k.GetCurrentProcess(), 8, ctypes.byref(token)):                     # TOKEN_QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not a.GetTokenInformation(token, 1, buf, len(buf), ctypes.byref(n)):                   # TokenUser
+            raise ctypes.WinError(ctypes.get_last_error())
+        return sid_at(ctypes, ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0])
+    finally:
+        k.CloseHandle(token)
+
+
+def win_owner(path):
+    """The SID of the account or group that owns a file or folder; OSError where Windows does not give it."""
+    if os.name != "nt":
+        raise OSError(0, "no Windows here")
+    ctypes, _, a, k = win_security()
+    owner, whole = ctypes.c_void_p(), ctypes.c_void_p()
+    err = a.GetNamedSecurityInfoW(os.path.abspath(path), 1, 1, ctypes.byref(owner), None, None, None,
+                                  ctypes.byref(whole))                                    # a file's; its owner alone
+    if err:
+        raise ctypes.WinError(err)
+    try:
+        if not owner.value:
+            raise OSError(0, "no owner is kept for it")
+        return sid_at(ctypes, owner.value)
+    finally:
+        k.LocalFree(whole)
+
+
+def anothers(owner, mine):
+    """P268, P402: is this owner another account's than `mine`? Never the machine's own: a file an elevated window makes
+    can be the Administrators group's. Nor Everyone: a disk that keeps no owners says that of each file."""
+    return owner != mine and owner not in MACHINE and owner != EVERYONE
+
+
+def _posix():
+    """Has this system owners by number? Windows has none (st_uid reads 0) and no os.geteuid (P183)."""
+    return os.name != "nt" and hasattr(os, "geteuid")
+
+
 def _owner(path):
-    """The account that owns the file (a test stands in for another account here)."""
-    return os.stat(path).st_uid
+    """The account that owns the file: its number, on Windows its SID (a test stands in for another account here)."""
+    return os.stat(path).st_uid if _posix() else win_owner(path)
 
 
 def _theirs(path):
-    """P183: whether the file is another account's. Windows has no POSIX owner (st_uid reads 0) and no os.geteuid:
-    there, no file is taken for another account's by its owner, and the write's own answer stands."""
-    if os.name == "nt" or not hasattr(os, "geteuid"):
+    """P183, P402: whether the file is another account's. On Windows by its owner's SID; where Windows does not give
+    it, no file is taken for another account's, and the write's own answer stands."""
+    if _posix():
+        return _owner(path) != os.geteuid()
+    try:
+        return anothers(_owner(path), win_me())
+    except (OSError, AttributeError, ImportError, ValueError):
         return False
-    return _owner(path) != os.geteuid()
+
+
+def _is_theirs(path):
+    """P402: does the write of this settings file stop because the file, or the one its link leads to, is another's?"""
+    try:
+        return _theirs(link_target(path) or path)
+    except OSError:
+        return False
 
 
 def through_link(path):
@@ -2635,6 +2728,15 @@ def _names_wrapper(before, wpath):
         return False
 
 
+def _runs_ours(path, wpath):
+    """P402: could this settings file's status line run Pit Board's wrapper? Yes too where it cannot be read or told."""
+    try:
+        sl = (read_object(path) or {}).get("statusLine")
+    except Unread:
+        return True
+    return isinstance(sl, dict) and setting_kind(sl.get("command"), wpath) != "other"
+
+
 def settings_back(path, home, entry, census, apply, plan=None, made_private=False):
     """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
     P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
@@ -2646,7 +2748,12 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
         entry = {k: v for k, v in entry.items() if k not in ("before", "after_sha256")}       # text from before setup
     planned = plan is not None and path in plan
     try:
-        through_link(path)                                    # P144: where its bytes go back, read at this run
+        try:
+            through_link(path)                                # P144: where its bytes go back, read at this run
+        except LinkStop:
+            if _is_theirs(path) and not _runs_ours(path, wpath):       # P402: nothing to write, so nothing stops
+                return True
+            raise
         via = f"; through the link, into {_short(link_target(path))}" if link_target(path) else ""
         raw = plan[path] if planned else read_bytes(path)
         if raw is None:
@@ -3387,8 +3494,11 @@ def held_steps(census, homes, apply):
             elif census.steps or first:
                 head = "Then, with that done, run Pit Board's own uninstall --apply again:"
             elif why.startswith("a status line setting"):
-                head = (f"{own_line_said(h)} Take Pit Board's wrapper out of statusLine.command in "
-                        f"{path_in(os.path.join(claude_dir(), 'settings.json'))}, then run:")
+                sp = os.path.join(claude_dir(), "settings.json")
+                head = f"{own_line_said(h)} " + (
+                    f"The account that owns {path_in(link_target(sp) or sp)} takes Pit Board's wrapper out of "
+                    "statusLine.command there. Then run:" if _is_theirs(sp) else                  # P402
+                    f"Take Pit Board's wrapper out of statusLine.command in {path_in(sp)}, then run:")
             else:
                 head = "Put right what the census above names as not finished, then run:"
             tell.append(f"{head}\n{again}")
@@ -3829,7 +3939,7 @@ def close_backups(path, apply):
     link, a file that is not plain and another account's are left and named. The mode is set on the file that was opened
     (no link followed) and looked at once more, so nothing put in its place since is changed. Returns (the paths closed,
     or that --apply would close; [(path, why it is left as it is)]). Windows has no such modes: nothing is done there."""
-    if os.name == "nt" or not hasattr(os, "geteuid"):          # as _theirs asks it
+    if not _posix():                                          # as _theirs asks it
         return [], []
     d, base = os.path.split(path)
     names, closed, left = _backups(path), [], []
