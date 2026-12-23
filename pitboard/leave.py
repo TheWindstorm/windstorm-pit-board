@@ -1908,22 +1908,27 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
 
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
-        not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
-        if not_here:                                          # P58: as --apply says it
+        missing = exe is None and not named                   # P383: off the PATH, never "would go"
+        if missing and homes is not None:                     # P58: as --apply says it, in its three answers
             census.kept(f"plugin {plugin} in {folder}", *in_the_block(census, *no_claude(census, homes, plugin_cmd,
                                                                                     folder)))
-        signs = "" if named or not_here else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope", "local"])
+        elif missing:                                         # --folder alone: --apply hands this same line
+            census.kept(f"plugin {plugin} in {folder}", f"{NO_CLAUDE}, so Claude Code's own entry for the plugin "
+                        f"stays; {BLOCK_HOLDS}", INCOMPLETE)
+            census.steps.append(("The claude command is not on the PATH, so --apply puts that folder's settings back "
+                                 "and leaves the plugin in Claude Code's list. To take it off, run:", by_hand))
+        signs = "" if named or missing else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope", "local"])
         if signs:                                             # P290: as --apply says it, never "would go"
             census.kept(f"plugin {plugin} in {folder}", f"{not_run_text(exe, signs)}; Claude Code's own entry for "
                         f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
-        census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here or signs else
-                    f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
+        census.gone(f"Pit Board in {folder}", ("its settings back" if named or missing or signs else
+                    f"{_shell(exe)} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back"))
         to, _, how = after()                                  # P382: its settings file by name, once
         census.gone(f"{ls}: Pit Board's settings", how + (f"; {via}" if via else "") + mode_said)
         if plan is not None:
             plan[ls] = to if to is None else to.encode("utf-8")
-        if not (named or not_here or signs):
+        if not (named or missing or signs):
             census.takes.add((plugin, folder))
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",

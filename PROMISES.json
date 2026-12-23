@@ -5028,6 +5028,22 @@
    "promise": "The plan of `pitboard uninstall` names an install as one Claude Code still lists only where --apply leaves it: an install in a folder set up with --folder, which --apply takes off, is never named as staying, and no closing sentence says that one stays. The plan names each folder's settings file once, by its path, with what --apply does to it: the file goes, it is as it was before setup, or Pit Board's entries are taken out and the rest is kept. An install --apply does not take off, such as a repository's own, is named as staying, as before. Tests: a folder alone and with the account set up too; no settings file before setup, one before, and a key set since; the plan for one folder; a second install that does stay; then --apply after the plan. Seen red first.",
    "test": "test_G18_3_P382_the_plan_says_stays_only_of_what_apply_leaves_and_names_a_file_once",
    "proven": ""
+  },
+  {
+   "id": "P383",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, with 0.1.6 and with the code of 0.1.7 (24773ac): only a folder set up by `setup --folder`, and Claude Code's program at ~/.local/bin/claude, not on the PATH. `pitboard uninstall` said \"would go: Pit Board in DIR (claude plugin uninstall ... there, then its settings back)\" and \"would go\" for each part of Pit Board's home, exit 0. `uninstall --apply` said \"the claude command is not on the PATH\", kept the plugin and Pit Board's files, and ended 11. The plan for that one folder, `uninstall --folder DIR`, did the same on this row's base. With the account's own install the plan was right already (P248). Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "Where Claude Code's program is not on the PATH, uninstall's plan for a folder set up with --folder says what --apply does, as P248 has it for the account's own install: the plugin is kept, with the reason, and so are Pit Board's files; it ends with the code --apply ends with, and its numbered block holds the same one step, last. The folder's settings are still said to go back, as --apply puts them back. The same holds for the plan of `uninstall --folder DIR`. Tests: both plans, each followed by its --apply, compared by what each keeps, the code and the last line. Seen red first.",
+   "test": "test_G18_3_P383_with_only_a_folder_and_claude_off_the_path_the_plan_says_what_apply_does",
+   "proven": ""
   }
  ],
  "declined": [
