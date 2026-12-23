@@ -269,15 +269,13 @@ def unreadable(path):
 def code_unreadable(folder):
     """P234: a version folder that can be looked at (os.stat says it and its files are there) while its code cannot
     be read, and return what gives the read back. On Linux and macOS: every file in it mode 000, its folders as they
-    are. On Windows: a deny for Everyone on reading data, attributes and extended attributes, inherited by every file
-    and folder in it, and a deny on listing its parent: CI's runner and an elevated account have the backup privilege
-    on, which lets a look at a folder (os.stat, os.listdir) past both, while opening a file to read is refused. No
-    entry holds READ_CONTROL or WRITE_DAC (one that does blocks its own removal), and the parent's is given back
-    first. The give-back is registered before the first change, so a planting that fails half way is undone too, and
-    it reads the result: every file readable again, and on Windows no deny entry left. A folder a test moved away is
-    not given back (as unreadable())."""
+    are. On Windows the same world by an access list: one entry on the folder that its files alone inherit, a deny for
+    Everyone on reading a file's data. It says nothing of the folders, so an ordinary account and an elevated one see
+    the same: the folders are listed, each file answers a look, and opening one to read is refused. It holds no
+    READ_CONTROL and no WRITE_DAC (an entry that does blocks its own removal). The give-back is registered before the
+    first change, so a planting that fails half way is undone too, and it reads the result: every file readable again,
+    and on Windows no deny entry left. A folder a test moved away is not given back (as unreadable())."""
     folder = os.fspath(folder)
-    parent = os.path.dirname(folder)
     files = [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs]
     modes = [(p, os.stat(p).st_mode & 0o7777) for p in files]
 
@@ -286,10 +284,9 @@ def code_unreadable(folder):
             for p, m in modes:
                 os.chmod(p, m)
             return
-        for p in (parent, folder):                                             # the parent first
-            subprocess.run(["icacls", p, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
-        r = subprocess.run(["icacls", parent, "/T"], capture_output=True, text=True, errors="replace")
-        assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folders"
+        subprocess.run(["icacls", folder, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+        r = subprocess.run(["icacls", folder, "/T"], capture_output=True, text=True, errors="replace")
+        assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folder"
 
     def give_back():
         if give_back in _UNREADABLE:
@@ -304,8 +301,15 @@ def code_unreadable(folder):
         for p in files:
             os.chmod(p, 0o000)
     else:
-        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(CI)(RD,RA,REA)"], check=True, capture_output=True)
-        subprocess.run(["icacls", parent, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(IO)(RD)"], check=True, capture_output=True)
+        for p in files:                                                        # the world is there, or the test stops
+            os.stat(p)
+            try:
+                with open(p, "rb"):
+                    pass
+            except PermissionError:
+                continue
+            raise AssertionError(f"{p} was to be closed to reading, and it opens")
     return give_back
 
 

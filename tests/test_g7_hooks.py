@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import hookline
-from conftest import before_windows_lines
+from conftest import before_windows_lines, claude_code_shell, with_python
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -111,7 +111,8 @@ def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(tmp_path / "gone"), HOME=str(tmp_path / "home"))   # P51
-    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
+    r = subprocess.run([claude_code_shell("sh"), "-c", cmd], input="{}", capture_output=True, text=True,
+                       encoding="utf-8", env=with_python(env), timeout=30)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
@@ -119,8 +120,8 @@ def test_G7_0_command_runs_through_the_launcher(home):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(home / "h"))
-    r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
-                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    r = subprocess.run([claude_code_shell("sh"), "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
+                       capture_output=True, text=True, encoding="utf-8", env=with_python(env), timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     assert json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 
@@ -247,6 +248,18 @@ def test_G7_1_every_source(home, source):
     assert "api-server" in ctx_of(hook("session-start", obj))
 
 
+def powershells_lines(key):
+    """P295: what the reminder adds under its rules on Windows, and nothing on another system: where `pitboard` runs,
+    PowerShell's line in its place, and its form for an ask's words (their own tests: P295's and P298's)."""
+    if os.name != "nt":
+        assert (H._win_line(), H._win_words(key)) == (None, None)
+        return []
+    line = H._win_line()
+    assert "launch.py" in line and f"--lane {key}" in H._win_words(key), (line, H._win_words(key))
+    return ["On Windows `pitboard` runs in Git Bash (your Bash tool). In PowerShell, in place of `pitboard`, type "
+            + line] + H._win_words(key).splitlines()
+
+
 def test_G7_7_reminder_with_and_without_asks(home):
     out = ctx_of(start(home))
     assert out.splitlines() == ['Pit Board: you are lane "API Server" (key api-server) on studio-1.',
@@ -257,6 +270,7 @@ def test_G7_7_reminder_with_and_without_asks(home):
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
                                 "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
                                 "chat as usual and say nothing to the operator about the tool.",
+                                *powershells_lines("api-server"),
                                 "This lane has recorded nothing yet. If something already waits on the operator "  # P81
                                 "from before now (a question, a decision, an approval, or a step only they can take, "
                                 "asked and not yet answered), record each with `pitboard add` too: the rule is not "

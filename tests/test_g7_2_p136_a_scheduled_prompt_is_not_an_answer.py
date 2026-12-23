@@ -17,6 +17,7 @@ import subprocess
 
 import pytest
 
+from conftest import claude_code_shell, with_python
 from pitboard import cli, hooks, store
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -182,8 +183,8 @@ def test_G7_2_P136_the_hooks_own_command_line_refuses_as_claude_code_runs_it(tmp
         cmd = json.load(f)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(tmp_path / "h"), PITBOARD_HOME=str(tmp_path / "pb"))
     for text, refused in (("no A2", True), ("probe says hello", False)):
-        r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("ScheduleWakeup", text)), capture_output=True,
-                           text=True, env=env, timeout=60)
+        r = subprocess.run([claude_code_shell("sh"), "-c", cmd], input=json.dumps(fixture("ScheduleWakeup", text)),
+                           capture_output=True, text=True, env=with_python(env), timeout=60)
         assert r.returncode == 0 and r.stderr == "", (r.returncode, r.stderr)
         assert (not refusal(r.stdout, "ScheduleWakeup", text)) if refused else r.stdout == "", r.stdout
     assert not (tmp_path / "pb" / "lanes.json").exists() and not (tmp_path / "pb" / "lanes").exists()   # no lane is made by it
