@@ -1083,6 +1083,10 @@ def test_G18_3_P48_a_home_not_pit_boards_alone_keeps_setups_record_named(world):
     assert any("setup's record (setup-record.json)" in r for r in census(out)) and not DELETE.search(out)
 
 
+UNKNOWN = ("empty; Pit Board does not know who made it, for setup's record is not there: it can be deleted by hand if "
+           "nothing else uses it")
+
+
 @pytest.mark.parametrize("there_before", [False, True])
 def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path, monkeypatch, there_before):
     """P48 and the family's rule 23 (A FOLDER A SETTING CAN NAME IS NOT OURS UNTIL WE MADE IT): with PITBOARD_HOME
@@ -1107,6 +1111,30 @@ def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path,
         assert census(out)[-1] == f"  kept: {pbh} (empty; it was there before setup made anything in it, so it is yours)"
     else:
         assert listing(tmp_path) == before and census(out)[-1] == f"  gone: {pbh} (Pit Board's home, empty)"
+
+
+@pytest.mark.parametrize("road", ["the asks deleted by hand after an uninstall", "setup's record deleted"])
+def test_G18_3_P48_an_empty_home_with_no_record_is_never_said_to_be_there_before_setup(tmp_path, monkeypatch, road):
+    """Setup made this folder. Its record, which said so, is gone (an uninstall that keeps asks takes it): then Pit
+    Board does not know who made the folder, and says that; it stays, as before, with exit 0."""
+    home, pbh = tmp_path / "home", tmp_path / "pb"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PITBOARD_HOME", str(pbh))
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    assert run_cli("setup", "--minimal", "--apply")[0] == 6
+    if road == "setup's record deleted":
+        (pbh / "setup-record.json").unlink()
+    else:
+        assert run_cli("add", "--lane", "lane-1", "--title", "Merge it?", "--suggested", "yes")[0] == 0
+        assert run("--apply")[0] == 0 and (pbh / "lanes").is_dir() and not (pbh / "setup-record.json").exists()
+        for p in list(pbh.iterdir()):
+            shutil.rmtree(p) if p.is_dir() else p.unlink()
+    for argv in ([], ["--apply"]):
+        code, out, _ = run(*argv)
+        assert code == 0 and pbh.is_dir() and "before setup" not in out and not DELETE.search(out), out
+        assert census(out).count(f"  kept: {pbh} ({UNKNOWN})") == 1, out
+    assert os.listdir(pbh) == []
 
 
 @NOT_ON_WINDOWS_SH       # the by-hand line is for the sh wrapper's setting of a home from before 0.1.3

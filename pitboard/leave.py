@@ -3510,7 +3510,8 @@ def home_off(home, census, apply, blocked="", homes=None):
     theirs = {f.rstrip("/") for f in found}                  # P121: by path, as foreign() names them
     rec = os.path.join(home, SETUP_RECORD)
     try:                                                      # P23: every read first, as above: setup's record,
-        made_home = (read_object(rec) or {}).get("made_home") is True     # and each folder the loop below goes
+        had = read_object(rec)                                # and each folder the loop below goes
+        made_home = (had or {}).get("made_home") is True
         for name in names:                                    # through. Nothing of this walk is kept: the loop walks
             path = os.path.join(home, name)                   # again, since the launcher's folders are gone through
             if (name != "logs" and name not in top_foreign and path not in census.yours    # twice (P122)
@@ -3633,7 +3634,9 @@ def home_off(home, census, apply, blocked="", homes=None):
             census.kept(_short(home), (f"Pit Board could not read whether {_short(home)} is the folder it made "
                                        f"({_err_words(ours_err)}), so it kept it; yours to delete after looking "
                                        "inside") if ours_err else                                      # P312
-                        "empty; it was there before setup made anything in it, so it is yours")
+                        "empty; it was there before setup made anything in it, so it is yours" if had is not None else
+                        "empty; Pit Board does not know who made it, for setup's record is not there: it can be "
+                        "deleted by hand if nothing else uses it")
         elif not yours_folder:                                # P48 (rule 8): the home goes too, named, when empty
             try:
                 if apply:

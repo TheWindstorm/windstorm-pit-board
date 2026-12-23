@@ -147,6 +147,9 @@ def test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_
             assert leave.wrapper_read(str(ours)) == ("command", "echo mine") and "echo mine" not in said, said
             assert re.search(r"tell the person \d of \d: A status line command of your own, kept by", said), said
             assert "put a statusLine entry with that command into" in said, said
+            ours.unlink()                                        # by hand, as the step says; setup's record is gone
+            code, out, err = run("uninstall", "--apply")
+            assert code == 0 and "Pit Board does not know who made it" in out and "before setup" not in out, out
     assert (world.read_text(encoding="utf-8") if os.path.lexists(world) else None) == newer
 
 

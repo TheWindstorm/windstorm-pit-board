@@ -51,6 +51,9 @@ def test_G18_1_P393_a_config_made_since_the_plan_is_kept_and_setup_says_so(world
     assert "config.json" not in json.loads((home / leave.SETUP_RECORD).read_text(encoding="utf-8")).get("made", [])
     taken_off(home, theirs)
     assert world.read_text(encoding="utf-8") == mine
+    (home / "config.json").unlink()                                  # deleted by the person: setup's record is gone too
+    code, out, err = run("uninstall", "--apply")
+    assert code == 0 and "Pit Board does not know who made it" in out and "before setup" not in out, (code, out, err)
 
 
 def taken_off(home, theirs):
