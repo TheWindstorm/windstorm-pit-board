@@ -516,9 +516,10 @@ def before_windows_lines(text):
     with PowerShell's lines (leave.ps_beside), asserted whole by P298's and P295 (c)'s own tests. A test of the text
     every system prints reads, on Windows, the text before the FIRST of those lines, and fails when the text holds
     none: it never passes on a text cut at nothing. Off Windows the text must hold none, and comes back whole. P304:
-    the sentence is found by its words, however the message's width wraps it."""
+    the sentence is found by its words, however the message's width wraps it; up to 0.1.7 it holds its line itself, at
+    "{}", and is found by the words before that."""
     from pitboard import leave
-    said = r"\s+".join(map(re.escape, leave.PS_IN_PLACE.split()))
+    said = r"\s+".join(map(re.escape, leave.PS_IN_PLACE.split("{}")[0].split()))
     found = re.search(f"^(?:{said}|{re.escape(leave.WORDS_SAY)})", text, re.M)
     lines = text.split("\n")
     at = None if found is None else text.count("\n", 0, found.start())

@@ -84,6 +84,11 @@ def test_G7_7_P298_on_windows_the_tests_cut_at_the_first_powershell_line_and_nev
     for none in (head, head.rstrip("\n"), ""):
         with pytest.raises(AssertionError):
             before_windows_lines(none)
+    monkeypatch.setattr(leave, "PS_IN_PLACE", "On Windows `pitboard` runs only in Git Bash. In PowerShell it records "
+                        "nothing: there, in place of `pitboard`, type {}")   # up to 0.1.7: its line inside
+    assert before_windows_lines(head + leave.PS_IN_PLACE.format(LINE) + "\n") == head
+    with pytest.raises(AssertionError):
+        before_windows_lines(head)
 
 
 def test_G7_7_P298_on_windows_add_ends_with_powershells_line_once(pb, monkeypatch):
