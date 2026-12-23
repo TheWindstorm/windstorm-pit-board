@@ -564,9 +564,15 @@ def passing(env=None, tmux=None):
             lines += ["here: a terminal Claude Code's documentation names neither way; for one it does not detect,",
                       "that documentation gives a setting of Claude Code's own (not tried by Pit Board):",
                       "  FORCE_HYPERLINK=1"]
-    # P200: on Windows the home's own step, whole
-    return lines + ["without a link, the page's address for a browser is printed by:"] + leave.indented(
-        leave.own_step("pitboard page", store.home(), "page"), "  ").split("\n")
+    # P200: on Windows the home's own step, whole; P378: also where setup is still to make that copy, never the copy
+    # this plan runs from (for an installed Pit Board the version folder Claude Code takes away after an update)
+    step, when = leave.own_step("pitboard page", store.home(), "page"), ""
+    if os.name == "nt":
+        copy = os.path.join(store.home(), "pitboard", "launch.py")
+        if not os.path.isfile(copy):
+            step, when = leave._python_on(copy, "page"), " (it works once setup has run with --apply)"
+    return lines + ["without a link, the page's address for a browser is printed by" + when + ":"] + leave.indented(
+        step, "  ").split("\n")
 
 
 def text_plain(value):

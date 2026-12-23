@@ -4887,7 +4887,7 @@
    ],
    "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: the plan of the very first setup, with no copy of Pit Board's command in the home yet, gives the command that prints the page's address by the folder the plan ran from, which for an installed Pit Board is the version folder Claude Code removes 14 days after an update. The plan that follows names the home's copy. The command is shown only, no file gets it. P68 does not hold at that one line. Nothing lost. Kind: UNCLEAR.",
    "promise": "The plan of the first setup on Windows names the page's command as it will be once setup has run, in Pit Board's home, and says that it works after `--apply`; no line of that plan names a version folder. P68's test reads that plan too; seen red first.",
-   "test": "",
+   "test": "test_G21_4_P378_no_line_of_the_first_plan_on_windows_names_the_version_folder",
    "proven": "",
    "issue": 536
   },

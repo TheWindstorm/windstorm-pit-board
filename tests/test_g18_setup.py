@@ -672,6 +672,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
         return r.stdout
 
     pb = str(ver / "bin" / "pitboard")
+    sh([pb, "setup", "--minimal"])                                 # P378: the plan before there is a home, too
     sh([pb, "setup", "--minimal", "--apply"])
     sh([pb, "setup", "--minimal", "--apply"])
     sh([pb, "setup", "--folder", str(proj), "--apply"])
