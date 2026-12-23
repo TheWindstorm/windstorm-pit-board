@@ -2270,8 +2270,8 @@ def _setting_lines(home):
     from . import leave, setup as setup_mod
     try:
         spath, wpath = setup_mod.claude_settings_path(), setup_mod.wrapper_path(home)
-        gone = sys.platform == "win32" and not os.path.exists(os.path.join(home, leave.WRAPPER_CMD))     # P371
-        if not gone and not os.path.exists(wpath):
+        win = sys.platform == "win32"
+        if not win and not os.path.exists(wpath):
             return []
         try:
             d = leave.read_object(spath) or {}
@@ -2282,8 +2282,14 @@ def _setting_lines(home):
         kind = leave.setting_kind(cmd, wpath)
         if kind == "unread":
             return [f"status line setting: statusLine.command in {leave._short(spath)} could not be read"]
-        if gone and kind in ("ours", "changed"):              # P371: never silent about a setting that starts nothing
-            return (["status line setting: the statusline.cmd it names is not there, so nothing of it runs",
+        # P371: the file this setting names. A path no Windows shell takes as one word has Python's line, and no .cmd.
+        py = win and isinstance(cmd, str) and leave.WRAPPER_CMD not in cmd.lower() and leave.WRAPPER_WIN in cmd.lower()
+        named = leave.WRAPPER_WIN if py else leave.WRAPPER_CMD
+        gone = win and not os.path.exists(os.path.join(home, named))
+        if not gone and not os.path.exists(wpath):
+            return []
+        if gone and kind in ("ours", "changed"):              # never silent about a setting that starts nothing
+            return ([f"status line setting: the {named} it names is not there, so nothing of it runs",
                      "  to write it anew:"]
                     + leave.indented(leave.home_steps(home, *STEP.split()), "    ").split("\n"))
         if kind == "changed":

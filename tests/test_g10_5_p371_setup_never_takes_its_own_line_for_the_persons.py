@@ -110,6 +110,39 @@ def test_G10_5_P371_version_says_that_the_file_the_setting_names_is_not_there(wo
     assert said[1] == "  to write it anew:" and "setup --minimal --apply" in " ".join(said[2:]), said
 
 
+def _written_with_python(user, home):
+    """Setup's other Windows line, for a path no short name makes bare (an account named O'Brien, or a drive that gives
+    none): it names Python and statusline.py, and there is no statusline.cmd at all."""
+    line = 'C:/py/python.exe -I "%s"' % S.wrapper_path(str(home)).replace("\\", "/")
+    (user / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": line}}))
+    (home / "statusline.py").write_bytes(_plan(home)["status line wrapper"].content)
+    assert L.setting_kind(line, S.wrapper_path(str(home))) == "ours"
+    return line
+
+
+def test_G10_5_P371_version_never_misses_a_statusline_cmd_that_the_setting_does_not_name(world):
+    """Red on a Windows 11 laptop, 2026-12-23, for a home whose path holds ' or %: the status line ran, and version
+    said that the statusline.cmd it names is not there, "so nothing of it runs"."""
+    from pitboard import cli
+    user, home = world
+    _written_with_python(user, home)
+    assert not (home / L.WRAPPER_CMD).exists() and cli._setting_lines(str(home)) == []
+
+
+@pytest.mark.parametrize("cmd_there", [False, True])
+@pytest.mark.parametrize("gone", ["the .py", "the whole home"])
+def test_G10_5_P371_version_names_the_statusline_py_that_is_gone_where_the_setting_names_it(world, gone, cmd_there):
+    from pitboard import cli
+    user, home = world
+    _written_with_python(user, home)
+    if cmd_there:
+        (home / L.WRAPPER_CMD).write_text("rem")
+    (home / "statusline.py").unlink() if gone == "the .py" else shutil.rmtree(home)
+    said = cli._setting_lines(str(home))
+    assert said[0] == "status line setting: the statusline.py it names is not there, so nothing of it runs", said
+    assert said[1] == "  to write it anew:" and "setup --minimal --apply" in " ".join(said[2:]), said
+
+
 def test_G10_5_P371_the_short_folder_of_a_home_that_is_gone_is_known_in_its_own_place_only(world):
     """The whole home gone: its short name counts in the person's own folder alone, for that name alone, and for the
     file statusline.cmd alone."""
