@@ -2462,7 +2462,8 @@ def cmd_self_update(args):
     if ver in listed:
         raise Fail(2, f"pitboard: {ver} is in update/bad-versions, so it is not pinned. Nothing changed.")
     n = len(launch.UNREAD)
-    runs = launch._runnable(launch._cached(launch._claude_dir(), ver).get(ver), [])  # P367: marked too
+    folder = launch._cached(launch._claude_dir(), ver).get(ver)      # P367: marked as left over too
+    runs = launch._runnable(folder, [])
     notes = launch.UNREAD[n:]
     del launch.UNREAD[n:]
     if not runs and notes:                                   # P23: a cache that could not be read is not "no runnable"
@@ -2471,7 +2472,12 @@ def cmd_self_update(args):
     if not runs:
         raise Fail(2, f"pitboard: no runnable {ver} in the plugin cache, so it is not pinned. Nothing changed.")
     _write_whole(pin_path, ver + "\n")
-    return cmd_version(args)
+    out = cmd_version(args)
+    if launch._orphaned(folder):
+        first, *rest = out.message.split("\n")
+        out.message = "\n".join([first, f"Claude Code has marked {ver}'s folder as left over and can take it away later.",
+                                 "Pit Board then goes on with the installed version."] + rest)
+    return out
 
 
 COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cmd_ok, "no": cmd_no,

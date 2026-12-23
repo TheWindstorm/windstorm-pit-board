@@ -87,6 +87,38 @@ def test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher(tmp_
     assert launcher.read_bytes() == kept, "the walk no longer ran the earlier launcher"
 
 
+@pytest.mark.parametrize("version", sorted(SUMS))
+def test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not_a_cut_one(tmp_path, version):
+    """A refresh that stops between two files leaves this version's bin/pitboard beside the earlier launch.py, whole.
+    It runs; and one that is cut, wherever its cut is, is still said as damaged (P129)."""
+    home = tmp_path / "home"
+    pb = home / ".pitboard"
+    (pb / "bin").mkdir(parents=True)
+    (pb / "pitboard").mkdir()
+    (home / ".claude" / "plugins").mkdir(parents=True)
+    starter, launcher = pb / "bin" / "pitboard", pb / "pitboard" / "launch.py"
+    shutil.copyfile(os.path.join(ROOT, "bin", "pitboard"), str(starter))
+    with open(os.path.join(RELEASES, version, "launch.py"), "rb") as f:
+        kept = f.read()
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": ROOT, "version": __version__}]}}),
+        encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PITBOARD_", "CLAUDE", "TMUX"))}
+    env.update(HOME=str(home), USERPROFILE=str(home), PATH=NO_CLAUDE_PATH, PYTHONIOENCODING="utf-8", COLUMNS="200")
+
+    def ends(data):
+        launcher.write_bytes(data)
+        r = subprocess.run(["sh", str(starter), "version"], env=env, timeout=60, capture_output=True, encoding="utf-8",
+                           stdin=subprocess.DEVNULL, cwd=str(tmp_path))
+        return r.returncode, r.stdout, r.stderr
+    code, out, err = ends(kept)
+    assert code == 0 and out.startswith(__version__) and "damaged" not in err, (version, code, out, err)
+    lines = kept.rstrip().split(b"\n")
+    for cut in (b"", b"\n".join(lines[:-1]) + b"\n", b"\n".join(lines[:len(lines) // 2]) + b"\n", kept.rstrip()[:-3]):
+        code, out, err = ends(cut)
+        assert code == 12 and "damaged" in err, (version, len(cut), code, out, err)
+
+
 WAY_BACK = "0.1.6"                    # the release one pins to go back from this version; its own code, as it was tagged
 CODE = {"0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
 

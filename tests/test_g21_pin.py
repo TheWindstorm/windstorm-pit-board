@@ -168,8 +168,13 @@ def test_G21_10_P367_a_version_claude_code_marked_as_left_over_can_be_pinned(wor
         f.write("1766460000000")
     code, out, err = run("self-update", "--pin", "0.1.0")
     assert code == 0 and "pinned 0.1.0" in out, (code, out, err)
+    assert ("\nClaude Code has marked 0.1.0's folder as left over and can take it away later.\n"
+            "Pit Board then goes on with the installed version.\n") in out, out
     assert stable(pb, "status") == "ran 0.1.0" and L.choose(own_root=folders["0.1.1"]) == (folders["0.1.0"], 1)
+    os.remove(os.path.join(folders["0.1.0"], ".orphaned_at"))
+    assert "left over" not in run("self-update", "--pin", "0.1.0")[1]                  # no mark: nothing of it is said
+    shutil.rmtree(folders["0.1.0"])                                  # Claude Code took it away, with the pin set
+    assert stable(pb, "status") == "ran 0.1.1" and L.choose(own_root=folders["0.1.1"])[0] == folders["0.1.1"]
     assert run("self-update", "--unpin")[0] == 0 and stable(pb, "status") == "ran 0.1.1"
-    shutil.rmtree(folders["0.1.0"])                                  # Claude Code took it away: said, and nothing changes
     code, out, err = run("self-update", "--pin", "0.1.0")
     assert code == 2 and "no runnable 0.1.0 in the plugin cache" in err and not (pb / "update" / "pin").exists()

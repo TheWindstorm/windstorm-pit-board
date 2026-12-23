@@ -22,7 +22,8 @@ case "$1" in setup|uninstall) ;; *)
 esac
 # P129: launch.py runs only whole: it ends with its own last line and compiles. Else one line names the file, one step
 # follows that does not pass through it, and the code is 12 (G6.3); a hook stays quiet (0, nothing said). P360: status
-# ends 12 too, so the status line's wrapper shows its mark: silence there means that nothing waits.
+# ends 12 too, so the status line's wrapper shows its mark: silence there means that nothing waits. P368: an earlier
+# version's launch.py, left beside this file by a refresh that stopped, is whole when it ends with the line that runs it.
 B='import json, os, shlex, sys
 DAMAGED = 12
 L = sys.argv[1]
@@ -31,7 +32,9 @@ why = "is damaged"
 try:
     with open(L, "rb") as f:
         s = f.read()
-    c = compile(s, L, "exec") if s.rstrip().endswith(END) else None
+    last = s.rstrip().rsplit(b"\n", 1)[-1].strip()
+    old = last.startswith(b"sys.exit(") and b"main()" in last
+    c = compile(s, L, "exec") if s.rstrip().endswith(END) or old else None
 except (SyntaxError, ValueError):
     c = None
 except OSError as e:

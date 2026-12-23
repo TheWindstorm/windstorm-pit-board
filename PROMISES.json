@@ -4690,7 +4690,7 @@
     "darwin",
     "linux"
    ],
-   "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, in a made home on Linux with a stand-in for the timer's own program: set up with 0.1.6, updated, setup run again so that the alarm was set up, then `uninstall --apply` run by a session open since before the update. It runs 0.1.6's own uninstall, written before there was an alarm: it ended 0 and took Pit Board away, and left the alarm's folder, its timer files and its line in the file the terminal reads, and named none of them; the alarm then said that what Pit Board asks could not be read. No released version has the alarm. Kind: RUNS.",
+   "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, in a made home on Linux with a stand-in for the timer's own program: set up with 0.1.6, updated, setup run again so that the alarm was set up, then `uninstall --apply` run by a session open since before the update. It runs 0.1.6's own uninstall, written before there was an alarm: it ended 0 and took Pit Board away, and left the alarm's folder, its timer files and its line in the file the terminal reads, and named none of them; the alarm then said that what Pit Board asks could not be read. That is so while Claude Code has not yet marked 0.1.6's folder as left over (.orphaned_at): once it has, that same command runs this version's uninstall, which takes the alarm off. No released version has the alarm. Kind: RUNS.",
    "promise": "The alarm goes when its last tool is gone, also when that tool was taken off by an uninstall that does not know the alarm: at its next run, 20 minutes later at most, it takes its timer, its line in the terminal's file and its folder away. \"Gone\" is only where every program file the tool named is surely not there; a file that could not be looked at, or a folder on a drive that is away (its link leads nowhere, or its mount point is empty), is still said as not read, and nothing leaves. With another tool in the alarm, only the one that is gone leaves it. Seen red first.",
    "test": "test_G22_1_P366_the_alarm_goes_with_a_tool_an_older_uninstall_took_off",
    "proven": "",
@@ -4703,10 +4703,22 @@
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.7",
    "seen": "Seen 2026-12-22 with a real Claude Code 2.1.356 in a made home on Linux, updated from 0.1.6 to the code made ready as 0.1.7: `self-update --pin 0.1.6` ended 2 with \"no runnable 0.1.6 in the plugin cache\", though the folder was there, whole. After an update Claude Code marks the older version's folder as left over (.orphaned_at) and keeps it for a time, and the pin passed such a folder by: once a new session had started after the update, nobody could go back to the version before. Read in the code of 0.1.5 and 0.1.6: the same there. Kind: FALSE.",
-   "promise": "`pitboard self-update --pin VERSION` takes a version whose folder is still in Claude Code's plugin cache, whether Claude Code marked it as left over or not, and the commands, the status line and the hooks then run it. Where the folder is gone, it says so and changes nothing, as before. Seen red first.",
+   "promise": "`pitboard self-update --pin VERSION` takes a version whose folder is still in Claude Code's plugin cache, whether Claude Code marked it as left over or not, and the commands, the status line and the hooks then run it. Where the folder is marked, the pin says at that moment that Claude Code can take it away later, and that Pit Board then goes on with the installed version. Where the folder is gone, it says so and changes nothing, as before. Seen red first.",
    "test": "test_G21_10_P367_a_version_claude_code_marked_as_left_over_can_be_pinned",
    "proven": "",
    "issue": "525"
+  },
+  {
+   "id": "P368",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, with a real Claude Code 2.1.356 in a made home on Linux, updated from 0.1.6: a session's start replaced bin/pitboard in Pit Board's home and could not replace the other two files, and from then on every command by that copy ended 12 with \"Pit Board's own launcher in its home is damaged\", though the launch.py beside it was 0.1.6's, whole. P129's check asked for a last line that no earlier version has. No released version does this: 0.1.6's starter over 0.1.5's file runs. Nothing was lost, and a later start puts it right. Kind: RUNS.",
+   "promise": "This version's bin/pitboard runs the whole launch.py of every earlier release, as a refresh that stopped between two files leaves it. One that is cut, wherever its cut is, or is empty, is still said as damaged, with 12. Seen red first.",
+   "test": "test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not_a_cut_one",
+   "proven": "",
+   "issue": "526"
   }
  ],
  "declined": [
