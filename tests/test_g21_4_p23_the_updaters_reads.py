@@ -45,6 +45,10 @@ class World:
             (f / "pitboard").mkdir(parents=True)
             (f / "pitboard" / "__init__.py").write_text(f'__version__ = "{v}"\n')
             (f / "pitboard" / "cli.py").write_text("def main():\n    print('ran %s')\n    return 0\n" % v)
+            (f / "bin").mkdir()                                  # P390: the files a refresh takes from the folder
+            shutil.copy(os.path.join(ROOT, "bin", "pitboard"), f / "bin" / "pitboard")
+            for name in ("launch.py", "leave.py"):
+                shutil.copy(os.path.join(ROOT, "pitboard", name), f / "pitboard" / name)
             self.folders[v] = str(f)
         self.plugin_list = self.claude / "plugins" / "installed_plugins.json"
         self.plugin_list.write_text(json.dumps({"version": 2, "plugins": {f"{L.PLUGIN}@mk": [

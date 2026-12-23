@@ -232,10 +232,14 @@ def write_marker(home, version=__version__):
     _write_whole(os.path.join(home, MARKER), f"{version}\n".encode("utf-8"), 0o644)
 
 
-def _from_installed_version(root, claude_dir, version):
+def misplaced(root, claude_dir, version):
+    """Why no start of `version` from the folder `root` refreshes a copy (P390), or None: only a version Claude Code
+    installed does, from the folder of its name in the plugin cache."""
     cache = os.path.realpath(os.path.join(claude_dir, "plugins", "cache"))
     r = os.path.realpath(root)
-    return r.startswith(cache + os.sep) and os.path.basename(r) == version
+    if not r.startswith(cache + os.sep):
+        return "not in the plugin cache"
+    return None if os.path.basename(r) == version else f"not named {version}"
 
 
 def _writable(path):
@@ -331,34 +335,37 @@ def _answers(folder, home):
     return True, ""
 
 
-def looked(home, root, version, own="this version's "):
+def looked(home, root, version):
     """P390: every read a refresh to `version` makes before it writes, in its order, for the refresh and for `pitboard
     version`: ((new, cur, was), None); (None, None) where there is nothing to do (a bad version, no copy); (None, (file,
-    why)) at the first file that is there and could not be read: no start refreshes the copy before it can be. `own`
-    goes before the name of a file of the version's own folder."""
+    why, own)) at the file that stops it: `why` it could not be read, or None where the version's folder does not have
+    it; `own` is True for a file of that folder."""
     raw, why = _read3(os.path.join(home, "update", "bad-versions"))
     try:
         bad = [ln.strip() for ln in (raw or b"").decode("utf-8").splitlines()]
     except UnicodeDecodeError as e:
         why = type(e).__name__
     if why:                                                  # P23: could not be read is not an empty list
-        return None, ("update/bad-versions", why)
+        return None, ("update/bad-versions", why, False)
     if version in bad:
         return None, None
     new, cur = {}, {}
     for rel, _ in FILES:
         new[rel], why = _read3(os.path.join(root, rel))
         if why:
-            return None, (own + _rel(rel), why)
+            return None, (_rel(rel), why, True)
     for rel, _ in FILES:
         cur[rel], why = _read3(os.path.join(home, rel))
         if why:                                              # P23: never replaced unseen, never "new here"
-            return None, (_rel(rel), why)
-    if any(v is None for v in new.values()) or any(cur[rel] is None for rel, _ in LAUNCHER):
+            return None, (_rel(rel), why, False)
+    for rel, _ in FILES if launch._vkey(version) >= (0, 1, 3) else LAUNCHER:          # leave.py came with 0.1.3
+        if new[rel] is None:
+            return None, (_rel(rel), None, True)
+    if any(cur[rel] is None for rel, _ in LAUNCHER):
         return None, None                                    # never makes a copy; setup does (leave.py may be new)
     was, why = marker(home)
     if why:                                                  # P23: never "before 0.1.2": no older over a newer copy
-        return None, (_rel(MARKER), why)
+        return None, (_rel(MARKER), why, False)
     return (new, cur, was), None
 
 
@@ -374,11 +381,11 @@ def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=Non
 def _refresh(home, cfg, root, claude_dir, version, tell, kept):
     from . import leave
     claude_dir = claude_dir or launch._claude_dir()
-    if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
+    if cfg.get("self_update") is False or misplaced(root, claude_dir, version):
         return None
-    found, unread = looked(home, root, version)
-    if unread:
-        return LEFT.format(*unread)
+    found, stop = looked(home, root, version)
+    if stop and stop[1]:
+        return LEFT.format("this version's " * stop[2] + stop[0], stop[1])
     if not found:
         return None
     new, cur, was = found

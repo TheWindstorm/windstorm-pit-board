@@ -2702,25 +2702,27 @@ def _copy_line(home, pin):
     the newest installed one that is not bad, and no pin holds the home (in either case no start refreshes it)."""
     if pin or not all(os.path.isfile(os.path.join(home, rel)) for rel, _ in stablecopy.LAUNCHER):
         return None
-    listed, bad_why = _read3(os.path.join(home, "update", "bad-versions"))
-    bad = set(listed or [])
+    bad = set(_read3(os.path.join(home, "update", "bad-versions"))[0] or [])
     good = {v: p for p, v in launch._registry(launch._claude_dir()) or [] if launch._vkey(v) and v not in bad}
     newest = max(good, key=launch._vkey) if good else None
     if newest is None or launch._vkey(newest) < (0, 1, 2):      # no release before 0.1.2 refreshes a copy
         return None
     was, why = stablecopy.marker(home)
-    unread = ("update/bad-versions", bad_why) if bad_why else ("pitboard/copied-from", why) if why else None
-    off = store.config().get("self_update") is False
-    if not (off or bad_why):                     # P390: the first file the start's own refresh could not read
-        unread = stablecopy.looked(home, good[newest], newest, f"{newest}'s ")[1] or unread
-    if unread:                                   # P23: the session start leaves such a copy as it is, and logs why
-        return "launcher copy: no start refreshes it: {} could not be read ({})".format(*unread)
+    off, root = store.config().get("self_update") is False, good[newest]
+    place = stablecopy.misplaced(root, launch._claude_dir(), newest)
+    stop = None if off or place else stablecopy.looked(home, root, newest)[1]   # P390: what stops the start's refresh
+    cannot = f"{newest} cannot refresh it: its "       # that one version: a start of another installed one may do it
+    if stop and stop[1]:                         # P23: the session start leaves such a copy as it is, and logs why
+        return (f"launcher copy: {cannot if stop[2] else 'no start refreshes it: '}{stop[0]} could not be read "
+                f"({stop[1]})")
     if was is not None and launch._vkey(was) >= launch._vkey(newest):
         return None
     stuck = stablecopy.held(home, newest)
     how = ("self_update is off, so no start refreshes it" if off
+           else f"{cannot}folder is {place}" if place
+           else f"{cannot}folder {'has no ' + stop[0] if os.path.isdir(root) else 'is not there'}" if stop
            else f"no start can replace {stuck}" if stuck else "the next session start refreshes it")          # P317
-    return f"launcher copy from {was or 'before-0.1.2'}; {how}"
+    return f"launcher copy{', version not read' if why else ' from ' + (was or 'before-0.1.2')}; {how}"
 
 
 def _write_whole(path, text):
