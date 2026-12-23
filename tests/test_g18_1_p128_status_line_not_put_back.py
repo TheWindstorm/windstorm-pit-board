@@ -269,7 +269,8 @@ def test_G18_1_P128_at_the_persons_own_terminal_the_lines_are_read_before_anythi
         pytest.fail("uninstall --apply at a terminal did not ask for a key:\n" + text)
     if seen["settings"] != settings_before:
         faults.append("the settings file changed before the key")
-    head = "numbered lines below before anything changes:"
+    head = "everything below before anything changes:" if os.name == "nt" else \
+        "numbered lines below before anything changes:"
 
     def after_head(shown):                                # the lines under the last such head, joined
         return " ".join(ln.strip() for ln in shown.rsplit(head, 1)[-1].split("\n")) if head in shown else ""

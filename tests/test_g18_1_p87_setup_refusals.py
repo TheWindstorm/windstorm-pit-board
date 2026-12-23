@@ -19,6 +19,7 @@ import pytest
 from conftest import IS_ROOT, native, shut
 
 import modes
+from told import WITH_THE_LINE
 from pitboard import cli, leave, setup
 
 
@@ -138,7 +139,7 @@ def the_settings_file_shut(home, monkeypatch):
         return (HEAD + "the settings file cannot be written.\n  the file is read-only: ~/.claude/settings.json\n"
                 "Nothing changed.\n" + "".join(ln + "\n" for ln in leave.tell_block([native(
                     "Pit Board's setup changed nothing: ~/.claude/settings.json is read-only. Clear its read-only mark "
-                    f"with the line below, then run setup once more.\nIn PowerShell:\nattrib -r '{sp}'\n"
+                    f"{WITH_THE_LINE}, then run setup once more.\nIn PowerShell:\nattrib -r '{sp}'\n"
                     f"In Command Prompt or Git Bash:\nattrib -r \"{sp}\"")])))
     return (HEAD + "the settings file cannot be written.\n"
             "  no write permission on the file: ~/.claude/settings.json (mode 444)\n" + told("~/.claude/settings.json"))

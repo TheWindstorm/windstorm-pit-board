@@ -612,9 +612,9 @@ def must_hear(folder, home=None, plugin=PLUGIN):
 
 def _way_back(folder, home):
     words = ["uninstall", "--folder", folder, "--apply"]     # P20: on Windows in each shell's own form (P216)
-    return ("The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
-            + leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} {shlex.join(words)}",
-                                [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + words]))
+    step = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} {shlex.join(words)}",
+                             [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + words])
+    return leave.way_back(step, "it takes Pit Board off that folder and keeps your asks.")
 
 
 def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, make=None):

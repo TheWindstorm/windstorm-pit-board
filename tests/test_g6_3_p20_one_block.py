@@ -19,6 +19,7 @@ from conftest import IS_ROOT, _UNREADABLE, given_back, native, shut, unreadable
 import modes
 import winform as W
 from claude_list import listed_for_the_account
+from told import PASTE, head_faults
 from pitboard import cli, leave, setup as S, store
 from test_g18_1_p65_setup_stops import (CASES, FOLDER_MODE, NO_MODE_REFUSAL, ON_WINDOWS, file_no_write,  # noqa: F401
                                         for_the_shells, held_to_the_width, mark_cleared_as_printed,
@@ -40,9 +41,10 @@ def block_faults(err, first="pitboard: "):
         return [f"{len(starts)} numbered blocks, not one"]
     i = starts[0]
     n = int(lines[i][len("tell the person 1 of "):].split(":", 1)[0])
-    paste = leave.TELL_PASTE.format(what="numbered line" if n == 1 else f"{n} numbered lines")
-    if i < 2 or lines[i - 1] != paste:
-        faults.append(f"the line one before the block is {lines[i - 1] if i else None!r}, not {paste!r}")
+    if i < 2 or not PASTE.fullmatch(lines[i - 1]):
+        faults.append(f"the line one before the block is {lines[i - 1] if i else None!r}, no head of a block")
+    else:
+        faults += head_faults(lines[i:], lines[i - 1])
     if not lines[0].startswith(first):
         faults.append(f"the first line does not say what happened: {lines[0]!r}")
     numbered = [ln.split(":", 1)[0] for ln in lines[i:] if ln.startswith("tell the person ")]

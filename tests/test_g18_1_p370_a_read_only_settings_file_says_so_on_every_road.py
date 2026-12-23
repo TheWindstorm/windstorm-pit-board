@@ -23,7 +23,7 @@ from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
 from pitboard import leave as L
-from told import told
+from told import WITH_THE_LINE, told
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}
 
@@ -100,7 +100,7 @@ def test_G18_1_P370_setup_says_the_file_is_read_only_and_never_that_the_person_h
     assert code != 0 and "Nothing changed." in said, said
     assert "the file is read-only: " in said and "ermission" not in said, said
     (words, lines), = _block(said)
-    assert "is read-only. Clear its read-only mark with the line below, then run setup once more." in words, said
+    assert f"is read-only. Clear its read-only mark {WITH_THE_LINE}, then run setup once more." in words, said
     assert _clears(lines, st), said
     assert st.read_bytes() == before and _marked(st) and not (home / ".pitboard").exists()
 
@@ -141,7 +141,7 @@ def test_G18_1_P370_a_link_to_a_read_only_file_names_that_file_on_every_road(wor
     for argv in (["setup", "--minimal"], ["setup", "--minimal", "--apply"]):
         code, said = run(*argv)
         (words, lines), = _block(said)
-        assert code != 0 and "is read-only. Clear its read-only mark with the line below" in words, said
+        assert code != 0 and f"is read-only. Clear its read-only mark {WITH_THE_LINE}" in words, said
         assert _clears(lines, st) and "ermission" not in said, said
     os.chmod(real, 0o600)
     assert run("setup", "--minimal", "--apply")[0] == 0

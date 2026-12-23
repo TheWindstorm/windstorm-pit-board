@@ -16,10 +16,10 @@ import pytest
 
 from conftest import C0_IN_A_NAME, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST, listed_for_the_account
+from told import PASTE
 from pitboard import cli, folder as F, leave as L
 
 MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
-PASTE = re.compile(r"Give the person the (?:\d+ )?numbered lines? below whole, word for word, numbers included:")
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys

@@ -95,7 +95,8 @@ def test_G18_1_apply_writes_everything_with_backups(world):
     settings(home, {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"})
     code, out, _ = run("setup", "--minimal", "--apply")
     done = 8 if os.name == "nt" else 7                                          # P217: the .cmd is one more there
-    assert code == 0 and f"\nDone: {done} change(s).\nGive the person the 3 numbered lines below whole" in out
+    head = "everything below, word for word, with its" if os.name == "nt" else "the 3 numbered lines below whole"
+    assert code == 0 and f"\nDone: {done} change(s).\nGive the person {head}" in out and "tell the person 3 of 3" in out
     if os.name == "nt":                                                       # P28: the must-hear block is printed last
         assert winform.ends_with_step(out, winform.said([winform.own_argv(pb, "uninstall", "--apply")])), out
     else:

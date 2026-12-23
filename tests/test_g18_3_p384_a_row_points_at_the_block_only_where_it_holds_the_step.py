@@ -18,7 +18,7 @@ from test_g18_3_uninstall import NOT_ROOT, Tty, registry, run, run_cli, world  #
 POINTS = "numbered block below"
 OWN = f"claude plugin uninstall {NAME} --scope user"
 FAILS = "#!/usr/bin/env python3\nimport sys\nsys.stderr.write('failed on purpose\\n')\nsys.exit(1)\n"
-BLOCK = re.compile(r"^(?:Read|Give the person) the (?:\d+ )?numbered lines? below")
+BLOCK = re.compile(r"^(?:Read|Give the person) (?:the (?:\d+ )?numbered lines?|everything) below")
 
 
 def parts(out):

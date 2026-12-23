@@ -436,7 +436,7 @@ def test_G18_3_P58_a_current_folder_that_is_gone_does_not_hide_the_place_claude_
     cwd.rmdir()
     code, out = leave("--apply")
     assert code == L.INCOMPLETE and f"it is at {str(exe).replace(str(home), '~')}" in flat(out), out
-    assert "take them off with this line" not in flat(out), out
+    assert "take them off with" not in flat(out), out
 
 
 @pytest.mark.skipif(not WINDOWS, reason="a fact of Windows: on Linux and macOS a folder that may not be entered hides the "

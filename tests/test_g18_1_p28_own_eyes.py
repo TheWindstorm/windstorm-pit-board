@@ -25,13 +25,12 @@ import pytest
 import winform
 from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, typed_in_the_shell, with_python
 from claude_list import LIST, listed_for_the_account, taken_off_by_claude_code   # P56: the stand-in's plugin list, as Claude Code's
+from told import HERE, PASTE, head_faults
 from pitboard import cli, folder as F, leave as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PITBOARD = os.path.join(ROOT, "bin", "pitboard")
 MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
-HERE = re.compile(r"Read the (\d+) numbered lines below before anything changes:")
-PASTE = re.compile(r"Give the person the (\d+) numbered lines below whole, word for word, numbers included:")
 NUMBERED = re.compile(r"tell the person (\d+) of (\d+): \S")
 PRESS = "Press Enter alone to go on. Ctrl-C, or anything typed before Enter, stops it: nothing has changed yet."
 NOT_GONE_ON = "No Enter alone was read. Nothing changed."
@@ -91,12 +90,15 @@ def block_in(lines, head):
     at = next((i for i, ln in enumerate(lines) if head.fullmatch(ln)), None)
     if at is None:
         return None, [], f"no head line of the block ({head.pattern!r})"
-    n, body = int(head.fullmatch(lines[at]).group(1)), []
+    body = []
     for ln in lines[at + 1:]:
         if not (NUMBERED.match(ln) or (body and ln.startswith("  "))):
             break
         body.append(ln)
     nums = [(int(m.group(1)), int(m.group(2))) for m in map(NUMBERED.match, body) if m]
+    n, wrong = nums[0][1] if nums else 0, head_faults(body, lines[at])
+    if wrong:
+        return at, body, wrong[0]
     if nums != [(i, n) for i in range(1, n + 1)] or n < 2:
         return at, body, f"the block is not numbered 1 of {n} to {n} of {n}: {body}"
     for ln in body:

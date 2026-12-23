@@ -23,6 +23,7 @@ from conftest import (IS_ROOT, NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE, NOT_ON_WINDO
 from scratch import scratch_env
 from claude_list import CLAUDE, LIST, found_only, listed_for_the_account, taken_off_by_claude_code
 import winform as W
+from told import PASTE
 from pitboard import cli, leave as L, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -122,7 +123,6 @@ def registry(home, rows):
 DELETE = re.compile(r"(^|[\s;&|`(])(rm|rmdir|unlink|shred)\s|rmtree|\s-delete(\s|$)")   # P48: a printed delete
 
 
-PASTE = re.compile(r"Give the person the \d+ numbered lines below whole, word for word, numbers included:")
 
 
 def above(out):

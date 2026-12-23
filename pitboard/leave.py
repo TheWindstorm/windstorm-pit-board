@@ -1537,6 +1537,9 @@ def default_home():
 # ------------------------------------------------------------------ what a person must hear, and their own eyes (P28)
 TELL_PASTE = "Give the person the {what} below whole, word for word, numbers included:"
 TELL_HERE = "Read the {what} below before anything changes:"
+# P20: a step said for each of Windows' windows is several lines under one number, never "the numbered line"
+PASTE_WINDOWS = "Give the person everything below, word for word, with its numbers and the name of each window:"
+HERE_WINDOWS = "Read everything below before anything changes:"
 PRESS = "Press Enter alone to go on. Ctrl-C, or anything typed before Enter, stops it: nothing has changed yet."
 NOT_GONE_ON = "No Enter alone was read. Nothing changed."
 INTERRUPTED = 130                                        # what a shell reports for a command ended by Ctrl-C
@@ -1608,7 +1611,10 @@ def tell_block(lines, here=False):
     after a line feed in the text and stands alone on a line of its own under its sentence, four spaces in, whole
     however long it is (tell_lines)."""
     n = len(lines)
-    out = [(TELL_HERE if here else TELL_PASTE).format(what="numbered line" if n == 1 else f"{n} numbered lines")]
+    if any(for_windows(text) for text in lines):
+        out = [HERE_WINDOWS if here else PASTE_WINDOWS]
+    else:
+        out = [(TELL_HERE if here else TELL_PASTE).format(what="numbered line" if n == 1 else f"{n} numbered lines")]
     for i, text in enumerate(lines, 1):
         out += tell_lines(text, WRAP, head=f"tell the person {i} of {n}: ")
     return out
@@ -2685,7 +2691,8 @@ def clear_what(path):
 
 
 def clear_it(path):
-    return f"Clear {clear_what(path)} with the line below"
+    return (f"Clear {clear_what(path)} with the line below"
+            + (" that is under your window's name" if for_windows(clear_line(path)) else ""))
 
 
 def clear_line(path):
@@ -4050,7 +4057,8 @@ def no_claude(census, homes, cmd, where=None):
         line = f"{cd}{cmd}"
     return ("Claude Code was not found on this account: it is in no folder of the PATH and at none of its usual install "
             f"places. Its own entry for the plugin and the plugin's code stay in {cdir}, and they are Claude Code's. If Claude "
-            f"Code comes back, take them off with this line:\n{line}", 0)
+            f"Code comes back, take them off with "
+            + ("the line for your window" if for_windows(line) else "this line") + f":\n{line}", 0)
 
 
 STARTED = (".exe", ".com", ".cmd", ".bat")       # P235: the ends of a name PowerShell starts as a program
@@ -4268,6 +4276,19 @@ def indented(text, pad):
 
 KEPT = set()   # P254: the lines handed to type in this command, which the CLI's printer never cuts (cli.fit)
 _LABELS = ("In PowerShell:", "In Command Prompt:", "In Git Bash:", "In Command Prompt or Git Bash:")
+
+
+def for_windows(text):
+    """P20: does this text say a step by the name of each window, so that the person types one of its lines, not all?"""
+    return any(line.strip() in _LABELS for line in str(text).split("\n"))
+
+
+def way_back(step, does):
+    """P28: the words that give a way back, then the step: `does`, what it does, "it takes ... off ... ."""
+    if for_windows(step):
+        return ("The way back is below, one line for each kind of window; type the one for yours. "
+                f"{does[0].upper()}{does[1:]}\n{step}")
+    return f"The way back is the command below: {does}\n{step}"
 
 
 def kept(text):

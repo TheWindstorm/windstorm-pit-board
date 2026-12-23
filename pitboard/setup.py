@@ -1363,7 +1363,9 @@ def ask_folder(settings_path, home):
                f"Take Pit Board off that folder first:\n{leave.indented(line, '  ')}\nNothing changed.",
                tell=[f"Pit Board's setup changed nothing: your settings file, {leave.path_in(settings_path)}, leads into "
                      f"{leave.path_in(folder)}, where Pit Board is set up for another home, {leave.path_in(its)}. Take "
-                     f"Pit Board off that folder with the command below, {NEXT}\n{line}"])
+                     "Pit Board off that folder with the "
+                     + ("line below for your window" if leave.for_windows(line) else "command below")
+                     + f", {NEXT}\n{line}"])
 
 
 def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=True):
@@ -1877,7 +1879,7 @@ def must_hear(items, home):
     back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
                              [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
     return lines + told_alarm + hooks + [
-        "The way back is the command below: it takes Pit Board off your account and keeps your asks.\n" + back]
+        leave.way_back(back, "it takes Pit Board off your account and keeps your asks.")]
 
 
 def describe(items, applied=None):

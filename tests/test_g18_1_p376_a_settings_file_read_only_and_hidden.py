@@ -17,6 +17,7 @@ import sys
 
 import pytest
 
+from told import WITH_THE_LINE
 from pitboard import leave as L
 from test_g18_1_p370_a_read_only_settings_file_says_so_on_every_road import (  # noqa: F401
     _block, _flat, _marked, run, world)
@@ -170,7 +171,7 @@ def test_G18_1_P376_the_copys_own_line_clears_both_marks(tmp_path, monkeypatch, 
     assert line.split()[:1 + len(flags)] == ["attrib", *flags] and line.count(" -") == len(flags), said
     are, clear = SAID[marks][:2] if marks else ("read-only", "its read-only mark")
     assert f"as Windows marks it {are}. " in said, said
-    assert f"ends it: clear {clear} with the line below, then" in said, said
+    assert f"ends it: clear {clear} {WITH_THE_LINE}, then" in said, said
 
 
 def _set(path, marks):

@@ -26,7 +26,7 @@ import winform as W
 from pitboard import cli, leave
 from pitboard import setup as S
 from claude_list import listed_for_the_account
-from told import told as block_of
+from told import WITH_THE_LINE, told as block_of
 
 NEXT = "then run setup once more."
 WRITE_ATOMIC = leave.write_atomic
@@ -169,7 +169,7 @@ def file_no_write(home):
     if ON_WINDOWS:                                     # there 444 is the read-only mark, said as that (P370)
         return (STEP + "  the file is read-only: ~/.claude/settings.json\n"
                 + told("Pit Board's setup changed nothing: ~/.claude/settings.json is read-only. Clear its "
-                       "read-only mark with the line below, then run setup once more.\n"
+                       f"read-only mark {WITH_THE_LINE}, then run setup once more.\n"
                        + W.said([["attrib", "-r", str(sp)]])))
     return (STEP + "  no write permission on the file: ~/.claude/settings.json (mode 444)\n"
             + told("Pit Board's setup changed nothing: it cannot write to ~/.claude/settings.json. Give yourself write permission there, then run setup once more."))
