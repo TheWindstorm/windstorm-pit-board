@@ -143,7 +143,11 @@ def test_G7_2_P330_on_windows_a_real_closed_list_is_named_and_the_step_opens_it(
     assert redraw(pb) == W.NOT_READ
     # A file of an account whose entries are its own, not handed down, keeps them past /inheritance:r (seen on a Windows
     # 10 laptop, 2026-12-23): administrators, the owner's rights and this account are taken off by name.
-    me = os.environ["USERDOMAIN"] + "\\" + os.environ["USERNAME"]
+    # The account by its own number: over ssh USERDOMAIN says WORKGROUP, and icacls knows no such account (Windows 11).
+    whoami = os.path.join(os.environ["SystemRoot"], "System32", "whoami.exe")           # Git Bash has one of its own
+    said = subprocess.run([whoami, "/user", "/fo", "csv", "/nh"], check=True, capture_output=True, text=True).stdout
+    me = "*" + said.strip().rsplit(",", 1)[1].strip('"')
+    assert me.startswith("*S-1-5-"), said
     subprocess.run(["icacls", str(f), "/inheritance:r", "/grant:r", "*S-1-5-18:F", "/remove:g", "*S-1-5-32-544",
                     "*S-1-3-4", me], check=True, capture_output=True)
     with pytest.raises(PermissionError):
