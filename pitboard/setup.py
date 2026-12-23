@@ -1630,7 +1630,7 @@ def moved(items):
     """P381: asked right after the person's Enter, before anything is made: the words for a settings file that setup
     does not write as it stands now, and the person's step; None when the plan holds."""
     for it in items:
-        if it.json_obj is not None:
+        if it.read is not None:                           # the status line's step; the switch (P349) reads at its write
             try:
                 as_it_stands(it)
             except Moved as e:

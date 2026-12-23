@@ -127,6 +127,7 @@ def test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_
     assert (world.read_text(encoding="utf-8") if os.path.lexists(world) else None) == newer
     assert os.path.islink(world) is (case == "a link now")
     assert why in said and "changed since the plan was read" in said, err
+    assert err.count("tell the person 1 of 1: ") == 1, err          # P20: one block
     assert "Run setup once more: its plan then reads that file as it is now." in said, err
     assert "the system refused" not in said and not list(world.parent.glob("*.bak-*")), err
     if when == WAITS:
