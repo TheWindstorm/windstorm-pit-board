@@ -5233,6 +5233,22 @@
    "promise": "A folder that Claude Code's list or a home's record names, and that cannot be reached now (it, its .claude or a folder above it is a link whose target is not there, or it is not there itself), is never said to be not set up and never passed over. The account's uninstall names it: what is not there, that what Pit Board has there could not be read, and one step in words (bring back what the link leads to, attach its drive, say; or, where it is gone for good, put an empty folder in its place), then the uninstall line, which finishes. All else goes, and it ends 11. Pit Board's home stays until then, because that folder's settings run the status line file in it. The plan says the same. `uninstall --folder` for such a folder says why, changes nothing, and gives that folder's own line (P388). For a folder that can be reached and holds no record of setup's it says as before that setup did not set up there, and names Claude Code's own line where its list holds an install for it. A folder taken off by `uninstall --folder` leaves the home's record, so it is not looked for once it is deleted; one taken off by a version before 0.1.8 stays in that record, and is named if it is deleted. Tests: the folder deleted, its .claude a link and the folder itself a link, the plan and --apply, on both roads, and the step taken until all is gone; a folder that only the home's record names. Seen red first, but for the cases row P400 holds.",
    "test": "test_G18_3_P403_a_folder_that_cannot_be_reached_is_named_with_its_step_and_the_rest_goes",
    "proven": ""
+  },
+  {
+   "id": "P401",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by whole commands in made homes, a stand-in for Claude Code, with 0.1.6, with the code of 0.1.7 (b3cbeb5) and with the code of 0.1.8 before this row. A folder was set up by `setup --folder`, which made its .claude; the person moved that .claude elsewhere and left a link to it. `pitboard uninstall --folder DIR --apply` took the plugin off and put the folder's settings back, and then ended 11 with \"Stopped by an error uninstall does not know\", NotADirectoryError at that .claude: it tried to take away the empty folder it had made, and a link stood there. Its one step was `~/.pitboard/bin/pitboard uninstall --apply`, which takes Pit Board off the whole account; run where the account had Pit Board too, it did so. The account's uninstall stopped at the same place, and its line finished at the second run. Windows and macOS: not seen. Kind: FALSE.",
+   "promise": "Where a folder's .claude is a link that works, uninstall for that folder and the account's uninstall go through it and finish: the plugin off, the settings back, setup's record gone. Where setup had made .claude and the link was made since, the plan and --apply say that the link stays, with the folder it leads to. Where one folder's uninstall is stopped by an error Pit Board does not know, or a read or a removal fails, its one step is that folder's own line, never the line that takes Pit Board off the account. Tests: both roads through a working link, the plan and --apply; a stop made on purpose. Seen red first.",
+   "test": "test_G18_3_P401_a_folder_whose_claude_is_a_working_link_is_taken_off_whole",
+   "proven": ""
   }
  ],
  "declined": [

@@ -2074,6 +2074,9 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     "Pit Board's entries taken out; the link is yours and stays")
         return None, "removed (there was none before)", "the file goes: there was none before"
 
+    linked = os.path.islink(cd) and not r.get("claude_dir_existed", True)
+    if linked:                                                # P401: setup made a folder there, never this link
+        census.kept(_short(cd), "a link made since setup; it stays, and so does the folder it leads to")
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
         missing = exe is None and not named                   # P383: off the PATH, never "would go"
@@ -2191,7 +2194,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     os.remove(rec)
     if not by_setup:                                          # setup's own undo puts the record back itself (P391)
         _strike(home, folder)
-    if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):
+    if not r.get("claude_dir_existed", True) and not linked and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
     census.gone(f"{ls}: Pit Board's settings", how)
     out.append(f"{ls}: {how}")
@@ -3082,6 +3085,9 @@ def next_step(census, homes, apply):
         what = f"Pit Board's uninstall did not finish at {where}: " + why.replace(_home_dir() + os.sep, "~" + os.sep)
     else:
         what = "Pit Board's uninstall did not finish"
+    if census.folder:                                         # P401: one folder's run hands that folder's own line
+        line = keeps_step(census.folder)
+        return lines, [f"{what}. Put that right, then run:\n{line}"], line
     tail = " ".join([" --apply"] + _DELETE) if apply else ""
     found = []                                                # P306: one line for each home the run has, in its order
     for h in ([census.apart] if census.apart else []) + list(homes):
