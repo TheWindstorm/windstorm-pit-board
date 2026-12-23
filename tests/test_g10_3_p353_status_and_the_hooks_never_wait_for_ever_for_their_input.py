@@ -97,7 +97,8 @@ def test_G10_3_P353_the_call_the_line_names_works(home):
     err = Call(home, "status").end()[2].decode()
     line = err.strip().split("un: ", 1)[1]
     if os.name == "nt":
-        argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", line]
+        ps = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        argv = [ps, "-NoProfile", "-NonInteractive", "-Command", line]         # whole: the tests' PATH may not hold it
     else:
         argv = ["sh", "-c", line.replace("~/", os.environ["HOME"] + "/")]
     r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,

@@ -34,6 +34,6 @@ def test_G21_4_P378_no_line_of_the_first_plan_on_windows_names_the_version_folde
         said = (r.stdout + r.stderr).lower()
         if r.returncode != 0 or os.path.join("plugins", "cache") in said or copy not in said:
             faults.append(f"{argv}: exit {r.returncode}\n{r.stdout}{r.stderr}")
-        if ("(it works once setup has run with --apply)" in said) is there:
+        if ("(it works once setup has run with --apply)" in " ".join(said.split())) is there:
             faults.append(f"{argv}: home there {there}, and the line on --apply is wrong:\n{r.stdout}")
     assert not faults, "\n".join(faults)
