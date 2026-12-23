@@ -3440,8 +3440,10 @@
    "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340).",
    "systems": ["win32"],
    "seen": "Seen 2026-12-12 in the Windows legs of run 48961301633 (c1ed3ec; jobs 150590894834 and 150590895086): four setup tests that find a folder or file another account owns read the owner by its POSIX number (os.getuid, pwd, grp), which Windows' Python does not have, and fail there with AttributeError or ModuleNotFoundError: test_G2_a_folder_another_account_owns_on_the_way_is_named_with_no_command, test_G2_an_account_is_its_number_not_its_name, test_G2_an_account_with_the_macs_nobody_group_number_is_read_never_a_traceback and test_G2_root_in_the_folders_group_is_never_another_account. Nothing of Pit Board's reads a Windows owner. Kind: what is not built (on Windows setup reads no owner and says so once, NOT_READ_ON_WINDOWS, seen in CI's Windows legs, run 48993603107; a folder another account owns has not been made on Windows).",
-   "promise": "On Windows, setup finds a folder or file on its way that another account owns by its owner (the account's SID), and says it as on Linux and macOS: named, with no command to run. Until this is built, the tests that read an owner by its POSIX number are skipped on Windows by name, their reason naming this row. Until then, the README's Windows lines say that setup reads no owner there yet (test_G2_1_P268_the_readme_says_windows_reads_no_owner_yet).",
-   "test": "",
+   "promise": "On Windows, setup finds a folder or file on its way that another account owns by its owner (the account's SID), and says it as on Linux and macOS: named, with no command to run. The access lists of those folders are not read, and the plan and the README say so.",
+   "promise_changed": "Part (a) (what holds until it is built) changed on 2026-12-23 by the maintainer, as it is built: those words are gone, and what is still not read is named.",
+   "test": "test_G2_1_P268_a_folder_another_account_owns_is_named_with_no_command",
+   "test_on": {"win32": "test_G2_1_P268_on_windows_itself_the_owner_is_read_and_another_accounts_folder_is_named"},
    "proven": "",
    "issue": 425
   },

@@ -193,6 +193,32 @@ def others(top):
     return found, sorted(sids), unread
 
 
+def not_mine(paths):
+    """P268: ([(path, its owner's SID)] of these paths and every folder above each, where the owner is neither this
+    account nor the machine's own (SYSTEM, the administrators, Windows' installer), the paths whose owner could not be
+    read). An owner may always change the list, whatever it says. Each path is asked once; one that is gone is
+    neither."""
+    found, unread, seen, mine = [], [], set(), None
+    for path in paths:
+        chain, p = [], os.path.abspath(path)
+        while p not in seen:
+            seen.add(p)
+            chain.append(p)
+            p = os.path.dirname(p)
+        for p in chain:
+            try:
+                mine = mine or me()
+                owner = read(p)[0]
+            except FileNotFoundError:
+                continue
+            except OSError:
+                unread.append(p)
+                continue
+            if owner != mine and owner not in MACHINE:
+                found.append((p, owner))
+    return found, unread
+
+
 def closing(top, sids):
     """The one command that takes those accounts off and keeps this one: the inherited entries become the folder's
     own, this account is given full rights by name, and the others' rights are removed."""

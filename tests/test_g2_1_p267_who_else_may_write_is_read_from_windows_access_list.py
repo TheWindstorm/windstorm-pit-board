@@ -154,7 +154,7 @@ def test_G2_1_P267_the_readme_says_what_is_read_on_windows():
     assert text.count("which Pit Board reads and never sets: setup's plan and `pitboard version` name who else may "
                       "write there") == 1
     flat = " ".join(S.NOT_READ_ON_WINDOWS.split())
-    assert "installed copy" in flat and "reads none and sets none" in flat
+    assert "installed copy" in flat and "reads and sets none of their lists" in flat
 
 
 # ------------------------------------------------------------------------------------- Windows itself

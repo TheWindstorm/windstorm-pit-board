@@ -2530,8 +2530,11 @@ def _open_lines(home):
     from . import setup as setup_mod
     lv = leave_mod()
     try:
-        lines = [ln for w, m, why, fix in setup_mod.way_open(home, setup_mod.claude_settings_path())
-                 for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([lv.kept(f"  to close it: {fix}")] if fix else [])]
+        lines = []
+        for w, m, why, fix in setup_mod.way_open(home, setup_mod.claude_settings_path()):
+            head = "not read" if why.startswith(setup_mod.NO_OWNER) else "open to other accounts"                # P268
+            lines += [f"{head}: {w}" + (f" ({m:o})" if m else ""), f"  {why}"]
+            lines += [lv.kept(f"  to close it: {fix}")] if fix else []
         really, rest, unread = setup_mod.own_read(home)
         lines += setup_mod.windows_lists(home, setup_mod.claude_settings_path()) or []                       # P267
     except Exception:  # noqa: BLE001                  # never fails `version`

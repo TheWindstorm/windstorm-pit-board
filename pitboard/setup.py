@@ -818,11 +818,13 @@ def posix_owners():
 
 NOT_READ_ON_WINDOWS = ("Windows keeps who may open a file in its access list (ACL).\n"      # short lines: the CLI
                        "Of its installed copy, and of the folders above it and\n"           # cuts a long one
-                       "above your settings file, Pit Board reads none and sets\n"           # P267: its home's and the
-                       "none, so it does not say whether another account can\n"              # settings file's are read
-                       "write there. When setup or uninstall rewrites your\n"
-                       "settings file, the file and its backup take its folder's\n"          # P214: a rewrite is a new
-                       "access list in place of a list set on the file itself.")             # file moved into place
+                       "above your settings file, Pit Board reads who owns each\n"           # P268
+                       "and names one that another account owns. It reads and\n"
+                       "sets none of their lists, so it does not say whether\n"              # P267: its home's and the
+                       "another account can write there. When setup or\n"                    # settings file's are read
+                       "uninstall rewrites your settings file, the file and\n"
+                       "its backup take its folder's access list in place of a\n"            # P214: a rewrite is a new
+                       "list set on the file itself.")                                       # file moved into place
 
 
 def windows_lists(home, settings_path):
@@ -1059,14 +1061,18 @@ def way_open(home, settings_path):
     file, and the folder above a home that is not the default one. Never changed; named only when another account can
     really reach and write it, with the one command; and (P42) any folder on their way up that another account (not
     root) owns and can reach, with no command: only an administrator can hand it back. (path, mode, why, command).
-    P188: none on Windows (posix_owners); the plan says that once instead."""
-    if not posix_owners():
-        return []
+    P268: on Windows the owner alone is read here, by its SID; the lists that are read are P267's."""
     way, unread = runs_from(home, settings_path)
     out, seen = [], set()
     if unread:
         out.append((os.path.join(os.path.dirname(os.path.abspath(settings_path)), "plugins"), 0, f"{unread} could not "
                     "be read, so the installed copy's folders were not walked", None))   # mode 0: nothing read
+    if not posix_owners():
+        found, dark = winacl.not_mine(way)
+        out += [(p, 0, f"owned by account {winacl.name(sid)}; only an administrator can hand it back", None)
+                for p, sid in found]
+        return out + ([(dark[0], 0, NO_OWNER + (f" (nor of {len(dark) - 1} more)" if dark[1:] else ""), None)] if dark
+                      else [])
     for w in way:
         for p, m, owner in owned_by_another(w):
             if p not in seen:
@@ -1084,7 +1090,9 @@ def way_open(home, settings_path):
     return out
 
 
+NO_OWNER = "who owns it could not be read"                                   # P268: the third answer
 READ_FROM = "read from its owner, group and mode; access lists (ACLs) are not read"
+READ_FROM_WINDOWS = "read from its owner; its access list (ACL) is not read"
 
 
 def closing_items(home, settings_path):
@@ -1095,17 +1103,23 @@ def closing_items(home, settings_path):
         read = windows_lists(home, settings_path) or (
             ["In " + " and ".join(there) + ", by their lists,", "only your account and this computer's administrators",
              "may write."] if there else [])
-        return [Item("who else can write, on Windows", home, "\n".join([NOT_READ_ON_WINDOWS] + read), name_only=True)]
+        return [Item("who else can write, on Windows", home, "\n".join([NOT_READ_ON_WINDOWS] + read), name_only=True)
+                ] + _way_items(home, settings_path, READ_FROM_WINDOWS)
     items = []
     really, rest, _ = own_read(home)
     for name, own in ((OWN_OPEN, really), (OWN_MODE, rest)):  # P113: named by what was read; closed either way
         if own:
             rel = [f"{os.path.relpath(p, home) if p != home else '.'} ({_open_mode(p):o})" for p in own]
             items.append(Item(name, home, "\n".join(["would close: group and other write taken off"] + rel), close=own))
+    return items + _way_items(home, settings_path, READ_FROM)
+
+
+def _way_items(home, settings_path, read_from):
+    items = []
     for w, m, why, fix in way_open(home, settings_path):
         kind = "a file that decides what runs" if os.path.isfile(w) else "a folder on the way"
         items.append(Item(f"{kind}, not Pit Board's", w,
-                          "\n".join([(f"{m:o}: " if m else "") + f"{why}; setup does not change it", READ_FROM]
+                          "\n".join([(f"{m:o}: " if m else "") + f"{why}; setup does not change it", read_from]
                                     + ([f"to close it: {fix}"] if fix else [])), name_only=True))
     return items
 
