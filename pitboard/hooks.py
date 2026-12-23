@@ -451,6 +451,29 @@ def _map_busy(event, more):
                      f"it ran out. {more}"])
 
 
+def _home_closed(key):
+    """P330: on Windows, this window may not open the home, nor its lanes folder or this lane's log: nothing can be
+    kept there. A file missing in a closed folder is "not there" to Windows, never "refused", so the lane map alone
+    cannot tell."""
+    from . import winline
+    home = store.home()
+    if not (winline.on_windows() and winline.refused(home)):
+        return False
+    try:
+        there = key + ".jsonl" in os.listdir(os.path.join(home, "lanes"))
+        return there and not store.can_read(store.log_path(key))
+    except OSError:
+        return True
+
+
+def _closed(event, key, more):
+    """P330: said to the model in place of what the hook gives, where nothing of Pit Board's can be read or kept."""
+    log(event, key, "home closed to this window")
+    from . import winline
+    return _context({"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}[event],
+                    [f"{more} {winline.closed_words(store.home())}"])
+
+
 def _not_saved_line(e, key):
     """P287: said to the model where a session's row was not in the lane map and could not be put there."""
     return (f"Pit Board: {e}. This session's lane is {key} all the same, and its asks are kept as always; only "
@@ -485,6 +508,10 @@ def session_start(inp, cfg):
     except lane.MapNotSaved as e:                         # P287: the lane is known: the reminder all the same
         unsaved = e
         key, name = e.row["lane"], e.row.get("lane_name") or e.row["lane"]
+        if not e.had_row and _home_closed(e.row["lane"]):   # P330: before the reminder, which reads what is closed
+            return _closed("session-start", key, "Pit Board can record no ask from this window and cannot say what "
+                           "waits. Tell the operator this once, in your next message, with the command below as it is; "
+                           "until it has been run, ask in the chat as usual.")
     except lane.MapUnread as e:
         return _map_unread("session-start", e, "Until it can be read Pit Board does not know this session's "
                            "lane and shows no reminder. Tell the operator this once, in your next message. "
@@ -795,19 +822,25 @@ def user_prompt_submit(inp, cfg):
     from . import cli
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     unsaved = None
+    typed = (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+             or prompt.strip().lower() in BOARD_PROMPTS)
     try:
         row = _row(inp)
     except lane.MapNotSaved as e:                         # P287: the lane is known: an answer is recorded all the same
+        if not e.had_row and _home_closed(e.row["lane"]):   # P330: but not in a home closed to this window
+            if not typed:
+                raise
+            return _closed("user-prompt-submit", e.row["lane"], "The operator's message was not recorded by Pit Board, "
+                           "and no board was shown. Tell the operator so, with the command below as it is, and take the "
+                           "message as it reads.")
         unsaved, row = e, e.row
     except lane.MapUnread as e:                           # P103: an answer or a board word is never dropped in silence
-        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
-                or prompt.strip().lower() in BOARD_PROMPTS):
+        if not typed:
             raise
         return _map_unread("user-prompt-submit", e, "So the operator's message was not recorded by Pit Board, and "
                            "no board was shown. Tell the operator so, and take the message as it reads.")
     except store.LaneBusy:                                # P220: so is a map whose lock the wait did not get
-        if not (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
-                or prompt.strip().lower() in BOARD_PROMPTS):
+        if not typed:
             raise
         return _map_busy("user-prompt-submit", "So the operator's message was not recorded by Pit Board, and no "
                          "board was shown. Tell the operator so, and ask them to type it again.")
