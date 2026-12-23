@@ -12,7 +12,9 @@ import tempfile
 
 import modes
 import pytest
-from conftest import IS_ROOT, SHORT_TMP, _short_root, stand_in_claude, claude_code_shell
+import winform
+from conftest import (IS_ROOT, SETTING_NAMES, SHORT_TMP, _short_root, claude_code_shell, shut,
+                      stand_in_claude)
 from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
 
 from pitboard import cli, folder as F, launch as L, setup as S
@@ -31,6 +33,8 @@ if os.environ.get("STAND_IN_FAIL"):
     print("stand-in: install failed on purpose"); sys.exit(1)
 if os.environ.get("STAND_IN_REPLAY"):   # a real failed run, recorded: its stdout and stderr, exit 1
     b = os.environ["STAND_IN_REPLAY"]
+    for s in (sys.stdout, sys.stderr):    # Claude Code writes UTF-8 on every system
+        s.reconfigure(encoding="utf-8")
     sys.stdout.write(open(b + ".stdout", encoding="utf-8").read()); sys.stderr.write(open(b + ".stderr", encoding="utf-8").read())
     sys.exit(1)
 if sys.argv[1:3] in (["plugin", "install"], ["plugin", "uninstall"]):
@@ -98,6 +102,15 @@ def sha(p):
 def run(*argv):
     out, err = io.StringIO(), io.StringIO()
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
+
+
+def names_the_wrapper_of(command, pb):
+    """The folder's setting is setup's own for that home: on Linux and macOS the wrapper's path as it stands, on Windows
+    the .cmd beside the wrapper (P217), by forward slashes, its folder in Windows' short form where it needs one."""
+    if os.name != "nt":
+        return command == S.wrapper_path(str(pb))
+    at, name = os.path.split(command)
+    return "\\" not in command and name == SETTING_NAMES and os.path.realpath(at) == os.path.realpath(pb)
 
 
 def test_G18_1_folder_refuses_the_home_folder(world):
@@ -184,9 +197,9 @@ def test_G18_1_folder_undo_puts_the_folder_back_byte_for_byte(world):
     before, user_before = sha(ls_of(lane)), sha(home / ".claude" / "settings.json")
     F.apply(str(lane), root=ROOT)
     d = json.loads(ls_of(lane).read_text())
-    assert d["statusLine"]["command"] == S.wrapper_path(str(pb)) and d["enabledPlugins"] == {PLUGIN: True}
+    assert names_the_wrapper_of(d["statusLine"]["command"], pb) and d["enabledPlugins"] == {PLUGIN: True}, d
     assert d["env"] == {"X": "1"}                       # the default home: no PITBOARD_HOME written
-    assert (pb / "bin" / "pitboard").exists() and (pb / "statusline.sh").exists()
+    assert (pb / "bin" / "pitboard").exists() and os.path.isfile(S.wrapper_path(str(pb)))
     assert sha(home / ".claude" / "settings.json") == user_before   # never the user's settings
     F.undo(str(lane))
     assert sha(ls_of(lane)) == before and not (lane / ".claude" / F.RECORD).exists()
@@ -220,7 +233,7 @@ def test_G18_1_folder_another_home_rides_in_the_folder_env(world, tmp_path, monk
     monkeypatch.setenv("PITBOARD_HOME", other)
     F.apply(str(lane), root=ROOT)
     d = json.loads(ls_of(lane).read_text())
-    assert d["env"] == {"PITBOARD_HOME": other} and d["statusLine"]["command"] == os.path.join(other, "statusline.sh")
+    assert d["env"] == {"PITBOARD_HOME": other} and names_the_wrapper_of(d["statusLine"]["command"], other), d
     monkeypatch.delenv("PITBOARD_HOME")                 # the undo reads the home from the record
     F.undo(str(lane))
     assert not (lane / ".claude").exists()
@@ -264,7 +277,7 @@ def test_G18_1_folder_a_plugin_already_installed_here_is_not_installed_again(wor
     F.apply(str(lane), root=ROOT)
     calls = (tmp_path / "calls.log").read_text() if (tmp_path / "calls.log").exists() else ""
     assert "plugin install" not in calls
-    assert json.loads(ls_of(lane).read_text())["statusLine"]["command"] == S.wrapper_path(str(pb))
+    assert names_the_wrapper_of(json.loads(ls_of(lane).read_text())["statusLine"]["command"], pb)
 
 
 # P9: Claude Code's real output for a failed clone, recorded in test accounts with no GitHub key and run as setup runs
@@ -346,37 +359,55 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     runs it (/bin/sh -c, the setting as one string), it is the wrapper that runs: the person's own line comes out.
     In this world the plugin list names a version whose folder is gone (P64), so Pit Board's part says so, with its
     step to the home's own copy, quoted as one word (P231, G10.4): a cause it can name, never nothing and never the
-    wrapper's general mark."""
+    wrapper's general mark. On Windows a dollar sign (both shells read it) and a double quote (no path holds one) are
+    refused in words before anything is made; the rest is run in Git Bash, as Claude Code runs it there."""
     home, pb, lane = world
     # P64's world: Claude Code's list names the folder's install at a folder that is not there
     stand_in_claude(tmp_path / "bin", STAND_IN.replace(repr(ROOT), repr("/not-a-folder-of-pit-board")))
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "printf mine"}}')
     other = str(tmp_path / name)
     monkeypatch.setenv("PITBOARD_HOME", other)
+    odd = next((c for c in '$"' if c in name), None) if os.name == "nt" else None
+    if odd:
+        for more in ((), ("--apply",)):
+            rc, out, err = run("setup", "--folder", str(lane), *more)
+            assert rc != 0 and f"holds {odd!r}, a character this version cannot write" in err, (rc, out, err)
+            assert "Nothing changed." in err and not (lane / ".claude").exists(), err
+            assert [p.name for p in tmp_path.iterdir() if p.name.startswith("pb")] == [], err
+        return
     rc, out, err = run("setup", "--folder", str(lane))
     assert rc == 0, err
     assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)
     cmd = json.loads(ls_of(lane).read_text())["statusLine"]["command"]
-    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}', capture_output=True, timeout=30,
-                       cwd=str(lane), env={"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other})
-    step = " · run '" + os.path.join(other, "bin", "pitboard").replace("'", "'\\''") + "' version"
-    assert (r.returncode, r.stdout, r.stderr) == (0, (L.GONE + step + " · mine").encode(), b"")
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "PITBOARD_HOME": other}
+    if os.name == "nt":                                 # every Windows process has them, and a .cmd starts by them
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC") if k in os.environ})
+    r = subprocess.run([claude_code_shell("/bin/sh"), "-c", cmd], input=b'{"session_id":"s-p99","cwd":"/"}',
+                       capture_output=True, timeout=30, cwd=str(lane), env=env)
     assert "   set statusLine.command to the wrapper, as one word\n   the wrapper: " in out
-    assert S.leave.reads_as(cmd, os.path.join(other, "statusline.sh")) is True
+    assert S.leave.reads_as(cmd, S.wrapper_path(other)) is True
     monkeypatch.delenv("PITBOARD_HOME")                 # the undo reads the home from the record
     F.undo(str(lane))
     assert not (lane / ".claude").exists()
+    said = L.GONE + " · run '" + os.path.join(other, "bin", "pitboard").replace("'", "'\\''") + "' version"
+    if os.name == "nt":                                 # P200: PowerShell's line where it fits, else the README's place
+        said = winform.status_line(L.GONE, other, "version", cols=100)
+    assert (r.returncode, r.stdout, r.stderr) == (0, (said + " · mine").encode(), b""), cmd
 
 
 def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_back(world, tmp_path, monkeypatch):
     """Two faults planted. The path written as it stands (what 0.1.3 did): refused before the folder is touched. A
-    setting that is not read back as the wrapper's path after the write: the step fails, the folder is put back."""
+    setting that is not read back as the wrapper's path after the write: the step fails, the folder is put back. On
+    Windows the setting is written another way, so there the first is a home whose path its shells do not read alike."""
     home, pb, lane = world
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb home"))
     with monkeypatch.context() as m:
         m.setattr(S.leave, "one_word", lambda path: path)
-        with pytest.raises(F.Refused, match="cannot write\n  as one word[.]"):
+        if os.name == "nt":
+            m.setenv("PITBOARD_HOME", str(tmp_path / "pb$home"))
+        where = "in the status line setting on Windows" if os.name == "nt" else "as one word"
+        with pytest.raises(F.Refused, match=f"cannot write\n  {where}[.]"):
             F.apply(str(lane), root=ROOT)
         assert not (lane / ".claude").exists()
     with monkeypatch.context() as m:
@@ -385,7 +416,7 @@ def test_G18_1_P99_the_one_folder_road_says_done_only_after_it_read_the_setting_
             F.apply(str(lane), root=ROOT)
         assert not (lane / ".claude").exists()
     F.apply(str(lane), root=ROOT)                       # and with neither fault it goes through
-    assert S.read_back(str(ls_of(lane)), os.path.join(str(tmp_path / "pb home"), "statusline.sh")) is True
+    assert S.read_back(str(ls_of(lane)), S.wrapper_path(str(tmp_path / "pb home"))) is True
 
 
 @pytest.mark.parametrize("fault", ["not JSON", "no read permission"])
@@ -401,8 +432,7 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
     reg = home / ".claude" / "plugins" / "installed_plugins.json"
     reg.parent.mkdir(parents=True)
     reg.write_text('{"version": 2, "plugins": {' if fault == "not JSON" else json.dumps({"version": 2, "plugins": {}}))
-    if fault == "no read permission":
-        os.chmod(reg, 0)
+    give_back = shut(reg) if fault == "no read permission" else None
     (lane / ".claude").mkdir()
     ls_of(lane).write_text('{"env": {"X": "1"}}')
     before = {q.name: sha(q) for q in (lane / ".claude").iterdir()}
@@ -415,11 +445,13 @@ def test_G18_1_P106_a_plugin_list_that_cannot_be_read_is_said_and_nothing_change
         rc, out, err = run("setup", "--folder", str(lane), "--apply")
         assert rc == 2 and said in err and err.rstrip().endswith("Nothing changed."), (rc, out, err)
     finally:
-        os.chmod(reg, 0o600)
+        if give_back:
+            give_back()
     assert {q.name: sha(q) for q in (lane / ".claude").iterdir()} == before
     assert not pb.exists() and not (tmp_path / "calls.log").exists()
     reg.unlink()                                                  # a list that is not there: still "not installed"
     rc, out, err = run("setup", "--folder", str(lane))
     assert rc == 0 and said not in out and any(      # P56: by the claude it runs (a long path is cut, as any line)
-        ln.startswith(f"   {tmp_path / 'bin'}") and " plugin install " in ln for ln in out.splitlines()), out
+        ln.startswith(("   '" if os.name == "nt" else "   ") + str(tmp_path / "bin")) and " plugin install " in ln
+        for ln in out.splitlines()), out
 
