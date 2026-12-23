@@ -5357,7 +5357,8 @@
    "test_on": {
     "win32": "test_G18_3_P404_on_windows_a_junction_in_the_folders_place_is_named_the_same"
    },
-   "proven": ""
+   "proven": "",
+   "issue": 563
   },
   {
    "id": "P398",
@@ -5373,7 +5374,8 @@
    "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands and a real SIGINT, with 0.1.6 and with the code of 0.1.8: Ctrl-C in the middle of `pitboard setup --folder DIR --apply` or `pitboard setup --minimal --apply` ended in a Python traceback, at each of 31 points for one folder and 26 for the account. Nothing was undone and nothing said what was left. For one folder the next setup was then refused with \"already set up here\" and \"Undo it first.\", and no command was named. `pitboard uninstall --apply` took everything back at 29 of the 31 points; at the other 2 it ended 0, left `.claude/pitboard-folder.json` in the folder and did not name it. `pitboard uninstall --folder DIR --apply` cleared every point, and the same setup then went through, so nothing was refused for good. After a Ctrl-C in the account's setup the next setup went through at every point. Windows and macOS: the same code, not seen. Kind: MISS.",
    "promise": "Ctrl-C in the middle of setup is said in plain lines, with no traceback, and setup ends with exit code 130. In setup for one folder it gets the undo a failure gets: the folder's settings, Claude Code's own install for that folder and Pit Board's home go back as they were, setup says so, and the next setup goes through. In setup for the account the steps done before it stay on disk, as after a failure: they are named, with whether the settings file is as it was, and with one step that says to run setup once more to finish, or the line that takes them back. Where only the plan was read, it says that nothing changed. A Ctrl-C waits for the end of the write it came in, so that no file is left half written; only Claude Code's own command is ended at once. A second Ctrl-C while the undo waits for Claude Code stops the undo: setup says that, what is left, and the whole command that takes Pit Board off that folder. Where a setup of an older version was cut off, the folder holds Pit Board's record and may hold no status line of it: the next setup never takes that for a folder that is set up. It is refused with the whole command that takes Pit Board off that folder (P408's line), and after it the same setup goes through. Pit Board's home names a folder before the folder holds a record, so that `pitboard uninstall` finds it wherever setup was ended. Not covered: a Ctrl-C after the last step does not stop setup, which says what it did and ends 0; one before Pit Board's own code has started still ends in Python's words. Tests: a real SIGINT in the process, by a hook at each write and right before and after Claude Code's own command, with a stand-in for Claude Code, on both roads, the whole made account compared before and after. Seen red first.",
    "test": "test_G18_1_P398_a_ctrl_c_in_one_folders_setup_puts_everything_back_and_the_next_run_goes_through",
-   "proven": ""
+   "proven": "",
+   "issue": 562
   }
  ],
  "declined": [
