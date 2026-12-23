@@ -4571,6 +4571,19 @@
    "test": "test_G21_1_P356_the_first_screen_says_what_works_on_windows_today",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P357",
+   "codon": "G21.14",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "kind": "guard",
+   "seen": "Seen 2026-12-22 in a sister skill: a small release was made on a branch of its own and never merged back, and the next version was built for days without that release's cure. No test could show it, since the cure's rows and tests were missing with it. Read the same day here: the branch of 0.1.7 did not hold 0.1.6's last three commits (the changelog's day and three proven lines, no code) until main was merged into it.",
+   "promise": "Every row of the newest release stands in the next version's PROMISES.json, with a test that is in tests/, and no proven line of it is empty. The list of that release's rows is a small file kept in the tree, so the check needs no git; it is written anew after each release, and a test is red while it is not the newest release's. A row whose test was renamed names the old one in test_was; one that a later row replaced is held by that row's test. Tests, seen red first: a row gone, a proven line gone, a test gone, a test renamed with and without being said.",
+   "test": "test_G21_14_P357_every_row_of_the_newest_release_stands_here",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [
