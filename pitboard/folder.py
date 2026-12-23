@@ -38,9 +38,9 @@ class NotUndone(RuntimeError):
     """P23: a setup for one folder that stopped, and whose undo could not put the folder back; its record stays.
     `tell`: the person's step, for the numbered block printed last (P20)."""
 
-    def __init__(self, text, tell=()):
+    def __init__(self, text, tell=(), code=6):
         super().__init__(text)
-        self.tell = list(tell)
+        self.tell, self.code = list(tell), code
 
 
 class Unusable(RuntimeError):
@@ -126,9 +126,11 @@ def again(folder, home=None, plugin=PLUGIN):
     and where the home was deleted, or its launcher copy or wrapper: setup makes them there."""
     home = home or store.home()
     try:
-        d = leave.read_object(_paths(os.path.realpath(folder))[2])
+        _, ls, rec = _paths(os.path.realpath(folder))
+        d = leave.read_object(rec)                        # P398: with no status line set there, its setup was cut off
         return bool(d) and d.get("plugin") == plugin and (d.get("home") or default_home()) == home \
-            and not leave.other_config() and (not _home_made(home) or older(home) or no_speaker(home) == "missing")
+            and not leave.other_config() and setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is True \
+            and (not _home_made(home) or older(home) or no_speaker(home) == "missing")
     except (leave.Unread, OSError, ValueError, Unusable):
         return False
 
@@ -156,6 +158,8 @@ def _anew(folder, home, root, make=None):
     """P394, P408: again()'s one step, done; a stop leaves the home as it was (P391)."""
     whole, items = _home_made(home), _home_items(home, root)
     before = setup_mod.HomeBefore(home, items)
+    if make:                                              # P398: the command's own call
+        setup_mod.hold()
     try:
         if make and not whole:                            # P408, as apply() does it
             make()
@@ -175,9 +179,11 @@ def _anew(folder, home, root, make=None):
             text, tell = setup_mod.home_stop_text(e, home, left)
         else:
             e.kept = e.kept or left
+            if isinstance(e.error, setup_mod.CtrlC) and not left:
+                e.done = []
             text, tell = setup_mod.stopped_text(e, home)
         stop = RuntimeError(text)
-        stop.tell = tell
+        stop.tell, stop.code = tell, _code(e)
         raise stop from e
     if not whole:
         return [f"made the Pit Board home {home}; the user's own status line setting is not touched"] + [
@@ -530,8 +536,15 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     return folder, text, d
 
 
+def _code(e):
+    """P398: 130 for a stop by Ctrl-C, as a shell reports one; 6 for any other."""
+    return leave.INTERRUPTED if isinstance(getattr(e, "error", e), setup_mod.CtrlC) else 6
+
+
 def _said(e):
     """P391: an error in words: never a bare system error with its number."""
+    if _code(e) == leave.INTERRUPTED:
+        return "stopped by Ctrl-C"
     return (f"{setup_mod.why(e)}: {leave._short(_TMP.sub('', e.filename))}" if isinstance(e, OSError)
             and isinstance(e.filename, str) else str(e))
 
@@ -542,7 +555,8 @@ ONCE_MORE = "then run setup for that folder once more."
 
 def _late(e, folder, first, rest):
     """P391, P393: the one step of a setup that stopped after a write and was undone, where the stop names none."""
-    if leave.NOT_SET_UP in " ".join(rest.split()):        # its own lines hold the step already
+    if _code(e) == leave.INTERRUPTED or leave.NOT_SET_UP in " ".join(rest.split()):     # P398: nothing to put right;
+        # its own lines hold the step already
         return None
     if isinstance(getattr(e, "error", None), setup_mod.Moved):
         first, step = f"{leave.path_in(e.at.path)} changed since its plan was read", setup_mod.PLAN_ANEW
@@ -706,7 +720,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
                          "settings_local_before": text, "settings_local_mode": mode, "claude_dir_existed": had,
                          "home": home, "git_ignore": {"path": gi, "was_there": gi_before},
                          "installed_before": bool(here)}, indent=1) + "\n"             # setup's own undo leaves it
-    out = []
+    out, run, begun = [], setup_mod.at_once(run or subprocess.run), False
     try:
         if make:
             make()
@@ -714,8 +728,11 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
             store.own_dir(home)
             items = _home_items(home, root)
             before.watch(items)
-        os.makedirs(cd, exist_ok=True)
+        setup_mod.between()                                  # P398
+        setup_mod.note(home, folder=folder)                  # P398: before the folder's record, so that `pitboard
+        os.makedirs(cd, exist_ok=True)                       # uninstall` finds this folder from then on (G18.3)
         _write_atomic(rec, record)
+        begun = True
         if here:
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
@@ -772,12 +789,15 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
             raise _stop("Pit Board's own files were taken out of its home while setup ran",
                         "Run setup for that folder once more: it makes them anew.")
         out.append(f"folder status line: {ls}")
-        setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
         if made:                                             # P394: last, so that no later stop calls it undone
             _write(items, home)
             out += _written(items)
+        setup_mod.between()                                  # P398
     except Exception as e:
         try:
+            if begun and not _there(rec):              # P398, P407: an uninstall in another window took it with it
+                os.makedirs(cd, exist_ok=True)
+                _write_atomic(rec, record)
             undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
             failed = None
         except NoUndo:                             # P23: said below as NOT undone, with the one next step
@@ -800,14 +820,17 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
                 f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo could not put "
                 f"that folder's settings back. Put right what stops {leave.path_in(ls)} or its record, "
                 f"{leave.path_in(rec)}, being read, then run:\n"
-                f"{leave.keeps_step(folder, home)}"])     # P20: the person's step, the block printed last
+                f"{leave.keeps_step(folder, home)}"], code=_code(e))     # P20: the person's step, printed last
         if not had and os.path.isdir(cd) and not os.listdir(cd):        # P391: no record in it yet
             os.rmdir(cd)
         more = [f"Pit Board's home stays, with what this run made in it: another program uses it by now, or it could\n"
                 f"not be taken away.\n  home: {leave._short(home)}"] if before.take_back() else []
         if gi_before is False and os.path.lexists(gi):
             more.append(f"Claude Code's own install made {leave._short(gi)}; it is Claude Code's, and it stays.")
+        if _code(e) == leave.INTERRUPTED and _settings_now(ls, text) == AS_BEFORE:             # P398
+            rest = f"This folder's settings{'' if more else ' and Pit Board' + chr(39) + 's home'} are as they were."
         undone = RuntimeError("\n".join([f"{first}; undone"] + ([rest] if rest else []) + more))
+        undone.code = _code(e)
         undone.tell = getattr(e, "tell", None) or _late(e, folder, first, rest)    # P56: cli prints the step last
         raise undone
     try:                                                     # P400: "only" where Claude Code's list holds no other
@@ -819,17 +842,30 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
     return out
 
 
+AS_BEFORE = "as they were before"
+
+
+def _settings_now(ls, before):
+    try:
+        same = leave.read_bytes(ls) == (None if before is None else before.encode("utf-8"))
+    except leave.Unread:
+        return "could not be read"
+    return AS_BEFORE if same else "not put back"
+
+
 def _both(first, rest, failed, folder, ls, rec, before, home):
     """P379: a setup for one folder that stopped, and whose undo stopped too: what failed first, that it is NOT
     undone and why, what is left, and the one next step."""
     at = failed.filename if isinstance(getattr(failed, "filename", None), str) else None
     why = (setup_mod.why(failed) if isinstance(failed, OSError)
            else str(failed).split("\n", 1)[0] or type(failed).__name__)
-    try:
-        now = leave.read_bytes(ls)
-        state = "as they were before" if now == (None if before is None else before.encode("utf-8")) else "not put back"
-    except leave.Unread:
-        state = "could not be read"
+    state = _settings_now(ls, before)
+    if _code(failed) == leave.INTERRUPTED:                   # P398
+        return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+            "A second Ctrl-C stopped the undo. This folder's record stays for the next run.",
+            f"  the settings, {state}: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+            f"Pit Board's setup for {leave.path_in(folder)} was stopped by Ctrl-C, and so was its undo. To take Pit "
+            f"Board off that folder, run:\n{leave.keeps_step(folder, home)}"], code=leave.INTERRUPTED)
     return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
         "The undo stopped too. This folder's record stays for the next run."] + (
         [f"  where: {leave._short(at)}"] if at else []) + [

@@ -1942,7 +1942,8 @@ def cmd_setup(args):
             if not e.done and not e.kept:                     # P391: nothing changed, once the home is as it was
                 e.kept = before.take_back()
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)
-            raise Fail(6, "pitboard: setup: " + text, tell=tell)
+            code = 130 if isinstance(e.error, setup_mod.CtrlC) else 6                 # P398
+            raise Fail(code, "pitboard: setup: " + text, tell=tell)
         except OSError as e:
             if made:
                 raise
@@ -2066,6 +2067,7 @@ def _own_eyes(args, shown, tell):
 def _make_home(setup_mod):
     """P48 (the family's rules 23 and 8): setup records that it made the home, before its first write in it, so the
     leave takes away only a home Pit Board made; a folder that was there before setup is the person's."""
+    setup_mod.hold()                                          # P398
     fresh = not os.path.lexists(store.home())
     h = store.ensure_home()
     if fresh:
@@ -2092,7 +2094,7 @@ def _setup_folder(args):
     except folder_mod.Refused as e:
         raise Fail(2, f"pitboard: setup --folder refused:\n{e}", tell=getattr(e, "tell", None))
     except (OSError, ValueError, RuntimeError) as e:
-        raise Fail(6, f"pitboard: setup --folder: {e}", tell=getattr(e, "tell", None))     # P20
+        raise Fail(getattr(e, "code", 6), f"pitboard: setup --folder: {e}", tell=getattr(e, "tell", None))     # P20
     out = Out("\n".join(lines), data={"folder": args.folder, "applied": bool(args.apply), "undo": bool(args.undo)})
     out.tell = tell                                          # P28: with no terminal, the last thing printed
     return out
@@ -3036,6 +3038,10 @@ def main(argv=None, stdout=None, stderr=None):
             if argv[:1] and argv[0] in WRITES:
                 out = _whole(f"pitboard: {e}, so nothing was recorded: give your user read and write on that file "
                              "and the folder it is in, then run the same command again.")
+    except KeyboardInterrupt:                              # P398: before setup's first write: from there on it is
+        if argv[:1] != ["setup"]:                          # heard between two steps (setup.hold)
+            raise
+        out, code = Out("pitboard: setup: stopped by Ctrl-C.\nNothing changed."), 130
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
             _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
@@ -3061,6 +3067,9 @@ def main(argv=None, stdout=None, stderr=None):
         _RUN["after"].append(f"printing its line failed: {type(e).__name__}")
     if _RUN["after"]:
         stderr.write(_after_lines(_RUN["after"]))
+    if argv[:1] == ["setup"]:                              # P398: its words are out
+        from .setup import let_go
+        let_go()
     if part:                                               # P397: once, after what was read
         from . import leave
         stdout.flush()

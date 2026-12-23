@@ -10,9 +10,11 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 from . import __version__, launch, leave, oldwrapper, stablecopy, store, winacl, winline
@@ -181,6 +183,62 @@ class Stopped(RuntimeError):
         super().__init__(f"could not write {leave._short(at.path)}: {why(error)}")
 
 
+class CtrlC(Exception):
+    """P398: the person's Ctrl-C, met between two steps, so that it gets the undo any other stop gets."""
+
+    def __init__(self):
+        super().__init__("stopped by Ctrl-C")
+
+
+HEARD = []                                 # P398: the Ctrl-C that came since the last between()
+
+
+def _hear(*_):
+    HEARD.append(True)
+
+
+def hold():
+    """P398: from setup's first write on, Ctrl-C waits for the end of the step, so that every file is whole and its
+    backup and record are kept in step; let_go() ends it. Only the main thread, and only where Ctrl-C has Python's own
+    way: a program that ignores it goes on doing so."""
+    if threading.current_thread() is threading.main_thread() \
+            and signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+        HEARD.clear()
+        signal.signal(signal.SIGINT, _hear)
+
+
+def let_go():
+    """Whether hold() was on."""
+    held = signal.getsignal(signal.SIGINT) is _hear
+    if held:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        HEARD.clear()
+    return held
+
+
+def between():
+    """P398: a Ctrl-C that waited stops setup here."""
+    if HEARD:
+        HEARD.clear()
+        raise CtrlC()
+
+
+def at_once(run):
+    """P398: `run` for Claude Code's own command, which can take minutes: a Ctrl-C ends that wait at once."""
+    def heard(*a, **k):
+        between()
+        held = False
+        try:
+            held = let_go()
+            return run(*a, **k)
+        except KeyboardInterrupt:
+            raise CtrlC() from None
+        finally:
+            if held:
+                hold()
+    return heard
+
+
 def why(e):
     """The system's own words for an error, without its number and without a path (the line above names it). P288: not
     those of Windows' error 32, which say that another program holds the file: a move refused is said by its name."""
@@ -288,6 +346,7 @@ def stopped_text(e, home, made_home=False):
     written = e.at in e.done                                  # its own file was written: setup's record was refused
     at = rec if written else e.at.path
     moved_on = isinstance(e.error, Moved)                      # P381: no refusal of the system's
+    ctrl_c = isinstance(e.error, CtrlC)                        # P398: its own words, and nothing to put right
     lines = [f"stopped at step {n} of {len(e.items)} ({e.at.name}): "
              + ("the write of setup's record failed." if written else
                 "the file changed since the plan was read." if moved_on else "the system refused the write."),
@@ -299,8 +358,11 @@ def stopped_text(e, home, made_home=False):
     refused = f"stopped at step {n} of {len(e.items)}: " + (
         f"{leave.path_in(at)} changed since the plan was read, and setup did not write it" if moved_on else
         f"the system refused its write to {leave.path_in(at)}")
+    if ctrl_c:
+        refused = "was stopped by Ctrl-C"
+        lines = ["stopped by Ctrl-C " + (f"after step {n}." if written else f"before step {n} ({e.at.name}).")]
     if not left and not e.kept:
-        return "\n".join(lines + ["Nothing changed."]), [
+        return "\n".join((["stopped by Ctrl-C."] if ctrl_c else lines) + ["Nothing changed."]), [] if ctrl_c else [
             f"Pit Board's setup {refused}. {PLAN_ANEW}" if moved_on else
             told(refused + ", and it changed nothing", "Put that right")]
     if left:
@@ -319,7 +381,8 @@ def stopped_text(e, home, made_home=False):
                                          + ", which uninstall does not know (yours to delete)", "Put that right")]
     steps = f"the steps up to {n}" if written else "the steps before it"
     return "\n".join(lines), [f"Pit Board's setup {refused}, and {steps} are left on disk. "
-                              + (PLAN_ANEW if moved_on else "Put that right and run setup once more.")
+                              + ("To finish it, run setup once more." if ctrl_c else
+                                 PLAN_ANEW if moved_on else "Put that right and run setup once more.")
                               + f" To take {'the rest' if e.kept else 'these'} back, run:\n"
                               + (str(leave.home_steps(home, "uninstall", "--apply")) if os.name == "nt"    # P216
                                  else leave.copy_line(home, "uninstall", "--apply"))]    # P162: no bare `pitboard`
@@ -1723,8 +1786,9 @@ def apply(items, home=None):
         # writes); one found there is not this step's
         fresh = {"files": [] if os.path.lexists(tmp) else [tmp], "dirs": []}
         try:
+            between()                                         # P398
             _apply_one(it, stamp, home, done, fresh)
-        except OSError as e:
+        except (OSError, CtrlC) as e:
             mine = [(p, os.unlink) for p in fresh["files"]] + [(d, os.rmdir) for d in fresh["dirs"]]
             for p, take in mine:
                 try:
@@ -1732,6 +1796,12 @@ def apply(items, home=None):
                 except OSError:
                     pass
             raise Stopped(items, it, done, e, [p for p, _ in mine if os.path.lexists(p)]) from e
+    try:
+        between()                                             # P398: it came in the last step
+    except CtrlC as e:
+        if not items:
+            raise
+        raise Stopped(items, (done or items)[-1], done, e) from None
     return done
 
 

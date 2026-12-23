@@ -22,6 +22,7 @@ P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
 W191 = "test_g10_5_p191_the_status_line_on_windows.py::test_G10_5_P191_"
 P260 = "test_g7_0_p260_no_hook_or_pitboard_line_lets_the_install_manager_install_python.py::test_G7_0_P260_"
 P391 = "test_g18_1_p391_a_setup_that_stops_leaves_everything_as_it_was.py::test_G18_1_P391_"
+P398 = "test_g18_1_p398_ctrl_c_in_the_middle_of_setup.py::test_G18_1_P398_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -286,6 +287,8 @@ CASES = {
         "test_g10_5_p371_setup_never_takes_its_own_line_for_the_persons.py::"
         "test_G10_5_P371_P20_a_statusline_cmd_in_a_folder_that_is_gone_ends_with_one_block"),
     "setup.py apply raise Stopped 1": AFTER,
+    "setup.py apply raise Stopped 2": P398 + "a_ctrl_c_in_the_accounts_setup_says_what_is_left_and_the_next_run_goes_"
+                                      "through",
     "setup.py _switch_on raise Unread 1": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
     "setup.py _switch_on raise Unread 2": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
     "setup.py _switch_on raise Unread 3": READ + " (P381: the file is empty now; setup stops there, in apply's own block)",
