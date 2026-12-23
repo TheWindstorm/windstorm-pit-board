@@ -4975,6 +4975,18 @@
    "test": "test_G18_1_P381_what_another_program_wrote_since_the_plan_is_kept",
    "proven": "",
    "issue": 541
+  },
+  {
+   "id": "P385",
+   "codon": "G6.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-23 on Linux, in made homes, at 0.1.0, 0.1.6 and the code of 0.1.8 before this row: `pitboard done A1 --json` and `pitboard withdraw A2 --reason moot --json` ended 0 and printed the ID in `ids`, \"A1 done.\" in `message` and an empty list in `asks`. The plan (G6.2) says that `asks` holds the asks written or affected, and `answer` and `reopen` do print theirs. The ask itself was recorded rightly, and `pitboard show A1 --json` gave it whole. Read in the code: the ask was looked up in what is kept after the write, which holds open and answered asks alone. A program that reads `asks` sees none; a person without --json sees no difference. Nothing is lost. Kind: not yet ruled.",
+   "promise": "With `--json`, `pitboard done` and `pitboard withdraw` print in `asks` the ask they closed, as it stands after the write: its status, its times, and its note or reason. So does every command that writes to one ask: `add`, `update`, `ok`, `answer` and `reopen`. A test runs each of them and reads that `asks` holds the same ask as `pitboard show --json` gives from the log; seen red first.",
+   "test": "test_G6_2_P385_each_command_that_writes_to_an_ask_prints_the_ask_as_it_stands_after_the_write",
+   "proven": "",
+   "issue": null
   }
  ],
  "declined": [

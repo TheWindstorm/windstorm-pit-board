@@ -1164,13 +1164,16 @@ def _close(etype, word, allowed, data_of):
     def cmd(args):
         ref = _ask_ref(args.id)
         ctx = _Ctx(args)
+        held = {}
 
         def build(view):
             a = _target(view, ref, allowed, args.command, ctx)
+            held.update({a["uid"]: dict(a)})
             return ctx.event(etype, a, "agent", data_of(args))
-        written, state = _write(ctx, build, full=(etype == "reopened"))
-        a = written[0]
-        return Out(_said(ctx, f"{a['ask']} {word}."), [a["ask"]], _asks_by_uid(state, [a["uid"]]))
+        written, _ = _write(ctx, build, full=(etype == "reopened"))
+        a = written[0]                                        # P385: the state kept after a write holds no closed ask,
+        contract.apply_event(held, a)                         # so the ask as it was read takes the event here too
+        return Out(_said(ctx, f"{a['ask']} {word}."), [a["ask"]], [held[a["uid"]]])
     return cmd
 
 
