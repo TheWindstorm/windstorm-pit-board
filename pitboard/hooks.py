@@ -1025,6 +1025,7 @@ def user_prompt_submit(inp, cfg):
         lines += pb_lines
         did.append(pb_did)
     unrecorded = of = ""                    # a typed ok or no that met a busy lane: said, never dropped
+    not_again = []                          # P282: the IDs that line was said for: step 4 does not name them again
     hint = not pb                           # step 4 names the open asks the message mentions; not after a pb line,
                                             # whose own note says what to do (P98), nor after a refusal (P282)
     try:
@@ -1061,6 +1062,7 @@ def user_prompt_submit(inp, cfg):
                 did.append("left " + ",".join(skipped))
             elif skipped:                                  # P282: so is each ID an ok named and could not approve
                 line, word = _left_out(prompt, skipped, state["asks"], where)
+                not_again = skipped
                 lines.append(line)
                 did.append(word)
         elif d:                                                             # step 3
@@ -1086,7 +1088,7 @@ def user_prompt_submit(inp, cfg):
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"} if hint else set()
         mentioned = []
         for i in map(str.upper, MENTION.findall(prompt)):
-            if i in open_ids and i not in mentioned:
+            if i in open_ids and i not in mentioned and i not in not_again:
                 mentioned.append(i)
         wrap = WRAPPER.match(prompt)                      # P83: whose message, from what the hook is handed
         if mentioned and wrap:

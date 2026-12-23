@@ -113,15 +113,13 @@ def test_G7_2_P282_an_ok_for_an_ask_with_no_suggested_answer_says_nothing_was_re
     faults = []
     none = "A2 has no suggested answer to approve"
     tell = "Tell the operator that the board holds nothing for A2 from that message."
-    hint = ("Pit Board: this message answers or mentions A2. If it answers one, record it as the operator's answer only "
-            "if the operator typed this message themselves; if they did not, record nothing. To record it, run:\n"
-            "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
-    check(home, faults, "ok A2", f'{where()}: nothing was recorded for A2 from the operator\'s "ok A2": {none}. {tell}\n'
-          f"{hint}", "refused A2:no-suggested-answer mentions A2")
+    # one voice: the hint "this message answers or mentions A2 ... To record it, run:" does not follow that line
+    check(home, faults, "ok A2", f'{where()}: nothing was recorded for A2 from the operator\'s "ok A2": {none}. {tell}',
+          "refused A2:no-suggested-answer")
     check(home, faults, "ok A1 A2", f'{where()}: the operator approved A1: "merge now". Carry them out now. When each is '
           "finished, run: pitboard done <ID>.\n"
-          f'{where()}: nothing was recorded for A2 from the operator\'s "ok A1 A2": {none}. {tell}\n{hint}',
-          "approved A1 refused A2:no-suggested-answer mentions A2", writes=True)
+          f'{where()}: nothing was recorded for A2 from the operator\'s "ok A1 A2": {none}. {tell}',
+          "approved A1 refused A2:no-suggested-answer", writes=True)
     said = hook("user-prompt-submit", prompt="pb ok A2")        # after pb the note says how to record it, as before
     if not said.startswith(f'{where()}: nothing was recorded for the operator\'s "pb ok A2": {none}. {TELL} After "pb"'):
         faults.append(f"'pb ok A2', the agent is told: {said}")
