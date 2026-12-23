@@ -39,7 +39,9 @@ name, scope = a[2], a[a.index("--scope") + 1]
 conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
 reg = os.path.join(conf, "plugins", "installed_plugins.json")
 d = json.load(open(reg)) if os.path.isfile(reg) else {"version": 2, "plugins": {}}
-kept = [e for e in d["plugins"].get(name, []) if e.get("scope") != scope]
+here = os.path.realpath(os.getcwd())          # an install for one folder is taken off only from that folder
+kept = [e for e in d["plugins"].get(name, []) if e.get("scope") != scope or
+        scope == "local" and os.path.realpath(e.get("projectPath") or "") != here]
 if len(kept) == len(d["plugins"].get(name, [])):
     print("Plugin %s not found in installed plugins" % name, file=sys.stderr)
     sys.exit(1)
@@ -117,7 +119,19 @@ def _folder_step(world, monkeypatch):
     return _step(census, f"plugin {PLUGIN} in ")
 
 
-ROADS = {"the whole account": (_account_step, "user"), "one folder": (_folder_step, "local")}
+def _own_install_step(world, monkeypatch):
+    """The whole account's uninstall, where the person ran Claude Code's own install for one folder: setup has no
+    record of that folder, and the line is typed elsewhere, so it goes to that folder itself."""
+    home, other, lane = world
+    _registry(home / ".claude", {"scope": "local", "projectPath": str(lane), "version": "0.1.5", "installPath": "/x"})
+    monkeypatch.setenv(NAME, str(other))
+    getattr(leave, "_FOUND", {}).clear()
+    _, _, census, _ = leave.uninstall(apply=True, run=lambda *a, **k: pytest.fail("claude was run"))
+    return _step(census, f"plugin {PLUGIN} (local scope)")
+
+
+ROADS = {"the whole account": (_account_step, "user"), "one folder": (_folder_step, "local"),
+         "a folder's own install": (_own_install_step, "local")}
 
 
 def _typed(lines, shell, exe, env, cwd, after):

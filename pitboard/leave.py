@@ -3951,7 +3951,10 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 continue
             named = other_config()                                # P56: claude is not run; said as that
             if named:                                             # P169: the line works in the shell that set it
-                step = person_step(unconfigured(cmd), [["claude", "plugin", "uninstall", name, "--scope", scope or "user"]],
+                there = where if where != _home_dir() else None       # an install for one folder: from that folder
+                step = person_step((f"cd {_shell(there)} && " if there else "") + unconfigured(cmd),
+                                   ([["pushd", os.path.abspath(there)]] if there else []) +
+                                   [["claude", "plugin", "uninstall", name, "--scope", scope or "user"]],
                                    clear="CLAUDE_CONFIG_DIR")
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{other_config_line(named)}; run it yourself:"
                             f"\n{step}", INCOMPLETE)
