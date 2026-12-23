@@ -56,6 +56,7 @@ WORLDS = {
     "percent": f"a %{PCT_NAME}% b",
 }
 EXE = "C:\\Program Files\\Python313\\python.exe"
+REAL = sys.platform                         # before a test stands another system in
 # On Windows setup refuses a home whose path holds " $ ` or a control character (W-SEGMENT: the status line setting
 # cannot hold it), before it writes anything. So in the run on Windows, that world's home holds the apostrophe only,
 # and the folder handed to --folder holds the whole name: ' and $ still go through every shell (ruled 2026-12-06).
@@ -148,6 +149,8 @@ def windows(tmp_path, monkeypatch):
                 m.delattr(os, name, raising=False)
             m.setitem(sys.modules, "pwd", None)
             m.setitem(sys.modules, "grp", None)
+            if sys.platform != REAL:                 # P374: the owners on the way up are Windows' own answer: no fault
+                m.setattr(S.winacl, "not_mine", lambda paths: ([], []))
             yield
     yield str(pb), win
     os.chmod(home, 0o755)
