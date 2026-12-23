@@ -187,6 +187,7 @@ IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
 # run there (the Windows leg, 2026-12-06).
 SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+SETTING_NAMES = "statusline.cmd" if os.name == "nt" else "statusline.sh"   # the file setup's setting names here (P217)
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
 # On Windows an account is its SID, not a POSIX number: a test that reads an owner or a group by its number (os.getuid,
 # pwd, grp) is not run there, by name. P268's own tests read a folder's owner there; whether the settings file itself is
