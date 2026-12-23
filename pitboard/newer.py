@@ -144,3 +144,4 @@ def version_lines(cfg):
         return [f"{lead} names {got['names'] or 'no release of Pit Board'}; " + (when if got["copy"] else "a folder, read as it is")]
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
+# P417: the last line of newer.py.

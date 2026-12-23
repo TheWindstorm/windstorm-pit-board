@@ -597,9 +597,9 @@ def session_start(inp, cfg):
     except Exception as e:  # noqa: BLE001 - INV6
         log("session-start", key, f"catalog not read ({type(e).__name__})")
     from . import cli, leave                                 # P396: a file this start did its work without
-    lost = [f"pitboard/{n}.py" for n in cli.CODE if not cli._here(n)]
-    if lost:
-        out["systemMessage"] = "\n".join(filter(None, (out.get("systemMessage"), leave.file_gone(cli.ROOT, lost))))
+    bad = [f"pitboard/{n}.py" for n in cli.CODE if not cli._file_whole(n)]
+    if bad:
+        out["systemMessage"] = "\n".join(filter(None, (out.get("systemMessage"), leave.file_gone(cli.ROOT, bad))))
     return out
 
 
@@ -777,7 +777,8 @@ def _not_recorded(e, word, prompt, ids, key, name, where, cfg):
     if isinstance(e, store.NotKnown):                      # P289: it may be in the log: never "not recorded"
         return ([f"{where}: it is not known whether the operator's {word}{_on(ids)} was recorded: {_not_known(e)}"],
                 f"not-known {word}", False)
-    if isinstance(e, OSError):                             # P287: the lane's files could not be written
+    if isinstance(e, OSError) and e.filename:              # P287: the lane's files could not be written (P417: one
+                                                           # that names no file may have come after the write)
         return ([f"{where}: the operator's {word}{_on(ids)} was not recorded: {_unwritten(e)}"],
                 f"not-recorded {word} {type(e).__name__}", False)
     return [_unforeseen(e, prompt, where)], f"not-known {word} {type(e).__name__}", False
@@ -868,11 +869,12 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
     except store.NotKnown as e:                                             # P289: never "nothing was recorded"
         return [f'{where}: it is not known whether the operator\'s "{typed}" was recorded: {_not_known(e)}'], \
             "pb not-known"
-    except OSError as e:                                                    # P287: said, never dropped
-        return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
     except Exception as e:  # noqa: BLE001 - P282: an error nobody foresaw: said, never dropped
+        if isinstance(e, OSError) and e.filename:                           # P287: said, never dropped
+            return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
         return [_unforeseen(e, prompt, where)], f"pb not-known {type(e).__name__}"
 
+    _AT["recorded"] = bool(done)
     ok = [a for verb, a in done if verb == "ok"]
     no = [a for verb, a in done if verb == "no"]
     tell, under, did = [], [], []
@@ -1007,11 +1009,13 @@ def user_prompt_submit(inp, cfg):
     where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
     pb = PB_LINE.match(prompt)
     pb_lines, pb_did = [], ""
+    _AT["begun"] = bool(pb)
     if pb:                                                                  # P98: pb, then an answer
         out = _pb_answer(prompt, pb.group(1), key, name, sid, cfg, where)
         if isinstance(out, dict):
             return out
         pb_lines, pb_did = out
+        _AT["said"] = True
 
     ctx = _ctx(key, name, sid, cfg)
     lines, did, by_prompt = [], [], ""
@@ -1044,14 +1048,17 @@ def user_prompt_submit(inp, cfg):
     not_again = []                          # P282: the IDs that line was said for: step 4 does not name them again
     hint = not pb                           # step 4 names the open asks the message mentions; not after a pb line,
                                             # whose own note says what to do (P98), nor after a refusal (P282)
+    m = d = None
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
         if m:                                                               # step 2
             ids = ["all"] if m.group(2).lower() == "all" else _typed_ids(m.group(2))
             of = _on(ids)
+            _AT["begun"] = True
             try:
                 picked, skipped, state, asks = cli.approve(ctx, ids)
+                _AT["recorded"] = bool(picked)
             except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
                 if isinstance(e, cli.Fail) and e.code == 7:
                     unrecorded = "ok"
@@ -1084,8 +1091,10 @@ def user_prompt_submit(inp, cfg):
         elif d:                                                             # step 3
             ids = _typed_ids(prompt)
             of = _on(ids)
+            _AT["begun"] = True
             try:
                 done_ids, state, asks = cli.decline(ctx, ids)
+                _AT["recorded"] = bool(done_ids)
             except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
                 if isinstance(e, cli.Fail) and e.code == 7:
                     unrecorded = "no"
@@ -1099,6 +1108,7 @@ def user_prompt_submit(inp, cfg):
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
                              "Ask what to do instead only if you are blocked.")
                 did.append("declined " + ",".join(done_ids))
+        _AT["said"] = True
 
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"} if hint else set()
@@ -1129,7 +1139,7 @@ def user_prompt_submit(inp, cfg):
             .rstrip())
         return _hand(key, sid, told, lines, cfg)
     except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
-        if not lines:
+        if not lines or (m or d) and not _AT.get("said"):            # P417: the answer's own line is not among them
             raise
         log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
         return _hand(key, sid, told, lines, cfg)
@@ -1263,14 +1273,25 @@ def _part_home(name, raw):
     return _context(UNREAD[name][0], [head] + leave.tell_lines(told))
 
 
-def _lost(e):
+_AT = {}                                                    # P417: how far this prompt's typed answer came
+
+
+def to_say(e, name, raw):
+    """P396, P417: whether cli.main is to say this error on the person's screen: a file of the code that is not there or
+    damaged, or a typed answer that would be lost, or not told, without a word. How far it came goes with the error."""
     from . import cli, leave
-    return leave.lost_code(cli.ROOT, e)
+    if name == "user-prompt-submit":
+        e.raw = raw
+        e.at = ("recorded" if _AT.get("recorded") else
+                "not known" if _AT.get("begun") and not _AT.get("said") else "nothing")
+    return bool(cli._lost(e)) or name == "user-prompt-submit" and leave.is_answer(raw)
 
 
 def handle(name, raw):
-    """Run one hook. Returns the JSON object to print, or None. Raises only where a file of the code is not there."""
+    """Run one hook. Returns the JSON object to print, or None. Raises only where a file of the code is not
+    there or damaged, and where a typed answer would be lost without a word."""
     del _LOST[:]
+    _AT.clear()
     out, inp = None, {}
     try:
         fn = HANDLERS.get(name)
@@ -1305,7 +1326,7 @@ def handle(name, raw):
             log(name, None, f"error {type(e).__name__}")
         except Exception:  # noqa: BLE001
             pass
-        if isinstance(e, ImportError) and _lost(e):       # P396: cli.main says which file is not there
+        if to_say(e, name, raw):                          # P396: cli.main says which file is not there
             raise
     if name == "session-start" and _LOST:                 # P279
         try:
@@ -1313,3 +1334,4 @@ def handle(name, raw):
         except Exception:  # noqa: BLE001 - INV6: what the hook gives goes on without the line
             pass
     return out if isinstance(out, dict) else None
+# P417: the last line of hooks.py.

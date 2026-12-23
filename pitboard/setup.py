@@ -2033,3 +2033,4 @@ def describe(items, applied=None):
     else:
         lines.append(f"Done: {len(applied)} change(s)." if applied else "Nothing to change.")
     return "\n".join(lines)
+# P417: the last line of setup.py.

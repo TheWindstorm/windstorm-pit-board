@@ -107,3 +107,4 @@ def sort_asks(asks, order="severity", now=None, **kw):
         return sorted(asks, key=lambda a: (a.get("machine") or "", (a.get("lane_name") or "").lower(),
                                            contract.ask_number(a.get("ask"))))
     raise ValueError(f"unknown sort order: {order}")
+# P417: the last line of flags.py.

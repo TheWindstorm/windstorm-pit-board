@@ -613,3 +613,4 @@ def text_plain(value):
 def link(shown, address):
     """`shown` as an OSC 8 link to `address`: a terminal that passes links makes it one, another shows `shown`."""
     return f"\x1b]8;;{address}\x07{shown}\x1b]8;;\x07"
+# P417: the last line of page.py.

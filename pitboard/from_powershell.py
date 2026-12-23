@@ -73,3 +73,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+# P417: the last line of from_powershell.py.

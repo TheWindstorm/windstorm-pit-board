@@ -643,3 +643,4 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
     out.write(join(own, pb))
     out.flush()
     return 0
+# P417: the last line of winline.py.

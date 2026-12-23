@@ -12,7 +12,9 @@ down is what counts, not how the command ended. The code is also read: which fil
 """
 import argparse
 import ast
+import contextlib
 import http.server
+import io
 import json
 import os
 import re
@@ -98,10 +100,17 @@ def logs_no_prompt(request, monkeypatch):
     for n in range(5):
         run("add", "--lane", KEY, "--title", f"More {n}?", "--suggested", "yes")
 
-    def prompt(text):
-        run("hook", "user-prompt-submit", stdin=json.dumps({"session_id": SID, "hook_event_name": "UserPromptSubmit",
-                                                            "cwd": "/home/user/project", "session_title": NAME,
-                                                            "prompt": text}))
+    def prompt(text, broken):
+        given = io.StringIO(json.dumps({"session_id": SID, "hook_event_name": "UserPromptSubmit",
+                                        "cwd": "/home/user/project", "session_title": NAME, "prompt": text}))
+        out, err = io.StringIO(), io.StringIO()
+        with monkeypatch.context() as m, contextlib.redirect_stderr(err):
+            m.setattr(cli.sys, "stdin", given)
+            code = cli.main(["hook", "user-prompt-submit"], stdout=out, stderr=err)
+        said = err.getvalue()                            # P417: a fault at a typed answer is said in one line, exit 1
+        assert (code, said) == (0, "") or broken and code == 1 and said.count("\n") == 1, (text, code, said)
+        assert "ValueError" in said or not said, said
+        assert SECRET not in said.lower() and (len(text) < 9 or text not in said), said
     faults = []
     for broken in [None] + BREAKS:
         for form in FORMS + WHOLE if broken is None else FORMS[1:12] + WHOLE[:3] + WHOLE[6:16]:
@@ -111,7 +120,7 @@ def logs_no_prompt(request, monkeypatch):
                     def fails(*a, **k):
                         raise ValueError(f"cannot read {text}")
                     m.setattr(*broken, fails)
-                prompt(text)
+                prompt(text, broken)
             new = logged(home)[len(before):]
             if not new or SECRET in new.lower():
                 faults.append((broken and broken[1], text, new))

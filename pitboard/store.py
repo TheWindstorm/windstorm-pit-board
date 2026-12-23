@@ -895,3 +895,4 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             raise Recorded(prepared, state, "writing the lane's state file" if state is not None
                            else "working out the lane's state", e) from e
     return prepared, state                               # cannot be written never fails the write
+# P417: the last line of store.py.

@@ -9,17 +9,23 @@ NO_PYTHON = ('{"systemMessage":"Pit Board needs Python 3.9 or newer and found no
 # Claude Code's blocking code. Here that and a damaged file end 1 with one line for the person, and a 2 of the
 # program's own ends 1 too. No double quote (Windows PowerShell loses it), no slash (Git Bash may take it for a path),
 # no percent sign (a .cmd reads it). Claude Code shows about 160 characters of the line at a start and a prompt (seen
-# with 2.1.356), so the file's path stands last.
+# with 2.1.356), so the file's path stands last. P417: a launch.py that is empty or cut can run to its end and do
+# nothing, so its last act leaves ENDED in the program's names, and without that nothing did the work.
 RUN = "exec('''" + r"\n".join([
     "import sys", "del sys.argv[0]", "p=sys.argv[0]", "m=type(sys)('__main__')", "m.__file__=p",
     "sys.modules['__main__']=m",
-    "try:", " with open(p,'rb') as f: c=compile(f.read(),p,'exec')",
-    "except Exception as e:",
-    " sys.stderr.buffer.write(('Pit Board cannot read its own file ('+type(e).__name__+'). Next step: '+"
+    "def no(why):",
+    " sys.stderr.buffer.write(('Pit Board '+why+'). Next step: '+"
     "'close any program that has it open, or '*(sys.platform=='win32')+'let your account read it, or uninstall the "
     "plugin and install it again. The file: '+p+chr(10)).encode('utf-8','replace'))",
     " sys.exit(1)",
-    "try: exec(c,m.__dict__)", "except SystemExit as e: sys.exit(1 if e.code==2 else e.code)"]) + "''')"
+    "try:", " with open(p,'rb') as f: c=compile(f.read(),p,'exec')",
+    "except Exception as e: no('cannot read its own file ('+type(e).__name__)",
+    "w='nothing in it ran'",
+    "try: exec(c,m.__dict__)",
+    "except SystemExit as e:", " if hasattr(m,'ENDED'): sys.exit(1 if e.code==2 else e.code)",
+    "except Exception as e: w=type(e).__name__",
+    "no('did not run its own file to the end ('+w)"]) + "''')"
 
 
 # P396: the look before Python is for the version's folder: one that an uninstall or an update took away is silent, in a

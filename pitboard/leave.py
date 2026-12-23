@@ -5401,19 +5401,47 @@ def held_said(why, v, path, where):
             "taken off {1}, {0} runs again\n".format(v, path))
 
 
+def _ends(folder, name):
+    """P417: whether that file of the code holds its own last line (compiled.whole); None: it could not be read."""
+    try:
+        with open(os.path.join(folder, name), "rb") as f:
+            return b"the last line of %s." % name.encode() in f.read()
+    except OSError:
+        return None
+
+
 def lost_code(root, e):
     """P396: the files of Pit Board's code that `root` does not hold and `e` met, as pitboard/NAME ([]: `e` is about
     something else). Read from the error's own words and then on the disk, never from a list of this version's files:
-    `root` may be another version. `e.lost`: the names cli.py looked for in its own folder."""
-    names = getattr(e, "lost", None)
+    `root` may be another version. `e.lost`: the names cli.py looked for in its own folder, or the one compiled.py found
+    damaged. P417: also a file there that could not be read or is no code, by the error's own name for it, and the two
+    that run before compiled.py looks at any; an error inside whole code names none."""
+    names, folder = getattr(e, "lost", None), os.path.join(root, "pitboard")
     if names is None:
         m = re.match(r"cannot import name '(\w+)' from (?:partially initialized module )?'pitboard' |"
                      r"No module named 'pitboard\.(\w+)'$", str(e)) if isinstance(e, ImportError) else None
         names = [] if m is None else [(m[1] or m[2]) + ".py"]
-        if m and not os.path.lexists(os.path.join(root, "pitboard", "__init__.py")):
+        if m and not os.path.lexists(os.path.join(folder, "__init__.py")):
             names = ["__init__.py"]                    # without it no name of the folder can be imported
-    return ["pitboard/" + n for n in names if n != "__version__.py"
-            and not os.path.lexists(os.path.join(root, "pitboard", n))]
+        names = [n for n in names if n != "__version__.py" and not os.path.lexists(os.path.join(folder, n))]
+    if not names and isinstance(e, (OSError, SyntaxError)) and e.filename:
+        at, name = os.path.split(str(e.filename))
+        if at == "<pitboard>" or os.path.normcase(os.path.normpath(at)) == os.path.normcase(os.path.normpath(folder)):
+            names = [name] * (isinstance(e, SyntaxError) or _ends(folder, name) is None)
+    if not names and _ends(folder, "cli.py"):          # a version whose files have that line
+        names = [n for n in ("__init__.py", "compiled.py") if not _ends(folder, n)]
+    return ["pitboard/" + n for n in names]
+
+
+def code_fault(root, lost, whose="Pit Board's", it="Pit Board"):
+    """P396, P417: what is wrong with those files, as the disk shows it now: not there, closed to this account, else
+    damaged."""
+    gone = [n for n in lost if not os.path.lexists(os.path.join(root, n))]
+    shut = [n for n in lost if n not in gone and _ends(root, n) is None]
+    bad = [n for n in lost if n not in gone + shut]
+    return " and ".join(([f"{whose} folder has no {', '.join(gone)}"] if gone else [])
+                        + ([f"{it} cannot read {', '.join(shut)}"] if shut else [])
+                        + ([f"{whose} {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} damaged"] if bad else []))
 
 
 def raised_said(L, root, e):
@@ -5424,9 +5452,10 @@ def raised_said(L, root, e):
     rows = [r for r in L._registry(L._claude_dir(), True) or [] if os.path.normpath(r[0]) == root]
     whose, lost = "of " + rows[0][1] if rows else "in " + root, lost_code(root, e)
     said = "pitboard: the code {} stops at its import ({}); nothing run\n".format(whose, type(e).__name__)
-    if lost:                                           # P396: a file that is not there is named
-        said = "pitboard: the code {} is not whole: its folder has no {}; {}\n".format(
-            whose, ", ".join(lost), "this command did not finish" if getattr(e, "begun", False) else "nothing run")
+    if lost and not isinstance(e, OSError):            # P396: a file that is not there is named
+        said = "pitboard: the code {} is not whole: {}; {}\n".format(
+            whose, code_fault(root, lost, "its", "it"),
+            "this command did not finish" if getattr(e, "begun", False) else "nothing run")
     if isinstance(e, OSError) and e.filename:
         return said + f"  the system refused {e.filename}; put that right, then run the command again\n"
     if not rows:
@@ -5444,22 +5473,74 @@ def unread_home_step(home, e):
             "uninstall command again.\n")
 
 
-def file_gone(root, lost, head="Pit Board's folder has no"):
+def file_gone(root, lost, nothing=False):
     """P396: the one line for the person in a session. Claude Code shows about 150 characters of a failed hook's line
     (P416), so the cause and the step stand first, by the road that needs no path, and the folder last."""
-    return "{} {}. Next step: uninstall the plugin and install it again. The folder: {}".format(
-        head, ", ".join(lost), os.path.normpath(root))
+    said = code_fault(root, lost, "its", "it") if nothing else code_fault(root, lost)
+    return "{}{}. Next step: {}uninstall the plugin and install it again. The folder: {}".format(
+        "Pit Board recorded nothing: " if nothing else "", said,
+        "let your account read it, or " if "cannot read" in said else "", os.path.normpath(root))
 
 
-def _hook_lost(L, argv, root, lost):
-    """P396: a hook whose version folder misses a file it needs: its log line, and for the two whose work a person would
-    miss, the start's and the prompt's, one line on standard error with exit 1, which Claude Code shows them."""
+ANSWER = re.compile(r"\s*(?:(?:ok|yes|approve|approved)\s+(?:all|{0})\s*[.!]?|(?:no|decline|declined)\s+{0}\s*[.!]?|"
+                    r"pb(?=\s)(?:[\s,]+ok[\s,]+all|(?:[\s,]+(?:ok|no)[\s,]+{1})+)[\s,]*)\s*".format(
+                        r"A\d+(?:[\s,]+A\d+)*", r"A[1-9]\d*(?:[\s,]+A[1-9]\d*)*"), re.I)
+FAULT = {                                                   # P417: how far a typed answer came, and the step
+    "nothing": "Pit Board recorded nothing: it met an error ({}). Next step: type the answer once more; if this comes "
+               "again, give it to your agent in other words.",
+    "recorded": "Pit Board recorded your answer but could not tell your agent ({}). Next step: tell your agent that "
+                "the board holds it.",
+    "not known": "It is not known whether Pit Board recorded your answer ({}). Next step: type the answer once more."}
+
+
+def is_answer(raw):
+    """P417: whether a prompt hook's input holds an ok or a no typed for an ask, as hooks.py reads one. Here too, for a
+    fault that leaves hooks.py out of reach."""
+    try:
+        got = json.loads(raw)
+        return isinstance(got, dict) and isinstance(got.get("prompt"), str) and bool(ANSWER.fullmatch(got["prompt"]))
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
+def _handed(seconds=3):
+    """P417: what the hook was handed, where no other code has read it. P353: an input left open is not waited for."""
+    import threading
+    parts = []
+
+    def read():
+        try:
+            for part in iter(lambda: os.read(0, 65536), b""):
+                parts.append(part)
+        except OSError:
+            pass
+    t = threading.Thread(target=read, daemon=True)
+    t.start()
+    t.join(seconds)
+    return b"".join(parts).decode("utf-8-sig", "replace")
+
+
+def _answer_lost(argv, e):
+    """P417: the exit code of a hook that met `e`: 1 and one line for a typed answer, else 0 and nothing."""
+    if argv[1:2] != ["user-prompt-submit"] or not is_answer(e.raw if hasattr(e, "raw") else _handed()):
+        return 0
+    sys.stderr.write(FAULT[getattr(e, "at", "nothing")].format(type(e).__name__) + "\n")
+    return 1
+
+
+def _hook_lost(L, argv, root, lost, at="nothing"):
+    """P396, P417: a hook whose version folder misses a file it needs or has it damaged: its log line, and for the two
+    whose work a person would miss, the start's and the prompt's, one line on standard error with exit 1, which Claude
+    Code shows them."""
     hook = argv[1] if len(argv) > 1 else "hook"
-    _nowhere_log(L, hook, "Pit Board {} is not whole: its folder has no {}; nothing run".format(
-        os.path.basename(os.path.normpath(root)), ", ".join(lost)))
+    _nowhere_log(L, hook, "Pit Board {} is not whole: {}; nothing run".format(
+        os.path.basename(os.path.normpath(root)), code_fault(root, lost, "its", "it")))
     if hook not in ("session-start", "user-prompt-submit"):
         return 0
-    sys.stderr.write(file_gone(root, lost, "Pit Board recorded nothing: its folder has no") + "\n")
+    if at != "nothing":                                # P417: the answer came further than that
+        sys.stderr.write(FAULT[at].format(code_fault(root, lost, "its", "it")) + "\n")
+        return 1
+    sys.stderr.write(file_gone(root, lost, nothing=True) + "\n")
     return 1
 
 
@@ -5468,11 +5549,14 @@ def nowhere(L, argv, unread, is_hook):
     if isinstance(unread, tuple) and is_hook:      # P145: a hook ends 0 and says nothing to the session: its log line;
         root, e = unread
         lost = lost_code(root, e) if root else []
-        if lost:                                       # but a file that is not there is said (P396)
-            return _hook_lost(L, argv, root, lost)
-        _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "the launcher could not {} ({}); nothing run".format(
-            "start Pit Board " + os.path.basename(os.path.normpath(root)) if root else "tell which version to run", type(e).__name__))
-        return 0
+        if lost:                                       # but one not there or damaged is said (P396, P417)
+            return _hook_lost(L, argv, root, lost, getattr(e, "at", "nothing"))
+        ver = "Pit Board " + os.path.basename(os.path.normpath(root or ""))
+        _nowhere_log(L, argv[1] if len(argv) > 1 else "hook",
+                     "{} met an error ({})".format(ver, type(e).__name__) if getattr(e, "begun", False) else
+                     "the launcher could not {} ({}); nothing run".format(
+                         "start " + ver if root else "tell which version to run", type(e).__name__))
+        return _answer_lost(argv, e)
     if isinstance(unread, tuple) and not unread[0]:     # P145: the choice itself raised: no folder to name
         sys.stderr.write("pitboard: the launcher could not tell which version of Pit Board to run ({}); nothing run\n"
                          "  to see which version is installed, run: claude plugin list\n".format(type(unread[1]).__name__))
@@ -5483,7 +5567,7 @@ def nowhere(L, argv, unread, is_hook):
     if unread:                                     # P19: nothing run, and say which read failed
         if is_hook:
             _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "launcher could not read " + unread + "; nothing run")
-            return 0
+            return _answer_lost(argv, OSError())
         if argv[:1] == ["status"]:                 # plan 1.31: an error is never shown as nothing
             sys.stdout.write(_nowhere_step(L, "Pit Board cannot read its files", "version"))
             return 0
@@ -5538,3 +5622,4 @@ def nowhere(L, argv, unread, is_hook):
 if __name__ == "__main__":
     quiet_streams()         # P206: a line into a reader that stopped still ends with its own code
     sys.exit(end_with(main()))
+# P417: the last line of leave.py.

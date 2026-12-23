@@ -225,3 +225,4 @@ def closing(top, sids):
     tree = os.path.isdir(top)
     return (f'icacls "{os.path.normpath(top)}" /inheritance:d /grant "*{me()}:{"(OI)(CI)" if tree else ""}F" /remove:g '
             + " ".join(f'"*{s}"' for s in sids) + (" /t" if tree else "") + " /c")
+# P417: the last line of winacl.py.

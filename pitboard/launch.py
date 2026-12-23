@@ -339,7 +339,7 @@ def _nowhere(argv, unread, is_hook):
         ns = {"__name__": "pitboard_leave", "__file__": path}
         exec(code, ns)
         words = ns["nowhere"]                          # KeyError: an older leave.py, without the words
-    except (OSError, ValueError, SyntaxError, KeyError) as e:
+    except Exception as e:  # noqa: BLE001 - P417: damaged in whatever way
         folder = os.path.dirname(os.path.dirname(path))
         try:
             own = os.path.realpath(folder) == os.path.realpath(_home())
@@ -647,9 +647,9 @@ def end_with(code):
     return code
 
 
-def load(root):
+def load(root, hook=False):
     """P234, P252: the code of the folder choose() picked, imported as the launcher runs it: its cli module, or None
-    (noted in UNREAD) when a file of that folder could not be read at its import. Any other fault goes up."""
+    (noted in UNREAD) when a file of it could not be read at its import. Other faults go up, a hook's all (P417)."""
     sys.path.insert(0, root)
     for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
         del sys.modules[name]
@@ -657,7 +657,7 @@ def load(root):
         from pitboard import cli
         return cli
     except OSError as e:
-        if not os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, ''))):
+        if hook or not os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, ''))):
             raise
         UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
 
@@ -682,7 +682,7 @@ def main(argv=None):
     root = ""
     try:
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
-        cli = load(root) if root is not None else None  # imported before anything is said of it; P252: version asks load too
+        cli = load(root, is_hook) if root is not None else None  # before anything is said of it; P252: version asks too
     except Exception as e:  # noqa: BLE001 - P253, P145: said in words, never a traceback; a hook's in the log, and it
         return _nowhere(argv, (root, e), is_hook)       # never breaks the session (INV6)
     root = root if cli else None
@@ -698,5 +698,7 @@ def main(argv=None):
 if __name__ == "__main__":
     keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
     quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
-    sys.exit(end_with(main()))
+    code = end_with(main())
+    ENDED = True            # P417: each hook's line looks for this: without it nothing of Pit Board did the work
+    sys.exit(code)
 # P129: the last line of launch.py. The home's launcher runs this file only when it ends with this line and compiles.

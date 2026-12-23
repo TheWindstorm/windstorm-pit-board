@@ -925,3 +925,4 @@ def undo(folder, run=None, envhome=None, by_setup=False):
         why = str(e)
         raise NoUndo(str(Unusable(NO_UNDO, rec, why[len(rec) + 1:] if why.startswith(rec + " ") else why)))
     return lines
+# P417: the last line of folder.py.

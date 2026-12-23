@@ -172,3 +172,4 @@ def version_lines(home):
         return ["status line wrapper: could not be read, so whether it is this version's is not known"]
     except Exception:  # noqa: BLE001
         return []
+# P417: the last line of oldwrapper.py.

@@ -71,16 +71,29 @@ def _move(tmp, path):
             raise
 
 
+def whole(source, file):
+    """P417: a file of Pit Board's code ends with a line that names it: one that is empty, cut or overwritten does
+    not. alarm.py is the same bytes in every Windstorm tool, so its own last line stands for it."""
+    last = b"sys.exit(main(sys.argv[1:]))" if file == "alarm.py" else b"the last line of %s." % file.encode()
+    return last in source
+
+
 class Loader(boot.SourceFileLoader):
     folder = key = None
     keep = False
 
     def get_code(self, name):
+        source, file = self.get_data(self.path), os.path.basename(self.path)
+        if not whole(source, file):
+            e = ImportError(f"pitboard/{file} is damaged")
+            e.lost = [file]                                   # as a file that is not there (P396)
+            raise e
+        if not self.key:
+            return compile(source, f"<pitboard>/{file}", "exec", dont_inherit=True)
         try:
             from _blake2 import blake2b                    # the same sum, without loading all of hashlib at each start
         except ImportError:
             from hashlib import blake2b
-        source = self.get_data(self.path)
         kept = os.path.join(self.folder, f"{FIRST}{name.rpartition('.')[2]}.{sys.implementation.cache_tag}")
         first = blake2b(b"\0".join((boot.MAGIC_NUMBER, name.encode(), os.fsencode(self.path),
                                     b"%d" % len(source), source)), key=self.key, digest_size=SUM)
@@ -93,7 +106,7 @@ class Loader(boot.SourceFileLoader):
                 return marshal.loads(got[SUM:])
         except Exception:  # noqa: BLE001 - as if it were not there
             pass
-        code = compile(source, f"<pitboard>/{os.path.basename(self.path)}", "exec", dont_inherit=True)
+        code = compile(source, f"<pitboard>/{file}", "exec", dont_inherit=True)
         if not self.keep:
             return code
         try:
@@ -122,15 +135,13 @@ class Finder:
 
 def on(place, home, linked, keep):
     """`linked`: the launcher's own answer to whether a path is a link (on Windows a junction too). `keep`: this call
-    may write what it compiled."""
+    may write what it compiled. With no key nothing is kept, and each file is still looked at (P417)."""
     folder = os.path.join(home, *FOLDER)
-    try:
-        for d in (os.path.dirname(folder), folder):
-            if os.path.lexists(d) and linked(d):          # P324: what a link in the home leads to is not Pit Board's
-                return
-        key = _key(home, folder, keep)
+    try:                                                  # P324: what a link in the home leads to is not Pit Board's
+        away = any(os.path.lexists(d) and linked(d) for d in (os.path.dirname(folder), folder))
+        key = None if away else _key(home, folder, keep)
     except OSError:
         key = None
-    if key:
-        kind = type("Loader", (Loader,), {"folder": folder, "key": key, "keep": keep})
-        sys.meta_path.insert(0, Finder(place, kind))
+    kind = type("Loader", (Loader,), {"folder": folder, "key": key, "keep": keep})
+    sys.meta_path.insert(0, Finder(place, kind))
+# P417: the last line of compiled.py.

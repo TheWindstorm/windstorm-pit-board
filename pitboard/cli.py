@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import __version__, contract, flags, lane, launch, render, stablecopy, store, timefmt
+from . import __version__, compiled, contract, flags, lane, launch, render, stablecopy, store, timefmt
 
 WIDTH = 100
 
@@ -869,6 +869,13 @@ def _asks_by_uid(state, uids):
     return [by_uid[u] for u in uids if u in by_uid]
 
 
+def _as_written(state, written):
+    """The asks of the events just written, as the state holds them; P417: by the event itself where the state could not
+    be read after the write, so that no answer is recorded and then told with no name."""
+    by_uid = {a["uid"]: a for a in state["asks"]}
+    return [by_uid.get(e["uid"]) or {**e, **e["data"]} for e in written]
+
+
 def _label(a, state):
     """P75: an ask's ID, with its uid when the lane holds two asks under that ID."""
     return f"{a['ask']} ({a['uid']})" if a["ask"] in (state.get("doubled") or []) else a["ask"]
@@ -1113,7 +1120,7 @@ def approve(ctx, raw_ids):
             events.append(ctx.event("answered", a, "operator", {"answer": a["suggested"], "via": "ok"}))
         return events
     written, state = _write(ctx, build)
-    return list(picked), list(skipped), state, _asks_by_uid(state, [e["uid"] for e in written])
+    return list(picked), list(skipped), state, _as_written(state, written)
 
 
 def answer_line(ctx, groups):
@@ -1132,8 +1139,7 @@ def answer_line(ctx, groups):
                                     {"answer": a["suggested"] if verb == "ok" else "No.", "via": verb}))
         return events
     written, state = _write(ctx, build)
-    by_uid = {a["uid"]: a for a in state["asks"]}
-    return state, [(verb, by_uid[e["uid"]]) for (verb, _), e in zip(pairs, written) if e["uid"] in by_uid]
+    return state, [(verb, a) for (verb, _), a in zip(pairs, _as_written(state, written))]
 
 
 def cmd_no(args):
@@ -1157,7 +1163,7 @@ def decline(ctx, raw_ids):
             events.append(ctx.event("answered", a, "operator", {"answer": "No.", "via": "no"}))
         return events
     written, state = _write(ctx, build)
-    return [e["ask"] for e in written], state, _asks_by_uid(state, [e["uid"] for e in written])
+    return [e["ask"] for e in written], state, _as_written(state, written)
 
 
 def _close(etype, word, allowed, data_of):
@@ -2106,23 +2112,22 @@ def _setup_folder(args):
 
 
 def cmd_hook(args, stdin=None):
-    """G7: one JSON object or nothing on stdout; exit 0 (INV6), but where a file of the code is not there (P396)."""
+    """G7: one JSON object or nothing on stdout; exit 0 (INV6), but where a file of the code is not there (P396) or
+    damaged (P417)."""
     from . import hooks
     out = Out("")
     out.raw, out.nonl = True, True
+    raw, late = None, f"did not come whole in {INPUT_LIMIT_SECONDS} s"
     try:
-        raw = read_input(sys.stdin if stdin is None else stdin)
-        late = f"did not come whole in {INPUT_LIMIT_SECONDS} s"      # P353: the session goes on, and the hook log
-        obj = (hooks.handle(args.event, raw) if raw is not None      # says why; P302 (b): and the agent is told
-               else hooks.not_read(args.event, f"its input {late}: nothing done", f"it {late}"))
-        if obj is not None:
-            out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
-            out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
-    except ImportError:                                          # P396: main names the file
-        raise
-    except Exception:  # noqa: BLE001
-        out.message = ""
-    return out
+        raw = _RUN["raw"] = read_input(sys.stdin if stdin is None else stdin)
+    except Exception as e:  # noqa: BLE001 - P417
+        late = f"could not be read: {type(e).__name__}"          # P353: the session goes on, and the hook log
+    obj = (hooks.handle(args.event, raw) if raw is not None      # says why; P302 (b): and the agent is told
+           else hooks.not_read(args.event, f"its input {late}: nothing done", f"it {late}"))
+    if obj is not None:
+        out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
+        out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
+    return out                                                   # P417: any error goes up, to _hook_fault
 
 
 def cmd_show(args):
@@ -2212,7 +2217,7 @@ def cmd_page(args):
                     f"{e.step}, then run:\n{_own_line('page')}"]          # P20  # is shown before the marks go in
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
-        if leave.lost_code(ROOT, e):                           # P396: said by main, with its step
+        if _lost(e):                                           # P396: said by main, with its step
             raise
         old = page.age_text()
         lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
@@ -2960,38 +2965,72 @@ CODE = """
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _here(name):
-    return os.path.lexists(os.path.join(ROOT, "pitboard", name + ".py"))
+def _file_whole(name, compiles=False):
+    """There, open to this account and with its own last line (P417); `compiles`: `version` compiles it too."""
+    try:
+        with open(os.path.join(ROOT, "pitboard", name + ".py"), "rb") as f:
+            source = f.read()
+        if compiles and __package__ + "." + name not in sys.modules:             # one that runs here did compile
+            compile(source, name, "exec", dont_inherit=True)
+        return compiled.whole(source, name + ".py")
+    except (OSError, SyntaxError, ValueError):
+        return False
+
+
+def _hook_fault(argv, e, stderr):
+    """P417: the outermost place of a hook. A file of the code that is not there or damaged is named (P396); a typed
+    answer is never lost in silence, whatever was raised; any other fault leaves the session as it was (INV6)."""
+    if not isinstance(e, Exception):
+        return 0
+    e.begun = True
+    if argv[1:2] == ["user-prompt-submit"]:
+        if _RUN.get("raw") is not None and not hasattr(e, "raw"):
+            e.raw, e.at = _RUN["raw"], "not known"
+            try:
+                from . import hooks
+                hooks.to_say(e, argv[1], e.raw)
+            except Exception:  # noqa: BLE001 - hooks.py itself: then how far the answer came is not known
+                pass
+    return _not_whole(argv, e, stderr)
 
 
 def _not_whole(argv, e, stderr):
-    """P396: this version's own folder misses a file of its code: the file and the one step, as the launcher says them
-    (raised_said, in leave.py). Without leave.py the launcher's fixed line says it, and only of a folder that Claude
-    Code's plugin list names: any other may be a person's own checkout, never told to be taken away (P253)."""
-    if not _here("leave") and argv[:1] != ["hook"] and not any(
+    """P396, P417: this version's own folder misses a file of its code, or holds it damaged: the file and the one step,
+    as the launcher says them (raised_said, in leave.py). Without leave.py the launcher's fixed line says it, and only
+    of a folder that Claude Code's plugin list names: any other may be a person's own checkout, never told to be taken
+    away (P253)."""
+    if not _file_whole("leave") and argv[:1] != ["hook"] and not any(
             os.path.normpath(r[0]) == ROOT for r in launch._registry(launch._claude_dir(), True) or []):
-        stderr.write(f"pitboard: the code in {ROOT} is not whole: its folder has no pitboard/leave.py; nothing run\n"
+        stderr.write(f"pitboard: the code in {ROOT} is not whole: its pitboard/leave.py could not be loaded; "
+                     "nothing run\n"
                      "  to put it right, update Pit Board or install it again\n")
         return 1
     return launch._nowhere(argv, (ROOT, e), argv[:1] == ["hook"])
 
 
+def _lost(e):
+    return getattr(e, "lost", None) or leave_mod().lost_code(ROOT, e)
+
+
 def _named(run):
-    """P396: around main: a file of this version's code that is not there is named with its step, never a traceback.
-    `version` looks for each; every command needs leave.py, looked for before anything is read or written; any other
-    file is named by the command that needs it, and a command that does not need it runs."""
+    """P396, P417: around main: a file of this version's code that is not there or damaged is named with its step, never
+    a traceback. `version` looks for each; every command needs leave.py, looked for before anything is read or written;
+    any other file is named by the command that needs it, and a command that does not need it runs."""
     def main(argv=None, stdout=None, stderr=None):
         _utf8_streams()
         words = sys.argv[1:] if argv is None else list(argv)
-        lost = [n + ".py" for n in (CODE if words[:1] == ["version"] else ["leave"]) if not _here(n)]
+        every = words[:1] == ["version"]
+        lost = [n + ".py" for n in (CODE if every else ["leave"]) if not _file_whole(n, every)]
         try:
             if lost:
-                e = ImportError("not there")
+                e = ImportError("not whole")
                 e.lost = lost
                 raise e
             return run(argv, stdout, stderr)
-        except ImportError as e:
-            if not lost and not leave_mod().lost_code(ROOT, e):
+        except Exception as e:
+            if words[:1] == ["hook"]:                        # P417: its outermost place, whatever _hook_fault met
+                return launch._nowhere(words, (ROOT, e), True)
+            if not lost and not _lost(e):
                 raise
             e.begun = not lost
             return _not_whole(words, e, stderr or sys.stderr)
@@ -3032,15 +3071,15 @@ def main(argv=None, stdout=None, stderr=None):
     as_json, part = "--json" in argv, None
     if argv[:1] == ["hook"]:
         try:
-            args = parser().parse_args(argv)
-            try:
-                out = cmd_hook(args)
-            except ImportError as e:                           # P396: hooks.py, or a file it met on its way
-                return _not_whole(argv, e, stderr)
-            if out.message:
-                if _left(stdout, out.message) and out.data.get("told"):         # P338: marked as told only once the
-                    store.tell_mark(*out.data["told"])                         # words have left
-        except BaseException:  # noqa: BLE001 - INV6: a hook never fails loudly
+            _RUN["raw"] = None
+            out = cmd_hook(parser().parse_args(argv))
+            left = bool(out.message) and _left(stdout, out.message)
+        except BaseException as e:  # noqa: BLE001 - INV6: a hook never fails loudly
+            return _hook_fault(argv, e, stderr)
+        try:
+            if left and out.data.get("told"):              # P338: marked as told only once the words have left
+                store.tell_mark(*out.data["told"])
+        except BaseException:  # noqa: BLE001 - told all the same
             pass
         return 0
     try:
@@ -3074,7 +3113,7 @@ def main(argv=None, stdout=None, stderr=None):
         if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
             _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
             out, code = Out(""), 0
-        elif isinstance(e, ImportError) and leave_mod().lost_code(ROOT, e):    # P396: said by main, with its step
+        elif _lost(e):                                 # P396: said by main, with its step
             raise
         elif isinstance(e, OSError) and _a_lanes_log(e):  # P126: said with its file and step, never "unexpected"; the
             out = _whole(_log_failed(e, writes=argv[:1] and argv[0] in WRITES))  # the hook keeps its own (P287)
@@ -3103,3 +3142,4 @@ def main(argv=None, stdout=None, stderr=None):
         stdout.flush()
         stderr.write("\n".join(leave.tell_block([part])) + "\n")
     return code
+# P417: the last line of cli.py.

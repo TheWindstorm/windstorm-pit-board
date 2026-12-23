@@ -1547,6 +1547,7 @@ AGAIN = {
     ("cli.py", "to put it right, update Pit Board or install it again"): "change first",     # P396: the same, without leave.py
     ("leave.py", "uninstall the plugin and install it again. The folder"): "change first",     # P396: a missing file, on the screen
     ("launch.py", "uninstall the plugin and install it again. The folder"): "change first",    # P396: the same, without leave.py
+    ("leave.py", "again, give it to your agent in other words"): "change first",       # P417: another way to say it
     ("leave.py", "put that right, then run the command again"): "change first",   # P253: the file the system refused first
     ("leave.py", "then run uninstall again"): "change first",
     ("leave.py", "uninstall can run again"): "no stop",

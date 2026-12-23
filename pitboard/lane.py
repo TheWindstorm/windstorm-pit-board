@@ -775,3 +775,4 @@ def _a_key(value):
     if not contract.LANE_KEY.match(value):
         raise NoLane(f"pitboard: not a lane key: {value}")
     return value
+# P417: the last line of lane.py.

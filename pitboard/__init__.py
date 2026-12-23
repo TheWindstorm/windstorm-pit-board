@@ -8,3 +8,4 @@ if getattr(_program, "HANDED", None) is not None and all(hasattr(_program, n) fo
     from . import compiled           # P86: this launcher, run as a program, and nothing else. P363: an earlier version's
     #                                  launcher starts this code too, and has not every name asked for here
     compiled.on(__path__[0], _program._home(), _program._link, sys.argv[1:2] in (['status'], ['hook']))
+# P417: the last line of __init__.py.

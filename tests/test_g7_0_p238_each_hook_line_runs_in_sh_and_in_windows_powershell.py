@@ -83,7 +83,7 @@ def path_with(tmp_path, pythons):
 def world(tmp_path, pythons, launch=LAUNCH, folder="plug in \u00e9"):
     plugin = tmp_path / folder
     (plugin / "pitboard").mkdir(parents=True)
-    (plugin / "pitboard" / "launch.py").write_text(launch, encoding="utf-8")
+    (plugin / "pitboard" / "launch.py").write_text("ENDED = True\n" + launch, encoding="utf-8")    # P417
     env = {k: v for k, v in os.environ.items() if k.upper() not in ("PATH", "PYTHON_MANAGER_AUTOMATIC_INSTALL")
            and not k.startswith("PITBOARD_")}
     env.update(PATH=path_with(tmp_path, pythons), CLAUDE_PLUGIN_ROOT=str(plugin), SEEN=str(tmp_path / "seen.jsonl"),

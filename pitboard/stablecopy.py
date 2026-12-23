@@ -453,3 +453,4 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         return f"stable launcher {was_text} -> {version}, backup kept"
     finally:
         kept += [w for w in [_remove(home, os.path.basename(tmp))] if w]
+# P417: the last line of stablecopy.py.

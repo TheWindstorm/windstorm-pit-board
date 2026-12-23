@@ -631,3 +631,4 @@ def make_event(etype, *, uid, ask, lane, lane_name, machine, session_id, by, dat
         "lane": lane, "lane_name": logged_name(lane_name), "machine": machine, "session_id": session_id,
         "ts": ts or now_ts(), "origin": origin, "by": by, "data": data,
     }
+# P417: the last line of contract.py.

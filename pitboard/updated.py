@@ -60,3 +60,4 @@ def at_start(home, person):
     stablecopy._forget(home, lambda n: n == note, NOTE)
     return (WORDS.format(how="went back" if back else "was updated", was=was, now=now),
             f"told the change from {was} to {now}" + (f"; {late}" if late else ""))
+# P417: the last line of updated.py.

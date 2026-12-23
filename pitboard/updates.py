@@ -196,3 +196,4 @@ def version_lines():
         said = [f"updates could not be read{f' for catalog {cat}' if cat else ''}: {why}. To see the switch:",
                 "  " + place(cat)]
     return answer, [ln for part in said for ln in wrap(part, WIDTH, "  ")]
+# P417: the last line of updates.py.

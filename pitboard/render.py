@@ -654,3 +654,4 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
         way = " (cut here: `pitboard list` shows every ask, `pitboard show <ID>` one ask whole)"
         text = text[: REMINDER_MAX_CHARS - 2 - len(way)] + CUT + way
     return text
+# P417: the last line of render.py.

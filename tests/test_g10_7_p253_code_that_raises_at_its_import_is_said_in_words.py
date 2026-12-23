@@ -33,7 +33,9 @@ def plant(ver, line="raise ImportError('planted at the import')"):
 
 
 def said(ver, error):
-    return (f"pitboard: the code of {V} stops at its import ({error}); nothing run\n"
+    why = "is not whole: its pitboard/render.py is damaged" if error == "SyntaxError" else \
+        f"stops at its import ({error})"                                               # P417: it does not compile
+    return (f"pitboard: the code of {V} {why}; nothing run\n"
             f"  to put it back, take away the folder {ver} (that folder only), then run:\n"
             f"    claude plugin list\n  {SEEN}\n")
 
