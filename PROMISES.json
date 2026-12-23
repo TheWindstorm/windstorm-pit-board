@@ -5184,6 +5184,22 @@
    "test": "test_G18_3_P399_no_count_is_asked_where_nothing_will_be_deleted_and_the_line_handed_does_it_all",
    "proven": "",
    "issue": 554
+  },
+  {
+   "id": "P396",
+   "codon": "G10.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands through the launcher copy in the home, each file of the installed version's `pitboard/` taken away in turn, on this row's base (ac5391c). Without leave.py, `version`, `list`, `add`, `answer`, `page` and `status` ended 1 in Python's traceback (ImportError), and nothing was recorded. Without setup.py, winacl.py, winline.py, newer.py or oldwrapper.py, `version` said \"unexpected error: ImportError\" and gave no step; without page.py, so did `page`. Without hooks.py, alarm.py, page.py, folder.py, updates.py or from_powershell.py, `version` said that the version is installed and named no missing file; without hooks.py each session start ended 0, said nothing and wrote no log line. Without any of the ten files that are loaded at its start (render.py and store.py among them), P253's line stood, and named no file. Without cli.py, P232's line named it. The session went on each time, and no start ended in another code than 0. The released 0.1.6 did the same without leave.py, hooks.py and setup.py; without render.py it ended in a traceback too (P253). The step, with the real Claude Code 2.1.356 in a made home, no account, a made catalog: with the folder there, `claude plugin list`, `plugin update` and `plugin install` each left it without the files (update said \"already at the latest version\", install \"already installed\"); with the folder taken away, the next `plugin list` fetched it whole; uninstall and then install did so too. Not seen: how a file comes to be missing on a person's computer; Windows and macOS. Kind: MISS.",
+   "promise": "Where the installed version's folder misses a file of Pit Board's code (`pitboard/*.py`), `pitboard version`, and every command that needs that file, end 1, name the file and give the one step that puts it back: take that folder away, then `claude plugin list`. Never a traceback. A command says \"nothing run\" where it stopped before it began, and that it did not finish where it had begun. A command that does not need the file runs as before. For a folder that Claude Code's plugin list does not name, the file and the folder are named, and never that the folder is to be taken away. A hook ends 0 and says nothing to the session, and where hooks.py, leave.py or a file loaded at the start is what is missing, its log line names it. The status line shows what is missing or its mark, or runs as before, and never a traceback. This holds under the launcher copy of 0.1.6 and before too, but for a file that is loaded at the start: there that older copy still ends in its own traceback, until a session start of a whole version has refreshed it.",
+   "test": "test_G10_7_P396_version_names_each_missing_file_of_the_code_with_its_step",
+   "proven": ""
   }
  ],
  "declined": [

@@ -4867,14 +4867,32 @@ def held_said(why, v, path, where):
             "taken off {1}, {0} runs again\n".format(v, path))
 
 
+def lost_code(root, e):
+    """P396: the files of Pit Board's code that `root` does not hold and `e` met, as pitboard/NAME ([]: `e` is about
+    something else). Read from the error's own words and then on the disk, never from a list of this version's files:
+    `root` may be another version. `e.lost`: the names cli.py looked for in its own folder."""
+    names = getattr(e, "lost", None)
+    if names is None:
+        m = re.match(r"cannot import name '(\w+)' from (?:partially initialized module )?'pitboard' |"
+                     r"No module named 'pitboard\.(\w+)'$", str(e)) if isinstance(e, ImportError) else None
+        names = [] if m is None else [(m[1] or m[2]) + ".py"]
+        if m and not os.path.lexists(os.path.join(root, "pitboard", "__init__.py")):
+            names = ["__init__.py"]                    # without it no name of the folder can be imported
+    return ["pitboard/" + n for n in names if n != "__version__.py"
+            and not os.path.lexists(os.path.join(root, "pitboard", n))]
+
+
 def raised_said(L, root, e):
     """P253: the code in `root` can be read and raised `e` at its import. Taking the folder away (P232's step) is said
     only of the one Claude Code's plugin list names (any other may be a person's own checkout), and never where the
     system refused a file outside it: a new folder would meet the same refusal."""
     root = os.path.normpath(root)
     rows = [r for r in L._registry(L._claude_dir(), True) or [] if os.path.normpath(r[0]) == root]
-    said = "pitboard: the code {} stops at its import ({}); nothing run\n".format(
-        "of " + rows[0][1] if rows else "in " + root, type(e).__name__)
+    whose, lost = "of " + rows[0][1] if rows else "in " + root, lost_code(root, e)
+    said = "pitboard: the code {} stops at its import ({}); nothing run\n".format(whose, type(e).__name__)
+    if lost:                                           # P396: a file that is not there is named
+        said = "pitboard: the code {} is not whole: its folder has no {}; {}\n".format(
+            whose, ", ".join(lost), "this command did not finish" if getattr(e, "begun", False) else "nothing run")
     if isinstance(e, OSError) and e.filename:
         return said + f"  the system refused {e.filename}; put that right, then run the command again\n"
     if not rows:
@@ -4896,6 +4914,11 @@ def nowhere(L, argv, unread, is_hook):
     """The launcher's answer when no folder runs: the exit code, its words written here."""
     if isinstance(unread, tuple) and is_hook:      # P145: a hook ends 0 and says nothing to the session: its log line
         root, e = unread
+        lost = lost_code(root, e) if root else []
+        if lost:                                       # P396
+            _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "Pit Board {} is not whole: its folder has no {}; "
+                         "nothing run".format(os.path.basename(os.path.normpath(root)), ", ".join(lost)))
+            return 0
         _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "the launcher could not {} ({}); nothing run".format(
             "start Pit Board " + os.path.basename(os.path.normpath(root)) if root else "tell which version to run", type(e).__name__))
         return 0

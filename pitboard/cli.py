@@ -2188,6 +2188,8 @@ def cmd_page(args):
                     f"{e.step}, then run:\n{_own_line('page')}"]          # P20  # is shown before the marks go in
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
+        if leave.lost_code(ROOT, e):                           # P396: said by main, with its step
+            raise
         old = page.age_text()
         lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
                             f"({type(e).__name__}{'' if leave.move_refused(e) else f': {e}'}).", width)      # P288
@@ -2898,6 +2900,53 @@ def _followed(args):
         raise Fail(code, f"pitboard: {args.command}: stopped: a link on the way is not followed. {last}", tell=[told])
 
 
+# P396: every file of Pit Board's code beside this one (a test holds the list to the folder's own).
+CODE = """
+        __init__ alarm cli compiled contract flags folder from_powershell hooks lane launch leave newer
+        oldwrapper page render setup stablecopy store timefmt updates winacl winline
+""".split()
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _here(name):
+    return os.path.lexists(os.path.join(ROOT, "pitboard", name + ".py"))
+
+
+def _not_whole(argv, e, stderr):
+    """P396: this version's own folder misses a file of its code: the file and the one step, as the launcher says them
+    (raised_said, in leave.py). Without leave.py the launcher's fixed line says it, and only of a folder that Claude
+    Code's plugin list names: any other may be a person's own checkout, never told to be taken away (P253)."""
+    if not _here("leave") and argv[:1] != ["hook"] and not any(
+            os.path.normpath(r[0]) == ROOT for r in launch._registry(launch._claude_dir(), True) or []):
+        stderr.write(f"pitboard: the code in {ROOT} is not whole: its folder has no pitboard/leave.py; nothing run\n"
+                     "  to put it right, update Pit Board or install it again\n")
+        return 1
+    return launch._nowhere(argv, (ROOT, e), argv[:1] == ["hook"])
+
+
+def _named(run):
+    """P396: around main: a file of this version's code that is not there is named with its step, never a traceback.
+    `version` looks for each; every command needs leave.py, looked for before anything is read or written; any other
+    file is named by the command that needs it, and a command that does not need it runs."""
+    def main(argv=None, stdout=None, stderr=None):
+        _utf8_streams()
+        words = sys.argv[1:] if argv is None else list(argv)
+        lost = [n + ".py" for n in (CODE if words[:1] == ["version"] else ["leave"]) if not _here(n)]
+        try:
+            if lost:
+                e = ImportError("not there")
+                e.lost = lost
+                raise e
+            return run(argv, stdout, stderr)
+        except ImportError as e:
+            if not lost and not leave_mod().lost_code(ROOT, e):
+                raise
+            e.begun = not lost
+            return _not_whole(words, e, stderr or sys.stderr)
+    return main
+
+
+@_named
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
@@ -2932,6 +2981,8 @@ def main(argv=None, stdout=None, stderr=None):
     if argv[:1] == ["hook"]:
         try:
             args = parser().parse_args(argv)
+            if not _here("hooks"):                             # P396: its log line names the file
+                return _not_whole(argv, ImportError("No module named 'pitboard.hooks'"), stderr)
             out = cmd_hook(args)
             if out.message:
                 if _left(stdout, out.message) and out.data.get("told"):         # P338: marked as told only once the
@@ -2965,6 +3016,8 @@ def main(argv=None, stdout=None, stderr=None):
         if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
             _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
             out, code = Out(""), 0
+        elif isinstance(e, ImportError) and leave_mod().lost_code(ROOT, e):    # P396: said by main, with its step
+            raise
         elif isinstance(e, OSError) and _a_lanes_log(e):  # P126: said with its file and step, never "unexpected"; the
             out = _whole(_log_failed(e, writes=argv[:1] and argv[0] in WRITES))  # the hook keeps its own (P287)
             code = LOG_UNWRITTEN

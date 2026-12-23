@@ -1510,6 +1510,7 @@ AGAIN = {
     ("render.py", "Do not ask again in chat"): "no stop",
     ("leave.py", "then run the same command again."): "change first",
     ("leave.py", "to put it right, update Pit Board or install it again"): "change first",   # P253: another copy of the code first
+    ("cli.py", "to put it right, update Pit Board or install it again"): "change first",     # P396: the same, without leave.py
     ("leave.py", "put that right, then run the command again"): "change first",   # P253: the file the system refused first
     ("leave.py", "then run uninstall again"): "change first",
     ("leave.py", "uninstall can run again"): "no stop",
