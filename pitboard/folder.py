@@ -524,6 +524,8 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             _, now = _load(ls)
         except Unusable as e:                                # P23: a file that cannot be read is never written over
             raise RuntimeError("the folder's settings could not be read after the install\n" + str(e).split("\n", 1)[1])
+        if "statusLine" in now:                              # P381: none was there when this setup began
+            raise RuntimeError("this folder got a statusLine of its own while setup ran; setup wrote nothing over it")
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
