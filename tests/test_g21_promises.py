@@ -357,9 +357,9 @@ def _say(line):
                 f.write(line + chr(10))
         except OSError:
             pass
-def _watch(parent):
+def _watch(parent, wait=time.sleep):        # its own: a test may replace time.sleep for the whole process
     while os.getppid() == parent:
-        time.sleep(0.5)
+        wait(0.5)
     _say(f"parent {parent} gone; ending group {os.getpgrp()} (this run {os.getpid()})")
     if os.getpgrp() == os.getpid():
         os.killpg(os.getpid(), signal.SIGKILL)
