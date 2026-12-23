@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from conftest import make_link
+from conftest import junction, make_link
 from pitboard import leave as L
 from test_g18_3_p382_the_plan_for_a_folder_names_what_apply_leaves import NAME, PLAIN, listed, made  # noqa: F401
 from test_g18_3_p384_a_row_points_at_the_block_only_where_it_holds_the_step import parts, row
@@ -219,7 +219,7 @@ def test_G18_3_P404_on_windows_a_junction_in_the_folders_place_is_named_the_same
     home, lane, ls = made(PLAIN, False)
     to = tmp_path / "elsewhere"
     shutil.move(str(lane), str(to))                           # a junction needs no right of its own
-    subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(lane), str(to)], check=True, capture_output=True, timeout=60)
+    junction(to, lane)
     for more in ((), ("--apply",), ("--apply",)):
         code, out, err = run_cli("uninstall", *more)
         assert code == 0 and "is a link now" in out and "it can stay" in one(out), (code, out, err)

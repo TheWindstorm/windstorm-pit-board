@@ -15,6 +15,7 @@ import pytest
 
 from pitboard import cli, leave, setup
 from claude_list import listed_for_the_account
+from conftest import SETTING_NAMES
 from test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step import (  # noqa: F401
     A, ADD, OFF, SETUP, done, flat, run, w)
 from told import told
@@ -261,7 +262,7 @@ def test_G2_1_P411_a_setup_killed_after_it_wrote_the_settings_still_owes_the_lin
         with pytest.raises(Killed):
             run(*SETUP + A)
     ours = w.pb / leave.wrapper_name()
-    assert leave.wrapper_name() in w.settings.read_text(encoding="utf-8") and "files" not in json.loads(
+    assert SETTING_NAMES in w.settings.read_text(encoding="utf-8") and "files" not in json.loads(
         (w.pb / leave.SETUP_RECORD).read_text(encoding="utf-8"))
     w.settings.write_text("{}\n", encoding="utf-8")            # an uninstall while the folder was away, as above
     for b in backups(w):

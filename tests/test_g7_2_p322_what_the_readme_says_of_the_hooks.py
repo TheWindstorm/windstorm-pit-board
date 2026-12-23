@@ -217,6 +217,8 @@ ALARM += [("alarm", "off"), ("alarm", "on")] if os.name != "nt" else []
 MAY_END = {("alarm", "on"): 1}                             # a made home gets no timer, and it says so
 LAST = [("setup", "--folder", "LANE"), ("setup", "--folder", "LANE", "--apply"), ("uninstall", "--folder", "LANE"),
         ("uninstall", "--folder", "LANE", "--apply"), ("uninstall",), ("uninstall", "--apply")]
+if os.name == "nt":                                        # setup for one folder is refused there: it counts no sessions
+    MAY_END.update({a: 2 if a[0] == "setup" else 11 for a in LAST if "--folder" in a})
 
 
 def opens_nothing(request, monkeypatch):

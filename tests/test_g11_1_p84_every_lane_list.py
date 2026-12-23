@@ -162,7 +162,8 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
             code, out, _ = run("list", "--all-lanes")
         finally:
             give_back()
-        assert code == 0 and own_lines(out)[-1] == "1 lane could not be read: night-batch" and len(asks_of(out)) == 5
+        out = "\n".join(own_lines(out))
+        assert code == 0 and out.endswith("\n1 lane could not be read: night-batch") and len(asks_of(out)) == 5
     for key in LANES:                                          # nothing open anywhere is said, never an empty answer
         for i in ("A1", "A2"):
             run("withdraw", i, "--lane", key, "--reason", "over")
