@@ -1742,7 +1742,14 @@ def cmd_status(args, stdin=None):
                 out.message += " · " + note
         if told:
             out.message += (" · " if out.message else "") + told
-        if mapped and t0 is not None and not args.plain and not note and (not told or told_until) and there is not None:
+        fell = os.environ.get("PITBOARD_LAUNCH_UNREAD")   # P145: the launcher could not read this, and ran a version
+        if fell:                                          # all the same: said, with `version`, which names it; not kept
+            from . import leave
+            head = (out.message + " · " if out.message else "") + "Pit Board could not read one of its files"
+            out.message = (leave.launcher_step(head, "version", store.home()) if os.name == "nt"
+                           else head + leave._copy_cmd(launch._home(), "version"))
+            out.data = dict(out.data, launcher_could_not_read=fell)
+        if mapped and not fell and t0 is not None and not args.plain and not note and (not told or told_until) and there is not None:
             try:
                 until = render.segment_until(st, now, cfg, other=other, hurt=bool(says))
                 if until is not None and told_until:

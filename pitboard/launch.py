@@ -675,20 +675,14 @@ def main(argv=None):
         if code is not None:
             return code
     is_hook = bool(argv) and argv[0] == "hook"
+    root = ""
     try:
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
-    except Exception:  # noqa: BLE001 - a hook never breaks the session (INV6)
-        if is_hook:
-            return 0
-        raise
-    if root is not None:                               # its code imported before anything is said of it
-        try:
-            cli = load(root)                           # P252: version's last line asks this same function
-        except Exception as e:  # noqa: BLE001
-            if is_hook:
-                return 0
-            return _nowhere(argv, (root, e), False)     # P253: said in words, never a traceback
-        root = root if cli else None
+        cli = load(root) if root is not None else None  # imported before anything is said of it; P252: version asks load too
+    except Exception as e:  # noqa: BLE001 - P253, P145: said in words, never a traceback; a hook's in the log, and it
+        code = _nowhere(argv, (root, e), is_hook)       # never breaks the session (INV6)
+        return 0 if is_hook else code
+    root = root if cli else None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:                                   # P232: its words load only now, from nowhere.py
         return _nowhere(argv, unread, is_hook)

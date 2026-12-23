@@ -4490,6 +4490,15 @@ def unread_home_step(home, e):
 
 def nowhere(L, argv, unread, is_hook):
     """The launcher's answer when no folder runs: the exit code, its words written here."""
+    if isinstance(unread, tuple) and is_hook:      # P145: a hook ends 0 and says nothing to the session: its log line
+        root, e = unread
+        _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "the launcher could not {} ({}); nothing run".format(
+            "start Pit Board " + os.path.basename(os.path.normpath(root)) if root else "tell which version to run", type(e).__name__))
+        return 0
+    if isinstance(unread, tuple) and not unread[0]:     # P145: the choice itself raised: no folder to name
+        sys.stderr.write("pitboard: the launcher could not tell which version of Pit Board to run ({}); nothing run\n"
+                         "  to see which version is installed, run: claude plugin list\n".format(type(unread[1]).__name__))
+        return 1
     if isinstance(unread, tuple):                  # P253: a folder was picked, and its code raised at its import
         sys.stderr.write(raised_said(L, *unread))
         return 1                                   # `status` too, with nothing on stdout: P231's mark
