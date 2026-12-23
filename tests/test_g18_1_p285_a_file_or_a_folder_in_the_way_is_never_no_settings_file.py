@@ -99,9 +99,10 @@ def asked(w, monkeypatch, *argv):
 def named(said, what, settings, to):
     """The words of the stop: the file that could not be read and why; or the link, its file and the one step."""
     if what == FILE:
-        assert leave._short(str(settings)) in said and "could not be read" in said and "Not a directory" in said, said
+        assert leave._short(str(settings)) in said, said
+        assert "could not be read" in flat(said) and "Not a directory" in flat(said), said
         return
-    assert "is a link, and the file it leads to" in flat(said) and "is not a plain file" in said, said
+    assert "is a link, and the file it leads to" in flat(said) and "is not a plain file" in flat(said), said
     assert leave._short(str(settings)) in said and leave._short(os.path.realpath(to)) in said, said
 
 
@@ -112,18 +113,18 @@ def test_G18_1_P285_setup_for_one_folder_names_what_is_in_the_way_and_makes_noth
     settings, to = in_the_way(w, what, w.lane / ".claude")
     code, said = asked(w, monkeypatch, "setup", "--folder", w.lane, *more)
     assert code == 2 and said.startswith("pitboard: setup --folder refused:\n"), (code, said)
-    assert "Nothing changed." in said.splitlines() and "1. record:" not in said, said
+    assert "Nothing changed." in said.splitlines() and "1. record:" not in flat(said), said
     named(said, what, settings, to)
     if what == FILE:
-        assert 'that is never taken for "no settings file"' in said, said
+        assert 'that is never taken for "no settings file"' in flat(said), said
     else:
-        assert said.count("tell the person ") == 1 and "Point the link at your settings file" in said, said
+        assert flat(said).count("tell the person ") == 1 and "Point the link at your settings file" in flat(said), said
 
 
 def test_G18_1_P285_a_file_at_the_accounts_claude_folder_is_never_no_plugin_list(w, monkeypatch):  # noqa: F811
     in_the_way(w, FILE, w.user / ".claude")
     code, said = asked(w, monkeypatch, "setup", "--folder", w.lane, "--apply")
-    assert code == 2 and "Claude Code's plugin list could not be read (NotADirectoryError)" in said, (code, said)
+    assert code == 2 and "Claude Code's plugin list could not be read (NotADirectoryError)" in flat(said), (code, said)
     assert said.splitlines()[-1] == "Nothing changed.", said
 
 
@@ -134,7 +135,7 @@ def test_G18_1_P285_the_accounts_setup_names_it_too_and_never_a_permission(w, mo
     code, said = asked(w, monkeypatch, "setup", "--minimal", *more)
     assert code == 6 and "Nothing changed." in said.splitlines(), (code, said)
     named(said, what, settings, to)
-    assert "permission" not in said.lower() and said.count("tell the person ") == 1, said
+    assert "permission" not in said.lower() and flat(said).count("tell the person ") == 1, said
 
 
 @pytest.mark.parametrize("more", [(), A], ids=["plan", "apply"])
@@ -144,9 +145,9 @@ def test_G18_1_P285_uninstall_for_one_folder_says_what_it_could_not_read(w, monk
     w.log.unlink()
     settings, _ = in_the_way(w, what, w.lane / ".claude")
     code, said = asked(w, monkeypatch, "uninstall", "--folder", w.lane, *more)
-    assert code == 11 and "could not be read" in said and "did not set up here" not in said, (code, said)
+    assert code == 11 and "could not be read" in flat(said) and "did not set up here" not in flat(said), (code, said)
     assert ("NotADirectoryError" if what == FILE else "IsADirectoryError") in said, said
-    assert "an error uninstall does not know" not in said and leave._short(str(settings.parent)) in said, said
+    assert "an error uninstall does not know" not in flat(said) and leave._short(str(settings.parent)) in said, said
 
 
 def test_G18_1_P285_uninstall_never_ends_as_done_where_the_accounts_settings_could_not_be_read(
@@ -154,7 +155,7 @@ def test_G18_1_P285_uninstall_never_ends_as_done_where_the_accounts_settings_cou
     done("setup", "--minimal", "--apply")
     settings, _ = in_the_way(w, FILE, w.user / ".claude")
     code, said = asked(w, monkeypatch, "uninstall", "--apply")
-    assert code == 11 and leave._short(str(settings)) in said and "could not be read" in said, (code, said)
+    assert code == 11 and leave._short(str(settings)) in said and "could not be read" in flat(said), (code, said)
     assert (w.pb / "bin" / "pitboard").is_file()              # the step it names needs it
 
 
@@ -162,4 +163,5 @@ def test_G18_1_P285_control_a_folder_with_no_claude_folder_is_still_no_settings_
     (w.lane / ".claude" / "settings.local.json").unlink()
     (w.lane / ".claude").rmdir()
     code, said = asked(w, monkeypatch, "setup", "--folder", w.lane)
-    assert code == 0 and said.startswith("1. record: ") and "(the rest of the file is kept)" not in said, (code, said)
+    assert code == 0 and said.startswith("1. record: "), (code, said)
+    assert "(the rest of the file is kept)" not in flat(said), said
