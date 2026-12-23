@@ -10,7 +10,7 @@ import shutil
 import pytest
 
 from pitboard import leave
-from test_g18_3_p122_stopped_in_the_middle import (reopen, run as uninstall, take, whole,  # noqa: F401
+from test_g18_3_p122_stopped_in_the_middle import (run as uninstall, take, whole,  # noqa: F401
                                                    world as set_up)
 from test_g18_3_p133_a_home_the_status_line_setting_names import (NO_RECORD, PLUGINS, World, other_case,  # noqa: F401
                                                                     quiet, sh)
