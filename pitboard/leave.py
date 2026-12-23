@@ -3925,8 +3925,7 @@ def launcher_step(head, sub, home, said=None):
     return whole if len(whole) <= status_width() else head + POINTER.format(sub)
 
 
-PS_IN_PLACE = ("On Windows `pitboard` runs only in Git Bash. In PowerShell it records nothing: there, in place of "
-               "`pitboard`, type {}")
+PS_IN_PLACE = "On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type {}"
 TYPED = re.compile(r"(?<![\w./\\-])pitboard (?:add|update|answer|done|withdraw|reopen|list|board|status|show|"
                    r"lane|lanes|page|export|version|setup|uninstall|self-update|hook)\b")
 

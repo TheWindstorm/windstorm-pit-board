@@ -566,9 +566,9 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
                  "or a shared board instead of the chat. "                              # plan 1.24, P13
                  f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
                  "about the tool.")                                                     # P32
-    if win_line:                                    # P295: PowerShell hands the sh launcher to Windows, which runs nothing
-        rules_add += ("\nOn Windows `pitboard` runs only in Git Bash (your Bash tool). In PowerShell it records "
-                      f"nothing: there, in place of `pitboard`, type {win_line}")
+    if win_line:                                    # P295: a line that runs in any PowerShell window
+        rules_add += ("\nOn Windows `pitboard` runs in Git Bash (your Bash tool). In PowerShell, in place of "
+                      f"`pitboard`, type {win_line}")
         if win_words:                               # P295 (c): there an ask's words go on standard input
             rules_add += "\n" + win_words
     if no_log:                                                                         # P81

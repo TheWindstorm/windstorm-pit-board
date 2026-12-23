@@ -24,8 +24,7 @@ ON_WINDOWS = sys.platform == "win32"
 PS51 = "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 KEY = "api"
 LINE = "& 'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
-SAID = ("On Windows `pitboard` runs only in Git Bash. In PowerShell it records nothing: there, in place of `pitboard`, "
-        "type " + LINE)
+SAID = ("On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type " + LINE)
 
 
 @pytest.fixture

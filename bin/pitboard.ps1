@@ -1,11 +1,46 @@
-# Windstorm Pit Board (P300): PowerShell picks this file before bin/pitboard beside it, a file with no extension that it
-# would hand to Windows to open (Windows' app picker, and the console waits on it). This file never runs Python:
-# Windows PowerShell 5.1 drops an ask's double quotes on the way to a native program. It says so in one line, never
-# with the words typed, and stops with a code that is not 0, so nothing is recorded and nothing is said to be.
-$launch = Join-Path (Split-Path -Parent $PSScriptRoot) 'pitboard\launch.py'
-[Console]::Error.WriteLine("Pit Board: ``pitboard`` does not run in PowerShell, and nothing was recorded. " +
-    "In PowerShell, type in its place the line Pit Board's note at the session's start gives (Python by its full " +
-    "path, then -I '" + $launch.Replace("'", "''") + "'), then the same command, an ask's words on standard input as " +
-    "that note shows (never as arguments: PowerShell changes their double quotes); at a console of your own, the lines " +
-    "under 'On Windows, at a terminal of your own' in Pit Board's README. In Git Bash, ``pitboard`` runs as typed.")
-exit 2
+# Windstorm Pit Board (P303): `pitboard` typed in PowerShell. PowerShell picks this file before bin/pitboard beside it,
+# a file with no extension that it would hand to Windows to open (P300). Windows PowerShell 5.1 drops double quotes on
+# the way to a native program, so the words never go as arguments: they go as JSON in one environment variable, which
+# pitboard/from_powershell.py takes out before it starts Pit Board's launcher.
+$start = Join-Path (Split-Path -Parent $PSScriptRoot) 'pitboard\from_powershell.py'
+$words = New-Object 'System.Collections.Generic.List[string]'
+$name = $null
+foreach ($a in $args) {
+    # -name:value comes as two words, the first of them marked by PowerShell: put together again as it was typed
+    if ($null -ne $name) { $words.Add($name + [string]$a); $name = $null; continue }
+    $text = if ($a -is [array]) { $a -join ',' } else { [string]$a }
+    if ($a -is [string] -and $text.EndsWith(':') -and $a.PSObject.Properties['<CommandParameterName>']) { $name = $text; continue }
+    $words.Add($text)
+}
+if ($null -ne $name) { $words.Add($name) }
+$json = ConvertTo-Json -Compress -InputObject ([string[]]$words.ToArray())
+if ($words.Count -eq 0) { $json = '[]' }
+if ($json.Length -gt 32000) {
+    [Console]::Error.WriteLine('Pit Board: these words are longer than Windows hands from PowerShell to a program, so nothing was ' +
+        'recorded. Make them shorter, or put them in a file and give the file: pitboard add --words FILE')
+    exit 2
+}
+$env:PYTHON_MANAGER_AUTOMATIC_INSTALL = '0'
+$python = $null
+foreach ($c in @(@('python3'), @('python'), @('py', '-3'))) {
+    $exe = (Get-Command $c[0] -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Path
+    if (-not $exe) { continue }
+    try { $null | & $exe $c[1..9] -I -c pass *> $null; if ($LASTEXITCODE -eq 0) { $python = $exe; $more = $c[1..9]; break } } catch { }
+}
+if (-not $python) {
+    [Console]::Error.WriteLine('Pit Board needs Python 3.9 or newer and found none that runs, so nothing was recorded. Install Python ' +
+        'from python.org, with the box Add python.exe to PATH ticked, then open a new window and run the same command again.')
+    exit 9
+}
+$before = $null
+try { $before = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+$code = 1
+try {
+    $env:PITBOARD_POWERSHELL_WORDS = $json
+    if ($MyInvocation.ExpectingInput) { $input | & $python $more -I $start } else { & $python $more -I $start }
+    $code = $LASTEXITCODE
+} finally {
+    Remove-Item Env:PITBOARD_POWERSHELL_WORDS -ErrorAction SilentlyContinue
+    if ($before) { try { [Console]::OutputEncoding = $before } catch { } }
+}
+exit $code
