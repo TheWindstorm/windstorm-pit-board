@@ -4859,6 +4859,65 @@
    "test": "",
    "proven": "",
    "issue": 534
+  },
+  {
+   "id": "P377",
+   "codon": "G10.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "linux",
+    "darwin"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with a stand-in home, at 0.1.6 and at 0.1.7's candidate: with only the status line's own file gone from Pit Board's home (`~/.pitboard/statusline.sh`), `pitboard version` still ended with \"status line runs\" and the version, while the setting named a file that was not there and the status line could show nothing. On Windows 0.1.7 says that the file is gone (P371). `pitboard setup --minimal --apply` puts it back. Nothing lost. Kind: FALSE.",
+   "promise": "Where the account's settings run Pit Board's status line file and that file is not there, `pitboard version` says so on Linux and macOS as on Windows, with the one command that puts it back, and never that the status line runs a version. A test takes the file away and reads the line; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 535
+  },
+  {
+   "id": "P378",
+   "codon": "G21.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: the plan of the very first setup, with no copy of Pit Board's command in the home yet, gives the command that prints the page's address by the folder the plan ran from, which for an installed Pit Board is the version folder Claude Code removes 14 days after an update. The plan that follows names the home's copy. The command is shown only, no file gets it. P68 does not hold at that one line. Nothing lost. Kind: UNCLEAR.",
+   "promise": "The plan of the first setup on Windows names the page's command as it will be once setup has run, in Pit Board's home, and says that it works after `--apply`; no line of that plan names a version folder. P68's test reads that plan too; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 536
+  },
+  {
+   "id": "P379",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "linux",
+    "darwin"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with a stand-in for Claude Code whose plugin install failed and closed the folder's `.claude` to writing on its way: `setup --folder . --apply` ended 6 with only \"[Errno 13] Permission denied\" and the record's path. It did not say that the install had failed, that the undo had not finished, that its own record was left there, or what to do. Read in the code: an error of the undo itself takes the place of the one it was undoing. Kind: UNCLEAR.",
+   "promise": "Where `setup --folder` fails and its undo fails too, its words say both: what failed first, with that error, and that it was NOT undone, naming what is left and the one next step. A test makes the undo fail after a failed install and reads the words and the files; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 537
+  },
+  {
+   "id": "P380",
+   "codon": "G4.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-23 on Linux at 0.1.6 and at 0.1.7's candidate: with a `display_tz` in config.json that names no zone, a deadline typed in `pitboard add` as a day and an hour was taken in the computer's own zone, and neither `add`, the board nor `pitboard version` said that the zone asked for was not read. The times shown name the zone they are in, so none is false; the deadline kept is hours from the one meant. Kind: MISS.",
+   "promise": "Where the zone asked for by display_tz, PITBOARD_TZ or TZ names no zone Python can read, `pitboard add` and `pitboard update` say with the deadline they keep which zone it was read in and that the one asked for was not read, and `pitboard version` names the setting. A test reads both for each of the three; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 538
   }
  ],
  "declined": [
