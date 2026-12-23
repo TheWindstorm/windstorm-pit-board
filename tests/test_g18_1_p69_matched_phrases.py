@@ -68,7 +68,7 @@ def places_in_code(root=ROOT):
                         ch.value.id == "os" and ch.attr.startswith(OS_RUNS)):
                     found.add(f"{path}: {fn}")
             if isinstance(ch, ast.Constant) and isinstance(ch.value, str) and re.search(
-                    r"subprocess\.(%s)\(|os\.system\(" % "|".join(sorted(RUNS)), ch.value):
+                    r"subprocess\.(%s)\(|os\.(system|(posix_)?spawn\w*|exec\w*)\(" % "|".join(sorted(RUNS)), ch.value):
                 found.add(f"{path}: {fn}")
             if isinstance(ch, ast.ImportFrom) and ch.module == "subprocess":
                 found.add(f"{path}: {fn} (from subprocess import ...: write subprocess.NAME so it can be found)")
