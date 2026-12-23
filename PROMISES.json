@@ -5098,6 +5098,22 @@
    "test": "test_G21_4_P390_version_never_says_a_start_refreshes_a_copy_with_a_file_it_cannot_read",
    "proven": "",
    "issue": 549
+  },
+  {
+   "id": "P391",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands, with 0.1.6, with the code of 0.1.7 (b3cbeb5) and with this row's base (f2b8065); FALSE. (1) The folder's .claude is a link to nothing: the plan of `setup --folder` ended 0, and `--apply` ended 6 with a bare \"[Errno 17] File exists\" after it had made Pit Board's home, ~/.pitboard, with its setup record and the folders lanes, state and logs. Claude Code was not called. (2) The account's settings file cannot be read: the plan ended 0, and `--apply` ran Claude Code's own install, took it back, said \"Nothing changed.\" and left the same new home. With the real Claude Code a copy of the plugin stayed in its cache and a line in ~/.config/git/ignore. The half about Claude Code's own install run and taken back was seen on Linux only, with the real Claude Code 2.1.356; the Mac walk uses a stand-in. Seen in this row's tests on its base, on Linux: the same with the account's settings file not JSON or with a folder in its place; a settings file that is a link to nothing was read as none, and that setup went through. With no permission to write in the folder's .claude or in the account's own folder, the plan ended 0 and `--apply` with a bare system error. A setup for one folder that stopped later left Pit Board's home, or its new files in a home that was there, and named neither. `setup --minimal`: where ~/.claude is a link to nothing it named a missing permission; where its first write was refused in a home that was there, it said \"Nothing changed.\" with new folders left in it; where its second plan, made on Windows only, stops, it ended with \"unexpected error\". On Windows `setup --folder` refuses first, because it does not count the folder's sessions there, so a person there can reach the parts about `setup --minimal` only; none of this row was run on Windows.",
+   "promise": "Setup for one folder, and `setup --minimal`, make every read that can stop them at the plan, before Pit Board's home is made and before Claude Code is started. Where the folder's .claude or the account's is a link to nothing, where the account's settings file is needed and cannot be read, or where the folder or Pit Board's home cannot be written, the plan says so with one step, and `--apply` stops the same way: nothing is changed, no home is made and Claude Code is not called. On Windows `setup --minimal` plans once more when the home is made; where that second plan stops, the home is taken back. A setup for one folder that fails later takes back what it made in Pit Board's home and puts back what it replaced there, or says that the home stays. It never takes away a home that was there, nor a file that does not hold its own bytes any more; a home whose record another setup has written meanwhile stays whole. What Claude Code's own install left in git's own ignore file is named. \"Nothing changed.\" is printed only where nothing changed. A later stop of `setup --minimal` names what it left, as before.",
+   "test": "test_G18_1_P391_one_folders_setup_stops_before_claude_code_is_called_and_before_a_home_is_made",
+   "proven": ""
   }
  ],
  "declined": [

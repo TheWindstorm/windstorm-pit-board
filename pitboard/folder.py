@@ -359,7 +359,11 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
                           f"Pit Board's setup for one folder changed nothing: {n} Claude Code sessions run in "
                           f"{leave.path_in(folder)}, and the plugin set up there would reach all of them. Give this "
                           "lane its own folder first."])
-    _, ls, rec = _paths(folder)
+    cd, ls, rec = _paths(folder)
+    try:                                                  # P391: before anything is made
+        setup_mod.folder_there(cd, "setup for this folder")
+    except setup_mod.Stop as e:
+        raise Refused(str(e), tell=e.tell) from None
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
             raise Refused(f"already set up here: {rec}\nUndo it first.")
@@ -377,6 +381,11 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     except leave.LinkStop as e:
         raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]
                       + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
+    near = setup_mod._nearest(cd)[0]                    # P391
+    if os.path.isdir(near) and setup_mod._can_write(near) is False:
+        raise Refused(f"no write permission in {leave._short(near)}{setup_mod._mode(near)}.\nNothing changed.", tell=[
+            setup_mod.told(f"changed nothing: it cannot write to {leave.path_in(near)}",
+                           "Give yourself write permission there")])
     if "statusLine" in d:
         raise Refused("this folder sets its own statusLine; the wrapper wraps only the shared one.\nNothing changed.")
     if (d.get("enabledPlugins") or {}).get(plugin) is not None:
@@ -402,20 +411,44 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     return folder, text, d
 
 
-def precheck(folder, home=None, plugin=PLUGIN, sessions=None):
+def _said(e):
+    """P391: an error in words: never a bare system error with its number."""
+    return (f"{setup_mod.why(e)}: {leave._short(e.filename)}" if isinstance(e, OSError)
+            and isinstance(e.filename, str) else str(e))
+
+
+def _home_items(home, root=None):
+    """P391: the plan of Pit Board's home for one folder ([] where the home is made), asked before the first write
+    anywhere: what the account's settings file or the home itself would refuse later is a refusal here."""
+    try:
+        setup_mod.folder_there(leave.claude_dir(), "setup for this folder")
+        items = [] if _home_made(home) else setup_mod.plan_minimal(home=home, root=root, setting=False)
+        rec = setup_mod.Item("", os.path.join(home, leave.SETUP_RECORD), "write")
+        setup_mod.ask_first([setup_mod.Item("", os.path.abspath(i.path), i.action, close=i.close, name_only=i.name_only)
+                             for i in items + [rec]])         # by its full path: PITBOARD_HOME can be a relative one
+        return items
+    except (Unusable, ValueError, OSError) as e:
+        raise Refused(_said(e).replace("\nNothing changed.", "") + "\nNothing changed.",
+                      tell=getattr(e, "tell", ())) from None
+
+
+def precheck(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """Every refusal of --apply, before the first write anywhere (Pit Board's home too): check()'s, and P106: a plugin
     list that is there and cannot be read. Returns (the folder, whether the plugin is installed for it)."""
     folder = check(folder, home, plugin, sessions)[0]
     try:
-        return folder, installed_here(folder, plugin)
+        here = installed_here(folder, plugin)
     except leave.Unread as e:
         raise Refused(f"{e}\nSetup cannot tell whether the plugin is installed for this folder.\nNothing changed.")
+    _home_items(home or store.home(), root)
+    return folder, here
 
 
 def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """The numbered plan for one folder (nothing changes). Raises Refused."""
     home = home or store.home()
     folder, text, d = check(folder, home, plugin, sessions)
+    _home_items(home, root)                                  # P391
     cd, ls, rec = _paths(folder)
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
              f"2. plugin {plugin}, local scope, this folder only"]
@@ -468,11 +501,14 @@ def must_hear(folder, home=None, plugin=PLUGIN):
                     f"{copy} uninstall --folder {shlex.quote(folder)} --apply"]
 
 
-def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
-    """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError (undone)."""
+def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, make=None):
+    """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError
+    (undone). P391: every refusal comes before the first write, which is `make`: Pit Board's home."""
     home = home or store.home()
-    folder, here = precheck(folder, home, plugin, sessions)
+    folder, here = precheck(folder, home, plugin, sessions, root)
     _, text, d = check(folder, home, plugin, sessions)
+    items = _home_items(home, root)
+    before = setup_mod.HomeBefore(home, items)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
     mode = None if text is None or os.name == "nt" else leave.mode_of(ls) & 0o777   # P347: for uninstall's words
@@ -481,14 +517,16 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         gi_before = _there(gi)
     except OSError:                                          # P23: it could not be seen: null, never "was not there"
         gi_before = None
-    os.makedirs(cd, exist_ok=True)
-    _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "settings_local_mode": mode,
-                                   "claude_dir_existed": had, "home": home,
-                                   "git_ignore": {"path": gi, "was_there": gi_before},
-                                   "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
+    record = json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                         "settings_local_before": text, "settings_local_mode": mode, "claude_dir_existed": had,
+                         "home": home, "git_ignore": {"path": gi, "was_there": gi_before},
+                         "installed_before": bool(here)}, indent=1) + "\n"             # setup's own undo leaves it
     out = []
     try:
+        if make:
+            make()
+        os.makedirs(cd, exist_ok=True)
+        _write_atomic(rec, record)
         if here:
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
@@ -516,8 +554,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                 out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",
                         "folder makes it, so that git does not list .claude/settings.local.json. It is Claude",
                         "Code's and yours; Pit Board never edits or removes it."]
-        if not _home_made(home):
-            items = setup_mod.plan_minimal(home=home, root=root, setting=False)
+        if items:                                            # P391: planned before the first write
             setup_mod.apply(items)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
         try:
@@ -538,6 +575,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         if setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is not True:   # P99 (b): said only after the read
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
         out.append(f"folder status line: {ls}")
+        setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     except Exception as e:
         try:
             undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
@@ -546,11 +584,13 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             failed = None
         except Exception as u:  # noqa: BLE001     # P379: the undo's own error never takes the first one's place
             failed = u
-        first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
-        try:
+        first, _, rest = _said(e).replace("\nNothing changed.", "").partition("\n")   # "; undone" on the first line,
+        try:                                       # the error below it
             left = _there(rec)
         except OSError:
             left = True
+        if left and before.new:                    # P391: the next run needs it
+            rest += ("\n" if rest else "") + f"Pit Board's home, which this run wrote in, stays: {leave._short(home)}"
         if left and failed is not None:            # P379: both are said, and what is left
             raise _both(first, rest, failed, folder, ls, rec, text, home) from None
         if left:                                   # P23: "undone" is said only when the folder was put back
@@ -563,10 +603,15 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                 f"{leave.path_in(rec)}, being read, then run:\n"
                 f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
                 f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
-        undone = RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
+        if not had and os.path.isdir(cd) and not os.listdir(cd):        # P391: no record in it yet
+            os.rmdir(cd)
+        more = [f"Pit Board's home stays, with what this run made in it: another program uses it by now, or it could\n"
+                f"not be taken away.\n  home: {leave._short(home)}"] if before.take_back() else []
+        if gi_before is False and os.path.lexists(gi):
+            more.append(f"Claude Code's own install made {leave._short(gi)}; it is Claude Code's, and it stays.")
+        undone = RuntimeError("\n".join([f"{first}; undone"] + ([rest] if rest else []) + more))
         undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
         raise undone
-    setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
     return out
 

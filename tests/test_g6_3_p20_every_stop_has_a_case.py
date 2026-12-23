@@ -21,6 +21,7 @@ FP = "test_g6_3_p20_one_block_folder_and_page.py::test_G6_3_P20_"
 P144 = "test_g18_1_p144_a_settings_file_that_is_a_link.py::test_G18_1_P144_"
 W191 = "test_g10_5_p191_the_status_line_on_windows.py::test_G10_5_P191_"
 P260 = "test_g7_0_p260_no_hook_or_pitboard_line_lets_the_install_manager_install_python.py::test_G7_0_P260_"
+P391 = "test_g18_1_p391_a_setup_that_stops_leaves_everything_as_it_was.py::test_G18_1_P391_"
 BEFORE = S + "a_setup_that_stops_before_any_write_ends_with_one_block_and_its_step_works"
 AFTER = S + "a_setup_that_stops_after_a_write_ends_with_one_block"
 ARGS = "none: a refusal of the command's own words or of the state an ask is in; the agent's to change"
@@ -107,9 +108,10 @@ CASES = {
     "cli.py cmd_setup raise Fail 7": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
     "cli.py cmd_setup raise Fail 8": "test_g18_1_p381_what_another_program_wrote_since_the_plan_is_kept.py::"
         "test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_the_step",
-    "cli.py cmd_setup raise Fail 9": AFTER,
-    "cli.py cmd_setup raise Fail 10": S + "a_home_that_cannot_be_made_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 11": S + "a_setting_not_read_back_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 9": P391 + "the_accounts_setup_says_nothing_changed_only_where_it_is_so",
+    "cli.py cmd_setup raise Fail 10": AFTER,
+    "cli.py cmd_setup raise Fail 11": S + "a_home_that_cannot_be_made_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 12": S + "a_setting_not_read_back_ends_with_one_block",
     "cli.py _own_eyes raise Fail 1": "none: the person's own no at their terminal; nothing changed",
     "cli.py _setup_folder raise Fail 1": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
     "cli.py _setup_folder raise Fail 2": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
@@ -147,16 +149,19 @@ CASES = {
     "folder.py check raise Refused 5": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
     "folder.py check raise Refused 6": READ,
     "folder.py check raise Refused 7": FP + "setup_for_one_folder_with_two_sessions_in_it_ends_with_one_block",
-    "folder.py check raise Refused 8": "agent: undo it first, the agent's own command",
-    "folder.py check raise Refused 9": READ,
-    "folder.py check raise Refused 10": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
-    "folder.py check raise Refused 11": "none: the folder sets its own statusLine; nothing changed, no step named",
-    "folder.py check raise Refused 12": "none: the plugin is already set there; nothing changed",
-    "folder.py check raise Refused 13": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
-    "folder.py check raise Refused 14": READ,
-    "folder.py check raise Refused 15": READ,
-    "folder.py check raise Refused 16": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
+    "folder.py check raise Refused 8": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
+    "folder.py check raise Refused 9": "agent: undo it first, the agent's own command",
+    "folder.py check raise Refused 10": READ,
+    "folder.py check raise Refused 11": P144 + "a_folders_link_whose_file_setup_cannot_use_stops_with_nothing_changed",
+    "folder.py check raise Refused 12": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
+    "folder.py check raise Refused 13": "none: the folder sets its own statusLine; nothing changed, no step named",
+    "folder.py check raise Refused 14": "none: the plugin is already set there; nothing changed",
+    "folder.py check raise Refused 15": "none: the folder's settings set another PITBOARD_HOME; nothing changed",
+    "folder.py check raise Refused 16": READ,
+    "folder.py check raise Refused 17": READ,
+    "folder.py check raise Refused 18": "none: Claude Code's config folder here is not the one Pit Board reads (P56); "
                                         "nothing changed, no step named",
+    "folder.py _home_items raise Refused 1": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
     "folder.py precheck raise Refused 1": READ,
     "folder.py apply raise NotUndone 1": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
     "folder.py undo raise Refused 1": READ,
@@ -251,6 +256,7 @@ CASES = {
     "leave.py _main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
     "leave.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- setup.py
+    "setup.py folder_there raise Stop 1": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
     "setup.py ask_first raise Stop 1": BEFORE,
     "setup.py _file_item raise Stop 1": S + "a_file_of_pit_boards_own_it_cannot_read_ends_with_one_block",
     "setup.py ask_folder raise Stop 1": P144 + "a_folders_record_that_cannot_be_read_stops_the_accounts_setup_and_is_"
@@ -267,10 +273,11 @@ CASES = {
                                           "setup_for_the_account_under_another_config_folder_stops_before_anything_is_"
                                           "written",
     "setup.py plan_minimal raise Stop 3": P144 + "a_link_whose_file_setup_cannot_use_stops_setup_with_nothing_changed",
-    "setup.py plan_minimal raise Stop 4": BEFORE,
+    "setup.py plan_minimal raise Stop 4": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",
     "setup.py plan_minimal raise Stop 5": BEFORE,
     "setup.py plan_minimal raise Stop 6": BEFORE,
-    "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py plan_minimal raise Stop 7": BEFORE,
+    "setup.py plan_minimal raise Stop 8": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
     "setup.py plan_minimal.unsure raise Stop 1": (
         "test_g10_5_p371_setup_never_takes_its_own_line_for_the_persons.py::"
         "test_G10_5_P371_P20_a_statusline_cmd_in_a_folder_that_is_gone_ends_with_one_block"),

@@ -1922,19 +1922,26 @@ def cmd_setup(args):
         if late:
             raise Fail(6, "pitboard: setup: " + late[0], tell=late[1])
         fresh, made = not os.path.lexists(store.home()), False
+        before = setup_mod.HomeBefore(store.home(), items)    # P391
         try:
             _make_home(setup_mod)
             made = True
             if any(i.action == setup_mod.SPEAKER_LATER for i in items):   # P217: named now that the home is made
                 items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
+                before.watch(items)
             applied = setup_mod.apply(items)
+        except setup_mod.Stop as e:                           # P391: the second plan's: only the home was made
+            left = [f"Left on disk: {leave._short(p)}" for p in before.take_back()[:1]] or ["Nothing changed."]
+            raise Fail(6, "pitboard: setup: " + str(e).replace("Nothing changed.", left[0]), tell=e.tell)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
+            if not e.done and not e.kept:                     # P391: nothing changed, once the home is as it was
+                e.kept = before.take_back()
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)
             raise Fail(6, "pitboard: setup: " + text, tell=tell)
         except OSError as e:
             if made:
                 raise
-            text, tell = setup_mod.home_stop_text(e, store.home(), fresh)
+            text, tell = setup_mod.home_stop_text(e, store.home(), before.take_back())
             raise Fail(6, "pitboard: setup: " + text, tell=tell)
         left = any(i.name == "status line setting" and i.action.startswith("keep (it names") for i in items)
         back = setup_mod.read_back(setup_mod.claude_settings_path(), setup_mod.wrapper_path())
@@ -2073,8 +2080,7 @@ def _setup_folder(args):
             tell = folder_mod.must_hear(args.folder, plugin=plugin)        # P28
             if _own_eyes(args, folder_mod.plan(args.folder, plugin=plugin), tell):
                 tell = []
-            _make_home(setup_mod)
-            lines = folder_mod.apply(args.folder, plugin=plugin)
+            lines = folder_mod.apply(args.folder, plugin=plugin, make=lambda: _make_home(setup_mod))       # P391
             _commands_run(setup_mod, "\n".join(lines))         # P63 (c): for one folder too
         else:
             lines = folder_mod.plan(args.folder, plugin=plugin) + ["Nothing changed. Run again with --apply to do it."]

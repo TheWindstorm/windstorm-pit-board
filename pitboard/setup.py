@@ -278,15 +278,72 @@ def stopped_text(e, home, made_home=False):
                                  else leave.copy_line(home, "uninstall", "--apply"))]    # P162: no bare `pitboard`
 
 
-def home_stop_text(e, home, fresh):
-    """P65: the home itself could not be made ready. What this run made of it is taken away where it is empty."""
-    if fresh:
-        for d in [os.path.join(home, sub) for sub in ("lanes", "state", "logs")] + [home]:
+NOTED = {}                                 # P391: what this run last wrote as a home's record, by its path
+
+
+class HomeBefore:
+    """P391: Pit Board's home before this run's first write in it. take_back() takes away what this run made there and
+    puts back what it replaced. A file that does not hold this run's own bytes any more is another program's and stays;
+    so does the whole home where another setup wrote its record meanwhile: that setup uses it."""
+
+    def __init__(self, home, items=()):
+        self.home, self.rec = os.path.abspath(home), os.path.join(home, leave.SETUP_RECORD)
+        self.items, self.new, self.modes = [], [], {}
+        self.had = NOTED[self.rec] = leave.read_bytes(self.rec)        # cmd_setup has read it: a fault stops there
+        self.watch(items)
+
+    def watch(self, items):
+        """What is not there yet, and the modes of what is; a second plan's too (P217), before it is written."""
+        self.items = [it for it in items if it.content is not None and not it.action.startswith("keep")]
+        for p in [self.rec] + [os.path.join(self.home, d) for d in ("lanes", "state", "logs")] + [
+                p for it in items for p in ([it.path] if it.content is not None else it.close or [])]:
+            if os.path.lexists(p):
+                self.modes.setdefault(p, stat.S_IMODE(os.stat(p).st_mode))
+            while not os.path.lexists(p) and os.path.dirname(p) != p:
+                self.new += [p] if p not in self.new else []
+                p = os.path.dirname(p)
+
+    def take_back(self):
+        """What of this run stays in the home, the topmost first: [] when it stands as it did."""
+        def tried(do, *a):
             try:
-                os.rmdir(d)
-            except OSError:
-                pass
-    left = fresh and os.path.lexists(home)
+                return do(*a)
+            except (OSError, leave.Unread):                   # it stays, and is read again below
+                return None
+        if tried(leave.read_bytes, self.rec) != NOTED[self.rec]:
+            return [self.home]
+        wrote, left = {it.path: it.content for it in self.items}, []
+        for it in self.items:
+            if it.bak and tried(leave.read_bytes, it.path) == it.content:
+                tried(os.replace, it.bak, it.path)
+            left += [it.path] if it.bak and os.path.lexists(it.bak) else []
+        for p in sorted(self.new, key=len, reverse=True):     # the deepest first; a folder goes only when it is empty
+            if p in wrote and tried(leave.read_bytes, p) == wrote[p]:
+                tried(os.unlink, p)
+            elif p == self.home and tried(os.listdir, p) == [leave.SETUP_RECORD]:
+                tried(os.unlink, self.rec)                    # last: a home that stays keeps it, for uninstall
+            tried(os.rmdir, p)
+        if self.home not in self.new and NOTED[self.rec] != self.had:
+            tried(os.unlink, self.rec) if self.had is None else tried(leave.write_atomic, self.rec, self.had)
+        for p, mode in self.modes.items():
+            tried(os.chmod, p, mode)
+        return sorted([p for p in self.new if os.path.lexists(p)] + left, key=len)
+
+
+def folder_there(d, who="setup"):
+    """P391: a .claude that is a link to nothing is a Stop with its step, never read as "no .claude folder"."""
+    if not os.path.islink(d) or os.path.lexists(os.path.realpath(d)):
+        return
+    to = os.path.realpath(d)
+    raise Stop("the folder .claude is a link, and the folder it leads to is not there.\n"
+               f"  the link: {leave._short(d)}\n  the folder it leads to: {leave._short(to)}\nNothing changed.", tell=[
+                   f"Pit Board's {who} changed nothing: {leave.path_in(d)} is a link, and the folder it leads to, "
+                   f"{leave.path_in(to)}, is not there. Make that folder reachable (a folder not yet fetched, a drive "
+                   f"not attached), or put a folder in the link's place, then run {who} once more."])
+
+
+def home_stop_text(e, home, left):
+    """P65: the home itself could not be made ready. P391: `left`: what of this run could not be taken away."""
     return (("stopped at its first write: Pit Board's home could not be made ready.\n"
              f"  home: {leave._short(home)}\n  why: {why(e)}\n"
              + ("Left on disk: that folder, new and not whole." if left else "Nothing changed.")),
@@ -806,6 +863,7 @@ class Item:
         self.content, self.mode, self.json_obj = content, mode, json_obj
         self.close, self.name_only = close, name_only     # P41: paths to close; a folder only named, never changed
         self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
+        self.bak = None                                   # P391: the backup its write made
         self.read = None                                  # P381: what the plan read there: a link's file, the bytes
 
     def as_dict(self):
@@ -1341,6 +1399,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
 
     def fix(what):                                            # P20: the person's step, in the block
         return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
+    folder_there(os.path.dirname(settings_path))              # P391
     if setting:
         named = leave.other_config()          # Claude Code reads another folder's settings: this one's would be unread
         if named:
@@ -1365,7 +1424,10 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         with leave.opened(settings_path) as f:               # P285
             raw = f.read()
         settings = json.loads(raw.decode("utf-8-sig"))       # P302: a byte order mark is no part of the JSON
-    except FileNotFoundError:
+    except FileNotFoundError as e:
+        if os.path.islink(settings_path):                     # P391: one folder's setup asks nothing above: a link to
+            stop = leave.LinkStop(settings_path, leave.link_target(settings_path), *leave.LINK_FOUND["absent"])
+            raise Stop(f"{stop}\nNothing changed.", tell=[leave.link_told(stop)]) from e      # nothing is not "none"
         settings = {}
     except OSError as e:
         raise Stop(f"the settings file could not be read.\n{where}  why: {why(e)}\nNothing changed.",
@@ -1558,7 +1620,9 @@ def note(home, settings=None, folder=None, backup=None, made=None, made_dirs=Non
         had = [m for m in rec.get("made") or [] if isinstance(m, str)]
         rec["made"] = had + [m for m in made if m not in had]
     os.makedirs(home, exist_ok=True)
-    leave.write_atomic(path, json.dumps(rec, indent=1, ensure_ascii=False) + "\n")
+    text = json.dumps(rec, indent=1, ensure_ascii=False) + "\n"
+    leave.write_atomic(path, text)
+    NOTED[path] = text.encode("utf-8")
 
 
 def _runs_wrapper(raw, home):
@@ -1726,7 +1790,7 @@ def _apply_one(it, stamp, home, done, fresh):
         it.wrote = content
     else:
         leave.write_atomic(it.path, content, mode)
-    fresh["files"], fresh["dirs"] = [], []               # written: the backup and the folders stay
+    fresh["files"], fresh["dirs"], it.bak = [], [], bak  # written: the backup and the folders stay
     if it.json_obj is not None and before != it.read[1]:
         it.action += "\nthat file changed since the plan was read: what it holds now is kept"
     if bak and OWN_KEPT in it.action:                    # where the person's own command is kept, by its path
