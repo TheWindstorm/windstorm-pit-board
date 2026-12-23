@@ -531,13 +531,18 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     except Exception as e:
         try:
             undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
+            failed = None
         except NoUndo:                             # P23: said below as NOT undone, with the one next step
-            pass
+            failed = None
+        except Exception as u:  # noqa: BLE001     # P379: the undo's own error never takes the first one's place
+            failed = u
         first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
         try:
             left = _there(rec)
         except OSError:
             left = True
+        if left and failed is not None:            # P379: both are said, and what is left
+            raise _both(first, rest, failed, folder, ls, rec, text, home) from None
         if left:                                   # P23: "undone" is said only when the folder was put back
             copy = os.path.join(home, "bin", "pitboard")
             raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
@@ -554,6 +559,28 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
     out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
     return out
+
+
+def _both(first, rest, failed, folder, ls, rec, before, home):
+    """P379: a setup for one folder that stopped, and whose undo stopped too: what failed first, that it is NOT
+    undone and why, what is left, and the one next step."""
+    at = failed.filename if isinstance(getattr(failed, "filename", None), str) else None
+    why = (setup_mod.why(failed) if isinstance(failed, OSError)
+           else str(failed).split("\n", 1)[0] or type(failed).__name__)
+    try:
+        now = leave.read_bytes(ls)
+        state = "as they were before" if now == (None if before is None else before.encode("utf-8")) else "not put back"
+    except leave.Unread:
+        state = "could not be read"
+    copy = os.path.join(home, "bin", "pitboard")
+    return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+        "The undo stopped too. This folder's record stays for the next run."] + (
+        [f"  where: {leave._short(at)}"] if at else []) + [
+        f"  why: {why}", f"  the settings, {state}: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+        f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo stopped too ({why}"
+        + (f", at {leave.path_in(at)}" if at else "") + "). Put that right, then run:\n"
+        + f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
+        + f"{leave._shell(folder)} --apply"])
 
 
 def undo(folder, run=None, envhome=None, by_setup=False):

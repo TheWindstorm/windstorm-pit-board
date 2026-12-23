@@ -4872,7 +4872,7 @@
    ],
    "seen": "Seen 2026-12-23 on Linux with a stand-in home, at 0.1.6 and at 0.1.7's candidate: with only the status line's own file gone from Pit Board's home (`~/.pitboard/statusline.sh`), `pitboard version` still ended with \"status line runs\" and the version, while the setting named a file that was not there and the status line could show nothing. On Windows 0.1.7 says that the file is gone (P371). `pitboard setup --minimal --apply` puts it back. Nothing lost. Kind: FALSE.",
    "promise": "Where the account's settings run Pit Board's status line file and that file is not there, `pitboard version` says so on Linux and macOS as on Windows, with the one command that puts it back, and never that the status line runs a version. A test takes the file away and reads the line; seen red first.",
-   "test": "",
+   "test": "test_G10_4_P377_version_says_the_status_lines_file_is_gone_and_the_one_command_that_puts_it_back",
    "proven": "",
    "issue": 535
   },
@@ -4903,7 +4903,7 @@
    ],
    "seen": "Seen 2026-12-23 on Linux with a stand-in for Claude Code whose plugin install failed and closed the folder's `.claude` to writing on its way: `setup --folder . --apply` ended 6 with only \"[Errno 13] Permission denied\" and the record's path. It did not say that the install had failed, that the undo had not finished, that its own record was left there, or what to do. Read in the code: an error of the undo itself takes the place of the one it was undoing. Kind: UNCLEAR.",
    "promise": "Where `setup --folder` fails and its undo fails too, its words say both: what failed first, with that error, and that it was NOT undone, naming what is left and the one next step. A test makes the undo fail after a failed install and reads the words and the files; seen red first.",
-   "test": "",
+   "test": "test_G18_1_P379_a_failed_folder_setup_whose_undo_fails_too_says_both_and_what_is_left",
    "proven": "",
    "issue": 537
   },
@@ -4915,7 +4915,7 @@
    "ship_in": "0.1.8",
    "seen": "Seen 2026-12-23 on Linux at 0.1.6 and at 0.1.7's candidate: with a `display_tz` in config.json that names no zone, a deadline typed in `pitboard add` as a day and an hour was taken in the computer's own zone, and neither `add`, the board nor `pitboard version` said that the zone asked for was not read. The times shown name the zone they are in, so none is false; the deadline kept is hours from the one meant. Kind: MISS.",
    "promise": "Where the zone asked for by display_tz, PITBOARD_TZ or TZ names no zone Python can read, `pitboard add` and `pitboard update` say with the deadline they keep which zone it was read in and that the one asked for was not read, and `pitboard version` names the setting. A test reads both for each of the three; seen red first.",
-   "test": "",
+   "test": "test_G4_5_P380_add_update_the_board_and_version_say_the_zone_that_was_not_read_and_the_one_in_use",
    "proven": "",
    "issue": 538
   },

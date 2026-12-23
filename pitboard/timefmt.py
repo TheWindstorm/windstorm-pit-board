@@ -231,6 +231,9 @@ def zone_note(name=None):
     """P185: on Windows with no zone database, a zone asked for by its name (TZ, PITBOARD_TZ, display_tz) is not
     read, and times are shown in Windows' own zone. P230: elsewhere, a TZ naming a zone this machine does not have
     is shown as UTC, and that is said. Said once, where the board names its home; None where nothing is unread."""
+    if name and _zoneinfo(name) is None and (sys.platform != "win32" or _zoneinfo("America/New_York") is not None):
+        return (f"The time zone {name} is not read on this machine: it has no such zone. "   # P380: the setting's
+                f"Times are shown in {label(datetime.now(timezone.utc).astimezone(zone(name)))}.")
     if sys.platform != "win32":
         tz = os.environ.get("TZ")
         if tz is None or (name and _zoneinfo(name) is not None):
@@ -243,6 +246,19 @@ def zone_note(name=None):
         return None
     return (f"The time zone {asked} is not read on this Windows: its Python has no time zone list. "
             "Times are shown in Windows' own time zone.")
+
+
+def unread_zone(name=None):
+    """P380: the zone asked for (the setting's name, else TZ) that names no zone read here; None when it is read."""
+    if name:
+        return None if _zoneinfo(name) is not None else name
+    tz = os.environ.get("TZ")
+    if tz is None:
+        return None
+    if sys.platform != "win32":
+        return _tz_zone(tz)[1]
+    tz = tz.lstrip(":")
+    return tz if tz and _zoneinfo(tz) is None else None
 
 
 def zone(name=None):
@@ -358,6 +374,11 @@ _LOCAL_D = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 def _local(tz, y, mo, d, h, mi):
     # zoneinfo resolves a repeated hour (fall back) to its first occurrence (fold 0)
     return datetime(y, mo, d, h, mi).replace(tzinfo=tz)
+
+
+def in_the_zone(text):
+    """P380: is this deadline typed as a day, or a day and an hour, which are read in the display zone?"""
+    return isinstance(text, str) and bool(_LOCAL_DT.match(text.strip()) or _LOCAL_D.match(text.strip()))
 
 
 def parse_deadline(text, tz, now=None):

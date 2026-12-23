@@ -535,6 +535,24 @@ def _deadline(text, cfg, off=False):
         raise Fail(6, f"pitboard: {e}{more}", refusal="deadline")
 
 
+def _zone_by():
+    """P380: which setting names the display zone, in words. The environment wins over config.json, and both over TZ."""
+    if os.environ.get("PITBOARD_TZ"):
+        return "PITBOARD_TZ"
+    return "display_tz in config.json" if store.config().get("display_tz") else "TZ"
+
+
+def _zone_lines(text, kept, cfg):
+    """P380: with a deadline typed as a day or an hour while the zone asked for is not read: the one it was read in."""
+    asked = timefmt.unread_zone(cfg["display_tz"]) if kept and timefmt.in_the_zone(text) else None
+    if not asked:
+        return []
+    tz = timefmt.zone(cfg["display_tz"])
+    return [f"The deadline kept is {timefmt.whole(kept, tz)}, read in that zone."] + render.wrap(
+        f"The zone asked for by {_zone_by()}, {contract.shown(asked)}, was not read on this computer.",
+        render.width_of())
+
+
 AGAIN_BUSY = "Run the same command again: it waits for the other command again."   # P70: what the next run does
 
 
@@ -979,7 +997,8 @@ def _add(ctx, args):
                    urgent_deadline_hours=ctx.cfg["urgent_deadline_hours"]) if ask else flags.RED
     msg = (f'{ev["ask"]} recorded in lane {ctx.key} ({flags.word(f)}). '            # P39: the lane, always
            f'Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"')
-    more = yours_notes + stops_notes + (_unsaid_lines(ctx, ask[0]) if ask else [])  # P94, P93: once it is on the list
+    more = _zone_lines(args.deadline, deadline, ctx.cfg) + yours_notes + stops_notes + (
+        _unsaid_lines(ctx, ask[0]) if ask else [])  # P94, P93: once it is on the list
     return Out("\n".join([msg] + more), [ev["ask"]], ask)
 
 
@@ -1018,7 +1037,8 @@ def cmd_update(args):
     written, state = _write(ctx, build)
     a = written[0]
     now = _asks_by_uid(state, [a["uid"]])
-    more = stops_notes + (_unsaid_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
+    more = _zone_lines(args.deadline, data.get("deadline"), ctx.cfg) + stops_notes + (
+        _unsaid_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
     return Out(_said(ctx, "\n".join([f"{a['ask']} updated."] + more)), [a["ask"]], now)
 
 
@@ -2310,7 +2330,9 @@ def cmd_version(args):
         copy = None if pin_why else _copy_line(store.home(), pin)       # a pin not known: nothing said of the refresh
     except Exception:  # noqa: BLE001
         copy = None
-    status = _status_line(store.home())
+    setting = _setting_lines(store.home())
+    status = (_status_line(store.home()) if not any(ANEW in ln for ln in setting) else   # P377: not the launcher's word
+              "status line runs nothing: the file its setting names is not there")
     from . import newer, oldwrapper
     try:                                                     # P276: nor does the catalog's line fail it
         said = newer.version_lines(store.config())
@@ -2322,7 +2344,7 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         data["updates"], more = "could not be read", []
     said = (said + more + _self_update_lines() + _config_lines(store.home())
-            + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
+            + _unread_lines(store.home()) + _open_lines(store.home()) + setting
             + oldwrapper.version_lines(store.home()))                                    # P362
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
@@ -2353,7 +2375,9 @@ def _step_lines(home, said):
         return []
     from . import setup as setup_mod
     mine = ({setup_mod.OWN_OPEN, setup_mod.OWN_MODE} if any("to close them: " in ln for ln in said) else set()) \
-        | ({"status line setting"} if any("to write it as one word: " in ln for ln in said) else set())
+        | ({"status line setting"} if any("to write it as one word: " in ln for ln in said) else set()) \
+        | ({"status line speaker" if sys.platform == "win32" else "status line wrapper"}
+           if any(ANEW in ln for ln in said) else set())
     try:
         also = {}
         for it in setup_mod.plan_minimal(home):
@@ -2427,10 +2451,31 @@ def _config_lines(home):
         fault = store.config_fault(path)
         if fault:
             return [f"config file: {leave._short(path)} could not be read ({fault}); the defaults are in use"]
-        return [f"config file: {key} is not {kind}; its default is in use"            # P66: a wrong kind is said
-                for key, kind in store.config_wrong(path)]
+        lines = [f"config file: {key} is not {kind}; its default is in use"           # P66: a wrong kind is said
+                 for key, kind in store.config_wrong(path)]
+        name = store.config().get("display_tz")               # P380
+        asked = timefmt.unread_zone(name)
+        if asked:
+            now = timefmt.label(datetime.now(timezone.utc).astimezone(timefmt.zone(name)))
+            lines += render.wrap(f"time zone: {_zone_by()} names {contract.shown(asked)}, which is not read here; "
+                                 f"{now} is in use", WIDTH, "  ")
+        return lines
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
+
+
+ANEW = "to write it anew:"
+
+
+def _not_there(path):
+    """P377: is the file away? Only what the system says is not there; a file that could not be looked at is no yes."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except (OSError, ValueError):
+        pass
+    return False
 
 
 def _setting_lines(home):
@@ -2439,9 +2484,8 @@ def _setting_lines(home):
     from . import leave, setup as setup_mod
     try:
         spath, wpath = setup_mod.claude_settings_path(), setup_mod.wrapper_path(home)
-        gone = sys.platform == "win32" and not os.path.exists(os.path.join(home, leave.WRAPPER_CMD))     # P371
-        if not gone and not os.path.exists(wpath):
-            return []
+        file = os.path.join(home, leave.WRAPPER_CMD) if sys.platform == "win32" else wpath
+        gone = _not_there(file)                               # P371; P377: on Linux and macOS too
         try:
             d = leave.read_object(spath) or {}
         except leave.Unread:
@@ -2452,8 +2496,12 @@ def _setting_lines(home):
         if kind == "unread":
             return [f"status line setting: statusLine.command in {leave._short(spath)} could not be read"]
         if gone and kind in ("ours", "changed"):              # P371: never silent about a setting that starts nothing
-            return (["status line setting: the statusline.cmd it names is not there, so nothing of it runs",
-                     "  to write it anew:"]
+            row = f"status line setting: the {os.path.basename(file)} it names is not there, so nothing of it runs"
+            if sys.platform != "win32":
+                copy = os.path.join(home, "bin", "pitboard")
+                copy = leave._shell(copy) if os.path.isfile(copy) else leave._running_copy()
+                return [row, leave.kept(f"  {ANEW} {copy}{STEP}")]
+            return ([row, f"  {ANEW}"]
                     + leave.indented(leave.home_steps(home, *STEP.split()), "    ").split("\n"))
         if kind == "changed":
             return ["status line setting: names the wrapper in a form setup did not write (yours, left as it is)"]
