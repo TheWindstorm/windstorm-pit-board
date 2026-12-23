@@ -43,11 +43,21 @@ def _slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def _from_name(name):
+    """The key a name gives, "" where it gives none: G3.1's form, from the start of the kept name (P358), so that a long
+    name gives one key whole and as it is kept. A long name with no letter a to z and no digit in that start gives
+    `name-` and the eight characters of the cut's mark, which is made from the whole name. A name that fits has no such
+    mark of its own: one that only ends like it is shorter than a cut name, and keeps the key it had."""
+    kept = contract.kept_name(name or "")
+    start = contract.name_start(kept)
+    return _slug(start)[:KEY_MAX].rstrip("-") or (
+        "name-" + kept[-8:] if start != kept and len(kept) == contract.LANE_NAME_MAX else "")
+
+
 def key_of(name, session_id):
     """G3.1: lower-case, every run of other characters becomes '-', trim '-', cut to 64.
-    Empty → 'session-' + the first 8 characters of the session ID. P358: from the start of the kept name, so that a
-    long name gives the same key whole and as it is kept."""
-    k = _slug(contract.name_start(name or ""))[:KEY_MAX].rstrip("-")
+    Empty → 'session-' + the first 8 characters of the session ID."""
+    k = _from_name(name)
     if k:
         return k
     short = re.sub(r"[^a-z0-9]+", "", (session_id or "").lower())[:8] or "unknown"
@@ -55,8 +65,8 @@ def key_of(name, session_id):
 
 
 def name_key(name):
-    """The key a lane's name gives, or None where it gives none (no name, or no letter or digit in it)."""
-    return key_of(name, "") if _slug(contract.name_start(name or "")) else None
+    """The key a lane's name gives, or None where it gives none (no name, or a short one with no letter or digit)."""
+    return _from_name(name) or None
 
 
 def _twin(key, name, other):

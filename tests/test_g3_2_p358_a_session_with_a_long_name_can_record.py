@@ -134,8 +134,38 @@ def test_G3_2_P358_one_rule_cuts_a_name_and_a_name_that_fits_is_left_as_it_is():
         assert is_cut(got, name.strip()) and kept(got) == got, got
         assert lane.key_of(got, SID) == lane.key_of(name, SID) and lane.name_key(got) == lane.name_key(name), name
     assert kept(LONG) != kept(TWIN) and lane.name_key(LONG) == KEY == lane.name_key(TWIN)
-    assert lane.key_of("名" * 300, SID) == "session-00000000" and lane.name_key("名" * 300) is None
     assert lane.key_of("Fix the login… 20261222", SID) == "fix-the-login-20261222"
+
+
+KANJI = "春の出荷の前に、集めた変更を読み、試験の結果を確かめ、告知の文を書く。" * 4          # past 120; no a to z, no digit
+
+
+def test_G3_2_P358_two_sessions_of_one_long_name_with_no_letter_a_to_z_share_a_lane(home):
+    """A key is made of a to z and digits. A long name with none in its first 110 characters gave each session a lane of
+    its own, `session-` and its ID, so the asks of one lane were in many. Now the key is made from the whole name."""
+    key = lane.name_key(KANJI)
+    assert len(KANJI) > 120 and key and re.fullmatch(r"name-[0-9a-f]{8}", key), key
+    hook("session-start", sid=OTHER, source="startup", session_title=KANJI)
+    assert run("add", "--title", "Theirs?", "--suggested", "yes", sid=OTHER)[0] == 0
+    line = run("status", "--plain", stdin=json.dumps({"session_id": SID, "session_name": KANJI}))[1]
+    assert "1 ask" in line, line                                       # before its own start is on the map
+    said = hook("session-start", source="startup", session_title=KANJI)
+    assert "Theirs?" in said and "Another name" not in said, said
+    assert run("add", "--title", "Mine?", "--suggested", "yes")[1].startswith("A2 recorded")
+    assert {lane.read_map()[s]["lane"] for s in (SID, OTHER)} == {key}
+    assert len(names_in_log(key)) == 2 and set(names_in_log(key)) == {contract.kept_name(KANJI)}
+    assert "2 asks" in run("status", "--plain", stdin=json.dumps({"session_id": SID, "session_name": KANJI}))[1]
+
+
+def test_G3_2_P358_that_key_is_one_for_every_form_of_the_name_and_another_name_has_another():
+    key = lane.name_key(KANJI)
+    for form in (KANJI, f"  {KANJI} ", contract.kept_name(KANJI), contract.logged_name(KANJI)):
+        assert lane.name_key(form) == lane.key_of(form, SID) == lane.key_of(form, OTHER) == key, form
+    assert contract.LANE_KEY.match(key) and lane.name_key(KANJI + "秋") not in (key, None)
+    assert lane.name_key(KANJI + " api") not in (key, None, "api") # letters past the cut only: the same rule
+    for short in ("名" * 120, "名前", "…", "名前…#3f2a9c1b"):                     # a name that fits keeps the key it had
+        assert lane.key_of(short, SID) == "session-00000000" and lane.name_key(short) is None, short
+    assert lane.key_of("名前 v2", SID) == "v2" and lane.key_of("", SID) == lane.key_of(None, SID) == "session-00000000"
 
 
 def test_G3_2_P358_a_secret_in_a_long_name_is_never_kept_in_part():
@@ -238,13 +268,14 @@ def test_G10_6_P358_the_status_line_keeps_the_same_name_and_writes_it_once(home)
     assert run("status", "--plain", stdin=given)[0] == 0 and os.stat(lane.map_path()).st_mtime_ns == before
 
 
-def test_G10_5_P358_both_wrappers_show_the_kept_count_of_a_long_name(world, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("LONG, TWIN", [(LONG, TWIN), (KANJI, KANJI + "秋")], ids=["letters", "no letter a to z"])
+def test_G10_5_P358_both_wrappers_show_the_kept_count_of_a_long_name(world, monkeypatch, LONG, TWIN):  # noqa: F811
     """statusline.sh and statusline.py find the kept segment by the name as Claude Code wrote it, whole: a long name
     starts Pit Board once, then neither starts it again; its twin's segment is another."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", P54.SID)
     lane.resolve(P54.SID, LONG)
     assert P54.run("add", "--title", "Go?", "--suggested", "yes")[0] == 0
-    text = json.dumps({"session_id": P54.SID, "session_name": LONG}, separators=(",", ":"))
+    text = json.dumps({"session_id": P54.SID, "session_name": LONG}, separators=(",", ":"), ensure_ascii=False)
     first = P54.until_quiet(world, text.encode())
     assert redraw(world, text.encode()) == (first, ["cat", "date"]) and b"1 ask" in first, first
     sid, name, ok = winline.cut_id_and_name(text)
