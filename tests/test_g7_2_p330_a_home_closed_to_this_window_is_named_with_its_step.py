@@ -141,7 +141,13 @@ def test_G7_2_P330_on_windows_a_real_closed_list_is_named_and_the_step_opens_it(
     into a folder past a list (the backup privilege), so a file is read."""
     f = pb / "pitboard" / "launch.py"
     assert redraw(pb) == W.NOT_READ
-    subprocess.run(["icacls", str(f), "/inheritance:r", "/grant:r", "*S-1-5-18:F"], check=True, capture_output=True)
+    # A file of an account whose entries are its own, not handed down, keeps them past /inheritance:r (seen on a Windows
+    # 10 laptop, 2026-12-23): administrators, the owner's rights and this account are taken off by name.
+    me = os.environ["USERDOMAIN"] + "\\" + os.environ["USERNAME"]
+    subprocess.run(["icacls", str(f), "/inheritance:r", "/grant:r", "*S-1-5-18:F", "/remove:g", "*S-1-5-32-544",
+                    "*S-1-3-4", me], check=True, capture_output=True)
+    with pytest.raises(PermissionError):
+        f.read_bytes()
     said = redraw(pb)
     assert said.endswith(step(pb)) and "closed to this window" in said, said
     r = subprocess.run(said[said.index("icacls "):], shell=True, capture_output=True, text=True)
