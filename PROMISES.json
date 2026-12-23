@@ -4503,7 +4503,7 @@
    "ship_in": "0.1.8",
    "seen": "Read 2026-12-21 in the release check while 0.1.6 was tagged in the evening: P190 compares the top dated CHANGELOG heading with the day git records on the tag, in the offset the tag carries. The same moment is one day in one offset and the next day in another, so whether a tag is taken or refused in the hours around midnight depends on the clock setting of the machine that made it, not on when it was made. Kind: none; it is a fault in our own gate and reaches nobody's computer. Until it is mended a release is tagged at an hour when the day is the same in UTC and in the maintainer's own time.",
    "promise": "The release check reads the tag's day the same whatever offset the tag carries: the moment git records on the tag (its commit's, for a tag with no tagger), read in UTC, the one time zone that the plan names for release days. A refusal names the heading's day, the tag's day and that zone. Its test makes one tag at one moment in three offsets, near midnight, and gets one answer from all three. It extends P190, which stands. Seen red first.",
-   "test": "",
+   "test": "test_G21_1_P350_one_moment_in_three_offsets_gets_one_answer",
    "proven": "",
    "issue": 510
   },
