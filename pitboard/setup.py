@@ -1255,18 +1255,24 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         raise ValueError("statusLine.command could not be read: it is not text, or a quote in it is left open.\n"
                          f"  in: {leave._short(settings_path)}\n"       # short lines: none is cut at the CLI's width
                          "Setup cannot tell whether that line is its own. Nothing changed.")
-    if kind == "unsure" and setting:                   # P371: never kept as the person's: it could run itself
-        gone = leave.win_gone_cmd(current)
-        raise Stop("the status line setting names a statusline.cmd in a folder that is not there. It may be Pit\n"
-                   f"Board's own, from before that folder went.\n  names: {leave._short(gone)}\n{where}{correct}",
-                   tell=[told(f"changed nothing: the status line in {yours[:-1]} names {leave.path_in(gone)}, in a "
-                              "folder that is not there, and Pit Board cannot tell whose it is", "Put that folder "
-                              "back if the status line is your own, or take the statusLine entry out of that file if "
-                              "it is not")])
+
+    def unsure(line, says, at, file):                       # P371: never kept as the person's: it could run itself
+        gone = leave.win_gone_cmd(line, wpath)
+        raise Stop(f"{says} names a statusline.cmd in a folder Pit Board does not find. It may be\n"
+                   f"Pit Board's own, from before that folder went.\n  names: {leave._short(gone)}\n{where}{correct}",
+                   tell=[told(f"changed nothing: {at} names {leave.path_in(gone)}, in a folder Pit Board does not "
+                              "find, and Pit Board cannot tell whose it is", "Put that folder back if the status line "
+                              f"is your own, or take the statusLine entry out of {file} if it is not")])
+    if kind == "unsure" and setting:
+        unsure(current, "the status line setting", f"the status line in {yours[:-1]}", "that file")
     if kind in ("ours", "changed"):
         original = original_from_wrapper(wpath)       # already wrapped: keep the recorded original
-        if original and leave.setting_kind(original, wpath) != "other":     # P371: 0.1.6 could keep Pit Board's own
-            original = None                           # line there: never the person's, and what theirs was is not told
+        whose = leave.setting_kind(original, wpath)   # P371: 0.1.6 could keep Pit Board's own line there: never the
+        if whose in ("ours", "changed"):              # person's, and what theirs was is not told
+            original = None
+        elif whose == "unsure" and setting:           # kept as the person's, and not told: nothing is dropped
+            unsure(original, "the status line kept as yours", f"the status line kept as yours in {leave.path_in(wpath)}",
+                   yours)
         known = bool(original) or says_none(wpath)    # P128: a wrapper that does not tell is never read as "none"
         if not known:                                 # P130: then setup's own record of the file before it
             original, known = original_from_record(home, settings_path, wpath)

@@ -1641,16 +1641,19 @@ def win_cmd_is(cmd, wpath):
             and bool(_long_there(up)) and win_same(win_long(up), win_long(top)))
 
 
-def win_gone_cmd(command):
-    """P371: the path in this Windows status line that ends in statusline.cmd, in a folder that is not there (or that
-    this process cannot name); None when there is none. It may be Pit Board's own from a folder since removed, and it
-    may be the person's: that cannot be told, so it is never taken for theirs, which would have the status line run
-    itself."""
+def win_gone_cmd(command, wpath):
+    """P371: the path in this Windows status line that ends in statusline.cmd, in a folder Pit Board does not find
+    that can be the home of the wrapper at wpath: it has that folder's own name, or a short name (~ and a digit). None
+    when there is none: a statusline.cmd in a folder with any other name is the person's. One it names may be Pit
+    Board's own from a folder since removed, and may be the person's: that cannot be told, so it is never taken for
+    theirs, which would have the status line run itself."""
     import ntpath
+    pb = ntpath.basename(ntpath.dirname(wpath)).lower()
     for m in re.finditer(r"\"([^\"]*)\"|'([^']*)'|([^\s\"']+)", command):
         path = next(g for g in m.groups() if g is not None)
         folder, leaf = ntpath.split(path)
-        if leaf.lower() != WRAPPER_CMD or not folder:
+        name = ntpath.basename(folder)
+        if leaf.lower() != WRAPPER_CMD or not (name.lower() == pb or re.search(r"~[0-9]", name)):
             continue
         full = re.sub(r"^(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[/\\]|$)",
                       lambda _: _home_dir(), folder, flags=re.IGNORECASE)
@@ -1707,8 +1710,9 @@ def setting_kind(command, wpath, userhome=None):
     """P99: whose is this statusLine.command? "ours": a form a known version of setup wrote, or the tilde form (the
     plain full path as every version before 0.1.4 wrote it, whatever a shell makes of it; the one shell word 0.1.4
     writes). "changed": it names the wrapper in another form, so the person changed it: kept and named, never
-    rewritten. "unread": it could not be read. "unsure" (P371, Windows): it names a statusline.cmd in a folder that is
-    not there, so whose it is cannot be told. "other": it is not about the wrapper at all."""
+    rewritten. "unread": it could not be read. "unsure" (P371, Windows): it names a statusline.cmd in a folder that
+    could be Pit Board's and that it does not find, so whose it is cannot be told. "other": it is not about the wrapper
+    at all."""
     if command is None:
         return "other"
     if not isinstance(command, str):
@@ -1728,11 +1732,11 @@ def setting_kind(command, wpath, userhome=None):
     else:
         command_seen = command
     if not any(x in command_seen for x in names):
-        return "unsure" if sys.platform == "win32" and win_gone_cmd(command) else "other"
+        return "unsure" if sys.platform == "win32" and win_gone_cmd(command, wpath) else "other"
     return "unread" if _literal_word(command) == "unread" else "changed"
 
 
-UNSURE = "it names {}, in a folder that is not there, so whose it is cannot be told"     # P371
+UNSURE = "it names {}, in a folder Pit Board does not find, so whose it is cannot be told"     # P371
 
 
 def claude_dir():
@@ -2100,8 +2104,8 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
         if kind == "other":
             return True
         if kind == "unsure":                                   # P371: named, never silent; nothing of ours is held
-            census.kept(f"status line setting in {_short(path)}", UNSURE.format(_short(win_gone_cmd(sl["command"])))
-                        + ": left as it is")
+            census.kept(f"status line setting in {_short(path)}",
+                        UNSURE.format(_short(win_gone_cmd(sl["command"], wpath))) + ": left as it is")
             return True
         if kind == "unread":
             census.kept(f"status line setting in {_short(path)}", "statusLine.command could not be read; the file "
@@ -2134,8 +2138,9 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
                             "and does not carry Pit Board's own first lines: that file is yours, so the entry and "
                             "the file stay")
                 return True
-            if state == "command" and setting_kind(orig, wpath) != "other":
+            if state == "command" and setting_kind(orig, wpath) in ("ours", "changed"):
                 state = "itself"                              # P371: Pit Board's own line, kept there as the person's
+            # (one that cannot be told or read goes back: with Pit Board gone it starts nothing of Pit Board's)
             old = dict(sl, command=orig) if state == "command" else None
             if state in NOT_BACK_WHY:
                 why = (f"Pit Board's wrapper {_short(wpath)}, which held your own status line command {IF_ONE}, "

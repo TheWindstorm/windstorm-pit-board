@@ -164,8 +164,69 @@ def test_G10_5_P371_a_wrapper_that_0_1_6_left_with_pit_boards_own_line_is_put_ri
         assert "holds Pit Board's own line in its place" in census.rows[0][2], census.rows
 
 
-@pytest.mark.parametrize("line", ["{}/PI3F2A~1/statusline.cmd", '"{}/a b/statusline.cmd" x', "~/old/statusline.cmd",
-                                  "$HOME/old/statusline.cmd", "cmd /c '{}/old/StatusLine.CMD'"])
+# A statusline.cmd that is the person's by its folder's name alone, wherever that folder is: on a drive that is away,
+# behind a variable, or beside the folder a session starts in.
+THEIRS = ["D:/tools/statusline.cmd", "%APPDATA%\\mytool\\statusline.cmd", '"$env:LOCALAPPDATA/x/statusline.cmd"',
+          "$CLAUDE_CONFIG_DIR/statusline.cmd", "scripts/statusline.cmd"]
+
+
+@pytest.mark.parametrize("theirs", THEIRS)
+def test_G10_5_P371_a_persons_own_statusline_cmd_is_kept_by_every_setup_and_put_back(world, theirs):
+    """Only a folder that has the name of Pit Board's own, or a short name, can be Pit Board's. Any other line is the
+    person's: kept by setup, by the second setup, and put back by uninstall, from its record and from the wrapper."""
+    user, home = world
+    st, wpath = user / ".claude" / "settings.json", S.wrapper_path(str(home))
+    st.write_text(json.dumps({"statusLine": {"type": "command", "command": theirs}, "model": "x"}, indent=3))
+    before = st.read_bytes()
+    assert L.setting_kind(theirs, wpath) == "other"
+    for _ in ("setup", "setup a second time"):
+        items = _plan(home)
+        assert _kept_as_theirs(items) == theirs
+        if "status line speaker" in items and items["status line speaker"].content:
+            (home / L.WRAPPER_CMD).write_bytes(items["status line speaker"].content)
+        if items["status line wrapper"].content:
+            (home / "statusline.py").write_bytes(items["status line wrapper"].content)
+        if items["status line setting"].json_obj:
+            st.write_text(json.dumps(items["status line setting"].json_obj, indent=2))
+    raw = st.read_bytes()
+    assert theirs not in json.loads(raw)["statusLine"]["command"]
+    plan = {}
+    entry = {"path": str(st), "before": before.decode(), "after_sha256": L.sha256(raw)}
+    assert L.settings_back(str(st), str(home), entry, L.Census(False), False, plan) is True and plan[str(st)] == before
+    census, plan = L.Census(False), {}
+    assert L.settings_back(str(st), str(home), None, census, False, plan) is True
+    assert json.loads(plan[str(st)]) == json.loads(before), census.rows
+
+
+@pytest.mark.parametrize("held, kind", [("{}/old/.pitboard/statusline.cmd", "unsure"),
+                                        ('"{}/.pitboard/statusline.py', "unread")])
+def test_G10_5_P371_what_the_wrapper_keeps_and_cannot_be_told_is_never_dropped(world, held, kind):
+    """statusline.py holds, as the person's, a line that cannot be told or cannot be read: never called Pit Board's
+    own. The first stops setup with the one step, the second stays kept; uninstall puts either back."""
+    user, home = world
+    _written(user, home)
+    held = held.format(str(user).replace("\\", "/"))
+    st, wpath = user / ".claude" / "settings.json", S.wrapper_path(str(home))
+    assert L.setting_kind(held, wpath) == kind
+    with open(wpath, "wb") as f:
+        f.write(S.windows_wrapper_text(held, str(home)).encode("utf-8"))
+    if kind == "unsure":
+        with pytest.raises(S.Stop) as e:
+            _plan(home)
+        said, (tell,) = str(e.value), e.value.tell
+        assert "in a folder Pit Board does not find" in said and "Nothing changed." in said and "old" in said, said
+        assert "Put that folder back if the status line is your own" in tell and "settings.json" in tell, tell
+    else:
+        assert _kept_as_theirs(_plan(home)) == held
+    census, plan = L.Census(False), {}
+    assert L.settings_back(str(st), str(home), None, census, False, plan) is True
+    assert json.loads(plan[str(st)])["statusLine"]["command"] == held, census.rows
+    assert "Pit Board's own line" not in str(census.rows)
+
+
+@pytest.mark.parametrize("line", ["{}/PI3F2A~1/statusline.cmd", '"{}/a b/.pitboard/statusline.cmd" x',
+                                  "~/old/.PitBoard/statusline.cmd", "$HOME/old/PITBOA~3/statusline.cmd",
+                                  "%APPDATA%\\.pitboard\\statusline.cmd", "cmd /c '{}/old/.pitboard/StatusLine.CMD'"])
 def test_G10_5_P371_a_line_that_cannot_be_told_stops_setup_and_is_named_by_version_and_uninstall(world, line):
     """"Could not tell" is never "theirs": setup changes nothing, names the line's path and gives one step."""
     user, home = world
@@ -176,12 +237,13 @@ def test_G10_5_P371_a_line_that_cannot_be_told_stops_setup_and_is_named_by_versi
     with pytest.raises(S.Stop) as e:
         _plan(home)
     said, (tell,) = str(e.value), e.value.tell
-    assert "names a statusline.cmd in a folder that is not there" in said and "Nothing changed." in said, said
-    assert "old" in said or "PI3F2A~1" in said or "a b" in said, said
+    assert "names a statusline.cmd in a folder Pit Board does not find" in said and "Nothing changed." in said, said
+    assert any(x in said for x in ("old", "PI3F2A~1", "a b", "APPDATA")), said
     assert tell.endswith("Put that folder back if the status line is your own, or take the statusLine entry out of "
                          "that file if it is not, then run setup once more."), tell
     from pitboard import cli
-    assert any("whose it is cannot be told" in ln for ln in cli._setting_lines(str(home)))
+    said = " ".join(cli._setting_lines(str(home)))
+    assert "in a folder Pit Board does not find, so whose it is cannot be told" in said, said
     census = L.Census(False)
     assert L.settings_back(str(st), str(home), None, census, False, {}) is True
     assert len(census.rows) == 1 and "whose it is cannot be told: left as it is" in census.rows[0][2], census.rows
@@ -237,3 +299,32 @@ def test_G10_5_P371_on_windows_setup_version_and_uninstall_after_the_file_is_gon
     assert "statusline.cmd" not in json.dumps(left or ""), said
     if gone == "the .cmd":
         assert left == {"type": "command", "command": "echo mine"}, said
+
+
+@pytest.mark.skipif(not ON_WINDOWS, reason="the commands themselves, on Windows")
+@pytest.mark.parametrize("theirs", THEIRS)
+def test_G10_5_P371_on_windows_a_persons_own_statusline_cmd_comes_through_every_command(tmp_path, monkeypatch, theirs):
+    import io
+
+    from claude_list import listed_for_the_account
+    from conftest import NO_CLAUDE_PATH
+    from pitboard import cli
+    user = tmp_path / "My Home"
+    (user / ".claude").mkdir(parents=True)
+    listed_for_the_account(user / ".claude")
+    for k in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(k, str(user))
+    for k in ("PITBOARD_HOME", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    st = user / ".claude" / "settings.json"
+    st.write_text(json.dumps({"statusLine": {"type": "command", "command": theirs}, "model": "x"}, indent=3))
+    before = st.read_bytes()
+    for argv in (["setup", "--minimal", "--apply"],) * 2:
+        out = io.StringIO()
+        assert cli.main(argv, stdout=out, stderr=out) == 0, out.getvalue()
+        text = (user / ".pitboard" / "statusline.py").read_text(encoding="utf-8")
+        assert json.loads(next(ln for ln in text.splitlines() if ln.startswith(S.MARK))[len(S.MARK):]) == theirs
+    out = io.StringIO()
+    cli.main(["uninstall", "--apply"], stdout=out, stderr=out)
+    assert st.read_bytes() == before, out.getvalue()
