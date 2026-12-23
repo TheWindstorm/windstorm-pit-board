@@ -748,6 +748,17 @@ def pytest_configure(config):
     _seen["made_base"] = os.path.dirname(config.option.basetemp)
 
 
+def pytest_report_header(config):
+    """Where this run's temporary files go, and that the temp folder it was given was passed over: on a machine several
+    accounts share, a full /tmp makes tests red that are not wrong, and the log of such a run must name the folder."""
+    base, given = str(config.option.basetemp or ""), os.path.realpath(tempfile.gettempdir())
+    line = f"temporary files: {base}"
+    if _seen.get("made_base") and not _under(base, [given]) and not _under(given, [REAL_HOME]):
+        line += (f" (not in {given}, the temp folder this run was given: its path is over {SHORT_BASE - 13} characters, too "
+                 "long for the lines the tests hold to a width)")
+    return line
+
+
 @pytest.fixture(autouse=True)
 def _no_runners_width(monkeypatch):
     monkeypatch.delenv("COLUMNS", raising=False)
