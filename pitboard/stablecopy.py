@@ -331,6 +331,37 @@ def _answers(folder, home):
     return True, ""
 
 
+def looked(home, root, version, own="this version's "):
+    """P390: every read a refresh to `version` makes before it writes, in its order, for the refresh and for `pitboard
+    version`: ((new, cur, was), None); (None, None) where there is nothing to do (a bad version, no copy); (None, (file,
+    why)) at the first file that is there and could not be read: no start refreshes the copy before it can be. `own`
+    goes before the name of a file of the version's own folder."""
+    raw, why = _read3(os.path.join(home, "update", "bad-versions"))
+    try:
+        bad = [ln.strip() for ln in (raw or b"").decode("utf-8").splitlines()]
+    except UnicodeDecodeError as e:
+        why = type(e).__name__
+    if why:                                                  # P23: could not be read is not an empty list
+        return None, ("update/bad-versions", why)
+    if version in bad:
+        return None, None
+    new, cur = {}, {}
+    for rel, _ in FILES:
+        new[rel], why = _read3(os.path.join(root, rel))
+        if why:
+            return None, (own + _rel(rel), why)
+    for rel, _ in FILES:
+        cur[rel], why = _read3(os.path.join(home, rel))
+        if why:                                              # P23: never replaced unseen, never "new here"
+            return None, (_rel(rel), why)
+    if any(v is None for v in new.values()) or any(cur[rel] is None for rel, _ in LAUNCHER):
+        return None, None                                    # never makes a copy; setup does (leave.py may be new)
+    was, why = marker(home)
+    if why:                                                  # P23: never "before 0.1.2": no older over a newer copy
+        return None, (_rel(MARKER), why)
+    return (new, cur, was), None
+
+
 def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=None):
     """Refresh the stable copy if plan 1.16 says so. Returns one log text, or None when nothing was done. P317: `tell`,
     a list, gets the line for the person, if there is one; P256: None where no person is there to be told. P327: a
@@ -345,29 +376,12 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
     claude_dir = claude_dir or launch._claude_dir()
     if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
         return None
-    raw, why = _read3(os.path.join(home, "update", "bad-versions"))
-    try:
-        bad = [ln.strip() for ln in (raw or b"").decode("utf-8").splitlines()]
-    except UnicodeDecodeError as e:
-        why = type(e).__name__
-    if why:                                                  # P23: could not be read is not an empty list
-        return LEFT.format("update/bad-versions", why)
-    if version in bad:
+    found, unread = looked(home, root, version)
+    if unread:
+        return LEFT.format(*unread)
+    if not found:
         return None
-    new, cur = {}, {}
-    for rel, _ in FILES:
-        new[rel], why = _read3(os.path.join(root, rel))
-        if why:
-            return LEFT.format("this version's " + rel.replace(os.sep, "/"), why)
-    for rel, _ in FILES:
-        cur[rel], why = _read3(os.path.join(home, rel))
-        if why:                                              # P23: never replaced unseen, never "new here"
-            return LEFT.format(rel.replace(os.sep, "/"), why)
-    if any(v is None for v in new.values()) or any(cur[rel] is None for rel, _ in LAUNCHER):
-        return None                                          # never makes a copy; setup does (leave.py may be new)
-    was, why = marker(home)
-    if why:                                                  # P23: never "before 0.1.2": no older over a newer copy
-        return LEFT.format(MARKER.replace(os.sep, "/"), why)
+    new, cur, was = found
     if was is not None and launch._vkey(was) > launch._vkey(version):
         return None                                          # never older over newer
     same = cur == new

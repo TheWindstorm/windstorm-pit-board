@@ -2704,18 +2704,21 @@ def _copy_line(home, pin):
         return None
     listed, bad_why = _read3(os.path.join(home, "update", "bad-versions"))
     bad = set(listed or [])
-    good = [v for _, v in launch._registry(launch._claude_dir()) or [] if launch._vkey(v) and v not in bad]
+    good = {v: p for p, v in launch._registry(launch._claude_dir()) or [] if launch._vkey(v) and v not in bad}
     newest = max(good, key=launch._vkey) if good else None
     if newest is None or launch._vkey(newest) < (0, 1, 2):      # no release before 0.1.2 refreshes a copy
         return None
     was, why = stablecopy.marker(home)
     unread = ("update/bad-versions", bad_why) if bad_why else ("pitboard/copied-from", why) if why else None
+    off = store.config().get("self_update") is False
+    if not (off or bad_why):                     # P390: the first file the start's own refresh could not read
+        unread = stablecopy.looked(home, good[newest], newest, f"{newest}'s ")[1] or unread
     if unread:                                   # P23: the session start leaves such a copy as it is, and logs why
         return "launcher copy: no start refreshes it: {} could not be read ({})".format(*unread)
     if was is not None and launch._vkey(was) >= launch._vkey(newest):
         return None
     stuck = stablecopy.held(home, newest)
-    how = ("self_update is off, so no start refreshes it" if store.config().get("self_update") is False
+    how = ("self_update is off, so no start refreshes it" if off
            else f"no start can replace {stuck}" if stuck else "the next session start refreshes it")          # P317
     return f"launcher copy from {was or 'before-0.1.2'}; {how}"
 
