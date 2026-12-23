@@ -347,8 +347,10 @@ def test_G21_4_P134_the_variable_wins_and_the_plugins_own_launcher_acts_on_the_d
     # P133: the account's status line setting runs that home's wrapper, and its own record names that settings file:
     # a home found
     assert native("would go: ~/third-pb ") in said, said
-    r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "setup", "--minimal"], capture_output=True, text=True,
-                       timeout=60, stdin=subprocess.DEVNULL, env={"HOME": str(w.home), "PATH": w.path}, cwd=str(w.home))
+    argv, env = as_agent([os.path.join(ROOT, "bin", "pitboard"), "setup", "--minimal"],
+                         {"HOME": str(w.home), "PATH": w.path})                      # Git Bash on Windows
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL,
+                       env=env, cwd=str(w.home))
     assert r.returncode == 0 and "refused" not in r.stdout + r.stderr, (r.stdout, r.stderr)   # its own folder is no home
     rc, said = plan(w, w.default / "bin" / "pitboard")                             # the default home's own copy: as before
     assert rc == 0 and native("would go: ~/.pitboard ") in said and native("~/other-pb") not in said, said
