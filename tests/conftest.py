@@ -30,7 +30,14 @@ of the suite's own (the temp folder when its path is short, else /tmp, else the 
 to a width is not cut by a long temp path. A run given --basetemp keeps it, and that base is one of the run's own temp areas for the watch (a stand-in a test
 makes in its own folder there is the test's own) and is left out of the file watch, inside the home too (P265); when a test fails and the base is longer than SHORT_BASE characters,
 its report says so, since a width-bound line may then be cut by the path alone.
+
+What a run leaves behind (the family's rule 92 (d)). The run's own folder goes when the process that made it ends, also
+where this file was imported by a script and no pytest ran. When a run has ended, each temporary file or folder its
+process made with tempfile that is still there is named and the run is not green; where the temp folder was empty at
+the start (a runner that gave the run one of its own), so is everything in it, whoever made it. The gate test is
+tests/test_g20_7_p92d_a_run_leaves_nothing_behind.py.
 """
+import atexit
 import os
 import re
 import shutil
@@ -52,7 +59,19 @@ try:
 except (ImportError, KeyError):
     REAL_HOME = os.path.realpath(os.path.expanduser("~"))
 os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())   # the runner's own pytest stays importable in a child
+_STARTED_IN = os.path.realpath(tempfile.gettempdir())
+_OWN_TEMP = not os.listdir(_STARTED_IN)                 # empty: a runner gave this run a temp folder of its own
 _SESSION_TMP = os.path.realpath(tempfile.mkdtemp(prefix="pitboard-tests-"))
+_MADE_BY = os.getpid()
+
+
+def _take_away():
+    """The run's own folder goes when the process that made it ends, never when a forked child does."""
+    if os.getpid() == _MADE_BY:
+        shutil.rmtree(_SESSION_TMP, ignore_errors=True)
+
+
+atexit.register(_take_away)
 os.environ.update(HOME=os.path.join(_SESSION_TMP, "home"), TMUX_TMPDIR=os.path.join(_SESSION_TMP, "tmux"),
                   GIT_CONFIG_NOSYSTEM="1")
 for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "PITBOARD_HOME", "PITBOARD_LANE",
@@ -615,7 +634,7 @@ _ALLOWED = sorted({r for r in map(os.path.realpath, [ROOT, _SESSION_TMP] + [p fo
 # The run's own temp areas, where a test's stand-in for one of _SYSTEM may sit. A run given --basetemp adds that base
 # (pytest_configure below): its tests' folders, and the stand-ins they make, are there.
 _TEMP = sorted({os.path.realpath(tempfile.gettempdir()), "/tmp", os.path.realpath("/tmp"), _SESSION_TMP})
-_seen = {"test": None, "hits": [], "umask": None}
+_seen = {"test": None, "hits": [], "umask": None, "made": []}
 
 
 def _umask_now():
@@ -706,6 +725,8 @@ def _entry_only(event, path, i):
 
 
 def _audit(event, args):
+    if event in ("tempfile.mkdtemp", "tempfile.mkstemp"):
+        _seen["made"].append(os.path.abspath(os.fsdecode(args[0])) if isinstance(args[0], (str, bytes)) else "")
     if not _seen["test"]:
         return
     if event in ("open", "os.listdir", "os.scandir", "glob.glob", "os.chmod", "os.chown", "os.remove", "os.mkdir",
@@ -867,10 +888,26 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         terminalreporter.write_line(f"and {n - 20} more")
 
 
+def _left_behind(config):
+    """What this run made in a temporary folder and did not take away: what its own process made with tempfile, and all
+    that is in a temp folder that was empty when the run started. A --basetemp the run was given is the runner's."""
+    given = [] if _seen.get("made_base") else [_real(str(config.option.basetemp))]
+    made = {p for p in _seen["made"] if p} | (
+        {os.path.join(_STARTED_IN, n) for n in os.listdir(_STARTED_IN)} if _OWN_TEMP and os.path.isdir(_STARTED_IN)
+        else set())
+    return sorted(p for p in made if os.path.lexists(p) and not _under(p, given)
+                  and not any(_under(g, [p]) for g in given))
+
+
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)
     if _seen.get("made_base"):
         shutil.rmtree(_seen["made_base"], ignore_errors=True)
+    left = _left_behind(session.config)
+    if left:
+        session.exitstatus = session.exitstatus or 1
+        print(f"\nrule 92 (d): this run left {len(left)} behind in the temporary folder, so it is not green: "
+              + "; ".join(left[:10]), file=sys.stderr)
 
 
 if ROOT not in sys.path:
