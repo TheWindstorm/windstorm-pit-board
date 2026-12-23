@@ -38,7 +38,7 @@ NAMES = frozenset((
     "TMUX",                             # tmux reaches the pane's server, on whatever socket, only through it
     "PYTHONTZPATH",                     # zoneinfo reads it when it is imported, -I or not (the time zone)
 ))
-HANDED = None   # P56: the environment as it was handed over, kept aside for `claude plugin` alone (leave.person_env)
+HANDED = None   # P56: the environment as it was handed over, handed to `claude plugin`, else only read (leave.person_env)
 
 
 def keep_named():

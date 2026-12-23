@@ -874,6 +874,7 @@
    "ship_in": "0.1.5",
    "seen": "2026-11-24, in scratch homes on Linux (the code of 0.1.2 and of main that day), the family's rule 11 (WHAT WILL REFUSE IS ASKED BEFORE THE FIRST WRITE): `setup --minimal --apply` writes config.json first (making ~/.pitboard), then the launcher copies and the wrapper, and the settings file last. A settings file that cannot be read is refused at the plan, before any write, but in a bare system error (\"pitboard: setup: [Errno 13] Permission denied: <path>\", exit 6) with no next step. A settings file that cannot be written (the file 444 in a 555 ~/.claude) is found only at the last step: everything else was already written, including setup's record, and setup says \"pitboard: unexpected error: PermissionError: [Errno 13] Permission denied: <path>\", exit 1, naming nothing it left and no next step. The settings file is untouched; `version` then says \"installed none\" and \"status line runs nothing\", which is true there.",
    "promise": "Setup asks before its first write whether the settings file and its folder can be read and written, read from the thing itself, and on a seen no stops having made nothing, saying what it found and the one next step. A setup that stops after a write names what it left on disk and the one next step (uninstall clears it, or fix the mode and run setup again). Every stop line, the unreadable case included, names what happened and the one next step, never a bare system error. A test for each case takes the permission away and reads the words and the home. Due 0.1.5, not 0.1.3, by the maintainer's ruling: the words are bare, not untrue; nothing is lost (the settings file is untouched); and the case is rare.",
+   "promise_changed": "Part (a) (setup asks before its first write whether the settings file and its folder can be written) changed on 2026-12-23 by the maintainer's ruling (row P374): on Linux and macOS it holds as written; on Windows that question reads the read-only mark only, never an access list. A folder closed by one is found at the write that is refused; the stop names what is left on disk and the line that takes it back.",
    "test": "test_G18_1_P65_setup_asks_before_its_first_write_and_every_stop_says_the_next_step",
    "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part ES: a setup stopped after a write (the system refused its write to the settings file, exit 6) named what it left on disk and the one next step, said the settings file was as it was, and the step, typed as printed, cleared it.",
    "issue": 132,
@@ -1169,6 +1170,7 @@
    "ship_in": "0.1.5",
    "seen": "Seen 2026-11-25 in made homes on 0.1.3's code (`setup --minimal`, then `--apply`), for the family's rule 11: what will refuse is asked before the first write. - Before any write, and nothing on disk after: a settings file that cannot be read, or that is not JSON, stops the plan and the apply alike with exit 6. The line names the error and the file but does not say that nothing changed. - After the first write: when Claude Code's settings folder cannot be written (the folder read-only, with or without a settings file in it), the plan reads clean and promises 7 steps. The apply makes Pit Board's home, the setup record, the config file, the launcher copies and the status line wrapper, then stops at step 7 with exit 1 and one line: \"pitboard: unexpected error: PermissionError: [Errno 13] Permission denied: <path>\". The person is not told that six steps were done, that their settings file is unchanged, or how to take the steps back. Running the apply again stops the same way. `pitboard uninstall --apply` does take every made thing away and leaves the settings file as it was. - A read-only settings file (mode 444) in a writable folder is written over at 600. The plan says so before the apply (\"the file is 444 now and is written private (600)\"), so that one is said first.",
    "promise": "(a) The plan reads, before any write, whether every file and folder the apply will write can be written: Claude Code's settings folder and file, and Pit Board's home. What cannot be written is a refusal of the plan and of the apply alike, with the path, the reason and \"Nothing changed\". (b) A write that still fails during the apply is never \"unexpected error\". The person is told which steps were done, which step failed and why, that their settings file is as it was (when it is), and the one command that takes the done steps back. (c) A settings file that cannot be read or is not JSON gets a refusal that ends with \"Nothing changed\". A test plants each case above, is seen red first, and lists the home before and after.",
+   "promise_changed": "Part (a) (the plan reads whether every file and folder can be written) changed on 2026-12-23 by the maintainer's ruling (row P374): on Linux and macOS it holds as written; on Windows the question before the first write reads the read-only mark only, never an access list. A folder closed by one is found at the write that is refused, and part (b) holds there.",
    "test": "test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_changes",
    "proven": "Seen 2026-12-03 at 415af4b, in the second booking on a stock Ubuntu 24.04 guest, Claude Code 2.1.332, not signed in, no session (log sha256 60fa29deaacf633d), part ES, for (b): a write that failed during the apply was not \"unexpected error\": setup said which steps were done, which step failed and why (File too large), that the settings file was as it was, and the one command that took the done steps back; typed as printed, it ended 0. 2026-12-12: its own test fails on the Windows legs (run 48961301633, jobs 150590894834 and 150590895086, at c1ed3ec); its Windows part is not yet checked.",
    "issue": 170,
@@ -4811,6 +4813,51 @@
    },
    "proven": "",
    "issue": "531"
+  },
+  {
+   "id": "P374",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 11 laptop of ours, in a made home with no Pit Board in it yet: with the .claude folder closed to new files by an access list, setup's plan said nothing of it, and `setup --minimal --apply` wrote seven steps and its record, then stopped at the settings file with exit 6. It named all it had written, said that the settings file was as it was (it was), and printed the line that takes the steps back; with the folder open again a second setup ended 0. The home folder itself closed: stopped at the first write, nothing made. A home already set up: \"Nothing changed\", no file differs. Setup asks os.access, which on Windows reads the read-only mark and no access list, so P87's part (a) does not hold there. Its step says only \"Put that right\". 0.1.6 does this. Nothing lost. Kind: FALSE.",
+   "promise": "On Windows, setup asks before its first write, in the plan and the apply alike and without writing anything, whether a file can be added in each folder it will write in, where an access list denies it on that folder or by an entry handed down, as on Linux and macOS (P87). A no stops both with \"Nothing changed\" and a step that names the folder and the write permission. Where Windows gives no answer, that is said as not asked, never taken for a yes. A test on Windows makes each of the three worlds, denied there, denied from above and allowed; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 532
+  },
+  {
+   "id": "P375",
+   "codon": "G10.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 11 laptop of ours, with Pit Board's own page of asks closed to reading by an access list: `pitboard page` said that views/asks.html is \"a file that is not known as a page Pit Board wrote\" and gave the step \"Move it somewhere else\". It had written that page a moment before; that it could not be read was not said (the family's rule 79: an unread file is never told as a known fact). The step was tried: Windows refused the move with reading denied whole, and with no entry for the account; with only the content's reading denied it moved. With the file readable again `pitboard page` worked with no move. 0.1.6 does this. Nothing lost. Kind: FALSE.",
+   "promise": "Where the file in the page's place cannot be read, `pitboard page` says that it could not be read and gives the step that works: read permission on that file, then the same command again. \"Not known as a page Pit Board wrote\" is said only of a file that was read. Nothing is written over it in either case. A test holds both, on Windows with an access list; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 533
+  },
+  {
+   "id": "P376",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on a Windows 10 laptop of ours: with the settings file both read-only and hidden, the line Pit Board prints to clear the read-only mark (`attrib -r` and the path, P370) printed \"Not resetting hidden file\", ended 0 and changed nothing. `attrib -r -h` cleared both marks. Not in any release: 0.1.7 is the first that prints this line. Nothing lost. Kind: FALSE.",
+   "promise": "Where the settings file is read-only and hidden, the step says so, its line clears both marks for the time of the write, and the last line puts the hidden mark back. A test on Windows runs the printed lines as they are and reads the marks before and after; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 534
   }
  ],
  "declined": [
