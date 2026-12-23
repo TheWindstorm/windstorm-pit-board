@@ -206,7 +206,8 @@ GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175f
                6: "8af68f0566c87fa5fb283e635f8ea8d9ff3abeff492db83706f1c2bb99da3e38",        # P353: with no Python, the input's read has a limit
                7: "e15396638178b91cbad4173145d512689336551c736fb8095b1ba5ff983d1f04",        # P416: no start ends 2, the blocking code
                8: "656c89fe623a63dd7999479e4ddb5b041ffe44afd50736c204279dd5a786ce0f",        # P396: silent only where the version's folder is gone
-               9: "2dbc50e3b7b072f0fbb3330c1d38ca0d5cbb6e785110689c9b7142fe376fd3f1"}        # P417: proof that launch.py did the work
+               9: "2dbc50e3b7b072f0fbb3330c1d38ca0d5cbb6e785110689c9b7142fe376fd3f1",        # P417: proof that launch.py did the work
+               10: "046b13d364c9b7e32af22a9e7b175f82af34b46f704b32b4dd31dc83abf2b06e"}       # P416: PowerShell finds Python without PATHEXT
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():

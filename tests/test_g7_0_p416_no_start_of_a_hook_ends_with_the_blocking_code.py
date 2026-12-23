@@ -7,13 +7,15 @@ through only because Claude Code took that text for a missing script: with other
 and the Stop hook's 2 sent the session on 8 times by itself.
 
 Worlds, each in every shell a line is handed to: a launch.py this account cannot read, one that goes away between the
-line's own look and Python's, one another program holds (Windows), one that is damaged, and one that ends 2 itself.
+line's own look and Python's, one another program holds (Windows), one that is damaged, and one that ends 2 itself;
+and an environment without Windows' list of program endings (PATHEXT), where Python must still be found.
 The refusal Pit Board means (P136: its JSON, exit 0) still comes through.
 """
 import json
 import os
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -102,6 +104,20 @@ def test_G7_0_P416_a_damaged_launcher_ends_1_in_one_line(text, error, shell, tmp
     with open(launcher(env), "wb") as f:
         f.write(text)
     one_line(run(shell, LINES["user-prompt-submit"], env), error)
+
+
+@in_each_shell
+@pytest.mark.parametrize("held", [None, ".CPL", ".EXE"], ids=["no PATHEXT", "only .CPL", "the person's own"])
+@pytest.mark.parametrize("event", ["session-start", "user-prompt-submit"])
+def test_G7_0_P416_python_is_found_where_the_list_of_program_endings_is_missing(event, held, shell, tmp_path):
+    """A service, a task or a program that starts Claude Code with a cut environment: PowerShell found no Python then,
+    the prompt's hook ended 0 without a word, and the start asked the person to install a Python that was there."""
+    env = {k: v for k, v in world(tmp_path, {"python3": "real"}).items() if k.upper() != "PATHEXT"}
+    if WINDOWS and held == ".EXE":                          # a list that names .EXE stays as the person set it
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env["PATH"]
+    r = run(shell, LINES[event], dict(env, **({"PATHEXT": held} if held else {})))
+    assert (r.returncode, r.stderr, len(seen(env))) == (0, b"", 1), r
+    assert b"Pit Board needs Python" not in r.stdout, r.stdout
 
 
 @in_each_shell

@@ -46,12 +46,15 @@ def sh_part(event):
 
 
 def powershell_part(event):
+    # P416: PowerShell 5.1 finds a program by its bare name only by the endings in PATHEXT. Started without it, it holds
+    # ".CPL" alone (seen on a laptop, 2026-12-23), so the look is for .EXE, not for an empty name.
     none = ("$s=''; try { $t=(New-Object IO.StreamReader ([Console]::OpenStandardInput())).ReadToEndAsync(); "
             "if ($t.Wait(3000)) { $s=$t.Result } } catch {}; "
             f"if ($s -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
             if event == "session-start" else "")
     return ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; $R=$env:CLAUDE_PLUGIN_ROOT; "
             "if (-not $R -or -not (Test-Path -LiteralPath \"$R\")) { exit 0 }; "
+            "if ($env:PATHEXT -notmatch '\\.EXE') { $env:PATHEXT+=';.COM;.EXE;.BAT;.CMD' }; "
             "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
             "foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; "
             "try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; "
