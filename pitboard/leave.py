@@ -1652,9 +1652,13 @@ def must_hear(census, folder=None, delete=False, *before):
                 f"it takes back {install}.",
                 "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
     plugin = any(state != "kept" and what.startswith("plugin ") for state, what, _ in census.rows)
-    lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
-             "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
-             + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."
+    stay = " and ".join(dict.fromkeys(_short(h) for h, _ in census.held))         # P236: never "removed" with a home kept
+    lines = [(f"As things are now, Pit Board's uninstall does not take all of Pit Board off your account on this "
+              f"computer: Pit Board's own files stay in {stay}. The census above says why, and what goes. This run ends "
+              "with what is left to do." if stay else
+              "Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
+              "Code's settings goes back, " + ("Claude Code uninstalls the plugin, " if plugin else "")
+              + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason.")
              + (" An install Claude Code still lists loads Pit Board again in its sessions: it is named, with "
                 "the line that takes it off." if census.in_use else "")]
     lines += [f"Claude Code's automatic update for the plugin catalog {cat}, which Pit Board's setup switched on, stays on: "
@@ -1663,7 +1667,9 @@ def must_hear(census, folder=None, delete=False, *before):
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
     if delete:
-        lines.append(f"Because you gave --delete-asks-and-log, {named or 'what is yours in its home'} "
+        lines.append("You gave --delete-asks-and-log. As things are now, nothing of yours is deleted, whatever you type: "
+                     "that is done only in a run that takes Pit Board's own files away too." if stay else
+                     f"Because you gave --delete-asks-and-log, {named or 'what is yours in its home'} "
                      f"{'are' if many else 'is'} deleted too, once you have typed their count.")
         return lines
     kept = any(state == "kept" and why == "yours" for state, _, why in census.rows)
