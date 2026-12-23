@@ -25,10 +25,10 @@ import tempfile
 import pytest
 
 from claude_list import CLAUDE
-from conftest import (NO_CLAUDE_PATH, SHORT_TMP, as_agent, make_link, native, stand_in_claude, typed_in_the_shell,
-                      with_python)
-from pitboard import __version__, folder as F, leave as L, winline as W
-from test_g18_1_p99_one_word import older
+from conftest import (NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE, SHORT_TMP, as_agent, make_link, native, shut,
+                      stand_in_claude, typed_in_the_shell, with_python)
+from pitboard import __version__, folder as F, leave as L, setup as S, winline as W
+from test_g18_1_p99_one_word import older, one_word_step
 from test_g21_4_p23_the_uninstalls_reads import NOT_ROOT, STAND_IN, ls_of, rec_of, run
 from told import step_line, told
 import winform
@@ -178,6 +178,10 @@ def test_G21_4_P134_setups_way_back_taken_as_printed_ends_as_it_does_with_the_va
 @pytest.mark.parametrize("which", WORLDS)
 def test_G21_4_P134_the_one_folder_way_back_taken_as_printed_ends_as_it_does_with_the_variable(tmp_path, monkeypatch, which):
     def line_of(w):
+        if os.name == "nt":                     # P184, P216: the home's own launch.py, in each shell's form
+            step = winform.said([winform.own_argv(w.other, "uninstall", "--folder", str(w.a), "--apply")])
+            assert told(w.said)[1] == step, w.said
+            return typed_in_the_shell(step)
         line = w.said.rstrip().splitlines()[-1].strip()
         assert line == f"~/other-pb/bin/pitboard uninstall --folder {w.a} --apply", w.said
         return line
@@ -253,6 +257,7 @@ def test_G21_4_P134_the_status_lines_word_after_claude_codes_own_uninstall_taken
     assert not faults, "\n".join(faults)
 
 
+@NOT_ON_WINDOWS_MODE                                       # `version` prints that step for a mode alone (P188)
 @pytest.mark.parametrize("which", WORLDS)
 def test_G21_4_P134_versions_step_for_files_open_to_others_taken_as_printed_ends_as_it_does_with_the_variable(
         tmp_path, monkeypatch, which):
@@ -275,10 +280,14 @@ def test_G21_4_P134_the_line_after_an_uninstall_that_did_not_finish_names_its_ho
         tmp_path, monkeypatch, which):
     """The one line that names its home with the variable too. A folder of the home that cannot be changed stops it."""
     def line_of(w):
-        os.chmod(w.other / "bin", 0o500)
+        opened = shut(w.other / "bin", 0o500)
         code, said = run("uninstall", "--apply")
-        os.chmod(w.other / "bin", 0o700)                     # the person puts that right
+        opened()                                             # the person puts that right
         line = step_line(said)
+        if os.name == "nt":                     # P270: each shell's form, the home set for this step alone
+            step = winform.said_for_home([winform.own_argv(w.other, "uninstall", "--apply")], str(w.other))
+            assert code == L.INCOMPLETE and line == step, (code, said)
+            return typed_in_the_shell(step)
         assert code == L.INCOMPLETE and line == f"PITBOARD_HOME={w.other} ~/other-pb/bin/pitboard uninstall --apply", (code, said)
         return line
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of)
@@ -301,14 +310,12 @@ def test_G21_4_P134_versions_step_for_an_older_setups_line_taken_as_printed_ends
     def line_of(w):
         older(w.home, w.other)                               # the setting as a setup before 0.1.4 wrote it
         code, said = run("version")
-        lines = said.splitlines()
-        at = lines.index("status line setting: written by an older setup, and not read as one path here")
-        line = lines[at + 1].split("to write it as one word: ", 1)[1]
-        assert line.endswith(" setup --minimal --apply") and "other pb" in line, line
+        line = one_word_step(said, w.other)
+        assert "other pb" in line, line
         return line
     w, rc, said, faults = both_ways(short, monkeypatch, which, line_of, pb="other pb")
     cmd = json.loads(w.end()["the account's settings"].replace("<top>", str(w.top)))["statusLine"]["command"]
-    assert rc == 0 and L.reads_as(cmd, str(w.other / "statusline.sh")) is True, (said, cmd)                  # the control
+    assert rc == 0 and L.reads_as(cmd, S.wrapper_path(str(w.other))) is True, (said, cmd)                  # the control
     assert not faults, "\n".join(faults)
 
 

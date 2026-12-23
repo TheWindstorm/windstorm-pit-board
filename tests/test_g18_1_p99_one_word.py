@@ -13,8 +13,9 @@ import tempfile
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, native, with_python
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, native, typed_in_the_shell, with_python
 from pitboard import __version__, cli, leave, setup as S
+import winform
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -91,6 +92,22 @@ def older(home, pb):
     p.write_text(json.dumps(d))
 
 
+def one_word_step(said, pb):
+    """The line `version` prints under its words on an older setup's setting, as a shell takes it. On Windows (P200)
+    the step stands on lines of its own under those words, in each shell's form: read whole here, and the line for Git
+    Bash given back."""
+    lines = said.splitlines()
+    at = lines.index("status line setting: written by an older setup, and not read as one path here")
+    if os.name == "nt":
+        step = winform.said([winform.own_argv(pb, "setup", "--minimal", "--apply")])
+        want = ["  to write it as one word:"] + ["    " + ln for ln in step.split("\n")]
+        assert lines[at + 1:at + 1 + len(want)] == want, said
+        return typed_in_the_shell(step)
+    line = lines[at + 1].split("to write it as one word: ", 1)[1]
+    assert line.endswith(" setup --minimal --apply"), line
+    return line
+
+
 @pytest.mark.parametrize("made", ["pb home"], indirect=True)
 def test_G18_1_P99_setup_says_done_only_after_it_read_the_setting_back(made, monkeypatch):
     """(b) Three answers. Read back as the wrapper's path: Done. Written in a form a shell does not take as one path
@@ -145,10 +162,7 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
     older(home, pb)
     assert as_claude_code_runs_it(command(home), home).returncode != 0      # the fault, as a person meets it
     code, out, _ = run("version")
-    lines = out.splitlines()
-    at = lines.index("status line setting: written by an older setup, and not read as one path here")
-    step = lines[at + 1].split("to write it as one word: ", 1)[1]
-    assert step.endswith(" setup --minimal --apply"), step
+    step = one_word_step(out, pb)
     code, out, _ = run("setup", "--minimal")
     assert "an older setup wrote it in a form that is not read as one path here" in out and "printf mine" not in out
     r = subprocess.run([claude_code_shell("/bin/sh"), "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
