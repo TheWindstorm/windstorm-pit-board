@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ON_WINDOWS = sys.platform == "win32"
 BASH = "pitboard setup --minimal"
 WHERE = '"$(Split-Path (Split-Path (Get-Command pitboard).Path))\\pitboard\\launch.py"'
+AFTER = '"$env:USERPROFILE\\.pitboard\\pitboard\\launch.py"'
 SET = "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; "
 LINE = f"{SET}python -I {WHERE} setup --minimal"
 in_powershell = pytest.mark.skipif(not ON_WINDOWS, reason="PowerShell: the Windows leg")
@@ -74,8 +75,10 @@ def test_G6_1_P303_the_starters_refusal_names_a_line_for_setup_that_needs_no_hom
     assert r.returncode == 2 and "nothing was run or recorded" in r.stderr and not (home / ".pitboard").exists()
     lines = [ln.strip() for ln in r.stderr.splitlines()]
     quoted = "'" + sys.executable.replace("'", "''") + "'"
-    assert f"{SET}& {quoted} -I {WHERE} setup --minimal" in lines and BASH in lines, r.stderr
-    assert ".pitboard" not in r.stderr and str(ver) not in r.stderr, r.stderr       # no home, no version folder (P68)
+    assert lines[1:] == [f"{SET}& {quoted} -I {WHERE} setup --minimal",                # what works now comes first
+                         f"{SET}& {quoted} -I {AFTER} list --all-lanes"], r.stderr
+    assert "In Git Bash, type the same line again." in lines[0] and "before setup has run" in lines[0], r.stderr
+    assert ".pitboard" not in lines[0] + lines[1] and str(ver) not in r.stderr, r.stderr      # P68
 
 
 def test_G6_1_P303_the_readme_and_the_skill_hand_the_line_where_no_script_may_run():
@@ -112,3 +115,19 @@ def test_G6_1_P303_on_windows_the_line_plans_setup_before_setup_has_run(installe
                                 line + "; exit $LASTEXITCODE"], env=around(home, ver), cwd=str(home),
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=120), home)
+
+
+@in_powershell
+@pytest.mark.parametrize("shell", shells() or [PS51])
+def test_G6_1_P303_on_windows_the_last_line_lists_the_asks_once_setup_has_run(installed, shell):
+    home, ver = installed
+    env = around(home, ver)
+    r = subprocess.run([sys.executable, "-I", str(ver / "pitboard" / "launch.py"), "setup", "--minimal", "--apply"],
+                       env=env, cwd=str(home), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       encoding="utf-8", timeout=120)
+    assert (home / ".pitboard" / "pitboard" / "launch.py").exists(), (r.returncode, r.stdout, r.stderr)
+    last = starter(home, ver).stderr.splitlines()[-1].strip()
+    r = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Restricted", "-Command",
+                        last + "; exit $LASTEXITCODE"], env=env, cwd=str(home), stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 0 and "no open ask" in r.stdout, (r.returncode, r.stdout, r.stderr)

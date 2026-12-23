@@ -37,22 +37,24 @@ def launcher():
     return None, "is damaged"
 
 
-def setup_lines():
-    """A line for setup in each shell that works before setup has run: PowerShell finds this version's launcher beside
-    its own `pitboard`, so no home of Pit Board is needed and no version folder is named (P68)."""
+def refusal():
+    """Three lines: what happened, then a line that works before setup has run, then one for after it. PowerShell finds
+    this version's launcher beside its own `pitboard`, so the first needs no home of Pit Board and names no version
+    folder (P68)."""
     ends = "'\u2018\u2019\u201a\u201b"                     # P216: each of the five ends a '...' in PowerShell
     exe = "".join(c * 2 if c in ends else c for c in sys.executable)
-    return ("To see what setup would change, also before setup has run (with --apply at the end it does it):\nIn "
-            f"PowerShell:\n  $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; & '{exe}' -I "
-            '"$(Split-Path (Split-Path (Get-Command pitboard).Path))\\pitboard\\launch.py" setup --minimal\n'
-            "In Git Bash:\n  pitboard setup --minimal\n")
+    run = f"  $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; & '{exe}' -I "
+    return ("pitboard: the words typed in PowerShell did not arrive, so nothing was run or recorded. In Git Bash, type the "
+            "same line again. In PowerShell, the next line plans setup, also before setup has run; once it has, the "
+            "last line lists your asks:\n"
+            + run + '"$(Split-Path (Split-Path (Get-Command pitboard).Path))\\pitboard\\launch.py" setup --minimal\n'
+            + run + '"$env:USERPROFILE\\.pitboard\\pitboard\\launch.py" list --all-lanes\n')
 
 
 def main():
     given = words()
     if given is None:
-        sys.stderr.write("pitboard: the words typed in PowerShell did not arrive, so nothing was run or recorded.\n"
-                         + setup_lines())
+        sys.stderr.write(refusal())
         return 2
     code, why = launcher()
     if code is None:
