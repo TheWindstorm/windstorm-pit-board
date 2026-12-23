@@ -33,7 +33,7 @@ import types
 import pytest
 
 import winform as W
-from claude_list import listed_for_the_account
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from test_g18_1_folder import PLUGIN
 from conftest import with_python
 from pitboard import cli, leave as L, setup as S, store
@@ -274,6 +274,7 @@ def test_G18_1_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_boar
                        capture_output=True, timeout=120)
     raw = r.stdout
     assert r.returncode == 0, raw + r.stderr
+    taken_off_by_claude_code(user / ".claude")             # so the uninstall below is Pit Board's own part alone
     assert str(pb).encode("utf-8") in raw, raw              # the pipe carries UTF-8, as a 65001 console shows it
     out = raw.decode("utf-8").replace("\r\n", "\n")         # Windows ends each line on the pipe with \r\n
     tail = out.split("keeps your asks.", 1)[1].split("\n")[1:]

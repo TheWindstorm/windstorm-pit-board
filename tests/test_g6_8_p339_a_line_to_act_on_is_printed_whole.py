@@ -183,6 +183,8 @@ def setups_plan_names_every_path_whole(home, monkeypatch):
 
 def a_folders_plan_names_its_record_and_hands_its_command_whole(home, monkeypatch, tmp_path):
     """P153 (the line that names the record file) and P157 (the install command), in setup's plan for one folder."""
+    if os.name == "nt":
+        pytest.skip("on Windows setup --folder refuses: this version does not count the sessions there")
     folder = tmp_path / ("a-project-folder-with-a-long-name-" + "p" * 70)
     folder.mkdir()
     code, said = run("setup", "--folder", str(folder))
