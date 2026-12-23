@@ -207,6 +207,30 @@ def test_G18_1_P394_a_setup_that_stops_later_puts_the_older_wrapper_back(old, tm
 
 @NOT_THERE
 @pytest.mark.parametrize("which", ["another folder", "the same folder"])
+@pytest.mark.parametrize("since", ["changed by hand", "another program's file"])
+def test_G18_1_P394_a_wrapper_changed_after_the_plan_was_read_is_not_written_over(old, tmp_path, monkeypatch, which, since):
+    """The change comes while Claude Code's own install runs, or, for a folder that is set up, while setup waits for the
+    person's Enter. Setup stops, puts the folder back and says to run it once more; that run leaves the file and says so."""
+    home, pb, lane, wrapper = old
+    work = lane if which == "the same folder" else tmp_path / "work" / "second"
+    work.mkdir(exist_ok=True)
+    mine = wrapper.read_text() + "# mine\n" if since == "changed by hand" else "#!/bin/sh\necho hello\n"
+    local, at = ls_of(work).read_bytes() if ls_of(work).exists() else None, (F, "_claude") if work != lane else (S, "note")
+    real = getattr(*at)
+    with monkeypatch.context() as m:
+        m.setattr(*at, lambda *a, **k: (wrapper.write_text(mine), real(*a, **k))[1])
+        code, out, err = run("setup", "--folder", str(work), "--apply")
+    said = flat(out + err)
+    assert wrapper.read_text() == mine and not baks(pb), (code, said)
+    assert code == 6 and "written anew" not in said and "changed since" in said, (code, said)
+    assert "Run setup once more: its plan then reads that file as it is now." in said, said
+    assert (ls_of(work).read_bytes() if ls_of(work).exists() else None) == local, said
+    if work != lane:                                          # the step, taken
+        assert run("setup", "--folder", str(work), "--apply")[0] == 0 and wrapper.read_text() == mine and not baks(pb)
+
+
+@NOT_THERE
+@pytest.mark.parametrize("which", ["another folder", "the same folder"])
 @pytest.mark.parametrize("stop", ["the account's settings are no JSON", "the home cannot be written"])
 def test_G18_1_P394_what_can_stop_the_wrappers_write_is_said_by_the_plan(old, tmp_path, stop, which):
     """P391: the plan and --apply refuse alike, before Pit Board's home is touched and before Claude Code is started."""

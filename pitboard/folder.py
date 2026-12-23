@@ -128,13 +128,25 @@ def again(folder, home=None, plugin=PLUGIN):
         return False
 
 
+def _write(items, home):
+    """P394: the home's steps, written; but where the wrapper there is no older setup's any more, somebody changed it since
+    the plan was read: nothing is written, and the stop says to run setup once more."""
+    it = next((it for it in items if it.name == WRAPPER and not it.action.startswith("keep")), None)
+    if it is not None and os.path.lexists(it.path) and not older(home):
+        stop = setup_mod.Stopped(items, it, [], setup_mod.Moved("it is not the file that the plan read"))
+        stop.tell = [f"Pit Board's setup for one folder stopped, and its steps were taken back: {leave.path_in(it.path)} "
+                     f"changed since its plan was read. {setup_mod.PLAN_ANEW}"]
+        raise stop
+    setup_mod.apply(items, home=home)
+
+
 def _anew(folder, home, root):
     """P394: again()'s one step, done; a stop leaves the home as it was (P391)."""
     items = _home_items(home, root)
     before = setup_mod.HomeBefore(home, items)
     try:
         setup_mod.note(home, folder=folder)
-        setup_mod.apply(items, home=home)                 # last: no later stop calls it undone
+        _write(items, home)                               # last: no later stop calls it undone
     except (OSError, setup_mod.Stopped) as e:             # P20: with its one step
         left = before.take_back()
         if isinstance(e, OSError):
@@ -677,7 +689,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
                         "folder makes it, so that git does not list .claude/settings.local.json. It is Claude",
                         "Code's and yours; Pit Board never edits or removes it."]
         if not made and items:                               # P391: planned before the first write
-            setup_mod.apply(items, home=home)
+            _write(items, home)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
             out += [ln for it in _speaks(items) if it.name_only for ln in _step(it)]                      # P285
         try:
@@ -700,7 +712,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         out.append(f"folder status line: {ls}")
         setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
         if made:                                             # P394: last, so that no later stop calls it undone
-            setup_mod.apply(items, home=home)
+            _write(items, home)
             out += _written(items)
     except Exception as e:
         try:
