@@ -1134,11 +1134,23 @@ def _staying(census, apply):
     return out, off
 
 
+def _steps_of(census, name, scope, project):
+    """P384: the lines that take this very install off, as the numbered block may hold them. The line that names
+    Claude Code's program by its place runs Pit Board's uninstall, which never takes a repository's own install off."""
+    own = _install_off_step(name, scope, project)[1:]
+    return ([own] + ([census.claude_line] if census.claude_line and scope != "project" else [])
+            + [cmd for _, cmd in census.steps if scope == "user" and f" {shlex.quote(name)} --scope user" in str(cmd)])
+
+
 def _install_off_step(name, scope, project):
     """P236: Claude Code's own line that takes one install off, as P216 builds a person's line; it stands on a line of
     its own below its row, on every system, so it is run as printed."""
-    prog = _NAMED[0] if _NAMED else "claude"                  # P247: the claude this run was named with, by its path
-    cmd = f"{_shell(prog) if _NAMED else prog} plugin uninstall {shlex.quote(name)} --scope {shlex.quote(scope)}"
+    place = None if _NAMED or claude_path() else claude_place()[0]     # P235, P384: never a bare claude off the PATH
+    if os.name == "nt" and place and os.path.splitext(place)[1].lower() not in STARTED:
+        place = None
+    prog = _NAMED[0] if _NAMED else place or "claude"         # P247: the claude this run was named with, by its path
+    cmd = (f"{prog if prog == 'claude' else _shell(prog)} plugin uninstall {shlex.quote(name)} "
+           f"--scope {shlex.quote(scope)}")
     argv = [prog, "plugin", "uninstall", name, "--scope", scope]
     if scope in ("local", "project") and project:
         step = person_step(f"cd {_shell(project)} && {cmd}", [["pushd", os.path.abspath(project)], argv])
@@ -1189,13 +1201,17 @@ def cache_left(census, skip, apply):
             if user:
                 name, scope, project = user
                 census.in_use = True
-                census.kept(_short(d), "Pit Board's code, in Claude Code's plugin cache, used by the install Claude "
-                            f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). "
-                            "Sessions started " + (f"in {project}" if project else "for this account")
-                            + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
-                            "its log). To take that install off too, "
-                            + (f"run {STEP_BELOW}" if census.claude_line or census.steps
-                               else "run:" + _install_off_step(name, scope, project)))   # P235: never a bare claude
+                said = ("Pit Board's code, in Claude Code's plugin cache, used by the install Claude "
+                        f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). "
+                        "Sessions started " + (f"in {project}" if project else "for this account")
+                        + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
+                        "its log). To take that install off too, run")
+                own = f"{said}:{_install_off_step(name, scope, project)}"
+                if census.claude_line or census.steps:        # P384: where the block holds this very install's step
+                    census.points.append((_short(d), f"{said} {STEP_BELOW}", own,
+                                          _steps_of(census, name, scope, project)))
+                    own = f"{said} {STEP_BELOW}"
+                census.kept(_short(d), own)
 
             elif os.path.exists(os.path.join(d, ".orphaned_at")):
                 census.kept(_short(d), "Pit Board's code, a version folder Claude Code keeps in its plugin cache after "
@@ -1238,6 +1254,8 @@ class Census:
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
         self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
+        self.points = []           # P384: (row or None, its why that points at the block, the why with the step's own
+                                   # line in it, the lines that are that step)
         self.steps = []            # P251: (words, line) of a step of Claude Code's that the numbered block holds
         self.clear = []            # P370: (words, line) that takes a settings file's read-only mark off, each once
         self.hide = []             # P376: the step that puts that file's hidden mark back, said last
@@ -1273,6 +1291,15 @@ class Census:
         if code == INCOMPLETE and self.fault is None:
             self.fault = (what, why)
         self.code = max(self.code, code)
+
+    def settle(self, block):
+        """P384: a row points at the numbered block only where `block`, the one printed with it, holds its step;
+        elsewhere the row gives the step's own line."""
+        said = "\n".join(str(b) for b in block)
+        for what, why, full, steps in self.points:
+            if not any(str(s) in said for s in steps):
+                self.rows = [(st, w, _no_line_said(full) if st == "kept" and y == why and what in (None, w) else y)
+                             for st, w, y in self.rows]
 
     def lines(self):
         """A row's reason in brackets; a command in it (after a line feed) stands alone on a line of its own below."""
@@ -1913,8 +1940,9 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             census.kept(f"plugin {plugin} in {folder}", *in_the_block(census, *no_claude(census, homes, plugin_cmd,
                                                                                     folder)))
         elif missing:                                         # --folder alone: --apply hands this same line
-            census.kept(f"plugin {plugin} in {folder}", f"{NO_CLAUDE}, so Claude Code's own entry for the plugin "
-                        f"stays; {BLOCK_HOLDS}", INCOMPLETE)
+            why = f"{NO_CLAUDE}, so Claude Code's own entry for the plugin stays"
+            census.kept(f"plugin {plugin} in {folder}", f"{why}; {BLOCK_HOLDS}", INCOMPLETE)
+            census.points.append((None, f"{why}; {BLOCK_HOLDS}", f"{why} until this is run:\n{by_hand}", [by_hand]))
             census.steps.append(("The claude command is not on the PATH, so --apply puts that folder's settings back "
                                  "and leaves the plugin in Claude Code's list. To take it off, run:", by_hand))
         signs = "" if named or missing else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope", "local"])
@@ -1942,7 +1970,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         if to is None:
             if os.path.exists(ls):
                 os.remove(ls)
-        elif not keep_writing(ls, to, found) and to is before:     # P26: its mode kept; nothing written where already so
+        elif not keep_writing(ls, to, found) and to is before:  # P26: its mode kept; nothing written where already so
             return "already as before, byte for byte"
         return how
     out, said, how, twice = [], [], None, False
@@ -2550,6 +2578,7 @@ def read_only_row(census, what, path, e):
             else f"could not be written ({type(e).__name__}): the file is read-only")
     census.kept(what, f"{said}; {BLOCK_HOLDS}", INCOMPLETE)
     step = (f"{path_in(link_target(path) or path)} is {marks(path)}. Clear {clear_what(path)}:", clear_line(path))
+    census.points.append((what, f"{said}; {BLOCK_HOLDS}", f"{said}. {step[0]}\n{step[1]}", [step[1]]))        # P384
     if step not in census.clear:
         census.clear.append(step)
         census.hide += hide_steps(path, "the uninstall done")
@@ -2868,6 +2897,7 @@ def next_step(census, homes, apply):
         what = f"Pit Board's uninstall was stopped by an error it does not know ({census.stopped})"
     elif census.fault:
         where, why = census.fault                             # a path under the home as ~, as the census names it
+        why = why.replace(f"; {BLOCK_HOLDS}", "").replace(f" until {STEP_BELOW} is run", "")       # P384
         what = f"Pit Board's uninstall did not finish at {where}: " + why.replace(_home_dir() + os.sep, "~" + os.sep)
     else:
         what = "Pit Board's uninstall did not finish"
@@ -3632,10 +3662,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                             f"until this is run:\n{by_path(cmd, where)}", INCOMPLETE)
             else:
                 out.append(f"plugin {name} ({scope or 'user'} scope): uninstall said:\n{tail}")
-                census.kept(f"plugin {name} ({scope or 'user'} scope)", f"Claude Code's own uninstall of it ended with "
-                            f"an error, as said above; {BLOCK_HOLDS}", INCOMPLETE)       # P251: the step said once,
+                why = "Claude Code's own uninstall of it ended with an error, as said above"
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", f"{why}; {BLOCK_HOLDS}", INCOMPLETE)
+                if scope == "local" and project:                  # P384: that install's line works in its folder only
+                    cmd = _install_off_step(name, scope, project)[1:]
+                census.points.append((f"plugin {name} ({scope or 'user'} scope)", f"{why}; {BLOCK_HOLDS}",
+                                      f"{why}. Run it yourself:\n{cmd}", [cmd]))
                 census.steps.append(("Claude Code's own uninstall of the plugin ended with an error, as said above. "
-                                     "Run it yourself:", cmd))                            # in the block
+                                     "Run it yourself:", cmd))    # P251: the step said once, in the block
 
     if not census.unread:
         alarm_off(census, apply, homes)
@@ -3741,8 +3775,21 @@ def in_the_block(census, why, code):
     """P251: where no_claude handed the line naming Claude Code's program by its place, that line is the numbered
     block's one step (held_steps), said once: the census row points at it."""
     if census.claude_line and str(census.claude_line) in why:
-        why = why.split("\n", 1)[0].replace(" until this is run:", f" until {STEP_BELOW} is run")
+        full, why = why, why.split("\n", 1)[0].replace(" until this is run:", f" until {STEP_BELOW} is run")
+        census.points.append((None, why, full, [census.claude_line]))      # P384
     return why, code
+
+
+def owed_steps(census, said):
+    """P384: the steps a census row points at, for a block that has other steps (`said`) and not these: (those that go
+    before them, the one that goes after). Claude Code's own line for the account goes first: what follows it runs
+    Pit Board's uninstall. The line naming its program by its place is that uninstall itself, so it goes last."""
+    if census.apart:                                          # P133: this run's one step is the other home's line
+        return clear_steps(census), []
+    line = census.claude_line
+    return (clear_steps(census) + [f"{words}\n{cmd}" for words, cmd in census.steps],
+            [f"Then, if Claude Code's own entry for the plugin is still listed, this one line takes it off:\n{line}"]
+            if line and not any(str(line) in str(x) for x in said) else [])
 
 
 def no_claude(census, homes, cmd, where=None):
@@ -4470,6 +4517,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         if p_census.stopped or p_census.unread or p_census.apart:    # there, before anything is changed (P128: the plugin;
             # P133: a home this run does not act for, too: the one line acts for it with the rest, from a whole world)
             step, tell, line = next_step(p_census, p_homes, True)        # included, at an unread record or wrapper)
+            p_census.settle(tell)                             # P384
             text = (list(p_out) + ["census:"] + p_census.lines() + ["Nothing changed."] + step
                     + (tell_block(tell) if tell else []))
             return _say(stdout, as_json, text, p_census, True, extra=dict(
@@ -4484,6 +4532,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         tell = must_hear(p_census, folder, deleting, *found)
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
+            p_census.settle(tell)                             # P384: this block has no step yet: the rows give theirs
             shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + (
                 [] if delete else [ln.replace(UNREAD_STEP, "") for ln in p_kept])      # P328: this block has no step
             stdout.write("".join(_shown(ln) + "\n" for ln in shown + tell_block(tell, here=True)))   # P123
@@ -4519,6 +4568,15 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         census.kept(_shown(left), "Pit Board's own temporary file, a copy of what it was writing to the settings file "
                     f"beside it; its row above says how it stands; deleting it was refused ({why}), and it can be "
                     "deleted", INCOMPLETE)
+    tell = must_hear(census, folder, delete, *found) if apply and not went_on and census.code == 0 else []
+    tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
+    step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
+    held_lead, held_tell, held_line = held_steps(census, homes, apply)    # P306 (c), P251, P335: a home kept by a step
+    lefts = left_items(census, homes)
+    tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo + held_tell     # P158; P236: the line by its place last
+    first, last = ([], []) if held_tell else owed_steps(census, tell)      # P370, P384: on this road too
+    tell = first + tell + last + census.hide                  # P376: after the uninstall that the block has them run
+    census.settle(tell)                                       # P384
     text = list(out)
     if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
         text.append(f"nothing of Pit Board is here in {' or '.join(_short(h) for h in homes)}; a home PITBOARD_HOME "
@@ -4532,23 +4590,14 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     text += kept_lines
     if not apply and not census.claude_line:
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
-    tell = must_hear(census, folder, delete, *found) if apply and not went_on and census.code == 0 else []
-    tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
-    step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
-    held_lead, held_tell, held_line = held_steps(census, homes, apply)    # P306 (c), P251, P335: a home kept by a step
-    if not held_tell:                                         # P370: a read-only file's step on this road too
-        todo = clear_steps(census) + todo
     if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own
-        n = 0 if line is None else max(1, len(todo))          # with its files: never "off", and its steps counted
+        n = 0 if line is None else max(1, len(first + todo + last))     # with its files: never "off", its steps counted
         lead = NOT_YET_OFF.get(n, NOT_YET_OFF_MANY)          # (c): after a run, the in-use words too, never "files
         text = [ln.replace(OFF_LEAD, lead) for ln in text]    # are removed" (a plan's own sentence is P286's)
         if apply:
             text = [ln.replace(IN_USE.rstrip(), (lead + IN_USE_TAIL).rstrip()) for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
     text += [held_lead] if held_lead else []                  # a home kept: not yet off, then its steps, counted
-    lefts = left_items(census, homes)
-    tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo + held_tell     # P158; P236: the line by its place last
-    tell += census.hide                                       # P376: after the uninstall that the block has them run
     left_line = lefts[-1][1] if lefts else None
     text += tell_block(tell, here=went_on) if tell else []    # P28: with no terminal, the last thing printed
     nxt = line or held_line or ("\n".join(tell_lines(todo[-1], in_sentence=True)) if todo   # P28: a path inside

@@ -5044,6 +5044,22 @@
    "promise": "Where Claude Code's program is not on the PATH, uninstall's plan for a folder set up with --folder says what --apply does, as P248 has it for the account's own install: the plugin is kept, with the reason, and so are Pit Board's files; it ends with the code --apply ends with, and its numbered block holds the same one step, last. The folder's settings are still said to go back, as --apply puts them back. The same holds for the plan of `uninstall --folder DIR`. Tests: both plans, each followed by its --apply, compared by what each keeps, the code and the last line. Seen red first.",
    "test": "test_G18_3_P383_with_only_a_folder_and_claude_off_the_path_the_plan_says_what_apply_does",
    "proven": ""
+  },
+  {
+   "id": "P384",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands, with 0.1.6 and with the code of 0.1.7 (24773ac): `pitboard uninstall --apply` said in a census row that a step is \"in the numbered block below\", and that block did not have it. Three roads, each exit 11. (a) At a terminal, with Claude Code's program not on the PATH: the census shown before \"Press Enter alone to go on\" said that Claude Code's own entry stays \"until the step in the numbered block below is run\", above a block that says only what uninstall does; the block after the Enter had the step. (b) Claude Code's own uninstall failed for a folder set up with --folder and for the account: the account's row pointed at the block, which had only the folder's line. (c) It failed for the account, while a repository has an install of its own at another version: the row of that version's folder said \"To take that install off too, run the step in the numbered block below\", and the block had only the account's line. Seen in tests on the code of 0.1.7: the same words where a read failed in the same run, before the Enter for a settings file whose read-only mark was set by the test, and, for an install made by hand for one folder, a step with no word of that folder. Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "A census row of `pitboard uninstall` points at the numbered block only where the block printed with it holds the step for that very install or that very file; everywhere else the row gives the step's own line. Where Claude Code's own uninstall failed for a folder and for the account, the block holds both steps, the account's first. Where a read failed in the same run, the block holds the account's step beside the one for that read, and no step sends the reader to the block it stands in. The step for an install in one folder names that folder. Tests: at a terminal before the Enter and after it; a read-only settings file; the folder and the account both failing; a repository's own install; an install made by hand for one folder; a folder that could not be read. Seen red first.",
+   "test": "test_G18_3_P384_a_row_points_at_the_numbered_block_only_where_that_block_holds_its_step",
+   "proven": ""
   }
  ],
  "declined": [
