@@ -4393,7 +4393,7 @@
    ],
    "seen": "Asked 2026-12-20 by the makers of a sister tool that runs with no session and is to record asks through Pit Board: which of its words and codes can such a tool lean on? Read in the tests the same day: the JSON keys, the exit codes and the check line are held; not held are the home's own copy of bin/pitboard run with nothing but a home and a small PATH, the four statuses as written words, and a plain list that shows open asks only (run by hand that day, no test). Nothing is lost and nothing false is said today: a later change could break such a tool with no test going red.",
    "promise": "A tool with no session can lean on Pit Board's door. One test walks it through the home's own copy of bin/pitboard (on Windows launch.py, the words on standard input with the check line) with HOME and a small PATH only: list before the first add, add, list, show by uid, answer, list (the ask is gone), list --all (it is there, answered), withdraw by uid, withdraw again (exit 5), show of one that is not there (exit 4). It holds the four statuses as written words. A change to any of it is named in the CHANGELOG.",
-   "test": "",
+   "test": "test_G6_2_P342_a_tool_with_no_session_walks_an_ask_through_the_homes_own_copy",
    "proven": "",
    "issue": 500
   },
