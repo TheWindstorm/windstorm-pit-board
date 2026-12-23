@@ -126,6 +126,11 @@ def save(version):
     with open(kept, "rb") as f:
         print(f"kept {kept}\n  its sum, for SUMS in tests/test_g18_3_p120_an_earlier_copy_over_a_later_home.py: "
               f"{hashlib.sha256(f.read()).hexdigest()}")
+    kept = os.path.join(dest, "launch.py")          # P363: and its launcher, which later versions' code still runs under
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "launch.py"), kept)
+    with open(kept, "rb") as f:
+        print(f"kept {kept}\n  its sum, for SUMS in tests/test_g21_4_p363_new_code_runs_under_every_earlier_launcher.py: "
+              f"{hashlib.sha256(f.read()).hexdigest()}")
     print(f"saved {dest}")
 
 

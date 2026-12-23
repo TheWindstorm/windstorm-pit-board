@@ -1432,21 +1432,29 @@ def own_eyes(shown, lines, stdin, stdout):
     return enter(stdin, stdout)
 
 
-def must_hear(census, folder=None, delete=False):
+def install_before(folder):
+    """P165: whether the plugin's install for this folder was there before setup, by the folder's own record; None where
+    the record does not say. Read before a run changes anything: uninstall takes the record away."""
+    try:
+        rec = read_object(os.path.join(os.path.realpath(folder), ".claude", FOLDER_RECORD)) or {}
+    except Unread:
+        return None
+    before = rec.get("installed_before")
+    return before if isinstance(before, bool) else None
+
+
+def must_hear(census, folder=None, delete=False, *before):
     """P28: what a person must hear before an uninstall, each line a fact that stands by itself. [] when the
-    census takes nothing away: then there is nothing to hear and no key to press."""
+    census takes nothing away: then there is nothing to hear and no key to press. before: install_before's answer,
+    where the caller read it (a run that is over has taken the record away)."""
     if not any(state in ("gone", "would go") for state, _, _ in census.rows):
         return []
     if folder:
-        try:                                                  # P165: whose the install is, by the folder's own record
-            rec = read_object(os.path.join(os.path.realpath(folder), ".claude", FOLDER_RECORD)) or {}
-        except Unread:
-            rec = {}
-        before = rec.get("installed_before")
+        before = before[0] if before else install_before(folder)                      # P165: whose the install is
         setups = "what setup changed in that folder (the {}folder's status line setting)"
         install = {False: setups.format("plugin's install for it and the "),
                    True: setups.format("") + "; the plugin's install for that folder was there before setup, and it is "
-                   "taken off too"}.get(before if isinstance(before, bool) else None, setups.format("") + "; the plugin's install for "
+                   "taken off too"}.get(before, setups.format("") + "; the plugin's install for "
                                         "that folder is taken off too: its record does not say whether setup made it")
         return [f"Pit Board's uninstall for one folder takes Pit Board off {path_in(os.path.realpath(folder))} only: "
                 f"it takes back {install}.",
@@ -2113,9 +2121,24 @@ def neighbours(cat):
     return sorted(n for n, v in theirs.items() if v)
 
 
+def copied_word(cat):
+    """P349: autoUpdate as Claude Code's own list of catalogs holds it: True, False, or None for no word. Its next session
+    after setup copies the settings' word there, and the copy counts where the settings hold none. Unread when the list
+    is there and cannot be read. That list is Claude Code's: never written here."""
+    path = os.path.join(claude_dir(), "plugins",
+                        f"known_marketplaces{'_claudeai' if cat.startswith('claudeai-') else ''}.json")
+    raw = read_bytes(path)
+    entry = {} if raw is None else _object_of(raw, path).get(cat, {})
+    word = entry.get("autoUpdate") if isinstance(entry, dict) else 0
+    if word is not None and not isinstance(word, bool):
+        raise Unread(f"{_short(path)} could not be read (its entry for that catalog)")
+    return word
+
+
 class Switch:
     """P349: one switch setup wrote, in one run of uninstall. `found`: the entry's autoUpdate as this run found it;
-    `stays`: why it stays on, or ""."""
+    `stays`: why it stays on, or ""; `says_off`: no word stood there before setup and Claude Code's own copy says on, so
+    the word left is false; `copy_unread`: why that copy could not be read, or ""."""
 
     def __init__(self, path, sw):
         self.path, self.cat, self.before, self.wrote = path, sw["catalog"], sw["before"], sw["wrote"]
@@ -2135,6 +2158,13 @@ class Switch:
                                   + f" {'are' if many else 'is'} installed too, and the switch is the catalog's")
             except Unread as e:
                 self.stays = f"whether another plugin of that catalog is installed could not be read ({e})"
+        self.copy, self.copy_unread = None, ""
+        if self.was is None and not self.stays:
+            try:
+                self.copy = copied_word(self.cat)
+            except Unread as e:
+                self.copy_unread = str(e)
+        self.says_off = self.found is True and self.copy is True
 
     def not_whole(self, entry, raw):
         """Whether the bytes setup recorded from before it would not leave this switch right."""
@@ -2144,12 +2174,14 @@ class Switch:
             before = json.loads(entry["before"]) if entry.get("before") is not None else {}
         except ValueError:
             before = None
-        return bool(self.stays) or _entry_of(before, self.cat) != self.before
+        return bool(self.stays) or self.says_off or _entry_of(before, self.cat) != self.before
 
     def undone(self, d):
         """The settings without what setup wrote: the entry as it stood where it is still setup's, else its
         autoUpdate alone."""
         extra = dict(d[KNOWN])
+        if self.says_off:
+            return dict(d, **{KNOWN: dict(extra, **{self.cat: dict(extra[self.cat], autoUpdate=False)})})
         if extra[self.cat] == self.wrote and self.before is None:
             del extra[self.cat]
         elif extra[self.cat] == self.wrote:
@@ -2167,7 +2199,9 @@ class Switch:
         if self.unread:
             return True
         if self.found is not True:                            # the person's since, or back by an earlier run
-            if self.found != self.was:
+            if self.found is False and self.copy is not None:      # an unfinished run's word, or the person's
+                census.kept(self.name, "off, as updates were before setup: left as it is")
+            elif self.found != self.was:
                 census.kept(self.name, "changed since setup: left as it is")
             return True
         if self.stays:
@@ -2190,7 +2224,11 @@ class Switch:
             census.kept(self.name, refused_why(self.path, e), INCOMPLETE)
             return False
         census.gone(self.name, "put back to false, as before setup" if self.was is False else
-                    "put back as before setup: not set there")
+                    "set to off: nothing was set there before setup, but Claude Code's own copy of the switch says on, and "
+                    "it counts where nothing is set. So updates for this catalog are off, as they were before setup"
+                    if self.says_off else "put back as before setup: not set there" + (
+                        f"; whether updates are off now could not be read: {self.copy_unread}. If they are on, "
+                        f"{TURN_OFF.format(self.cat)}" if self.copy_unread else ""))
         return True
 
 
@@ -4036,6 +4074,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                      f"yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n  {line}\n")
         return USAGE
     counted, went_on = {}, False
+    found = [install_before(folder)] if folder else []        # P165: read before anything is taken away
     if apply:                                                 # P122: the plan is made first, without a change; an
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
         if p_census.stopped or p_census.unread or p_census.apart:    # there, before anything is changed (P128: the plugin;
@@ -4052,7 +4091,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
             deleting = delete and bool(countable(_homes()))
         except Unread:
             deleting = False                                  # the count, next, says what could not be read and stops
-        tell = must_hear(p_census, folder, deleting)
+        tell = must_hear(p_census, folder, deleting, *found)
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
             shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
@@ -4102,7 +4141,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     text += kept_lines
     if not apply and not census.claude_line:
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
-    tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
+    tell = must_hear(census, folder, delete, *found) if apply and not went_on and census.code == 0 else []
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
     if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own

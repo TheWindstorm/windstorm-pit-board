@@ -40,6 +40,8 @@ def test_G18_1_P165_the_words_before_a_folders_uninstall_tell_apart_an_install_s
         assert SETUPS in said and FOUND not in said and NOT_SAID not in said, said
     code, out = run("uninstall", "--folder", str(lane), "--apply")
     assert code == 0 and not installed(lane), out            # not held: what is taken off does not change
+    out = " ".join(out.split())                              # an agent runs it with no terminal: the block is printed
+    assert (FOUND if before else SETUPS) in out and NOT_SAID not in out, out      # last, with the record gone by then
 
 
 def test_G18_1_P165_a_record_that_does_not_say_is_said_as_that(lane, tmp_path):

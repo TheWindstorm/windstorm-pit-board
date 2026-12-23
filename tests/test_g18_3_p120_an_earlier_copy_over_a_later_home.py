@@ -239,7 +239,7 @@ def test_G18_3_P120_every_release_since_the_first_uninstall_keeps_its_own_leave_
     assert KEPT, "no release's leave.py is kept: nothing reads a later home with an earlier copy"
     # each release that keeps a copy keeps it beside its fixture home, and none drops out of what is run here
     assert KEPT == sorted(SUMS, key=number), f"the releases that keep a copy beside a fixture home: {KEPT}, not {list(SUMS)}"
-    assert sorted(os.listdir(os.path.join(RELEASES, KEPT[-1]))) == ["expected.json", "home", "leave.py"]
+    assert sorted(os.listdir(os.path.join(RELEASES, KEPT[-1]))) == ["expected.json", "home", "launch.py", "leave.py"]
 
 
 def test_G18_3_P120_the_home_this_test_fills_holds_every_name_the_current_table_knows(tmp_path, monkeypatch):

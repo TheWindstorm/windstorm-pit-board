@@ -185,6 +185,29 @@ def kept_folder(home):
     return v / "pitboard" / "launch.py"
 
 
+def said_by_setup(home, label, launcher, found, first, second):
+    """Setup, each way, by a launcher that finds nothing to run: what is wrong in its words, [] for none."""
+    faults, before = [], tree(home)
+    for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply"), ("setup",)):
+        r, said = child(home, launcher, *argv), f"{label}: `pitboard {' '.join(argv)}`"
+        rows = r.stderr.split("\n")
+        if r.returncode != 1 or r.stdout:
+            faults.append(f"{said}: exit {r.returncode}, output {r.stdout[:80]!r}; wanted 1 and none")
+        if "removed by Claude Code" in r.stderr:
+            faults.append(f"{said}: says 'removed by Claude Code', which it did not see: {r.stderr!r}")
+        if not rows[0].startswith("pitboard: setup: ") or found not in rows[0] or "Nothing changed." not in rows[0]:
+            faults.append(f"{said}: its first line does not say, as setup, what it found ({found!r}) and "
+                          f"'Nothing changed.': {rows[0]!r}")
+        got = [w.strip() for w in rows]
+        if first not in got or second not in got or not got.index(first) < got.index(second):
+            faults.append(f"{said}: the README's two install lines are not there, whole and in order: {r.stderr!r}")
+        elif not any("pitboard setup --minimal" in w for w in got[got.index(second) + 1:]):
+            faults.append(f"{said}: no word of setup after the install lines: {r.stderr!r}")
+    if tree(home) != before:
+        faults.append(f"{label}: something in the home changed")
+    return faults
+
+
 def test_G18_3_P63_setup_where_nothing_is_installed_says_what_it_found_and_gives_the_install_lines(home):
     faults = []
     first, second = install_lines()
@@ -192,29 +215,17 @@ def test_G18_3_P63_setup_where_nothing_is_installed_says_what_it_found_and_gives
     worlds = []                                                   # (label, launcher, what it found)
     plugin_list(home, {"other-plugin@thewindstorm": [{"scope": "user", "installPath": "/nowhere", "version": "1"}]})
     worlds.append(("the folder Claude Code keeps after an uninstall", kept_folder(home), no_row))
+    # after a leave that kept the asks: the home holds the lanes and no copy of the launcher (seen 2026-12-22)
+    (home / ".pitboard" / "lanes").mkdir(parents=True)
+    (home / ".pitboard" / "lanes" / "alpha.jsonl").write_text("")
+    alone = said_by_setup(home, *worlds[0], first, second)
     worlds.append(("the home's launcher copy, a plugin list with no Pit Board", home_copy(home), no_row))
     worlds.append(("the home's launcher copy, no plugin list", worlds[1][1], no_list))
+    faults += alone
     for label, launcher, found in worlds:
         if found == no_list:
             os.remove(home / ".claude" / "plugins" / "installed_plugins.json")
-        before = tree(home)
-        for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply"), ("setup",)):
-            r, said = child(home, launcher, *argv), f"{label}: `pitboard {' '.join(argv)}`"
-            rows = r.stderr.split("\n")
-            if r.returncode != 1 or r.stdout:
-                faults.append(f"{said}: exit {r.returncode}, output {r.stdout[:80]!r}; wanted 1 and none")
-            if "removed by Claude Code" in r.stderr:
-                faults.append(f"{said}: says 'removed by Claude Code', which it did not see: {r.stderr!r}")
-            if not rows[0].startswith("pitboard: setup: ") or found not in rows[0] or "Nothing changed." not in rows[0]:
-                faults.append(f"{said}: its first line does not say, as setup, what it found ({found!r}) and "
-                              f"'Nothing changed.': {rows[0]!r}")
-            got = [w.strip() for w in rows]
-            if first not in got or second not in got or not got.index(first) < got.index(second):
-                faults.append(f"{said}: the README's two install lines are not there, whole and in order: {r.stderr!r}")
-            elif not any("pitboard setup --minimal" in w for w in got[got.index(second) + 1:]):
-                faults.append(f"{said}: no word of setup after the install lines: {r.stderr!r}")
-        if tree(home) != before:
-            faults.append(f"{label}: something in the home changed")
+        faults += said_by_setup(home, label, launcher, found, first, second)
 
     # controls: another command keeps the words it had; a version that is installed and can run is run
     r = child(home, worlds[1][1], "list")

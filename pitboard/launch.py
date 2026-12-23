@@ -275,10 +275,10 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     return None, 7
 
 
-def _leave_path():
-    """leave.py beside this file, or the home's when this folder is orphaned (G18.3 point 9)."""
+def _leave_path(beside=False):
+    """leave.py beside this file, or the home's when this folder is orphaned (G18.3 point 9); P63: beside, for setup."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(_home(), "pitboard", "leave.py") if _orphaned(os.path.dirname(here)) else \
+    return os.path.join(_home(), "pitboard", "leave.py") if not beside and _orphaned(os.path.dirname(here)) else \
         os.path.join(here, "leave.py")
 
 
@@ -332,7 +332,7 @@ def _own_uninstall(argv):
 def _nowhere(argv, unread, is_hook):
     """P232: no folder runs. Each cause's words are in leave.py, loaded only on rare roads; where it cannot be loaded,
     one fixed line with the true step for its place, the home's copy or a plugin folder: never a crash, never nothing."""
-    path = _leave_path()
+    path = _leave_path(argv[:1] == ["setup"])
     try:
         with open(path, encoding="utf-8") as f:
             code = compile(f.read(), path, "exec")

@@ -245,14 +245,23 @@ def _win_words(key):
         ("title", "the question or action, one line"), ("suggested", "the answer you recommend and why, short")])
 
 
+def _log_unread(key, width):
+    """P126: the line for asks shown to a session from the state file while the lane's log cannot be read; else None."""
+    if store.can_read(store.log_path(key)):
+        return None
+    from . import cli
+    return cli._log_unread_line(key, width)               # None too where the lane has no log yet (P81 says that)
+
+
 def _reminder(key, name, cfg):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
         asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
     except store.LaneBusy:
         asks = []
+    notes = [ln for ln in (store.home_note(), _log_unread(key, 10 ** 4)) if ln]                    # P39, P126
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
-                                 home_note=store.home_note(), win_line=_win_line(), win_words=_win_words(key),
+                                 home_note="\n".join(notes), win_line=_win_line(), win_words=_win_words(key),
                                  no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
             sum(a["status"] == "open" for a in asks))
 
@@ -532,6 +541,8 @@ def _board(key, name, every, cfg, sid=None):
     plain = True              # P244: an answer for a session, never a terminal: the flag's mark and word, no colour code
     note = store.home_note()                                              # P39: as `pitboard board` says it
     note = "\n" + "\n".join(render.wrap_whole(note, render.DEFAULT_WIDTH)) if note else ""
+    unread = _log_unread(key, render.DEFAULT_WIDTH)                       # P126: as `pitboard board` says it
+    note = "\n" + unread + note if unread else note
     from . import newer, oldwrapper
     above = "".join(ln + "\n" for ln in newer.on_the_board(cfg, render.DEFAULT_WIDTH)                    # P276
                     + oldwrapper.on_the_board(store.home(), render.DEFAULT_WIDTH))                       # P362

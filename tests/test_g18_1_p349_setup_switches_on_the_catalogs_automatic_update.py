@@ -455,6 +455,95 @@ def test_G18_1_P349_a_key_the_person_added_to_the_entry_stays(w):
     assert w.entry() == {"source": SOURCE, "mine": 1}
 
 
+# Claude Code's next session after setup copies the switch into its own list of catalogs, and the copy counts where the
+# settings hold no word (seen 2026-12-22 on six computers of ours): what its list holds at the undo, and what must stand
+COPY = {"on": {"autoUpdate": True}, "off": {"autoUpdate": False}, "no word": {}}
+
+
+def claude_copies(w, word):
+    w.known.write_text(json.dumps({CAT: dict({"source": SOURCE, "installLocation": "x"}, **word)}))
+    return w.known.read_bytes()
+
+
+@pytest.mark.parametrize("since", [False, True], ids=["as setup wrote it", "written since"])
+@pytest.mark.parametrize("stand", ["no key", "no entry", "no switch"])
+def test_G18_1_P349_where_claude_codes_own_copy_says_on_the_undo_says_off_in_words_and_why(w, stand, since):
+    """No word stood there, so taking ours out would leave the copy's: updates would stay on."""
+    w.stands(stand)
+    w.set_up()
+    if since:
+        w.edit(lambda d: d.update(added="since"))
+    copy = claude_copies(w, COPY["on"])
+    said, rows = w.leave()
+    d = w.read()
+    assert d[KNOWN] == dict(STANDS[stand] or {}, **{CAT: {"source": SOURCE, "autoUpdate": False}}), said
+    assert d["statusLine"] == MINE["statusLine"] and w.known.read_bytes() == copy       # its own list: never written
+    assert len(rows) == 1 and "  gone: " in rows[0] and "set to off" in rows[0] and "own copy" in rows[0], said
+    assert "as they were before setup" in rows[0] and "byte for byte" not in said, said
+    assert updates._answer(CAT) == (updates.OFF, [])                                       # as Claude Code reads it
+
+
+@pytest.mark.parametrize("copy", ["off", "no word"])
+@pytest.mark.parametrize("stand", WRITES)
+def test_G18_1_P349_where_the_copy_does_not_say_on_the_undo_leaves_what_stood(w, stand, copy):
+    was = w.stands(stand)
+    w.set_up()
+    claude_copies(w, COPY[copy])
+    said, rows = w.leave()
+    assert w.file.read_bytes() == was and len(rows) == 1, said
+
+
+def test_G18_1_P349_where_false_stood_there_the_copy_changes_nothing(w):
+    was = w.stands("false")
+    w.set_up()
+    claude_copies(w, COPY["on"])
+    said, rows = w.leave()
+    assert w.file.read_bytes() == was and "put back to false, as before setup" in rows[0], said
+
+
+@pytest.mark.parametrize("fault", ["not JSON", "a list", "the entry is no object", "the word is neither"])
+def test_G18_1_P349_where_the_copy_could_not_be_read_no_word_is_left_and_that_is_said_with_the_step(w, fault):
+    was = w.stands("no switch")
+    w.set_up()
+    w.known.write_text({"not JSON": "{", "a list": "[]", "the entry is no object": json.dumps({CAT: 1}),
+                        "the word is neither": json.dumps({CAT: {"source": SOURCE, "autoUpdate": "yes"}})}[fault])
+    said, rows = w.leave()
+    assert w.file.read_bytes() == was, said
+    assert len(rows) == 1 and "could not be read" in rows[0] and TURN_OFF in rows[0], said
+
+
+def test_G18_1_P349_a_run_after_one_that_left_the_word_off_does_not_call_it_the_persons_change(w, monkeypatch):
+    w.stands("no key")
+    w.set_up()
+    claude_copies(w, COPY["on"])
+    path = os.environ["PATH"]
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    run("uninstall", "--apply")
+    assert w.entry() == {"source": SOURCE, "autoUpdate": False}
+    monkeypatch.setenv("PATH", path)
+    for word in ("on", "off"):                                # before and after Claude Code's next session read it
+        claude_copies(w, COPY[word])
+        code, said = run("uninstall")
+        assert "changed since setup" not in said and w.entry()["autoUpdate"] is False, said
+
+
+def test_G18_1_P349_a_switch_put_off_in_claude_codes_menu_is_said_as_off_and_stays(w):
+    w.stands("no switch")
+    w.set_up()
+    w.edit(lambda d: d[KNOWN][CAT].update(autoUpdate=False))
+    claude_copies(w, COPY["off"])
+    said, rows = w.leave()
+    assert w.entry()["autoUpdate"] is False and "  kept: " in rows[0], said
+    assert "off, as updates were before setup: left as it is" in rows[0], said
+
+
+def test_G18_1_P349_a_new_file_setup_made_holds_only_the_word_off_where_the_copy_says_on(w):
+    w.set_up()
+    claude_copies(w, COPY["on"])
+    said, _ = w.leave()
+    assert w.read() == {KNOWN: {CAT: {"source": SOURCE, "autoUpdate": False}}}, said
+
+
 def test_G18_1_P349_with_the_persons_own_status_line_put_back_by_hand_the_switch_still_goes(w):
     w.stands("false")
     w.set_up()

@@ -1,0 +1,84 @@
+"""P363 (G21.4): the code of this version runs whole when an earlier version's launcher starts it.
+
+After an update two launchers of the version before are still in use: the copy in Pit Board's home, which every command
+and the status line run, until the next session's start writes it anew; and the version folder that a session opened
+before the update still runs its hooks from. Both read Claude Code's plugin list and start the NEW code. Seen
+2026-12-22, before 0.1.7 was out, with a real Claude Code on Linux: started by 0.1.6's launcher, every command ended in
+a traceback, the status line said it was not read, and a typed `ok A1` was answered with exit 0 and no word while the
+ask stayed open. The cause: the package's first lines called a function only the new launcher has.
+
+Each release's own launcher is kept, byte for byte, beside its fixture home (tests/fixtures/releases/<version>/).
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from conftest import NO_CLAUDE_PATH
+from pitboard import __version__
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RELEASES = os.path.join(ROOT, "tests", "fixtures", "releases")
+SUMS = {                                              # a release's launcher never changes: its sum, the day it is saved
+    "0.1.0": "d74629057b0beb4effe2f99366d386a2998149074335787c8a60bd50bdc39a50",
+    "0.1.1": "d74629057b0beb4effe2f99366d386a2998149074335787c8a60bd50bdc39a50",
+    "0.1.2": "a7877aa20ea809c87ac587d29e4eb2ea2c775dd15a733f577ecdc884962d5361",
+    "0.1.3": "c4664f03737dae9fbe8f1d61a5a7dad0b1499c64ef6543b853941aa26d4b4fc1",
+    "0.1.4": "c4664f03737dae9fbe8f1d61a5a7dad0b1499c64ef6543b853941aa26d4b4fc1",
+    "0.1.5": "7ce17d20fd1a1da3dab3bfc0a77fe6e69ee17e007128c06c7b74506012751e29",
+    "0.1.6": "260135e058b41d7f2cfd0be581dedb53677526906f7e7cf2c512d3c4295e5952",
+}
+SID = "0a1b2c3d-0000-4000-8000-000000000363"
+PLACES = {"the copy in Pit Board's home": (".pitboard",),
+          "the version folder an open session keeps": (".claude", "plugins", "cache", "thewindstorm",
+                                                       "windstorm-pit-board")}
+
+
+def test_G21_4_P363_every_release_has_its_launcher_kept():
+    versions = sorted(v for v in os.listdir(RELEASES) if v != __version__)
+    assert versions == sorted(v for v in SUMS if v != __version__), "save the release's pitboard/launch.py, and its sum"
+    for v in versions:
+        with open(os.path.join(RELEASES, v, "launch.py"), "rb") as f:
+            assert hashlib.sha256(f.read()).hexdigest() == SUMS[v], v
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("version", sorted(SUMS))
+def test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher(tmp_path, version, place):
+    home = tmp_path / "home"
+    folder = home.joinpath(*PLACES[place], *(() if place.startswith("the copy") else (version,)))
+    (folder / "pitboard").mkdir(parents=True)
+    plugins = home / ".claude" / "plugins"
+    plugins.mkdir(parents=True, exist_ok=True)
+    launcher = folder / "pitboard" / "launch.py"
+    with open(os.path.join(RELEASES, version, "launch.py"), "rb") as f:
+        kept = f.read()
+    launcher.write_bytes(kept)
+    (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": ROOT, "version": __version__}]}}),
+        encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PITBOARD_", "CLAUDE", "TMUX"))}
+    env.update(HOME=str(home), USERPROFILE=str(home), PATH=NO_CLAUDE_PATH, CLAUDE_CODE_SESSION_ID=SID,
+               PYTHONIOENCODING="utf-8", COLUMNS="200")
+
+    def run(*argv, **given):
+        r = subprocess.run([sys.executable, str(launcher), *argv], input=json.dumps(given), env=env, timeout=60,
+                           capture_output=True, encoding="utf-8", cwd=str(tmp_path))
+        assert r.returncode == 0 and "Traceback" not in r.stderr, (version, argv, r.returncode, r.stdout, r.stderr)
+        return r.stdout
+
+    said = {"session_id": SID, "cwd": str(tmp_path), "transcript_path": str(tmp_path / "t.jsonl")}
+    assert __version__ in run("version")
+    run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)
+    launcher.write_bytes(kept)                # that start may have written the home's copy anew: the old one, put back
+    run("add", "--title", "Paint the door?", "--suggested", "yes", "--stops-nothing")
+    assert "Paint the door?" in run("board", "--plain") and "Paint the door?" in run("list")
+    bar = run("status", **said)
+    assert "1" in bar and "not read" not in bar, bar
+    told = run("hook", "user-prompt-submit", hook_event_name="UserPromptSubmit", prompt="ok A1", **said)
+    assert "A1" in told, f"the typed answer was taken in silence: {told!r}"
+    assert "Paint the door?" not in run("board", "--plain"), "the typed answer was lost: the ask is still open"
+    assert launcher.read_bytes() == kept, "the walk no longer ran the earlier launcher"

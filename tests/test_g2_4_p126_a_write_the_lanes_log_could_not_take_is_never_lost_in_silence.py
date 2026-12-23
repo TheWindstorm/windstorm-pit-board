@@ -27,7 +27,7 @@ import sys
 import pytest
 
 from conftest import IS_ROOT, unreadable
-from pitboard import cli, lane as L, store
+from pitboard import cli, hooks, lane as L, store
 from test_g2_4_p289_an_event_is_in_the_log_whole_or_not_at_all import Disk, a_lane_with_open_asks, hook, log_bytes
 from test_g2_4_p289_an_event_is_in_the_log_whole_or_not_at_all import home  # noqa: F401  (the fixture)
 
@@ -136,6 +136,27 @@ def a_view_of_asks_while_the_log_cannot_be_read_says_so_in_its_own_line(home, mo
     assert "A1" not in lines[0] and "Traceback" not in said, said        # a line of its own, never inside an ask's
 
 
+def a_session_shown_asks_while_the_log_cannot_be_read_is_told_so_in_its_own_line(home, monkeypatch, road):
+    """`pb` typed in a session, and the reminder at a session's start: each shows the asks of the state file, so each
+    says that the log could not be read. With the log readable again the line is gone."""
+    key = a_lane_with_open_asks(1)
+    log = store.log_path(key)
+    show = {"pb": lambda: hooks._board(key, key, False, store.config()),
+            "the reminder": lambda: hooks._reminder(key, key, dict(store.config(), machine="here"))[0]}[road]
+    before = show()
+    give_back = shut(log, write=False)
+    try:
+        said = show()
+    finally:
+        give_back()
+    at = [i for i, ln in enumerate(said.splitlines()) if "could not be read" in ln]
+    assert "A1" in said and "Traceback" not in said, said
+    assert len(at) == 1 and "The lane's log could not be read (PermissionError" in said.splitlines()[at[0]], said
+    assert "A1" not in said.splitlines()[at[0]], said                    # a line of its own, never inside an ask's
+    assert os.path.basename(log) in words(said).replace(" ", "") or os.path.basename(log) in said, said
+    assert "could not be read" not in before and "could not be read" not in show(), before
+
+
 def a_command_that_must_read_the_log_first_and_cannot_ends_14(home, monkeypatch, name):
     """The state file is gone, so the log is read before anything is written (store.Unread, P66): the maintainer's
     ruling of 2026-12-20 (one code for one fault): 14 there too. A write says nothing was recorded; a view says only
@@ -187,6 +208,8 @@ CASES = (
                     id=f"a typed ok, {world}") for world in ("a short write, then a full disk", "no room at the first byte")]
     + [pytest.param(a_view_of_asks_while_the_log_cannot_be_read_says_so_in_its_own_line, {"view": view},
                     id=f"{view}, the log cannot be read") for view in ("board", "list")]
+    + [pytest.param(a_session_shown_asks_while_the_log_cannot_be_read_is_told_so_in_its_own_line, {"road": road},
+                    id=f"{road} in a session, the log cannot be read") for road in ("pb", "the reminder")]
     + [pytest.param(a_command_that_must_read_the_log_first_and_cannot_ends_14, {"name": name},
                     id=f"{name}, the state file gone and the log unreadable")
        for name in ("add", "ok", "answer", "board", "list")]
