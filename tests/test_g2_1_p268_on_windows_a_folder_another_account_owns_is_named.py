@@ -17,7 +17,7 @@ import pytest
 
 from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
-from pitboard import cli, setup as S, winacl
+from pitboard import cli, setup as S, winacl, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ME, OTHER = "S-1-5-21-1-1-1-1001", "S-1-5-21-1-1-1-1002"
@@ -45,6 +45,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
     monkeypatch.setattr(S, "py_runs", lambda: False)
+    monkeypatch.setattr(winline, "capped", lambda *a, **k: (127, b""))       # Windows' own call starts version's child
     owners = {"/": "S-1-5-18", str(tmp_path.parent): "S-1-5-32-544"}                 # as C:\\ and C:\\Users are
 
     def read(path):
