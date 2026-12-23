@@ -69,7 +69,7 @@ def path_with(tmp_path, pythons):
             py = sys.executable.replace("\\", "/")
             shift = 'shift; ' if name == "py" else ""
             program(folder, name, f'#!/bin/sh\n[ "{name}" != py ] || [ "$1" = -3 ] || exit 77\n{shift}exec "{py}" "$@"\n',
-                    f'@echo off\n"{sys.executable}" {"%2 %3 %4 %5 %6" if name == "py" else "%*"}\n@exit /b %ERRORLEVEL%\n')
+                    f'@echo off\n"{sys.executable}" {"%2 %3 %4 %5 %6 %7" if name == "py" else "%*"}\n@exit /b %ERRORLEVEL%\n')
         else:
             program(folder, name, f"#!/bin/sh\necho 'a stand-in: no Python' >&2\nexit {kind % 256}\n",
                     f"@echo a stand-in: no Python 1>&2\n@exit /b {kind}\n")
@@ -122,13 +122,14 @@ def test_G7_0_P238_windows_powershell_reads_each_line_with_no_error(event, tmp_p
 @pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize("event", EVENTS)
 def test_G7_0_P238_each_line_does_its_work_in_each_shell(event, shell, tmp_path):
-    """Its event, the input whole, the answer byte for byte, nothing on stderr, and Python's own exit handed on."""
+    """Its event, the input whole, the answer byte for byte, nothing on stderr, and Python's own exit handed on
+    (but for a 2: P416)."""
     env = world(tmp_path, {"python3": 9009, "python": "real"})
     r = run(shell, LINES[event], env)
     assert (r.returncode, r.stdout.replace(b"\r\n", b"\n")) == (0, "answer \u00b7 \u00e9 \U0001f534\n".encode()), r
     assert r.stderr == b"", r.stderr
     assert seen(env) == [{"argv": ["hook", event], "stdin": SAID, "auto": "0", "isolated": 1}], seen(env)
-    assert run(shell, LINES[event], dict(env, ENDS="2")).returncode == 2
+    assert run(shell, LINES[event], dict(env, ENDS="3")).returncode == 3       # a 2 is not: P416
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows PowerShell 5.1 is on Windows only")

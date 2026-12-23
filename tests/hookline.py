@@ -5,6 +5,22 @@ NO_PYTHON = ('{"systemMessage":"Pit Board needs Python 3.9 or newer and found no
              'Next step: install Python (on Windows from python.org, with the box Add python.exe to PATH ticked), then '
              'start Claude Code again."}')
 
+# P416: Python opens and runs launch.py from this text, not by its name: for a file it cannot open Python ends 2,
+# Claude Code's blocking code. Here that and a damaged file end 1 with one line for the person, and a 2 of the
+# program's own ends 1 too. No double quote (Windows PowerShell loses it), no slash (Git Bash may take it for a path),
+# no percent sign (a .cmd reads it). Claude Code shows about 160 characters of the line at a start and a prompt (seen
+# with 2.1.356), so the file's path stands last.
+RUN = "exec('''" + r"\n".join([
+    "import sys", "del sys.argv[0]", "p=sys.argv[0]", "m=type(sys)('__main__')", "m.__file__=p",
+    "sys.modules['__main__']=m",
+    "try:", " with open(p,'rb') as f: c=compile(f.read(),p,'exec')",
+    "except Exception as e:",
+    " sys.stderr.buffer.write(('Pit Board cannot read its own file ('+type(e).__name__+'). Next step: '+"
+    "'close any program that has it open, or '*(sys.platform=='win32')+'let your account read it, or uninstall the "
+    "plugin and install it again. The file: '+p+chr(10)).encode('utf-8','replace'))",
+    " sys.exit(1)",
+    "try: exec(c,m.__dict__)", "except SystemExit as e: sys.exit(1 if e.code==2 else e.code)"]) + "''')"
+
 
 def sh_part(event):
     # P353 (c): the input is read beside the line, and stopped after 3 s; the read ends 1 on a compaction alone
@@ -16,7 +32,7 @@ def sh_part(event):
     return ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '
             '[ -f "$R/pitboard/launch.py" ] || exit 0; for P in python3 python py; do set --; '
             '[ "$P" != py ] || set -- -3; "$P" "$@" -I -c pass </dev/null >/dev/null 2>&1 && '
-            f'exec "$P" "$@" -I "$R/pitboard/launch.py" hook {event}; done; {none}exit 0')
+            f'exec "$P" "$@" -I -c "{RUN}" "$R/pitboard/launch.py" hook {event}; done; {none}exit 0')
 
 
 def powershell_part(event):
@@ -29,7 +45,8 @@ def powershell_part(event):
             "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
             "foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; "
             "try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; "
-            f"if ($ok) {{ & $c[0] $c[1..9] -I \"$R/pitboard/launch.py\" hook {event}; exit $LASTEXITCODE }} }}; "
+            f"if ($ok) {{ & $c[0] $c[1..9] -I -c \"{RUN}\" \"$R/pitboard/launch.py\" hook {event}; "
+            "exit $LASTEXITCODE } }; "
             f"{none}exit 0")
 
 

@@ -203,7 +203,8 @@ GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175f
                3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f",        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
                4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc",        # P278: onFailure continue on PreToolUse
                5: "a31a6e633e1a6a8cf1dfe4fa277f869bdbd2c95cd648bc8481b9526117e4f02c",        # P238, P262, P264: sh and PowerShell, py -3, no Python
-               6: "8af68f0566c87fa5fb283e635f8ea8d9ff3abeff492db83706f1c2bb99da3e38"}        # P353: with no Python, the input's read has a limit
+               6: "8af68f0566c87fa5fb283e635f8ea8d9ff3abeff492db83706f1c2bb99da3e38",        # P353: with no Python, the input's read has a limit
+               7: "e15396638178b91cbad4173145d512689336551c736fb8095b1ba5ff983d1f04"}        # P416: no start ends 2, the blocking code
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
