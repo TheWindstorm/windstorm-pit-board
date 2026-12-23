@@ -6,6 +6,7 @@ Standard library only.
 """
 import json
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -564,6 +565,18 @@ def fold(events):
         stats["applied" if apply_event(asks, ev) else "ignored"] += 1
     stats["doubled"] = doubled_ids(asks.values())
     return asks, stats
+
+
+def damage(state):
+    """P127, P354: what a lane's state says its log lacks: {"not_events": how many of its lines are not events, "lost":
+    the IDs of the asks it held and does not hold now}; None for a sound log. A line of a newer version or of an
+    unknown type (skipped) is no damage, nor is a half line at the end that may still be being written (torn: the time
+    from which it counts)."""
+    state = state or {}
+    n = sum(v for k, v in (state.get("stats") or {}).items() if k in ("bad", "invalid") and isinstance(v, int))
+    n += 1 if state.get("torn") and state["torn"] <= time.time() else 0
+    lost = list(state.get("lost") or [])
+    return {"not_events": n, "lost": lost} if n or lost else None
 
 
 def doubled_ids(asks):

@@ -89,7 +89,7 @@ def of_its_name(key, name, cfg=None):
         return None
     try:
         st = store.peek_state(other, cfg) if store.log_there(other) else {"asks": []}
-        return other, {"asks": [a for a in st["asks"] if a.get("status") == "open"]}
+        return other, dict(st, asks=[a for a in st["asks"] if a.get("status") == "open"])     # P354: with its damage
     except Exception:  # noqa: BLE001 (a read that fails is said as that, never as nothing)
         return other, None
 
@@ -544,7 +544,7 @@ def _lane_files_out(key):
     program waiting for the lock then finds the file at the path is another and locks that one). Windows cannot remove
     a file that is open: there the lock file goes once the lock is let go (_lock_file_out, P223)."""
     out = 0
-    for p in (store.state_path(key), store.activity_path(key), store.told_path(key)) + (
+    for p in (store.state_path(key), store.activity_path(key), store.told_path(key), store.seen_path(key)) + (
             () if store.IS_WINDOWS else (store.lock_path(key),)):
         try:
             os.unlink(p)

@@ -291,7 +291,9 @@ def tools():
 
 def asked(now):
     """What the tools' own commands say waits: each prints {"waits": [{"id", "since", "deadline"}], "one", "many",
-    "see", "unread"}. Only the number, the longest wait and how to see them are ever used: a title can hold a name."""
+    "see", "unread"}. Only the number, the longest wait and how to see them are ever used: a title can hold a name.
+    "once" (may be absent): [{"id", "one", "many", "see", "detail"}], what is told in one notice and no more, and stays
+    in the places that stay until the tool leaves it out; "detail" is for a terminal only."""
     waits, (joined, unread) = [], tools()
     for name, one in joined.items():
         argv = one.get("asks")
@@ -306,6 +308,8 @@ def asked(now):
                 raise ValueError
             lost, see = int(got.get("unread") or 0), clean(got.get("see") or "", 120)
             words = clean(got["one"], 40), clean(got["many"], 40)
+            once = [(str(d["id"])[:64], (clean(d["one"], 60), clean(d["many"], 60)), clean(d["see"], 120),
+                     [clean(x, 400) for x in d["detail"][:20]]) for d in got.get("once") or []]
         except (TypeError, KeyError, ValueError, IndexError):
             unread.append(f"what {_word(name)} asks of you ({'exit ' + str(code) if code else 'its answer'})")
             continue
@@ -315,6 +319,9 @@ def asked(now):
             waits.append({"id": f"{name}:{ident}", "group": f"{name} asks", "count": 1, "since": since,
                           "due": now - since >= DAY or (ends is not None and ends - now < DAY), "ends": ends,
                           "cause": words, "step": see, "detail": []})
+        for ident, says, way, detail in once:
+            waits.append({"id": f"{name}:{ident}", "group": f"{name} {says[0]}", "count": 1, "since": now, "due": True,
+                          "cause": says, "step": way, "detail": detail, "once": True})
     return waits, unread
 
 
@@ -334,7 +341,8 @@ def told(waits, now):
         if isinstance(w["cause"], tuple):
             soon = sum(1 for w in g if w.get("ends") is not None and w["ends"] - now < DAY)
             late = f", {soon} due within a day or past due" if soon else ""
-            line = f"{n} {w['cause'][0] if n == 1 else w['cause'][1]}, {'' if n == 1 else 'the longest '}for {age}{late}. See: {w['step']}"
+            wait = "" if w.get("once") else f", {'' if n == 1 else 'the longest '}for {age}{late}"
+            line = f"{n} {w['cause'][0] if n == 1 else w['cause'][1]}{wait}. See: {w['step']}"
         else:
             line = f"{n} waiting for {age}: {w['cause']}. Next: {w['step']}"
         out.append((line, [d for w in g for d in w["detail"]]))
@@ -464,7 +472,7 @@ def remembered():
         got, note = load(here("state.json"), {}), ""
     except (OSError, ValueError) as e:
         got, note = {}, f" memory-unread:{type(e).__name__}"
-    state = {k: got.get(k) if isinstance(got.get(k), dict) else {} for k in ("late", "later", "unread", "soon")}
+    state = {k: got.get(k) if isinstance(got.get(k), dict) else {} for k in ("late", "later", "unread", "soon", "once")}
     state["told"] = got.get("told") if isinstance(got.get("told"), (int, float)) else None
     state["result"] = got.get("result") if isinstance(got.get("result"), list) else []
     state["owed"] = got.get("owed") is True                  # the last notice reached no desktop
@@ -491,12 +499,12 @@ def run(now=None):
         back = {i for i, t in state["later"].items() if t <= now and i in ids}          # later is over: told again
         state["later"] = {i: t for i, t in state["later"].items() if i in ids and i not in back}
         told = state["told"] if state["told"] is not None and state["told"] <= now else None
-        loud = [w for w in due if w["id"] not in state["later"]]
+        loud = [w for w in due if w["id"] not in state["later"] and w["id"] not in state["once"]]
         blind = [f"Could not be read for {span(now - t)}: {u}" for u, t in first.items() if now - t >= DAY]
         # one notice a day; a deadline that would be past before the next one is told now, once
         soon = {w["id"]: w["ends"] for w in loud if w.get("ends") is not None and w["ends"] - now < DAY}
         new = [i for i, t in soon.items() if state["soon"].get(i) != t and told is not None and t < told + DAY]
-        went, text = [], lines(loud, now) + blind
+        went, handed, text = [], False, lines(loud, now) + blind
         n = sum(w["count"] for w in loud) + len(blind)
         title = f"Windstorm: {n} thing{' waits' if n == 1 else 's wait'} for you"
         if text and (told is None or now - told >= DAY - SLACK or back or new):
@@ -505,20 +513,24 @@ def run(now=None):
             r = send(title, "\n".join(text), own)
             state["result"] += [["command" if own.get("command") else "address", r]] if r else []
             state["told"], state["soon"], state["owed"] = now, soon, not _reached(reached)
+            handed = r or _reached(reached)
         elif text and state["owed"]:                         # no desktop took it then: tried at each run until one does
             reached = desktop(title, "\n".join(text))
             if _reached(reached):
-                went, state["told"], state["soon"], state["owed"] = text, now, soon, False
+                went, handed, state["told"], state["soon"], state["owed"] = text, True, now, soon, False
                 state["result"] = [["desktop", r] for r in reached] + [r for r in state["result"] if r[0] != "desktop"]
+        if handed:                                           # told once, and no more; the last 200 are remembered
+            state["once"].update({w["id"]: now for w in loud if w.get("once")})
+            state["once"] = dict(sorted(state["once"].items(), key=lambda i: i[1])[-200:])
         state["owed"] = state["owed"] and bool(text)
         state["soon"] = {i: t for i, t in state["soon"].items() if i in ids}
         stay = lines(due, now) + [f"Could not be read: {u}" for u in unread]
-        n = sum(w["count"] for w in due)
+        n, oldest = sum(w["count"] for w in due), min((w["since"] for w in due if not w.get("once")), default=None)
         save(here("waiting.json"), {
             "form": FORM, "kind": "waiting", "stamped": _utc(now), "every_s": EVERY, "count": n, "unread": len(unread),
-            "longest": _utc(min(w["since"] for w in due)) if due else None, "lines": stay})
+            "longest": _utc(oldest) if oldest else None, "lines": stay})
         if stay:
-            save(here("line"), f"{short(n, len(unread), min((w['since'] for w in due), default=None), now)} "
+            save(here("line"), f"{short(n, len(unread), oldest, now)} "
                                f"(read {clock(now)}). See: {see()}\n".encode("utf-8"))
         else:
             drop(here("line"))

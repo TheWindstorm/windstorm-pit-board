@@ -181,6 +181,7 @@ All under `PITBOARD_HOME` (default `~/.pitboard`):
   state/<key>.page-told       "told <bytes>": how far into the lane's log its agent has been told of the answers recorded outside its sessions, from any road (P338, G7.2)
   state/newer-release.reminded  the machine-day, and which sessions and the board were told of a newer release in it (P276, G21.9)
   state/<key>.reminded        session_id -> when a prompt hook last added the open asks (G17.6, harnesses without H5)
+  state/<key>-log-seen.reminded  the damaged lines of the lane's log (a sum of each) and the lost asks the person has seen (P354, G2.5)
   state/permission-open       exists while any permission ask is open (G7.0, G7.5)
   state/statusline-seen.json  session_id -> last time status recorded its name (G10.6)
   statusline.sh               status line wrapper (G10.5)
@@ -290,7 +291,7 @@ The fold also records, per ask: `asked_at` (the `asked` event's `ts`), `answered
 
 **G2.4 Append.** Inside the lock: open the log with `O_APPEND | O_CREAT`, mode 600 on Linux and macOS (on Windows the file takes its folder's access list), write the whole line with one `os.write`, then `os.fsync`.
 
-**G2.5 Next short ID.** Computed inside the same lock as the append (G1.12), so two writers never get the same ID. The state file keeps `max_given`, the highest number ever given, and the next ID is above both it and the log's own, so a log cut short never gives a number out twice; before the state file is made anew from a log, the asks it knew that the log no longer holds are kept as `lost` and named in the board and the list, with the file, until the log holds them again; lines of the log that are not events are counted there too. Pit Board repairs nothing in a log (P127). A `max_given` more than 100000 past the log's own highest number is a state file set by hand, and no road reads it: not the next ID, not the cache carried, not the state made anew.
+**G2.5 Next short ID.** Computed inside the same lock as the append (G1.12), so two writers never get the same ID. The state file keeps `max_given`, the highest number ever given, and the next ID is above both it and the log's own, so a log cut short never gives a number out twice; before the state file is made anew from a log, the asks it knew that the log no longer holds are kept as `lost` and named in the board and the list, with the file, until the log holds them again; lines of the log that are not events are counted there too. Pit Board repairs nothing in a log (P127). The list of every lane, the page, the alarm and the lane's status line say in fewer words that such a log could not be read whole, and none of them says that nothing waits there; a half line at a log's end counts once the log has not changed for a minute; `list --lane KEY --seen` marks what is damaged now, by content and count, and the status line and the alarm are then quiet until a further line is damaged (P354). A `max_given` more than 100000 past the log's own highest number is a state file set by hand, and no road reads it: not the next ID, not the cache carried, not the state made anew.
 
 **G2.6 State cache.** After each append, still inside the lock, bring the cache up to date (G2.11) and write `state/<key>.json` atomically (write `state/<key>.json.tmp`, then `os.replace`). Shape:
 
@@ -423,7 +424,7 @@ Reset after each coloured span: `\x1b[0m`.
 | `done A12 [--note N]` | Appends `done`. | `A12 done.` |
 | `withdraw A12 --reason R` | Appends `withdrawn`. | `A12 withdrawn.` |
 | `reopen A12 --reason R` | Appends `reopened`. | `A12 reopened.` |
-| `list [--all] [--sort S]` | Lists asks: open only, or all with `--all`. One line each. | see G11 |
+| `list [--all] [--sort S] [--seen]` | Lists asks: open only, or all with `--all`. One line each. `--seen` marks what could not be read of this lane's log as seen by the person (P354, G2.5). | see G11 |
 | `board [--all] [--limit N] [--width N] [--plain]` | The board view (G11). | see G11 |
 | `show A12` | Every field and every event of one ask, oldest first. | |
 | `status [--plain]` | The status segment (G10). | |
@@ -588,7 +589,7 @@ If it does not, end your turn now without saying anything more.
 
 **G10.1** `pitboard status` reads the status line JSON from stdin when stdin is not a terminal, finds the lane from `session_id` (G3), reads the state cache, and prints one line with no newline at the end.
 
-**G10.2 Output.** No open asks: nothing at all (INV5). Otherwise: `<symbol> <n> ask(s) · oldest <age>`, coloured with the worst flag (G5.1, G5.2), e.g. `🔴 3 asks · oldest 2d`. When any ask is `blinking-red`, the whole segment blinks. Where the session is in `lanes.json` and its present name (the input's `session_name`, else the row's) gives another lane that has open asks (G3.4), the segment says so after its own count, `🔴 2 asks (word) · oldest 3 h · 9 more in lane KEY`, or alone, `🔴 9 asks wait in lane KEY` (P299). Those words take the colour of the worst flag among that lane's own asks, and in the plain form its word, never the colour of the session's own count. A lane that could not be read is said as that: `lane KEY could not be read`, or alone `Pit Board could not read lane KEY`. That lane is read without a write and without its lock, no session is moved by it, and its log is one of the files that end the kept segment (P54), there or not there.
+**G10.2 Output.** No open asks, and a log read whole: nothing at all (INV5); a log that was not read whole is said after the count, or alone, until the person marks it as seen (G2.5, P354). Otherwise: `<symbol> <n> ask(s) · oldest <age>`, coloured with the worst flag (G5.1, G5.2), e.g. `🔴 3 asks · oldest 2d`. When any ask is `blinking-red`, the whole segment blinks. Where the session is in `lanes.json` and its present name (the input's `session_name`, else the row's) gives another lane that has open asks (G3.4), the segment says so after its own count, `🔴 2 asks (word) · oldest 3 h · 9 more in lane KEY`, or alone, `🔴 9 asks wait in lane KEY` (P299). Those words take the colour of the worst flag among that lane's own asks, and in the plain form its word, never the colour of the session's own count. A lane that could not be read is said as that: `lane KEY could not be read`, or alone `Pit Board could not read lane KEY`. That lane is read without a write and without its lock, no session is moved by it, and its log is one of the files that end the kept segment (P54), there or not there.
 
 **G10.3 Speed.** It must finish in under 50 ms on a warm disk: it reads only `lanes.json` and one state cache (and that of the lane the session's name gives, where it is another one with a log: P299), and never folds a log unless G2.7 forces it.
 

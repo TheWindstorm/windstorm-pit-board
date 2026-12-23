@@ -12,6 +12,7 @@ import socket
 import stat
 import sys
 import time
+from collections import Counter
 from datetime import timedelta
 
 from . import contract, flags
@@ -181,6 +182,11 @@ def activity_path(key):
 
 def told_path(key):
     return os.path.join(home(), "state", key + ".page-told")
+
+
+def seen_path(key):
+    """P354: the damaged lines of the lane's log the person has seen (a name every uninstall knows)."""
+    return os.path.join(home(), "state", key + "-log-seen.reminded")
 
 
 _TOLD = re.compile(r"told ([0-9]{1,15})\n")
@@ -506,7 +512,70 @@ def _state(key, asks, stats, size, cfg, now=None, carried=None):
         "asks": live,
     }
     st["max_given"], st["lost"] = _memory(key, asks, stats, carried)
+    torn = _torn(key, size) if carried is None else None
+    if torn:
+        st["torn"] = torn                 # such a cache is never fresh (log_bytes), so this is worked out at each read
+    if (contract.damage(st) or {}).get("not_events"):
+        st["hurt"] = _hurt(key, size) if carried is None else list(carried[2])
     return st
+
+
+TORN_SECONDS = 60                         # a write of a line takes far less: a half line older than this is a cut one
+
+
+def _torn(key, end):
+    """P354: the time from which a half line at the log's end (after byte `end`) counts as damage: a write that is
+    going on is never called damage. None where the log ends whole, or cannot be looked at."""
+    try:
+        st = os.stat(log_path(key))
+        return st.st_mtime + TORN_SECONDS if st.st_size > end and _open_log(log_path(key), end).strip() else None
+    except OSError:
+        return None
+
+
+def _hurt(key, end):
+    """P354: a sum of each line of the log that is no event, sorted: which lines are damaged, by content and by count,
+    so that a mark (mark_seen) holds for these and no further one. Read only for a log that holds such a line."""
+    import hashlib                                       # P86: a sound log loads none of it
+    try:
+        raw = twice(lambda: _open_log(log_path(key), 0))
+    except OSError:
+        return []
+    out, ids = [], set()
+    for line in raw[:end].split(b"\n"):
+        events, bad = contract.read_events(line + b"\n")
+        ev = events[0] if events else None
+        if ev is not None and (contract.is_valid(ev) or contract.fold([ev])[1]["skipped"]):
+            ids.add(ev["event_id"] if isinstance(ev.get("event_id"), str) else None)
+        elif bad or (ev is not None and not (isinstance(ev.get("event_id"), str) and ev["event_id"] in ids)):
+            out.append(line)
+    if raw[end:].strip() and (_torn(key, end) or time.time()) < time.time():
+        out.append(raw[end:])                             # its sum is the same once a write has closed it
+    return sorted(hashlib.sha256(line.strip()).hexdigest()[:16] for line in out)
+
+
+def damage(key, state):
+    """P354: contract.damage, with "seen": whether the person has said `--seen` (mark_seen) of all of it. A mark that
+    is not there or cannot be read marks nothing."""
+    found = contract.damage(state)
+    if not found:
+        return None
+    mark = read_json(seen_path(key))
+    mark = mark if isinstance(mark, dict) else {}
+    lines, lost = (mark[k] if isinstance(mark.get(k), list) else [] for k in ("lines", "lost"))
+    now = which(state)
+    return dict(found, seen=not (Counter(now["lines"]) - Counter(map(str, lines)) or set(now["lost"]) - set(map(str, lost))
+                                 or (found["not_events"] and not now["lines"])))
+
+
+def which(state):
+    """P354: the damaged lines (their sums) and the lost asks of a lane's state."""
+    return {"lines": list(state.get("hurt") or []), "lost": list(state.get("lost") or [])}
+
+
+def mark_seen(key, state):
+    """P354: the person has seen the damage `state` holds; written whole or not at all, mode 600, never in the log."""
+    write_json_atomic(seen_path(key), which(state))
 
 
 def remembered(key, top):
@@ -544,6 +613,23 @@ def _cache_fresh(cache, size):
     return (isinstance(cache, dict) and cache.get("v") == contract.V and cache.get("log_bytes") == size
             and isinstance(cache.get("max_ask"), int) and isinstance(cache.get("asks"), list)
             and "last_applied" in cache and cache.get("reader") == READER and isinstance(cache.get("doubled"), list))
+
+
+def _fresh(key, cache):
+    """_cache_fresh for the lane's log as it is now. P354: the log's size alone does not show a repair that leaves it
+    as long as it was, so a cache that calls the log damaged holds only while the log is older than the cache."""
+    if not _cache_fresh(cache, log_size(key)):
+        return False
+    damage = contract.damage(cache)
+    if not damage:
+        return True
+    if damage["not_events"] and "hurt" not in cache:                  # an older copy's cache does not say which lines
+        return False
+    try:
+        log = os.stat(log_path(key))
+        return max(log.st_mtime_ns, log.st_ctime_ns) < os.stat(state_path(key)).st_mtime_ns
+    except OSError:
+        return False
 
 
 class _Fold:
@@ -603,7 +689,7 @@ def read_state(key, cfg=None, lock_timeout=LOCK_WAIT_COMMAND):
     that cannot be written: the log is read and its asks are the answer. A log that cannot be read is Unread."""
     cfg = cfg or config()
     st = read_json(state_path(key))
-    if _cache_fresh(st, log_size(key)):
+    if _fresh(key, st):
         return st
     try:
         return rebuild_state(key, cfg, lock_timeout)
@@ -628,7 +714,7 @@ def peek_state(key, cfg=None):
     folded here. For a reader that looks into lanes that are not its own."""
     cfg = cfg or config()
     st = read_json(state_path(key))
-    if _cache_fresh(st, log_size(key)):
+    if _fresh(key, st):
         return st
     fold = _Fold(key)
     return _state(key, fold.asks, fold.stats, fold.end, cfg)
@@ -720,16 +806,17 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
     ensure_home()
     cfg = cfg or config()
     pre = None
-    if full or not _cache_fresh(read_json(state_path(key)), log_size(key)):
+    if full or not _fresh(key, read_json(state_path(key))):
         pre = _Fold(key)  # outside the lock (G2.11)
     with LaneLock(key, timeout=lock_timeout):
         cache = None if full else read_json(state_path(key))
-        if not full and _cache_fresh(cache, log_size(key)):
+        if not full and _fresh(key, cache):
             asks = {a["uid"]: dict(a) for a in cache["asks"]}
             stats = dict(cache["stats"], max_ask=cache["max_ask"], last_applied=cache["last_applied"],
                          lane_name=cache["lane_name"], doubled=cache["doubled"])
             view = View(asks, cache["max_ask"], doubled=cache["doubled"])
-            carried = (max(remembered(key, cache["max_ask"])[0], cache["max_ask"]), cache.get("lost") or [])
+            carried = (max(remembered(key, cache["max_ask"])[0], cache["max_ask"]), cache.get("lost") or [],
+                       cache.get("hurt") or [])
             end = cache["log_bytes"]
         else:
             if pre is None:

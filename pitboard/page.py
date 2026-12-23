@@ -237,18 +237,43 @@ def _stamp(dt):
 
 
 def collect(cfg):
-    """({lane key: name}, every lane's open asks, the keys of the lanes that could not be read). Each lane is read
-    without its lock and without a write, as the list of every lane reads it."""
+    """({lane key: name}, every lane's open asks, the keys of the lanes that could not be read, {lane key:
+    store.damage} of those whose log could not be read whole (P354)). Each lane is read without its lock and without
+    a write, as the list of every lane reads it."""
     from . import cli                                   # the one place that names the lanes; cli imports this module
-    names, asks, unread = cli.lane_names(), [], []
+    names, asks, unread, damaged = cli.lane_names(), [], [], {}
     for key in names:
         try:
             if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
-            asks += [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"]
+            st = store.peek_state(key, cfg)
+            asks += [a for a in st["asks"] if a["status"] == "open"]
+            if store.damage(key, st):
+                damaged[key] = store.damage(key, st)
         except Exception:  # noqa: BLE001 - named on the page, never left out in silence
             unread.append(key)
-    return names, asks, unread
+    return names, asks, unread, damaged
+
+
+def _log_said(key, damage):
+    """P354: the page's words for a lane whose log could not be read whole: the count, the lane, the file; and, until
+    the person has seen it, the step that says so."""
+    said = f"{render.log_said(key, damage)}: {leave._short(store.log_path(key))}"
+    if damage["seen"]:
+        return said
+    step = ("list", "--lane", key, "--seen")                  # P200: on Windows the home's own step, whole
+    return f"{said}\n{render.SEEN_ASK}\n" + (leave.home_steps(store.home(), *step) if os.name == "nt" else
+                                            " ".join(("pitboard",) + step))
+
+
+def says(words):
+    """P354: whether the page that stands now holds these words of a damaged log. A log is damaged, and a half line
+    grows old, with no write of Pit Board's, so the page is then behind though no file is newer."""
+    try:
+        with open(path(), encoding="utf-8", errors="replace") as f:
+            return text(words) in f.read()
+    except OSError:
+        return False
 
 
 def _to_answer(a, shared):
@@ -299,13 +324,13 @@ def _ask(a, names, tz, now, cfg, shared):
 
 def build(now=None, cfg=None, seen=None):
     """The page's whole text, read from every lane now. Nothing is written. `seen`, a dict: given the lanes' names and
-    the keys of the lanes that could not be read, from this same read."""
+    the keys of the lanes that could not be read, and of those not read whole, from this same read."""
     cfg = cfg or store.config()
     now = now or datetime.now(timezone.utc)
     tz = timefmt.zone(cfg["display_tz"])
-    names, asks, unread = collect(cfg)
+    names, asks, unread, damaged = collect(cfg)
     if seen is not None:
-        seen.update(names=names, unread=unread)
+        seen.update(names=names, unread=unread, damaged=damaged)
     ordered, _ = render.every_lane(asks, names, tz, now=now, cfg=cfg)      # P84's order: one view, built once
     word, hands = render.two_lists(ordered)                                 # P92: two lists, never mixed
     shared = {}
@@ -313,8 +338,9 @@ def build(now=None, cfg=None, seen=None):
         shared.setdefault(a.get("lane"), []).append(a)
     shared = {k: set(contract.doubled_ids(v)) for k, v in shared.items()}
     n, lanes = len(ordered), len(names)
-    read = lanes - len(unread)                              # P23: "0 open" and "nothing waits" are said of these alone
+    read = lanes - len(unread) - len(damaged)               # P23, P354: "0 open" and "nothing waits" are said of these alone
     not_read = f" · {len(unread)} lane{'' if len(unread) == 1 else 's'} not read" if unread else ""
+    not_read += f" · {len(damaged)} lane{'' if len(damaged) == 1 else 's'} not read whole" if damaged else ""      # P354
     out = [leave.PAGE_MARK + "\n"                           # the page's own first line: how a copy knows a page
            '<meta http-equiv="refresh" content="60">\n<meta name="referrer" content="no-referrer">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -331,12 +357,13 @@ def build(now=None, cfg=None, seen=None):
         out.append(f'<p class="warn">{len(unread)} lane{"" if one else "s"} could not be read: '
                    f'{text(", ".join(names.get(k) or k for k in unread))}. {"Its" if one else "Their"} asks are not '
                    "shown here.</p>\n")
-    if not ordered and not unread:
+    out += [f'<p class="warn" style="white-space: pre-wrap">{text(_log_said(k, d))}</p>\n' for k, d in damaged.items()]
+    if not ordered and not unread and not damaged:
         out.append(f"<p>Nothing waits on you in {lanes} lane{'' if lanes == 1 else 's'}.</p>\n")
     elif not ordered:
         if read:
             out.append(f"<p>Nothing waits on you in the {read} lane{'' if read == 1 else 's'} "
-                       "that could be read.</p>\n")
+                       f"that could be read{' whole' if damaged else ''}.</p>\n")
     else:
         for heading, part in ((f"{render.YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word),
                               (f"{render.YOUR_HANDS} · {len(hands)} · only you can do these", hands)):

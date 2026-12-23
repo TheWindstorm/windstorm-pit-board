@@ -1698,7 +1698,7 @@
    "test": "test_G2_5_P127_a_log_that_lost_asks_is_said_and_no_number_is_given_twice",
    "proven": "",
    "issue": 225,
-   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole."
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-02 by the maintainer: 0.1.6 is kept small: the list of every lane on one machine, and the dates and waiting times in every list. This row is moved whole. Changed on 2026-12-22 by the maintainer's ruling: the status line says it too, for an empty segment is read as nothing waits; row P354 holds that, and how the person ends it."
   },
   {
    "id": "P128",
@@ -4545,6 +4545,18 @@
    "test": "",
    "proven": "",
    "issue": 513
+  },
+  {
+   "id": "P354",
+   "codon": "G2.5",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 in made homes on Linux, with the released 0.1.6 and with the tree of 0.1.7: a lane's log held one ask, and its line was damaged (its time had six decimals in place of three). The board and the list of that lane (P127) and `pitboard version` said so in 0.1.7's tree; in 0.1.6 the list of that lane said nothing either. But `pitboard list --all-lanes` said \"no open ask in 1 lane\" and no more; the page said \"0 open\" and \"Nothing waits on you in 1 lane.\"; `pitboard alarm` said \"Nothing has waited on you for a day.\"; and the status line of that lane was empty, which a person reads as nothing waits. P66 holds that a read Pit Board cannot make is never shown as nothing. Kind: FALSE.",
+   "promise": "No place that says how much waits says that nothing does, for a lane whose log could not be read whole: it holds lines that are not events, or has lost asks (P127's two cases). The list of every lane, the page and `pitboard page` say how many, which lane and which file; the status line of that lane, and of a session whose name gives it (P299), says how many and which lane after the count, or alone where nothing is open, with the command that shows it; `pitboard alarm` says all of it, and a notice, which can show on a locked screen, only the number and how to see it (P340 (i)); the board says that no open ask is in what could be read. The count of open asks beside it stays right. It can end, though Pit Board repairs nothing in a log: `pitboard list --lane KEY --seen`, printed where the line is shown, marks the lines damaged now as seen, by content and by count, in Pit Board's own state for that lane (private, written whole or not at all, known to every uninstall). From then on the list and the page still name the damage; the status line and the alarm are quiet until a further line is damaged, the same line once more included. The alarm sends one notice for new damage, joined to the day's other waits, and never one each day; until it is seen it stays in the places that stay. A half line at a log's end can be a write going on: it is damage only when the log has not changed for a minute. A repaired log ends the words at the next redraw, and within a minute where a copy is put back with an old file time; a repair that leaves the log as long as it was is seen too. The `--json` answers carry it under `data.damaged`. For a lane with a sound log every view is byte for byte as it was. Lines of a newer version or of an unknown type are no damage. Test worlds: a bad time, a line that is not JSON, a cut line with a good one after it, lost asks, a line caught while it is written and one cut for good, damage in this lane, in another and in two, with asks open beside it, after seen, new damage after seen, colour and plain, the kept segment, the alarm over ten days, the page. Seen red first.",
+   "test": "test_G2_5_P354_a_damaged_log_is_said_by_every_view_that_counts",
+   "proven": "",
+   "issue": "514"
   },
   {
    "id": "P355",

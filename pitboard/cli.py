@@ -377,6 +377,7 @@ def parser():
     p.add_argument("--all", action="store_true")
     p.add_argument("--sort", choices=("stopped", "severity", "deadline", "age", "lane"))
     p.add_argument("--all-lanes", action="store_true", help="every lane on this computer, each line led by its lane")
+    p.add_argument("--seen", action="store_true", help="you have seen what could not be read of the lane's log")
 
     p = sub.add_parser("board", help="the board: open asks, or history with --all")
     _common(p)
@@ -713,24 +714,59 @@ def _id_runs(ids):
     return ", ".join(out)
 
 
-def _log_said_lines(key, width):
-    """P127: what the lane's log holds that is not as it should be, each in a line of its own, for the board and the
-    list (the status line and the hooks say nothing of it): the lines that are not events, counted, with the file;
-    and the asks the state file knew that the log does not hold now. Pit Board repairs nothing in a log."""
+def _damage(key):
+    """store.damage of a lane; None too where its log cannot be read, which is said by P126's line."""
     try:
-        st = store.read_state(key)
-    except Exception:  # noqa: BLE001                  # a log that cannot be read is said by P126's line
+        return store.damage(key, store.read_state(key))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _damage_lines(key, damage, width):
+    """P354: a lane whose log could not be read whole, in the list of every lane and by `page`: how many, the lane, the
+    file; and, until the person has seen it, the step that says so, in a line of its own to be copied whole."""
+    said = _wrapped(f"{render.log_said(key, damage)}: {lane._short(store.log_path(key))}", width).split("\n")
+    return said + ([] if damage["seen"] else _seen_step(key, width))
+
+
+def _seen_step(key, width):
+    return render.wrap(render.SEEN_ASK, width) + [f"pitboard list --lane {key} --seen"]
+
+
+def _segment_words(key, damage):
+    """P354: the status line's words for such a lane, with the command that shows more (P200: on Windows the page's
+    step, by the status line's rule)."""
+    head = render.log_said(key, damage)
+    if os.name == "nt":
+        from . import page
+        return page._page_step(head)
+    return f"{head}: pitboard list --lane {key}"
+
+
+def _damaged(found):
+    """P354: {lane key: store.damage or None} as a --json answer's data; nothing where every log is sound."""
+    rows = [dict({"lane": key}, **d) for key, d in found.items() if d]
+    return {"damaged": rows} if rows else {}
+
+
+def _log_said_lines(key, width, damage):
+    """P127: what the lane's log holds that is not as it should be (store.damage), each in a line of its own, for
+    the board and the list of the lane: the lines that are not events, counted, with the file; and the asks the state
+    file knew that the log does not hold now. P354: the status line of the lane, the list of every lane, the page
+    and the alarm say it in fewer words (render.log_said), and the board a hook shows says these lines where nothing
+    is open. The last lines are the step that says the person has seen it. Pit Board repairs nothing in a log."""
+    if not damage:
         return None
     path = lane._short(store.log_path(key))
     said = []
-    n = sum(v for k, v in (st.get("stats") or {}).items() if k in ("bad", "invalid") and isinstance(v, int))
+    n = damage["not_events"]
     if n:
         kind = "line of the lane's log is not an event" if n == 1 else "lines of the lane's log are not events"
         said.append(f"{n} {kind}: {path}")
-    if st.get("lost"):
-        said.append(f"{LOST_WORDS} {_id_runs(st['lost'])}. Pit Board repairs nothing; the file is {path}. If you have "
+    if damage["lost"]:
+        said.append(f"{LOST_WORDS} {_id_runs(damage['lost'])}. Pit Board repairs nothing; the file is {path}. If you have "
                     "a copy of it, putting it back ends this line.")
-    return contract.shown(_wrapped("\n".join(said), width)) if said else None
+    return contract.shown("\n".join([_wrapped("\n".join(said), width)] + ([] if damage["seen"] else _seen_step(key, width))))
 
 
 def _log_unread_line(key, width):
@@ -1127,44 +1163,71 @@ def _lane_asks(ctx, every):
 def _list_every_lane(args):
     """P84: one printed list of every lane's asks on this computer. It needs no lane and writes nothing: each lane is
     read without its lock, from its cache when that is fresh, else from its log. A lane that cannot be read is named
-    in a last line, never left out in silence; nothing to show is said, never an empty answer."""
+    in a last line, never left out in silence; nothing to show is said, never an empty answer. P354: a lane whose log
+    could not be read whole has a line of its own, and is not one of the lanes with nothing."""
     cfg = store.config()
-    names, asks, unread = lane_names(), [], []
+    names, asks, unread, damaged = lane_names(), [], [], {}
     for key in names:
         try:
             if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
+            st = store.peek_state(key, cfg)
             asks += (list(store.all_asks(key).values()) if args.all
-                     else [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"])
+                     else [a for a in st["asks"] if a["status"] == "open"])
+            if store.damage(key, st):
+                damaged[key] = store.damage(key, st)
         except Exception:  # noqa: BLE001
             unread.append(key)
     asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
                                    plain=render.plain_wanted(), order=args.sort, cfg=cfg)
-    n = len(names)
-    read, word = n - len(unread), "ask" if args.all else "open ask"   # P23: "none" is said of the lanes read alone
-    tail = ([] if asks or (unread and not read) else
-            [f"no {word} in the {read} lane{'' if read == 1 else 's'} that could be read" if unread else
-             f"no {word} in {n} lane{'' if n == 1 else 's'}"])
+    n, short, width = len(names), unread or damaged, render.width_of()
+    read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
+    word = "ask" if args.all else "open ask"
+    tail = ([] if asks or (short and not read) else
+            [f"no {word} in the {read} lane{'' if read == 1 else 's'} that could be read{' whole' if damaged else ''}"
+             if short else f"no {word} in {n} lane{'' if n == 1 else 's'}"])
     if unread:
         tail.append(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: {', '.join(unread)}")
-    out = Out("\n".join(([text] if text else []) + [render.cut(t, render.width_of()) for t in tail]),
-              [a["ask"] for a in asks], asks, {"lanes": n, "unread": unread})
+    lines = [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
+    out = Out("\n".join(([text] if text else []) + [render.cut(t, width) for t in tail] + lines),
+              [a["ask"] for a in asks], asks, dict({"lanes": n, "unread": unread}, **_damaged(damaged)))
     out.raw = True
     out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
 
 
+def _mark_seen(key):
+    """P354: `list --seen`: the damage of this lane's log, as this command read it, is marked as seen in Pit Board's own
+    state: (what is shown of it, what is said of the mark). Nothing is written in the log, nor where nothing is
+    damaged."""
+    try:
+        st = store.read_state(key)
+    except Exception:  # noqa: BLE001 - P126's line says that the log could not be read
+        return None, "Nothing was marked as seen."
+    if not contract.damage(st):
+        return None, "Nothing to mark: every line of this lane's log was read."
+    store.mark_seen(key, st)
+    from . import page
+    page.rebuild_quietly()                                   # its line loses the step
+    return store.damage(key, st), ("Marked as seen: the status line and the alarm are quiet about it until a "
+                                   "further line is damaged.")
+
+
 def cmd_list(args):
     if args.all_lanes:
+        if args.seen:
+            raise Fail(2, "pitboard: --seen is for one lane: pitboard list --lane KEY --seen")
         return _list_every_lane(args)
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
                              plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
-    for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of())):
+    damage, marked = _mark_seen(ctx.key) if args.seen else (_damage(ctx.key), None)
+    for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of(), damage),
+                 _wrapped(marked, render.width_of()) if marked else None):
         if said:                                  # P126, P127: each in a line of its own, after the asks
             text += ("\n" if text and not text.endswith("\n") else "") + said
-    out = Out(text, [a["ask"] for a in asks], asks)
+    out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw = True  # render cut it to the terminal width already
     return out
 
@@ -1197,14 +1260,15 @@ def cmd_board(args):
     tz = timefmt.zone(ctx.cfg["display_tz"])
     width, plain = render.width_of(args.width), render.plain_wanted(args.plain)
     asks = _lane_asks(ctx, args.all)
+    damage = _damage(ctx.key)
     if args.all:
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
-                                 lane=ctx.key if args.lane else None,
+                                 lane=ctx.key if args.lane else None, whole=not damage,      # P354
                                  elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg),       # P297
                                  **_own_session(ctx, args))                                  # P299
-    for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width)):
+    for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):
         if said:                          # P126, P127: each in a line of its own
             text += "\n" + said
     if not args.all and _no_alarm(asks):  # P340 (b)
@@ -1217,7 +1281,7 @@ def cmd_board(args):
     note = timefmt.zone_note(ctx.cfg["display_tz"])
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
         text += "\n" + contract.shown("\n".join(render.wrap(note, width)))
-    out = Out(text, [a["ask"] for a in asks], asks)
+    out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw = True
     return out
 
@@ -1453,18 +1517,24 @@ def cmd_status(args, stdin=None):
         now = datetime.now(timezone.utc)
         plain = render.plain_wanted(args.plain)
         other = lane.of_its_name(key, name, cfg)          # P299: what waits in the lane its name now gives
-        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other)
+        hurt = {k: store.damage(k, s) for k, s in [(key, st)] + ([other] if other else [])}              # P354: said
+        says = {k: _segment_words(k, d) for k, d in hurt.items() if d and not d["seen"]}                 # until seen
+        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other, hurt=says.get(key, ""),
+                                            its=says.get(other[0], "") if other else "")
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
         there = other[1] and other[1]["asks"] if other else []           # None: that lane could not be read
         if there is None or there:
             out.data = {"other_lane": {"lane": other[0], "open": None if there is None else len(there)}}
+        out.data = dict(out.data, **_damaged(hurt))
         from . import alarm                               # P340 (b), (d): what waits elsewhere, or that it has not run
         told, told_until, told_files = alarm.staying(now.timestamp())
         note = None
-        if (out.asks or there) and not plain:             # P88: the count is a door: a link to the page of every
+        if (out.asks or there or says) and not plain:     # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
             try:
+                if not new and not all(page.says(render.log_said(k, hurt[k])) for k in says):
+                    page.rebuild_quietly()
                 address, note = page.door(write=not new)
             except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
                 address, note = None, None
@@ -1477,13 +1547,14 @@ def cmd_status(args, stdin=None):
             out.message += (" · " if out.message else "") + told
         if mapped and t0 is not None and not args.plain and not note and (not told or told_until) and there is not None:
             try:
-                until = render.segment_until(st, now, cfg, other=other)
+                until = render.segment_until(st, now, cfg, other=other, hurt=bool(says))
                 if until is not None and told_until:
                     until = min(until, int(told_until))
                 if until is not None and name_due is not None:
                     until = min(until, name_due)          # a rename waiting for its minute is noted when it is due
                 _keep_segment(t0, inp, sid, key, out.message, until, plain,
-                              told_files + ([store.log_path(other[0])] if other else []))     # P299: there or not
+                              told_files + ([store.log_path(other[0])] if other else [])      # P299: there or not
+                              + [store.seen_path(k) for k, d in hurt.items() if d])           # P354: marked, or no more
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
     except store.Unread as e:                             # P66: an error is never shown as nothing
@@ -1641,11 +1712,13 @@ ALARM_TOOL = "pit-board"                                      # P340: Pit Board'
 
 def alarm_waits(cfg=None):
     """P340 (a), (i): what the alarm asks Pit Board for: every lane's open urgent and blocking asks, each a mark, a time
-    asked and a deadline; how many lanes could not be read; and how to see them. No title, lane or name leaves here.
+    asked and a deadline; how many lanes could not be read; and how to see them. No title, lane or name leaves here, but
+    under `once` (P354): each lane whose log could not be read whole and is not marked as seen, with a mark that changes
+    with the damage; its `detail`, for a terminal only, names the lane, the file and the step.
     Read as the list of every lane reads: no lock, no write in a lane."""
     import hashlib
     from . import page
-    _, asks, unread = page.collect(cfg or store.config())
+    _, asks, unread, damaged = page.collect(cfg or store.config())
     home = store.home()
     if os.path.realpath(home) != os.path.realpath(os.path.join(os.path.expanduser("~"), ".pitboard")):
         see = "type /board in a Claude Code session"          # its path is the person's own: it can hold a name
@@ -1654,7 +1727,18 @@ def alarm_waits(cfg=None):
     return {"waits": [{"id": hashlib.sha256(f"{a.get('lane')} {a.get('uid')}".encode()).hexdigest()[:16],
                        "since": a.get("asked_at"), "deadline": a.get("deadline")}
                       for a in asks if a.get("severity") in ("urgent", "blocking")],
-            "unread": len(unread), "one": "ask waits on you", "many": "asks wait on you", "see": see}
+            "unread": len(unread), "one": "ask waits on you", "many": "asks wait on you", "see": see,
+            "once": [_once(key, d, see) for key, d in damaged.items() if not d["seen"]]}
+
+
+def _once(key, damage, see):
+    import hashlib
+    detail = [f"{render.log_said(key, damage)}: {lane._short(store.log_path(key))}"]
+    if os.name != "nt":                                       # there `see` is the page, which holds the step (P200)
+        detail += [render.SEEN_ASK, f"pitboard list --lane {key} --seen"]
+    which = json.dumps([key, store.which(store.peek_state(key))])
+    return {"id": hashlib.sha256(which.encode()).hexdigest()[:16], "one": "lane's log could not be read whole",
+            "many": "lanes' logs could not be read whole", "see": see, "detail": detail}
 
 
 def alarm_join():
@@ -1862,10 +1946,13 @@ def cmd_page(args):
     shut = render.wrap(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: "
                        f"{', '.join(names.get(k) or k for k in unread)}. {'Its' if len(unread) == 1 else 'Their'} "
                        "asks are not on the page.", width) if unread else []
+    damaged = seen.get("damaged", {}) if done else {}                                 # P354
+    shut += [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
     out = Out(contract.shown("\n".join(render.wrap(f"The page of every lane's open asks on this computer, {how}:", width)
                                         + ["  " + p, "Its address, for a browser on this computer:", "  " + address]
                                         + shut + page.stranger_lines(page.strangers(), width))),
-              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread))
+              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread,
+                        **_damaged(damaged)))
     out.raw = True
     return out
 
@@ -2135,7 +2222,7 @@ def _not_events(key):
         st = store.peek_state(key)
     except Exception:  # noqa: BLE001
         return 0
-    return sum(v for k, v in (st.get("stats") or {}).items() if k in ("bad", "invalid") and isinstance(v, int))
+    return (contract.damage(st) or {"not_events": 0})["not_events"]
 
 
 def _config_lines(home):

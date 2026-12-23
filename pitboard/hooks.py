@@ -537,9 +537,14 @@ def _board(key, name, every, cfg, sid=None):
     if every:
         return above + render.board_history(list(store.all_asks(key).values()), name, tz, plain=plain, cfg=cfg) + note
     st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+    damage = store.damage(key, st)
+    if damage and not any(a["status"] == "open" for a in st["asks"]):       # P354: never "nothing waits" for such a log
+        from . import cli
+        said = cli._log_said_lines(key, render.DEFAULT_WIDTH, damage)
+        note = "\n" + said + note
     return above + render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
                                      elsewhere=lane.elsewhere(key, name, cfg),                             # P297
-                                     also=lane.also(key, name, sid, cfg) if sid else None,                 # P299
+                                     also=lane.also(key, name, sid, cfg) if sid else None, whole=not damage,    # P299
                                      shared=lane.shared_once(sid) if sid else 0) + note
 
 
