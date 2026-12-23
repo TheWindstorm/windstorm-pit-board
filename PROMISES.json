@@ -5424,6 +5424,17 @@
    "promise": "After the version of Pit Board that runs here changed, the first session start with a person in it says so in one line the operator sees and the model does not get: from which version to which, where to read what changed (the CHANGELOG on GitHub at that version's tag), and what to do in a session that was open before: type /reload-plugins there or start it again, for until then it keeps the hooks it started with. A step back to an earlier version says that Pit Board went back. The line comes once per home. A first install, a -dev version and a copy Claude Code did not install say nothing. A start with no person in it says nothing and keeps the version before, so that the next person is told. Two installs of two versions, one folder's and the account's, never take turns with the line. Where the version file cannot be written the line comes once at most, never at every start; where no note of it can be kept either, it does not come, and the hook log says so. A version file that cannot be read is no first install and no update: nothing is said, and the hook log says that the version before is not known. No network call, and nothing of Claude Code's is changed. Not covered: the first update from 0.1.7 or before, where Pit Board was never set up in that home or setup was run between the update and the next session start, for then nothing holds the version before; and a step back made by a pin, where the newer version stays installed. Tests: whole commands in a made home, each of these. Seen red first.",
    "test": "test_G21_9_P409_the_first_start_after_an_update_tells_the_person_once",
    "proven": ""
+  },
+  {
+   "id": "P410",
+   "codon": "G11.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen on a Windows laptop, and 2026-12-23 on Linux with the code made for 0.1.8: `pitboard list` for a lane with nothing open prints nothing at all and ends 0, so a person or an agent cannot tell it from a command that did not work, while `pitboard list --all-lanes` says \"no open ask in 1 lane\". Kind: MISS.",
+   "promise": "`pitboard list` for one lane says \"no open ask in lane KEY\" in one line where nothing is open, and with --all \"no ask in lane KEY\" where the lane never had one, on standard output as --all-lanes says it, cut to the terminal's width as its lines are. A lane whose log could not be read, or not whole, is said as that, and never as one with no open ask. The --json answer and the export are byte for byte as before: an empty `asks` says it there. Tests: a lane whose asks are closed, a lane that never had one, --all, the --json answer whole, the export, a log that could not be read, one with a damaged line, and a narrow terminal. Seen red first.",
+   "test": "test_G11_1_P410_list_for_a_lane_with_nothing_open_says_so_in_one_line",
+   "proven": ""
   }
  ],
  "declined": [

@@ -1279,6 +1279,8 @@ def cmd_list(args):
                  _wrapped(marked, render.width_of()) if marked else None):
         if said:                                  # P126, P127: each in a line of its own, after the asks
             text += ("\n" if text and not text.endswith("\n") else "") + said
+    if not text and not args.json:                # P410: said, never an empty answer; --json has it in `asks`
+        text = render.cut(f"no {'' if args.all else 'open '}ask in lane {ctx.key}", render.width_of())
     text += _old_wrapper(text)
     out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw, out.width = True, render.width_of()  # render cut it to the terminal width already
