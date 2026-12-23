@@ -83,6 +83,7 @@ def _fields(p, kind=True):
     p.add_argument("--stops", metavar="WORDS")        # P94: the one piece of work this ask stops, in a few words
     p.add_argument("--stops-all", metavar="WORDS")    # P94: it stops all of this lane's work: which work, in a few words
     p.add_argument("--stops-nothing", action="store_true")    # P94: nothing is stopped yet
+    p.add_argument("--held-for", metavar="LANE")      # P85: the lane this ask is held for, by its name
 
 
 def _words_option(p):
@@ -834,7 +835,7 @@ def _write(ctx, build, full=False):
 
 # P124: the names a contract refusal's code may hold: the first word of each rule's line, from this list only
 CONTRACT_FIELDS = ("kind", "severity", "source", "title", "detail", "why", "suggested", "step", "steps", "deadline",
-                   "stopped", "stops", "yours", "where")
+                   "stopped", "stops", "yours", "held_for", "where")
 
 
 def _contract_code(e):
@@ -926,6 +927,11 @@ def _stops_of(args):
     return {}, notes
 
 
+def _held_for(args):
+    """P85: the lane an ask is held for, kept as a lane's own name is (P358), on one line; "" where none is said."""
+    return contract.logged_name(" ".join((args.held_for or "").split()))
+
+
 def _unsaid_lines(ctx, a):
     """P94, P93: what add and update say after the ask is on the list, when what it stops or (a hand ask) why it is a
     person's is not said, or when what it stops does not agree with its severity: what is missing, and the ONE line
@@ -977,6 +983,10 @@ def _add(ctx, args):
             "where": where()}
     stops, stops_notes = _stops_of(args)                       # P94: recorded as said; never a reason to refuse
     data.update({k: v for k, v in stops.items() if v})
+    if _held_for(args):
+        data["held_for"] = _held_for(args)
+    elif args.held_for is not None:
+        stops_notes.append("--held-for came with no words: not read.")
     if yours:
         data["yours"] = yours
     for k in ("suggested", "why", "detail", "steps"):
@@ -1017,6 +1027,8 @@ def cmd_update(args):
         data["deadline"] = _deadline(args.deadline, ctx.cfg, off=True)     # P143: none takes it off (null)
     stops, stops_notes = _stops_of(args)                       # P94
     data.update(stops)
+    if args.held_for is not None:                              # P85: no words take it off
+        data["held_for"] = _held_for(args)
     if args.yours is not None:                                 # P93: an update refused loses no ask
         if not contract.yours_ok(args.yours):
             raise Fail(2, "pitboard: update: --yours takes one of\n" + contract.YOURS_SAID + ",\n"

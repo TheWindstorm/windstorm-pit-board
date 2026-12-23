@@ -304,6 +304,8 @@ def _ask(a, names, tz, now, cfg, shared):
         rows.append(("needs", text(render.YOURS_SAID.get(a["yours"], a["yours"][len("other: "):]))))
     elif render.yours_said(a):                                # P93: an open hand ask that does not say why says so
         rows.append(tuple(text(part) for part in render.YOURS_NOT_SAID.split(": ")))
+    if a.get("held_for"):
+        rows.append(("held for", text(a["held_for"])))        # P85
     if a.get("deadline"):
         rows.append(("due", text(timefmt.whole(a["deadline"], tz))))
     if a.get("why"):

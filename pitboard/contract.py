@@ -56,14 +56,16 @@ ENVELOPE_KEYS = ("v", "event_id", "type", "uid", "ask", "lane", "lane_name", "ma
 # (field, min chars, max chars) for each text field, by event type (G1.3 to G1.8)
 TEXT_LIMITS = {
     "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500), "stops": (0, 60),
-    "answer": (1, 2000), "note": (0, 500), "reason": (1, 500),
+    "answer": (1, 2000), "note": (0, 500), "reason": (1, 500), "held_for": (0, 120),
 }
 STEP_MAX = 200
 STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
-MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours")
+MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours",
+           "held_for")
 MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
+ONE_LINE = ("title", "stops", "held_for")      # held_for (P85): the name of the lane an ask is held for, "" for none
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
 YOURS = ("card", "signature", "login", "device", "account")
 YOURS_OTHER = re.compile(r"other: \S.{1,58}\S")
@@ -266,7 +268,7 @@ def _cut_data(data):
     out = dict(data)
     for k, (_, hi) in TEXT_LIMITS.items():
         if isinstance(out.get(k), str):
-            v = out[k].replace("\n", " ") if k in ("title", "stops") else out[k]
+            v = out[k].replace("\n", " ") if k in ONE_LINE else out[k]
             out[k] = cut(v, hi)
     if isinstance(out.get("steps"), list):
         out["steps"] = [cut(s, STEP_MAX) if isinstance(s, str) else s for s in out["steps"][:STEPS_MAX_ITEMS]]
@@ -304,7 +306,7 @@ def _text(data, key, errors, required):
         errors.append(f"{key} must be text")
     elif len(v) < lo or len(v) > hi:
         errors.append(f"{key} must be {lo} to {hi} characters (it is {len(v)})")
-    elif key in ("title", "stops") and "\n" in v:
+    elif key in ONE_LINE and "\n" in v:
         errors.append(f"{key} must be one line")
 
 
@@ -392,6 +394,7 @@ def errors_of(ev):
         _steps(data, errors, kind == "hand")
         _deadline(data, errors)
         _stopped(data, errors)
+        _text(data, "held_for", errors, False)
         if data.get("yours") is not None:                  # P93: a hand ask of an older version has none: still read
             if kind != "hand":
                 errors.append("yours is for a hand item")
@@ -414,6 +417,7 @@ def errors_of(ev):
         if "yours" in data and not yours_ok(data["yours"]):        # P93: said later, by update, for a hand ask
             errors.append("yours must be one of " + YOURS_SAID)
         _stopped(data, errors)
+        _text(data, "held_for", errors, False)
     elif t == "answered":
         _text(data, "answer", errors, True)
         if data.get("via") not in VIAS:
@@ -509,6 +513,7 @@ def _new_state(ev):
         "deadline": d.get("deadline"), "detail": d.get("detail") or "", "why": d.get("why") or "",
         "yours": d.get("yours") or "",                                                   # P93
         "stopped": d.get("stopped") or "", "stops": d.get("stops") or "",                # P94
+        "held_for": d.get("held_for") or "",                                             # P85
         "asked_at": ev["ts"], "answered_at": None, "answer": None, "answered_by": None,
         "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),

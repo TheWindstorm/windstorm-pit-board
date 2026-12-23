@@ -151,6 +151,8 @@ def _title(a, tz, now, lists=False):
     t = _label(a, lists) + (a.get("title") or "")
     if yours_said(a):                                        # P93: why it is the person's, on the ask's own line
         t += " · " + yours_said(a)
+    if a.get("held_for"):                                    # P85: whose ask it is, where the lane holds it for another
+        t += " · held for " + a["held_for"]
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
     return t
@@ -536,10 +538,11 @@ def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
     head = (f"- {a['ask']} [{flags.word(f)}, asked {timefmt.asked(a['asked_at'], tz)}, "     # P155
             f"waiting {timefmt.waited(a['asked_at'], now_dt)}, {contract.stops_said(a)}] ")
+    held = f" Held for {a['held_for']}." if a.get("held_for") else ""        # P85
     if a.get("kind") == "hand":                              # P92: its heading says whose hands
-        text = f"{a.get('title')}."
+        text = f"{a.get('title')}.{held}"
     else:
-        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "")
+        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "") + held
         if a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):

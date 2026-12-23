@@ -4038,8 +4038,8 @@ PS_ENCODING = "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)"
 WORDS_SAY = ("In PowerShell an ask's words never go as arguments (PowerShell changes their double quotes): give them "
              "on standard input, one `name: value` line each under the check line, as:")
 WORD_FIELDS = {
-    "add": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all"),
-    "update": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all"),
+    "add": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all", "held-for"),
+    "update": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all", "held-for"),
     "answer": ("answer",), "done": ("note",), "withdraw": ("reason",), "reopen": ("reason",)}
 _KEPT_FLAGS = {"--lane": 1, "--by": 1, "--kind": 1, "--severity": 1, "--stops-nothing": 0, "--json": 0}
 WORDS_TYPED = re.compile(r"(?<![\w./\\-])pitboard (add|update|answer|done|withdraw|reopen)\b([^`\n]*)")

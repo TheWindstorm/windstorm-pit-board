@@ -32,7 +32,7 @@ LINE = "& 'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboa
 SH_LINE = "'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
 CHECK = "check: \u00e9\u2713"
 QUOTES = ['say "hi"', 'a\\"b', "ends with a backslash\\", "caf\u00e9 \u2014 \u2713 \U0001F600 $HOME `n ''single''"]
-ASK = ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all")
+ASK = ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all", "held-for")
 FIELDS = {"add": ASK, "update": ASK, "answer": ("answer",), "done": ("note",), "withdraw": ("reason",),
           "reopen": ("reason",)}                       # every word field of every command that takes an ask's words
 EVERY = [(c, n) for c, names in FIELDS.items() for n in names]

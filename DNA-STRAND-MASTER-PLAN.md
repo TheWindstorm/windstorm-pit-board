@@ -246,9 +246,10 @@ The event format is the most important part of this plan. Every other gene can b
 | `steps` | array of strings | yes if `kind` is `hand` | 1 to 10 items, each up to 200 characters. What the operator does. |
 | `deadline` | string or null | no | UTC time in the G1.2 `ts` form. |
 | `source` | string | yes | `agent`, `question-box`, `permission`, `stop-catch`, `operator`. |
+| `held_for` | string | no | One line, up to 120 characters: the name of the lane this ask is held for, where one lane keeps an ask of another's (P85). Not there, or empty: the ask is the lane's own. Every list, the page and `show` say it. |
 | `where` | object | no | `{"cwd": str, "host": str, "tmux_session": str, "tmux_window": str, "tmux_pane": str}`; any key may be missing. `cwd` and `host` up to 500 characters; `host` and every `tmux_*` value must match `^[A-Za-z0-9._%:@-]{1,64}$` or the key is dropped (never refused, never stored). Used to say which terminal to open. |
 
-**G1.4 `updated` data.** Any non-empty subset of `severity`, `title`, `detail`, `why`, `suggested`, `steps`, `deadline`, with the same rules as G1.3. `kind` and `source` never change.
+**G1.4 `updated` data.** Any non-empty subset of `severity`, `title`, `detail`, `why`, `suggested`, `steps`, `deadline`, `held_for` (empty takes it off), with the same rules as G1.3. `kind` and `source` never change.
 
 **G1.5 `answered` data.** `{"answer": str (1 to 2 000 chars), "via": "ok" | "no" | "text" | "page" | "question-box" | "permission"}`.
 
@@ -1295,6 +1296,7 @@ Before you ask the operator anything that you need an answer or an action for (a
    - Say what the ask stops, in a few words of your own: `--stops '<the one piece of work that waits on it>'`, or `--stops-all '<the work>'` when all of your lane's work waits on it. That decides where it stands on the operator's list: what stops the most stands first, and each line shows your words. An ask that does not say it is still recorded, and shows "stops: not said".
    - You can carry on without it for now: `--severity can-wait`, and neither option (it stops nothing yet). It truly cannot wait (a deadline today, something breaking): `--severity urgent`. Otherwise leave the default (blocking).
    - A real deadline: `--deadline "YYYY-MM-DD HH:MM"` or `--deadline +2d`. A deadline is your own statement: one that has passed marks the ask urgent, and it stands first among the asks that stop as much of your work as it does, until you move it (`pitboard update A12 --deadline +1d`) or take it off (`pitboard update A12 --deadline none`).
+   - You hold an ask for another lane (you gather what other lanes need): `--held-for '<that lane's name>'`. Every list then says whose it is. The answer is that lane's: pass it on.
    - `pitboard add` prints the ask's ID. No ID printed means nothing was recorded: ask in the chat as usual.
 2. Ask in chat, starting with the ID it printed: "A12: Merge #651 now? I suggest merging now because ..."
 3. One ask per decision. Do not bundle three questions into one.
