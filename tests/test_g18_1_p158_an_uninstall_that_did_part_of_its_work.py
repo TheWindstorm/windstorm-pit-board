@@ -176,6 +176,7 @@ def test_G18_1_P158_the_second_half_of_the_whole_uninstalls_line_waits_for_the_f
     stand_in_claude(tmp_path / "bin", "#!/usr/bin/env python3\nprint('it ran'); raise SystemExit(1)\n")
     r = typed(step, home, tmp_path)
     assert r.returncode != 0 and "it ran" in r.stdout and (pb / "bin" / "pitboard").exists(), (r.stdout, r.stderr)
+    assert "census:" not in r.stdout, "the second half ran though the first had failed: " + r.stdout
 
 
 def test_G18_1_P158_with_no_copy_left_that_runs_the_uninstall_once_more_is_said_in_words(world, monkeypatch, tmp_path):
