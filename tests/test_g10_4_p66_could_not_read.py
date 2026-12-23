@@ -98,6 +98,13 @@ def seg(why):
     return head + " · run ~/.pitboard/bin/pitboard version"
 
 
+def closed(home):
+    """P330: on Windows a home with a part closed to this window is said so, with the step that opens it: `version`
+    would read no more than the status line did."""
+    return ('Pit Board: its home is closed to this window. In a Command Prompt opened with "Run as administrator", '
+            f'run: icacls "{home}" /reset /t /c')
+
+
 def own_copy(home):
     """The home's copy the status line's step names: on Windows launch.py (P200), elsewhere the launcher."""
     return home / "pitboard" / "launch.py" if os.name == "nt" else home / "bin" / "pitboard"
@@ -143,15 +150,16 @@ def test_G10_4_P66_the_status_line_says_a_read_it_cannot_make(home, name):
     world(home)
     change(home)
     faults = []
+    words = closed(home) if os.name == "nt" and "no permission" in name else seg(why)
     got = line()
-    if got != (0, seg(why), ""):
-        faults.append(f"the status line: {got!r}, wanted {(0, seg(why), '')!r}")
+    if got != (0, words, ""):
+        faults.append(f"the status line: {got!r}, wanted {(0, words, '')!r}")
     code, out, err = line("--json")
     try:
         d = json.loads(out)
     except ValueError:
         d = {"not JSON": out}
-    want = {"ok": False, "exit": 0, "message": seg(why), "ids": None, "asks": None, "data": {"could_not_read": why}}
+    want = {"ok": False, "exit": 0, "message": words, "ids": None, "asks": None, "data": {"could_not_read": why}}
     if (code, err) != (0, "") or d != want:
         faults.append(f"status --json: exit {code}, {d!r}, wanted {want!r}")
     try:

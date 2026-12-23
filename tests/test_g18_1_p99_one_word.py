@@ -6,6 +6,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -179,7 +180,9 @@ def test_G18_1_P99_an_older_setups_line_is_known_and_written_again_as_one_word(m
     code, out, _ = run("version")
     step = one_word_step(out, pb)
     code, out, _ = run("setup", "--minimal")
-    assert "an older setup wrote it in a form that is not read as one path here" in out and "printf mine" not in out
+    older_words = ("an older setup's line shows nothing when no Python starts" if S.CMD_RUNS  # P217: Windows' own
+                   else "an older setup wrote it in a form that is not read as one path here")
+    assert older_words in out and "printf mine" not in out, out
     r = subprocess.run([claude_code_shell("/bin/sh"), "-c", step], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=str(home),
                        env=with_python({"PATH": NO_CLAUDE_PATH, "HOME": str(home), "PITBOARD_HOME": str(pb),
                                         "PITBOARD_MACHINE": "studio-1"}))
@@ -248,7 +251,8 @@ def test_G18_1_P99_uninstall_knows_its_own_line_in_every_form(lived, form):
     elif form.startswith("the tilde"):
         put(home, "~/.pitboard/" + SETTING_NAMES)
     elif os.name == "nt":                                                   # P217: the .cmd, by a path that is one word
-        assert command(home) == S.speaker_word(str(pb))[0] != wpath
+        word = command(home)                # which of Windows' two names a folder has in it hangs on when it was made
+        assert re.fullmatch(r"[A-Za-z0-9_.:/~-]+", word) and os.path.samefile(word, S.speaker_path(str(pb))), word
     else:
         assert command(home) == leave.one_word(wpath) != wpath
     code, out = leave_run("--apply")

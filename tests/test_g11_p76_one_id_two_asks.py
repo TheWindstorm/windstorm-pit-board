@@ -13,8 +13,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import display_zone
-from pitboard import cli, contract as c, store as s
+from conftest import before_windows_lines, display_zone
+from pitboard import cli, contract as c, leave, store as s
 
 SID = "00000000-0000-4000-8000-000000000076"
 KEY = "api-server"                  # the lane key of the session name "API Server"
@@ -99,7 +99,10 @@ def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_re
 
     def read(name, *argv):
         state_of(mode)
-        return (reminder(home) if name == "reminder" else ok(*argv)).splitlines()
+        if name == "reminder":
+            return reminder(home).splitlines()
+        text = ok(*argv)                  # P298: on Windows a view that names `pitboard` ends with PowerShell's
+        return (before_windows_lines(text) if leave.TYPED.search(text) else text).splitlines()                 # lines
 
     board = read("board", "board", "--plain")
     if [ln.split()[-1] for ln in board if ln.startswith("A2 ") and ln != LINE] != ["MFIRST", "MLATER"]:

@@ -22,7 +22,7 @@ import shutil
 
 import pytest
 
-from conftest import A_FOLDER_OPENED, IS_ROOT, shut
+from conftest import A_FOLDER_OPENED, IS_ROOT, before_windows_lines, shut
 
 from pitboard import __version__, cli, launch as L
 
@@ -339,7 +339,8 @@ def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_
     assert version_row(w)[3][-1] == "status line runs: unknown (PermissionError)"
     w.reopen()
     (w.pb / "pitboard" / "launch.py").unlink()                          # the control: no copy
-    assert version_row(w)[3][-1] == NO_COPY
+    out = before_windows_lines(version_row(w)[1])                       # P298: it names a line to type, so on Windows
+    assert out.rstrip("\n").split("\n")[-1] == NO_COPY                  # PowerShell's lines stand after it
     assert not faults, "\n".join(faults)
 
 

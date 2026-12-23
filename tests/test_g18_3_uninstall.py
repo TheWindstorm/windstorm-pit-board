@@ -419,7 +419,12 @@ def test_G18_3_a_project_scope_install_is_kept_and_named(world):
     assert code == 0 and calls == []
     assert any(r.startswith("  kept: plugin windstorm-pit-board@thewindstorm in /repo (project scope)") and
                r.endswith("to take it off there:)") for r in census(out)), out
-    assert any("cd /repo && claude plugin uninstall" in r for r in census(out)), out        # P395: a line of its own
+    off = ["claude", "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope", "project"]
+    step = W.said([["pushd", os.path.abspath("/repo")], off]).split("\n") if os.name == "nt" else [
+        "cd /repo && " + " ".join(off)]                      # P395: a line of its own; on Windows one for each shell
+    rows = [r.strip() for r in census(out)]
+    at = next(n for n, r in enumerate(rows) if r.endswith("to take it off there:)")) + 1
+    assert rows[at:at + len(step)] == step, out
 
 
 # ---------------------------------------------------------------- folders, and the old spelling

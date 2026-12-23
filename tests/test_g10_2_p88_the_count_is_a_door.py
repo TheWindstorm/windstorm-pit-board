@@ -364,7 +364,7 @@ def test_G10_2_P88_the_page_is_pit_boards_own_and_goes_with_the_home(home):
     run("add", "--lane", a, "--title", "First ask?", "--suggested", "yes")
     views = os.path.join(str(home), "views")
     left = os.path.join(views, "asks.html.4242.1764100000000000000.tmp")    # what a write cut before its rename leaves:
-    with open(left, "w", encoding="utf-8") as f:                            # a whole page under a write's own name
+    with open(left, "w", encoding="utf-8", newline="\n") as f:              # a whole page under a write's own name
         f.write(leave.PAGE_MARK + "\n<title>cut</title>\n")
     assert os.path.isfile(os.path.join(views, "asks.html"))
     assert leave.foreign(str(home)) == []
@@ -472,7 +472,7 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
             faults.append(f"{which}: `pitboard page` does not say what the entries are, or gives no step: {said!r}")
     found = leave.foreign(str(home))
     for w, p in mine.items():
-        rel = os.path.relpath(p, str(home))
+        rel = os.path.relpath(p, str(home)).replace(os.sep, "/")    # P204: the home's read names each with "/"
         if not any(f.rstrip("/") == rel for f in found):
             faults.append(f"{which}: the home's own read does not name {w} as not Pit Board's: {found}")
 
@@ -629,6 +629,11 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
         return ask
 
     line = "  " + page.TMUX_LINE
+    way = ["without a link, the page's address for a browser is printed by:", "  pitboard page"]
+    if os.name == "nt":       # P378: the home's own copy, that setup is still to make, in each shell's form
+        way = ["without a link, the page's address for a browser is printed by (it works once setup has run "
+               "with --apply):"]
+        way += ["  " + ln for ln in own_line(os.path.join(str(home), "pitboard", "launch.py"), "").split("\n")]
     if page.TMUX_LINE != 'set -as terminal-features ",*:hyperlinks"':                # as tried on that tmux
         faults.append(f"the one line is not the one that was seen to turn it on: {page.TMUX_LINE!r}")
     for version, feats, want, with_line in (
@@ -647,12 +652,13 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
             faults.append(f"{case}: the plan does not say {want!r}: {said}")
         if (line in said) != with_line:
             faults.append(f"{case}: the one line is {'not ' if with_line else ''}there on a line of its own: {said}")
-        if said[-2:] != ["without a link, the page's address for a browser is printed by:", "  pitboard page"]:
-            faults.append(f"{case}: the last two lines are not the way without a link: {said[-2:]}")
+        if said[-len(way):] != way:
+            faults.append(f"{case}: the last lines are not the way without a link: {said[-len(way):]}")
         if not any(ln.startswith("not seen by Pit Board:") for ln in said):
             faults.append(f"{case}: what was not seen is not said")
         for ln in said:
-            if len(ln) > 96 or "`" in ln or "$(" in ln or re.search("[\x00-\x1f\x7f-\x9f\u2028\u2029]", ln):
+            long = len(ln) > 96 and (os.name != "nt" or ln not in way)       # a Windows line to type is never cut
+            if long or "`" in ln or "$(" in ln or re.search("[\x00-\x1f\x7f-\x9f\u2028\u2029]", ln):
                 faults.append(f"{case}: a line is too long for the plan, or carries what a line of ours never does: {ln!r}")
     if {f for _, f in asked} != {"#{version}", "#{client_termfeatures}"} or {p for p, _ in asked} != {"%7"}:
         faults.append(f"tmux was asked something else than its version and the attached terminal's features: {set(asked)}")
@@ -663,7 +669,7 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
                       ({"TERM_PROGRAM": "WezTerm"}, "WezTerm"), ({"TERM_PROGRAM": "Apple_Terminal"}, "passes none"),
                       ({}, "FORCE_HYPERLINK=1")):
         said = page.passing(env, never)
-        if not any(want in ln for ln in said) or line in said or said[-1] != "  pitboard page":
+        if not any(want in ln for ln in said) or line in said or said[-len(way):] != way:
             faults.append(f"outside tmux with {env}: {said}")
 
     # through the command: the plan holds the item, and nothing is made for it, with --apply too
@@ -672,8 +678,10 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
     monkeypatch.setenv("TMUX_PANE", "%7")
     monkeypatch.setattr(cli, "_tmux", tmux_of("3.4", "bpaste,title"))
     plan = run("setup", "--minimal").splitlines()
-    head = [i for i, ln in enumerate(plan) if re.match(r"\d+\. the count as a link: /", ln)]
-    if len(head) != 1 or "     " + page.TMUX_LINE not in plan or "     pitboard page" not in plan:
+    shown = os.path.join(str(home), "views", "asks.html")
+    head = [i for i, ln in enumerate(plan) if re.fullmatch(r"\d+\. the count as a link: " + re.escape(shown), ln)]
+    typed = ["   " + ln for ln in way[1:] if ln.strip() != leave.NO_CMD_LINE]     # that sentence is wrapped
+    if len(head) != 1 or "     " + page.TMUX_LINE not in plan or not set(typed) <= set(plan):
         faults.append(f"`setup --minimal` does not show the item with the one line and the command on lines of their own: {plan}")
     if os.path.lexists(str(home)):
         faults.append("the plan made something")

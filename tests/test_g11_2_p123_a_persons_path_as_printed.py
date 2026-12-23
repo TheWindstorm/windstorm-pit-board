@@ -14,6 +14,7 @@ import re
 
 import pytest
 
+from claude_list import CLAUDE
 from conftest import c0_cases, native, stand_in_claude
 
 from pitboard import cli, contract
@@ -55,7 +56,10 @@ def world(tmp_path, monkeypatch, c, odd):
     (home / ".claude" / "plugins").mkdir(parents=True)
     lane.mkdir(parents=True)
     bindir.mkdir()
-    stand_in_claude(bindir, "#!/usr/bin/env python3\n")              # a claude that does nothing and ends 0
+    if odd == "path" and os.name == "nt":            # P290: a .cmd in a folder with such a sign is never started there,
+        (bindir / CLAUDE).write_text("only to be found: nothing here starts it\n")    # so the program is an .exe
+    else:
+        stand_in_claude(bindir, "#!/usr/bin/env python3\n")          # a claude that does nothing and ends 0
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("COLUMNS", "250")
@@ -202,5 +206,7 @@ def test_G11_2_P123_the_two_ways_a_path_is_said_to_the_person_show_the_mark(tmp_
     under, apart = str(home / f"a{c}b" / "f"), str(tmp_path / f"x{c}y")
     assert leave._short(under) == native(f"~/a{MARK}b/f") and leave._short(apart) == apart.replace(c, MARK)
     assert leave._shell(under) == f"'{under.replace(c, MARK)}'" and leave._shell(apart) == f"'{apart.replace(c, MARK)}'"
-    assert leave._short(str(home / "plain")) == leave._shell(str(home / "plain")) == native("~/plain")   # nothing else turned
+    plain = str(home / "plain")                                                                # nothing else turned
+    assert leave._short(plain) == native("~/plain")
+    assert leave._shell(plain) == (f"'{plain}'" if os.name == "nt" else "~/plain")      # no shell there takes ~\plain
     assert leave._shell(str(tmp_path / "a b")) == f"'{tmp_path / 'a b'}'"

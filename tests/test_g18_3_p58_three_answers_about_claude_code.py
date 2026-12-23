@@ -399,7 +399,8 @@ def test_G18_3_P58_a_folder_of_the_path_is_the_same_folder_with_and_without_its_
     said = flat(out)
     assert code == L.INCOMPLETE and exe.exists(), out
     assert "it is at" not in said and "not found on the PATH" not in said, said                   # P400: it is there,
-    assert ".local/bin/claude is there and could not be started" in said.replace(os.sep, "/"), said      # and that is said
+    there = os.path.join("~", ".local", "bin", CLAUDE) + " is there and could not be started"     # and that is said;
+    assert os.path.normcase(there) in os.path.normcase(said), said    # Windows finds claude.exe as claude.EXE (PATHEXT)
 
 
 def test_G18_3_P58_the_systems_places_are_these_five():

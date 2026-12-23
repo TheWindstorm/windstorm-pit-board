@@ -20,7 +20,7 @@ import pytest
 from conftest import IS_ROOT, NO_CLAUDE_PATH, make_link, native, unreadable
 from claude_list import found_only, listed_for_the_account
 from pitboard import cli, leave as L, setup as S
-from told import step_line
+from told import HERE, step_line
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kept"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"
@@ -121,7 +121,7 @@ def run(*argv, stdin=None, out=None):
 
 
 def settings(home):
-    return json.loads((home / ".claude" / "settings.json").read_text())
+    return json.loads((home / ".claude" / "settings.json").read_text(encoding="utf-8"))
 
 
 def backups(home):
@@ -288,11 +288,10 @@ def test_G18_1_P128_at_the_persons_own_terminal_the_lines_are_read_before_anythi
         pytest.fail("uninstall --apply at a terminal did not ask for a key:\n" + text)
     if seen["settings"] != settings_before:
         faults.append("the settings file changed before the key")
-    head = "everything below before anything changes:" if os.name == "nt" else \
-        "numbered lines below before anything changes:"
 
     def after_head(shown):                                # the lines under the last such head, joined
-        return " ".join(ln.strip() for ln in shown.rsplit(head, 1)[-1].split("\n")) if head in shown else ""
+        heads = list(HERE.finditer(shown))        # these lines name no line to type, so one head on every system
+        return " ".join(ln.strip() for ln in shown[heads[-1].end():].split("\n")) if heads else ""
     if "cannot be put back" not in after_head(seen["shown"]):
         faults.append("before the key: the numbered lines do not say that the person's own status line cannot be put back")
     for b in kept_before:

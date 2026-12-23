@@ -17,6 +17,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 
 import pytest
 
@@ -24,6 +25,7 @@ from conftest import claude_code_shell, native, typed_in_the_shell, with_python
 from pitboard import folder as F, leave as L
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, ROOT, WORLDS, World, both_ways
 from told import told
+import winform
 
 OFF = "off this computer"
 PLUGINS = shlex.quote(os.path.join(ROOT, "bin", "pitboard"))
@@ -44,8 +46,20 @@ def sh(w, line, variable=False):
     if variable:
         env["PITBOARD_HOME"] = str(w.other)
     r = subprocess.run([claude_code_shell("sh"), "-c", line], env=with_python(env), stdin=subprocess.DEVNULL,
-                       capture_output=True, text=True, timeout=120, cwd=str(w.home))
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, cwd=str(w.home))
     return r.returncode, r.stdout + r.stderr
+
+
+def one_line(w, tail):
+    """The lines to type that name the second home, each set in: one on Linux and macOS; on Windows (P270) one for each
+    shell under its name, Git Bash's last. The Python is the one that ran, by either of the names it has there."""
+    if os.name != "nt":
+        return [[f"  PITBOARD_HOME={shlex.quote(str(w.other))} ~/other-pb/bin/pitboard uninstall" + tail]]
+    words = ["uninstall"] + tail.split()
+    return [["  " + ln for ln in winform.said_for_home([winform.own_argv(w.other, *words, python=py)],
+                                                       str(w.other)).split("\n")]
+            for py in dict.fromkeys(os.path.join(os.path.dirname(sys.executable), n)
+                                    for n in (os.path.basename(sys.executable), "python3.exe", "python.exe"))]
 
 
 def settings(w):
@@ -118,18 +132,18 @@ def test_G18_3_P133_in_every_other_case_the_home_is_named_with_the_one_line_and_
         tmp_path, monkeypatch, which, case):
     w = World(tmp_path / "n", monkeypatch, which)
     other_case(w, case)
-    step = f"  PITBOARD_HOME={shlex.quote(str(w.other))} ~/other-pb/bin/pitboard uninstall"
     faults = []
     for tail in ("", " --apply"):                            # the plan first, then the apply
         before = w.end()
         rc, said = sh(w, PLUGINS + " uninstall" + tail)
-        lines = said.rstrip().splitlines()
+        lines, steps = said.rstrip().splitlines(), one_line(w, tail)
         faults += [f"uninstall{tail}: {what}" for what, wrong in [
             (f"exit {rc}, not 11", rc != 11),
             ("it does not name the home", native("  kept: Pit Board in ~/other-pb (") not in said),
             (f"it says {NOTHING!r}", NOTHING in said),
             (f"it says {OFF!r}", OFF in said),
-            (f"its last line is {lines[-1]!r}, not the one line {step + tail!r}", lines[-1] != step + tail),
+            (f"its last lines are {lines[-len(steps[0]):]!r}, not the one line {steps[0]!r}",
+             lines[-len(steps[0]):] not in steps),
             ("it does not say that nothing changed", "Nothing changed." not in lines),
             ("something changed: " + ", ".join(k for k, v in w.end().items() if v != before[k]), w.end() != before),
         ] if wrong]
@@ -140,7 +154,7 @@ def test_G18_3_P133_in_every_other_case_the_home_is_named_with_the_one_line_and_
         faults += [] if os.path.join(str(w.other), "pitboard", "launch.py") in line.replace("'", "") \
             else [f"the step's Git Bash line does not run that home's own launch.py: {printed!r}"]
     else:
-        line = (step + " --apply").strip()
+        line = steps[0][0].strip()                             # the one after --apply, the run that was last
     rc, said = sh(w, line)                                    # the one line, as printed
     faults += [f"the one line, taken as printed: {what}" for what, wrong in [
         (f"exit {rc}, not 0: {said[-300:]!r}", rc != 0),

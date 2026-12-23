@@ -107,6 +107,21 @@ def rec_of(lane):
     return lane / ".claude" / L.FOLDER_RECORD
 
 
+def closed_home(faults, label, got, home):
+    """P330: on Windows a home with a part closed to this window is said so before the folder road is asked: which part,
+    why, that nothing changed, and the line that opens it, last; no plan, and no bare system error."""
+    c, text = got
+    head = ("pitboard: setup: stopped: Pit Board's home is closed to this window.\n"
+            f"  could not read: {native('~/.pitboard/bin')} ({refused_look()})\n"
+            f"  home: {native('~/.pitboard')}\nNothing changed.\n")
+    if c != 6 or not text.startswith(head):
+        faults.append(f"{label}: exit {c}, wanted 6 and {head!r}: {text!r}")
+    if text.splitlines()[-1:] != [f'    icacls "{home / ".pitboard"}" /reset /t /c']:
+        faults.append(f"{label}: the last line is not the one that opens the home: {text!r}")
+    if "1. record:" in text or "[Errno" in text or "[WinError" in text or "Traceback" in text:
+        faults.append(f"{label}: a plan or a bare system error is printed: {text!r}")
+
+
 def refused(faults, label, got, where, never, why=None, code=2):
     """The third answer, said as that: a refusal that names where, says what it is never taken for, and that nothing
     changed; no line is cut; no plan is printed; no bare system error."""
@@ -395,8 +410,12 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
     opened = close(home / ".pitboard" / "bin", 0o600)
     for more in ((), ("--apply",)):
         got = run("setup", "--folder", str(b), *more)
-        refused(faults, f"setup --folder {' '.join(more)}".strip(), got, "~/.pitboard/bin/pitboard",
-                'that is never taken for "no home yet"', refused_look())
+        label = f"setup --folder {' '.join(more)}".strip()
+        if os.name == "nt":
+            closed_home(faults, label, got, home)
+        else:
+            refused(faults, label, got, "~/.pitboard/bin/pitboard", 'that is never taken for "no home yet"',
+                    refused_look())
         if "Pit Board home:" in got[1] or "create" in got[1]:
             faults.append(f"the home's files are planned as to create: {got[1]!r}")
     opened()

@@ -18,6 +18,7 @@ from conftest import C0_IN_A_NAME, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST, listed_for_the_account
 from told import PASTE
 from pitboard import cli, folder as F, leave as L
+import winform as W
 
 MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -287,7 +288,11 @@ def test_G18_1_P28_the_json_tell_puts_a_path_alone_by_its_space_only_and_keeps_c
     first = tell[0].split("\n")
     assert first[1] == "  " + short and first[2].startswith("  ") and not first[2].startswith("   "), first
     last = tell[-1].split("\n")
-    assert last[-1].startswith(L._shell(os.path.join(str(home), ".pitboard", "bin", "pitboard"))), last   # no indent
+    if os.name == "nt":                                      # P216: each window's own line, none of them set in
+        assert last[1:] == W.said([W.own_argv(home / ".pitboard", "uninstall", "--folder", spaced, "--apply")]).split(
+            "\n"), last
+    else:
+        assert last[-1].startswith(L._shell(os.path.join(str(home), ".pitboard", "bin", "pitboard"))), last
     long = lane_at(tmp, "h" * 110, "lane")                   # no space: the width never decides in JSON
     code, text = run("setup", "--folder", long, "--apply", "--json")
     assert code == 0, text
