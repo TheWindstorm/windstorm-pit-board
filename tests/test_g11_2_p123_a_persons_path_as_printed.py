@@ -102,13 +102,13 @@ def test_G11_2_P123_another_config_folder_named_by_the_person_is_shown_with_the_
                  ["setup", "--folder", str(lane), "--json"]):
         code, words = run(*argv)
         assert code != 0 and "CLAUDE_CONFIG_DIR" in words, words
-        faults += faults_in(" ".join(argv[:2] + argv[3:]), words, f"~/other{MARK}claude")
+        faults += faults_in(" ".join(argv[:2] + argv[3:]), words, native(f"~/other{MARK}claude"))
     assert not (lane / ".claude").exists() and not (home / ".pitboard").exists()       # the refusal changed nothing
     user_scope(home)
     for argv in (["uninstall"], ["uninstall", "--json"], ["uninstall", "--apply"]):
         code, words = run(*argv)
         assert "CLAUDE_CONFIG_DIR" in words, words
-        faults += faults_in(" ".join(argv), words, f"~/other{MARK}claude")
+        faults += faults_in(" ".join(argv), words, native(f"~/other{MARK}claude"))
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 

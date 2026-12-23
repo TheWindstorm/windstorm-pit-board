@@ -249,6 +249,10 @@ def test_G21_4_P134_the_status_lines_word_after_claude_codes_own_uninstall_taken
         argv, env = as_agent([w.other / "bin" / "pitboard", "status"],            # on Windows by Git Bash
                              {"HOME": str(w.home), "PATH": w.path, "PITBOARD_HOME": str(w.other)})
         r = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env=env)
+        if os.name == "nt":                     # P200: PowerShell's line in that one line, or a pointer to the README
+            assert r.returncode == 0 and (winform.STEP_LEAD in r.stdout
+                                          or winform.POINTER.format("uninstall") in r.stdout), (r.stdout, r.stderr)
+            return winform.bash(winform.own_argv(w.other, "uninstall"))    # the same command, as Git Bash takes it
         assert r.returncode == 0 and " · run ~/other-pb/bin/pitboard uninstall" in r.stdout, (r.stdout, r.stderr)
         return r.stdout.split(" · run ", 1)[1].strip()
     w, rc, said, faults = both_ways(tmp_path, monkeypatch, which, line_of, compare_words=True)

@@ -20,7 +20,7 @@ import subprocess
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, shut, stand_in_claude, typed_in_the_shell
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import KEY, STAND_IN, calls, ls_of, rec_of, run
 from told import step_line
@@ -175,7 +175,7 @@ def test_G18_3_P131_a_folder_in_such_a_record_that_cannot_be_looked_at_keeps_the
         home, a, b, other, path = made(tmp_path, monkeypatch, f"closed{int(with_var)}")
         if with_var:
             monkeypatch.setenv("PITBOARD_HOME", str(other))
-        os.chmod(b / ".claude", 0)
+        opened = shut(b / ".claude")
         try:
             got = []
             for more in ((), ("--apply",)):
@@ -189,14 +189,15 @@ def test_G18_3_P131_a_folder_in_such_a_record_that_cannot_be_looked_at_keeps_the
                 if not other.exists() or not (other / L.SETUP_RECORD).exists():
                     got.append(f"{said}: the home, or its record, is gone")
         finally:
-            os.chmod(b / ".claude", 0o755)
+            opened()
         if left(b, other) != whole:
             got.append(f"{label}: something in the closed folder was changed: {left(b, other)}")
         line = step_line(text)                                  # the folder is open now: the step, as printed (P20:
         if line is None:                                        # in the numbered block printed last)
             got.append(f"{label}: the block printed last is not the one next step: {text[-400:]!r}")
         else:
-            r = subprocess.run(["sh", "-c", line], env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
+            r = subprocess.run([claude_code_shell("sh"), "-c", typed_in_the_shell(line)],
+                               env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
             if r.returncode != 0 or other.exists() or left(a, other) or left(b, other):
                 got.append(f"{label}: the step, taken as printed ({line!r}), ended exit {r.returncode}; the "

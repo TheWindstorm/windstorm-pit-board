@@ -18,7 +18,7 @@ import pytest
 
 from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link, native
 from claude_list import found_only, listed_for_the_account
-from pitboard import cli, leave as L
+from pitboard import cli, leave as L, setup as S
 from told import step_line
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kept"}
@@ -651,7 +651,7 @@ def test_G18_1_P128_the_stop_at_a_wrapper_that_could_not_be_read_has_its_words_i
 def two_homes(root, monkeypatch, how):
     """Set up for home Y and then for home X, over the person's own status line: in the account's settings file with
     an edit of the person's since, or by way of a settings file that is a link into a folder set up for Y."""
-    from pitboard import folder as F, setup as S
+    from pitboard import folder as F
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     acct = home / ".claude" / "settings.json"
@@ -696,7 +696,8 @@ def test_G18_1_P128_where_what_is_put_back_runs_another_home_the_line_says_so_an
     code, text, _ = run("--apply")
     assert native("; the setting now runs Pit Board in ~/y-pb") in text \
         and "your own status line is back" not in text, text
-    assert code == 0 and settings(home)["statusLine"]["command"] == str(home / "y-pb" / "statusline.sh"), text
+    names = S.speaker_word(str(home / "y-pb"))[0] if os.name == "nt" else str(home / "y-pb" / "statusline.sh")    # P217
+    assert code == 0 and names and settings(home)["statusLine"]["command"] == names, text
 
 
 def test_G18_1_P128_a_line_of_the_persons_that_is_no_marked_wrapper_is_still_called_their_own(tmp_path, monkeypatch):
