@@ -43,11 +43,16 @@ def guard(data, turn, out):
     null = os.open(os.devnull, os.O_RDWR)
     for fd in range(3):
         os.dup2(null, fd)
-    low = 3                                        # nothing that waits for the wrapper to end is held open here
-    for fd in sorted([out] + (turn or [])):
-        os.closerange(low, fd)
-        low = fd + 1
-    os.closerange(low, 256)
+    try:                                           # nothing that waits for the wrapper to end is held open here
+        held = [int(fd) for fd in os.listdir("/dev/fd")]
+    except OSError:
+        held = range(3, 256)
+    for fd in held:
+        if fd > 2 and fd != out and fd not in (turn or ()):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
     theirs, w = os.pipe()
     r, to = os.pipe()
     p = os.fork()
@@ -64,7 +69,7 @@ def guard(data, turn, out):
     os.close(theirs)
     os.close(to)
     os.set_blocking(w, False)
-    got, code, stop = b"", None, end
+    got, code, stop, nap = b"", None, end, 0.0005
     while code is None:
         left = stop - time.monotonic()
         if left <= 0:
@@ -81,25 +86,25 @@ def guard(data, turn, out):
         if w is not None and not data:
             w = os.close(w)
         if r is None:                              # it closed its output: it ends now, or it is ended as above
-            time.sleep(min(left, 0.001))
-        else:
-            some, room, _ = select.select([r], [w] if data else [], [], left)
-            if room:
-                try:
-                    data = data[os.write(w, data[:65536]):]
-                except BlockingIOError:
-                    pass
-                except OSError:                    # it reads no more
-                    data = b""
-            if some:
-                part = os.read(r, 65536)
-                got += part
-                r = r if part else os.close(r)
+            nap = min(2 * nap, 0.05)
+        some, room, _ = select.select([] if r is None else [r], [w] if data else [], [], left if r else min(left, nap))
+        if room:
+            try:
+                data = data[os.write(w, data[:65536]):]
+            except BlockingIOError:
+                pass
+            except OSError:                        # it reads no more
+                data = b""
+        if some:
+            part = os.read(r, 65536)
+            got += part
+            r = r if part else os.close(r)
         if r is None:
             done, how = os.waitpid(p, os.WNOHANG)
-            code = os.waitstatus_to_exitcode(how) if done else None
+            if done:                               # ended by a signal: as a shell counts it
+                code = os.WEXITSTATUS(how) if os.WIFEXITED(how) else 128 + os.WTERMSIG(how)
     if out is not None:
-        os.write(out, b"%%d " %% (code %% 256) + got)
+        os.write(out, b"%%d " %% code + got)
 
 
 data = sys.stdin.buffer.read()
