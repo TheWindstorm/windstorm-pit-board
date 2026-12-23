@@ -5270,6 +5270,22 @@
    "test": "test_G2_1_P397_what_writes_refuses_a_relative_home_before_any_write_and_names_the_step",
    "proven": "",
    "issue": 556
+  },
+  {
+   "id": "P405",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by whole commands in a made home, with the code of 0.1.7 (b3cbeb5) and of 0.1.8 before this row. A home set up for the account by an earlier version was brought to the newer one by `pitboard setup --minimal --apply`, whose plan said \"keep (already points at the wrapper)\" for the status line. While the command waited for the person's Enter, another program set another status line. Setup wrote its own files, said \"keep (already points at the wrapper)\" once more, and ended 6 with \"NOT done\" and `pitboard uninstall` as its one step. A second setup was all that it took. P381 looks again only at a status line that setup is to write. Nothing was lost. Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "Setup for the account looks at the settings file again after the person's Enter also where its plan keeps the status line as it is. Where the status line there is another one by then, or the file is gone, empty or cannot be read, setup stops before any write, says that the file changed since the plan was read, and gives the one step: run setup once more, which then reads the file as it is. Another key changed there stops nothing. Tests: four such changes, with the step taken after the two where a file that can be read is left, and a control. Seen red first.",
+   "test": "test_G18_1_P405_a_kept_status_line_changed_before_the_enter_stops_setup_with_nothing_written",
+   "proven": ""
   }
  ],
  "declined": [

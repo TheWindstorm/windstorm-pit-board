@@ -1530,8 +1530,8 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         items.append(Item("status line setting", settings_path,      # P144: a link's file is named first
                           "\n".join([f"set statusLine.command to the wrapper ({was}; {said})"]
                                     + leave.link_plan(settings_path) + more), json_obj=new))
-        items[-1].read = (link, raw)
         settings = new
+    items[-1].read = (link, raw)                          # P405: a line that is kept is asked again too
     items += update_items(settings_path, settings, switch, items[-1].json_obj is not None, home)
     return items + backup_items(settings_path) + [link_item(home)] + closing_items(home, settings_path)
 
@@ -1712,7 +1712,7 @@ def as_it_stands(it):
         raise Moved(str(e)) from None
     if raw != was and now.get("statusLine") != (leave._object_of(was, it.path) or {}).get("statusLine"):
         raise Moved("another status line is set in it now")
-    return raw, dict(now, statusLine=it.json_obj["statusLine"])
+    return raw, dict(now, statusLine=it.json_obj["statusLine"]) if it.json_obj else now     # P405: kept: no entry
 
 
 THERE_NOW = "it is there now, and was not when the plan was read"      # P393: another program's file
@@ -1722,8 +1722,8 @@ def moved(items):
     """P381: asked right after the person's Enter, before anything is made: the words for a settings file that setup
     does not write as it stands now, or a config file made since (P393), and the person's step; None: the plan holds."""
     for it in items:
-        if it.read is not None or it.new:                 # the status line's step; the switch (P349) reads at its write
-            try:
+        if it.read is not None or it.new:                 # the status line's step, also where its line is kept (P405);
+            try:                                          # the switch (P349) reads at its write
                 if not it.new:
                     as_it_stands(it)
                 elif os.path.lexists(it.path):
