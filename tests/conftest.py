@@ -153,16 +153,24 @@ NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
 # does with a link a person already has stays tested where links can be made (Linux, macOS, CI's Windows).
 NO_LINK_HERE = "this account may not make a link here"
+LINK_NOT_FOLLOWED = "Windows does not follow a link this account made here"
 
 
 def make_link(to, at, target_is_directory=False):
-    """os.symlink(to, at), or a skip named NO_LINK_HERE where Windows refuses this account a link (WinError 1314)."""
+    """os.symlink(to, at), or a skip by name: NO_LINK_HERE where Windows refuses this account a link (WinError 1314),
+    LINK_NOT_FOLLOWED where it makes one and then follows none this account made (WinError 448: over ssh, Windows 11)."""
     try:
         os.symlink(to, at, target_is_directory=target_is_directory)
     except OSError as e:
         if getattr(e, "winerror", None) == 1314:
             pytest.skip(f"{NO_LINK_HERE} (WinError 1314: {e.strerror})")
         raise
+    try:
+        os.stat(at)
+    except OSError as e:                                    # a link to nothing, or one that loops, is a test's own world
+        if getattr(e, "winerror", None) == 448:
+            (os.rmdir if target_is_directory else os.unlink)(at)
+            pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0

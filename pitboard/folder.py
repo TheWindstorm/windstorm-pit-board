@@ -521,9 +521,13 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             setup_mod.apply(items)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
         try:
-            _, now = _load(ls)
+            then, now = _load(ls)
         except Unusable as e:                                # P23: a file that cannot be read is never written over
             raise RuntimeError("the folder's settings could not be read after the install\n" + str(e).split("\n", 1)[1])
+        lost = ("is not there any more" if then is None and text is not None else        # P381: another program's
+                "is empty now" if then is not None and not then.strip() and (text is None or text.strip()) else None)
+        if lost:                                             # write that is not at its end is never written over
+            raise RuntimeError(f"this folder's settings file {lost}; setup wrote nothing over it")
         if "statusLine" in now:                              # P381: none was there when this setup began
             raise RuntimeError("this folder got a statusLine of its own while setup ran; setup wrote nothing over it")
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word

@@ -1903,7 +1903,13 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
 
     def back():                                               # the folder's settings put back: how, in words
-        mine = _drop(read_object(ls) or {}, home, plugin, not keep_env)
+        raw = read_bytes(ls)
+        mine = _drop(_object_of(raw, ls) or {}, home, plugin, not keep_env)
+        # P381: emptied or taken away since setup, perhaps to be written anew: nothing of Pit Board's is or goes in it
+        empty, was_empty = raw is not None and not raw.strip(), before is not None and not bare(before).strip()
+        if (empty and not was_empty) or (raw is None and before is not None and not was_empty):
+            return (f"it is {'empty now' if empty else 'not there any more'}, so nothing of Pit Board's is in it; "
+                    "left as it is")
         if mine != _drop(old, home, plugin, not keep_env):
             keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
             return "Pit Board's entries removed; other changes made since setup are kept"

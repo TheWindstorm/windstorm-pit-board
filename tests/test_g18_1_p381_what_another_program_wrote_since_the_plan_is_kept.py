@@ -16,7 +16,7 @@ import os
 import pytest
 
 from conftest import NO_CLAUDE_PATH, make_link
-from pitboard import cli, folder, leave
+from pitboard import cli, folder, leave, setup
 
 DENY = {"permissions": {"deny": ["Read(./secret)"]}}
 WAITS, LATER = "while it waits for Enter", "just before the write"
@@ -38,6 +38,8 @@ STOPS = {                                                       # (what stands t
                             "another status line is set in it now"),
     "the status line taken out": (text(model="opus"), "another status line is set in it now"),
     "the file gone": (None, "it is not there any more"),
+    "emptied, to be written anew": ("", "it is empty now"),     # many programs empty a file first and write after
+    "blanks only": (" \n", "it is empty now"),
     "a file cut in the middle": (text(**MINE)[:30], "could not be read"),
     "no object": ("[]\n", "is not a JSON object"),
 }
@@ -153,6 +155,51 @@ def test_G18_1_P381_a_link_made_since_that_the_system_does_not_follow_is_said_th
     assert "Nothing changed." in err and world.read_text(encoding="utf-8") == text(**MINE), err
 
 
+@pytest.mark.parametrize("when", [WAITS, LATER])
+def test_G18_1_P381_emptied_with_no_status_line_before_is_not_written_over(world, monkeypatch, when):
+    """No status line at the plan and none in the empty file: the two agree, and still the file is not as it was."""
+    put(world, text(model="opus", **DENY))
+    code, out, err = set_up(monkeypatch, when, lambda: put(world, ""))
+    assert world.read_text(encoding="utf-8") == "", (code, out, err)
+    assert (code, out) == (6, "") and "it is empty now" in " ".join(err.split()), (code, out, err)
+    assert not list(world.parent.glob("*.bak-*")), list(world.parent.iterdir())
+
+
+@pytest.mark.parametrize("when", [WAITS, LATER])
+def test_G18_1_P381_a_file_made_since_the_plan_and_still_empty_is_not_written_either(world, monkeypatch, when):
+    code, out, err = set_up(monkeypatch, when, lambda: put(world, ""))
+    assert world.read_text(encoding="utf-8") == "" and code == 6, (code, err)
+    assert "it is empty now" in " ".join(err.split()), err
+
+
+@pytest.mark.parametrize("name", ["through_link", "link_target"])
+def test_G18_1_P381_a_settings_file_whose_link_is_not_followed_at_the_plan_is_a_stop_with_its_step(world, monkeypatch,
+                                                                                                  name):
+    """Error 448 at the plan itself: named as a file that could not be read, never "unexpected error"."""
+    put(world, text(**MINE))
+
+    def refused(path):
+        raise OSError(22, "The path cannot be traversed because it contains an untrusted mount point")
+    monkeypatch.setattr(leave, name, refused)
+    if name == "through_link":                                  # and so ends opening it, as Windows does
+        monkeypatch.setattr(setup, "open", lambda p, *a, **k: refused(p) if str(p) == str(world) else open(p, *a, **k),
+                            raising=False)
+    code, out, err = run("setup", "--minimal", "--apply")
+    assert (code, out) == (6, "") and "the settings file could not be read" in err, (code, out, err)
+    assert "unexpected" not in err and err.count("tell the person 1 of 1: ") == 1, err
+    assert world.read_text(encoding="utf-8") == text(**MINE) and "Nothing changed." in err, err
+
+
+def test_G18_1_P381_setup_for_one_folder_never_asks_where_the_accounts_settings_file_leads(world, monkeypatch):
+    """That road reads the account's file only for the command the wrapper carries on."""
+    put(world, text(**MINE))
+
+    def refused(path):
+        raise OSError(22, "The path cannot be traversed because it contains an untrusted mount point")
+    monkeypatch.setattr(leave, "link_target", refused)
+    assert [i for i in setup.plan_minimal(setting=False) if i.name == "status line wrapper"]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows gives a test no terminal device of this kind")
 def test_G18_1_P381_at_a_real_terminal_a_deny_rule_added_before_the_enter_stays(world, monkeypatch):
     from test_g18_1_p28_own_eyes import at_terminal
@@ -165,23 +212,63 @@ def test_G18_1_P381_at_a_real_terminal_a_deny_rule_added_before_the_enter_stays(
     assert "statusline" in now["statusLine"]["command"], after
 
 
-def test_G18_1_P381_a_folder_that_got_its_own_status_line_while_setup_ran_keeps_it(world, monkeypatch, tmp_path):
-    """Setup for one folder reads the file again after Claude Code's own install; a status line made meanwhile stays."""
+THEIRS = {"type": "command", "command": "echo folder"}
+
+
+@pytest.mark.parametrize("before, newer, why", [
+    (None, text(statusLine=THEIRS, **DENY), "got a statusLine of its own while setup ran"),
+    (text(**DENY), "", "is empty now"),
+    (text(**DENY), None, "is not there any more"),
+], ids=["its own status line", "emptied, to be written anew", "the file gone"])
+def test_G18_1_P381_a_folders_settings_file_changed_while_setup_ran_is_not_written_over(world, monkeypatch, tmp_path,
+                                                                                       before, newer, why):
+    """Setup for one folder reads the file again after Claude Code's own install; what it does not decide, it leaves."""
     put(world, text(**MINE))
     work = tmp_path / "work"
     (work / ".claude").mkdir(parents=True)
-    local, mine = work / ".claude" / "settings.local.json", {"type": "command", "command": "echo folder"}
+    local = work / ".claude" / "settings.local.json"
+    put(local, before)
     listed = [False]
 
     def claude(argv, *a, **k):
         listed[0] = argv[1] == "install"
         if listed[0]:
-            put(local, text(statusLine=mine, **DENY))
+            put(local, newer)
         return True, ""
     monkeypatch.setattr(folder, "_claude", claude)
     monkeypatch.setattr(folder, "installed_here", lambda *a: listed[0])
     monkeypatch.setattr(leave, "claude", lambda argv, *a, **k: claude(argv) + (False,))
     monkeypatch.setattr(leave, "listed_after", lambda *a: False)
-    with pytest.raises(RuntimeError, match="got a statusLine of its own while setup ran"):
+    with pytest.raises(RuntimeError, match=why):
         folder.apply(str(work), home=str(world.parent.parent / "pb"), sessions=[])
-    assert json.loads(local.read_text(encoding="utf-8")) == dict(DENY, statusLine=mine)
+    if newer:
+        assert json.loads(local.read_text(encoding="utf-8")) == json.loads(newer)
+    else:                                                       # its own undo writes nothing there either
+        assert (local.read_text(encoding="utf-8") if local.exists() else None) == newer
+
+
+@pytest.mark.parametrize("before", [None, text(**DENY)], ids=["none before setup", "one before setup"])
+@pytest.mark.parametrize("newer", ["", None], ids=["empty now", "not there any more"])
+def test_G18_1_P381_uninstall_for_a_folder_leaves_an_emptied_settings_file_alone(world, tmp_path, monkeypatch, before,
+                                                                                newer):
+    work = tmp_path / "work"
+    (work / ".claude").mkdir(parents=True)
+    local, rec = work / ".claude" / "settings.local.json", work / ".claude" / leave.FOLDER_RECORD
+    put(local, newer)
+    put(rec, json.dumps({"plugin": "windstorm-pit-board@thewindstorm", "settings_local_before": before,
+                         "claude_dir_existed": True, "home": str(world.parent.parent / "pb"),
+                         "installed_before": False}))
+    monkeypatch.setattr(leave, "claude", lambda *a, **k: (True, "", False))
+    monkeypatch.setattr(leave, "listed_after", lambda *a: False)
+    lines, _ = leave.folder_undo(str(work))
+    assert (local.read_text(encoding="utf-8") if local.exists() else None) == newer, lines
+    assert not rec.exists() and ("nothing of Pit Board's is in it; left as it is" in "\n".join(lines)) is (
+        newer == "" or before is not None), lines
+
+
+def test_G18_1_P381_uninstall_leaves_the_accounts_emptied_settings_file_alone(world):
+    put(world, text(**MINE))
+    assert "statusline" in (run("setup", "--minimal", "--apply"), world.read_text(encoding="utf-8"))[1]
+    put(world, "")
+    said = run("uninstall", "--apply")
+    assert world.read_text(encoding="utf-8") == "", said

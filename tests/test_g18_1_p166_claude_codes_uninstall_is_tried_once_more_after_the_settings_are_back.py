@@ -145,13 +145,13 @@ def test_G18_1_P166_settings_that_cannot_be_read_after_a_try_are_said_as_that_an
     before it, and never said to be unchanged."""
     set_up(lane)
     monkeypatch.setenv("STAND_IN_WAY", "refuses")
-    real = L.read_object
+    real = L._object_of
 
-    def unread_later(path):
+    def unread_later(raw, path):
         if str(path).endswith("settings.local.json") and len(uninstalls(tmp_path)) == tries:
             raise L.Unread(f"{path} could not be read (made so)")
-        return real(path)
-    monkeypatch.setattr(L, "read_object", unread_later)
+        return real(raw, path)
+    monkeypatch.setattr(L, "_object_of", unread_later)
     rc, out, err = run("uninstall", "--folder", str(lane), "--apply")
     said = flat(out + err)
     assert rc == L.INCOMPLETE and len(uninstalls(tmp_path)) == tries, said

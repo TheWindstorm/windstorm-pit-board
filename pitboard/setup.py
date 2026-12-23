@@ -1355,9 +1355,13 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
         except leave.LinkStop as e:
             raise Stop(f"{e}\nNothing changed.", tell=[leave.link_told(e)]
                        + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
-        ask_folder(settings_path, home)
-    link, raw = leave.link_target(settings_path), None
+        except OSError:                                       # a link not followed (448): the read below says it
+            pass
+        else:
+            ask_folder(settings_path, home)
+    link, raw = None, None
     try:
+        link = leave.link_target(settings_path) if setting else None      # P381: only the item written asks it again
         with open(settings_path, "rb") as f:
             raw = f.read()
         settings = json.loads(raw.decode("utf-8-sig"))       # P302: a byte order mark is no part of the JSON
@@ -1610,7 +1614,7 @@ def _backup(path, stamp, fresh):
 def as_it_stands(it):
     """P381: the settings file as it stands now (its bytes) and the object to write: every key another program put there
     since the plan was read is kept, and setup's own entry goes in. Moved where the status line itself is another one
-    now, or the file is gone, leads elsewhere or cannot be read: setup decides nothing over those."""
+    now, or the file is gone, empty, leads elsewhere or cannot be read: setup decides nothing over those."""
     link, was = it.read
     try:
         to = leave.link_target(it.path)
@@ -1622,6 +1626,8 @@ def as_it_stands(it):
         raw = leave.read_bytes(it.path)
         if raw is None and was is not None:
             raise Moved("it is not there any more")
+        if raw is not None and not raw.strip():               # many programs empty a file first and write after
+            raise Moved("it is empty now")
         now = leave._object_of(raw, it.path) or {}
     except leave.Unread as e:
         raise Moved(str(e)) from None
@@ -1655,6 +1661,8 @@ def _switch_on(it, stamp, home, done, fresh):
         before = leave.read_bytes(it.path)
         if before is None:
             raise leave.Unread("it is not there any more")
+        if not before.strip():                                # P381: emptied, to be written anew
+            raise leave.Unread("it is empty now")
         got = _switched_on(leave._object_of(before, it.path), it.catalog, it.path)
     except (leave.Unread, updates.Unread) as e:
         raise Moved(str(e)) from None                     # P381: its words
