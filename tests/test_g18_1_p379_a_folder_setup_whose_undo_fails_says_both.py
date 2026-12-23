@@ -15,7 +15,6 @@ from conftest import IS_ROOT, NO_CLAUDE_PATH, given_back, stand_in_claude
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
-pytestmark = pytest.mark.skipif(IS_ROOT or os.name == "nt", reason="modes; setup --folder is refused on Windows")
 MINE = '{\n  "mine": "kept for years"\n}\n'
 # The install fails and shuts .claude on its way: "early" before it wrote anything, "late" after its own key went in.
 STAND_IN = r'''#!/usr/bin/env python3
@@ -36,6 +35,7 @@ def run(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue() + err.getvalue()
 
 
+@pytest.mark.skipif(IS_ROOT or os.name == "nt", reason="modes; setup --folder is refused on Windows")
 @pytest.mark.parametrize("when", ["early", "late"])
 def test_G18_1_P379_a_failed_folder_setup_whose_undo_fails_too_says_both_and_what_is_left(tmp_path, monkeypatch, when):
     home, bindir = tmp_path / "home", tmp_path / "bin"
