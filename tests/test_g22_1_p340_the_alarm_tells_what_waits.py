@@ -41,10 +41,12 @@ def home(tmp_path, monkeypatch):
 def own(home, monkeypatch):
     """The made home stands in for the account's own; no program of the system is started: each is written down."""
     home = Home(str(home))
-    calls, notices = [], []
+    calls, notices, launchd = [], [], Launchd()
 
     def start(argv, timeout=20, **how):
         calls.append([str(a) for a in argv])
+        if str(argv[0]).endswith("/launchctl"):            # on a Mac 0 means "it is there", whatever was asked before
+            return launchd(argv, timeout)
         if argv[-1:] == ["--waits"] or "feed.py" in str(argv[-1]):
             r = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, env=how.get("env"))
             return r.returncode, r.stdout.decode()
@@ -485,7 +487,7 @@ if os.name != "nt":
     out["file"] = alarm.login_file()
 print(json.dumps(out))"""
     env = dict(os.environ, WINDSTORM_HOME=str(home / "w"), USERPROFILE=str(home))
-    if os.name != "nt":
+    if os.name != "nt" and sys.platform != "darwin":       # systemd's: launchctl is asked with no name of its own
         env.update(XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}")
     said = {}
     for how in ("typed", "itself"):
