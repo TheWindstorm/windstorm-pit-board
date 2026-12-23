@@ -9,7 +9,7 @@ description: "Keep every ask you need from the operator out of the scroll. Use w
 You keep a list of everything you need from the operator (the person you work for), so nothing you ask gets lost in the scroll, a compaction or a restart.
 
 If `command -v pitboard` finds nothing, use `~/.pitboard/bin/pitboard` wherever this skill says `pitboard`.
-On Windows, `pitboard` runs in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's note at the session's start gives in its place. There an ask's words go on standard input (`--words -`), one `name: value` line each under the check line, as the note shows: never as arguments, since PowerShell changes their double quotes, and Pit Board refuses them.
+On Windows, `pitboard` runs in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's note at the session's start gives in its place. Before setup has run, with no such note yet, `pitboard setup --minimal` is typed in PowerShell as `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "$(Split-Path (Split-Path (Get-Command pitboard).Path))\pitboard\launch.py" setup --minimal`. There an ask's words go on standard input (`--words -`), one `name: value` line each under the check line, as the note shows: never as arguments, since PowerShell changes their double quotes, and Pit Board refuses them.
 
 ## When you need the operator
 
