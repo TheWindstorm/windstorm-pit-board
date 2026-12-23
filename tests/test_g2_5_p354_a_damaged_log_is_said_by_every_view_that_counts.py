@@ -17,6 +17,7 @@ What holds now, for P127's two cases (lines that are not events, asks the log lo
 - a repaired log ends the words at the next read, and a sound log changes no byte of any view.
 """
 import io
+import html
 import json
 import os
 import re
@@ -35,7 +36,8 @@ from test_g22_1_p340_the_alarm_tells_what_waits import ask, own  # noqa: F401 (o
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ONE = "1 line of lane web-shop's log could not be read"
-SHOW = ": pitboard list --lane web-shop"
+ON_WINDOWS = os.name == "nt"                  # there a status line and the alarm name no command (P200)
+SHOW = "" if ON_WINDOWS else ": pitboard list --lane web-shop"
 ASK = "Once you have looked, this keeps the status line and the alarm quiet about it:"
 QUIET = "Marked as seen: the status line and the alarm are quiet about it until a further line is damaged."
 NOTHING = re.compile(r"no (open )?ask in \d|nothing waits on you|Nothing has waited", re.I)
@@ -60,9 +62,15 @@ def bad_ts(raw):
     return out
 
 
-def told(said, key=KEY, seen=False):
-    """What the list, the page and `page` say of such a lane, `said` first: a wrap is a line's end or a space."""
-    text = f"{said}: {L._short(store.log_path(key))}" + ("" if seen else f" {ASK} pitboard list --lane {key} --seen")
+def told(said, key=KEY, seen=False, where="list"):
+    """What the list, the page and `page` say of such a lane, `said` first: a wrap is a line's end or a space. On
+    Windows the page gives the home's own step whole, and the alarm, which leads to the page, gives none (P200)."""
+    step = f"pitboard list --lane {key} --seen"
+    if ON_WINDOWS and where == "page":
+        step = leave.home_steps(store.home(), "list", "--lane", key, "--seen")
+    text = f"{said}: {L._short(store.log_path(key))}"
+    if not (seen or ON_WINDOWS and where == "alarm"):
+        text += f" {ASK} {step}"
     return " ".join(text.split())
 
 
@@ -71,7 +79,9 @@ def flat(text):
 
 
 def every_lane(*more):
-    return flat(run("list", "--all-lanes", *more))
+    said = flat(run("list", "--all-lanes", *more))
+    note = said.find(" On Windows `pitboard` runs only in Git Bash.")         # P298: the line for PowerShell, last
+    return said[:note] if ON_WINDOWS and note >= 0 else said
 
 
 def damaged(how, key=KEY):
@@ -100,7 +110,7 @@ def the_page():
     run("page")
     with open(page.path(), encoding="utf-8") as f:
         raw = f.read()
-    return raw, " ".join(re.sub(r"<[^>]+>", " ", raw.split("</head>")[1]).replace("&#x27;", "'").split())
+    return raw, " ".join(html.unescape(re.sub(r"<[^>]+>", " ", raw.split("</head>")[1])).split())
 
 
 def data(*argv, **how):
@@ -115,12 +125,12 @@ def test_G2_5_P354_a_damaged_log_is_said_by_every_view_that_counts(home, how):  
     assert every_lane() == every_lane("--all") == told(said)
     assert line() == line("--plain") == said + SHOW
     raw, body = the_page()
-    assert told(said) in body and not NOTHING.search(body), body
+    assert told(said, where="page") in body and not NOTHING.search(body), body
     assert "<title>Pit Board · 0 open asks · 1 lane not read whole</title>" in raw
     assert " · 0 open · 1 lane not read whole</h1>" in raw
     assert told(said) in flat(run("page"))
     waits = cli.alarm_waits()
-    assert waits["unread"] == 0 and waits["waits"] == [] and flat(" ".join(waits["once"][0]["detail"])) == told(said)
+    assert waits["unread"] == 0 and waits["waits"] == [] and flat(" ".join(waits["once"][0]["detail"])) == told(said, where="alarm")
     want = [{"lane": KEY, "not_events": 0 if how == "an ask lost" else 1,
              "lost": ["A1"] if how in ("an ask lost", "both") else [], "seen": False}]
     for got in (data("list", "--all-lanes"), data("page"), data("list", "--lane", KEY), data("board", "--lane", KEY),
@@ -135,7 +145,7 @@ def test_G2_5_P354_a_sound_lane_beside_a_damaged_one_is_the_only_one_with_nothin
     run("answer", "A1", "--lane", "quiet-lane", "--by", "operator", "--answer", "yes")
     assert every_lane() == "no open ask in the 1 lane that could be read whole " + told(ONE)
     body = the_page()[1]
-    assert "Nothing waits on you in the 1 lane that could be read whole." in body and told(ONE) in body, body
+    assert "Nothing waits on you in the 1 lane that could be read whole." in body and told(ONE, where="page") in body, body
     row("quiet-lane", "Quiet Lane")
     assert line(name="Quiet Lane") == "" and "damaged" not in data("list", "--lane", "quiet-lane")
 
@@ -145,7 +155,7 @@ def test_G2_5_P354_two_damaged_lanes_are_each_named(home):  # noqa: F811
     two = damaged("both", "api-server")
     assert every_lane() == told(two, "api-server") + " " + told(ONE)
     raw, body = the_page()
-    assert told(ONE) in body and told(two, "api-server") in body and "2 lanes not read whole</title>" in raw
+    assert told(ONE, where="page") in body and told(two, "api-server", where="page") in body and "2 lanes not read whole</title>" in raw
     assert not NOTHING.search(body), body
     assert len({w["id"] for w in cli.alarm_waits()["once"]}) == 2
 
@@ -160,7 +170,7 @@ def test_G2_5_P354_a_damaged_lane_with_asks_open_says_both(home, monkeypatch):  
     out = run("list", "--all-lanes").splitlines()
     assert "Go 0?" in out[0] and "Go 1?" in out[1] and flat(" ".join(out[2:])) == told(two), out
     raw, body = the_page()
-    assert "2 open asks · 1 lane not read whole</title>" in raw and told(two) in body
+    assert "2 open asks · 1 lane not read whole</title>" in raw and told(two, where="page") in body
     monkeypatch.delenv("NO_COLOR")
     seg = line()                                         # in colour: the count's colour ends before these words
     assert re.sub(r"\x1b\]8;;[^\x07]*\x07", "", seg).endswith("\x1b[0m · " + two + SHOW), seg
@@ -478,7 +488,7 @@ def test_G2_5_P354_the_alarm_never_says_nothing_waited(own):  # noqa: F811
     put(bad_ts(log()))
     join_alarm()
     said = alarm.status()
-    assert told(ONE) in flat(said) and "1 lane's log could not be read whole. See: " in said, said
+    assert told(ONE, where="alarm") in flat(said) and "1 lane's log could not be read whole. See: " in said, said
     assert not NOTHING.search(said) and "for 0" not in said
     notice = alarm.run()
     assert len(notice) == 1 and notice[0].startswith("1 lane's log could not be read whole. See: "), notice

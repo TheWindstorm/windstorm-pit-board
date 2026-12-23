@@ -165,13 +165,14 @@ def the_lanes_folder_that_cannot_be_read_is_named_whole(home, monkeypatch):
 def an_unexpected_error_with_a_path_says_the_path_whole(home, monkeypatch):
     """The last stop: "unexpected error" carries the file it was about (P339)."""
     where = str(home / ("a-file-with-a-long-name-" + "n" * 70))
+    shown = repr(where)[1:-1]                       # as Python's own error writes a path: on Windows \\ for each \
 
     def broken(args):
         raise OSError(errno.EACCES, "Permission denied", where)
     an_ask()
     monkeypatch.setitem(cli.COMMANDS, "board", broken)
     code, said = run("board", "--lane", KEY)
-    return code == 1, said, faults(said, where)
+    return code == 1, said, faults(said, shown)
 
 
 def setups_plan_names_every_path_whole(home, monkeypatch):
