@@ -1537,6 +1537,7 @@ AGAIN = {
     ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
     ("cli.py", "Encoding: UTF-8 with BOM), then run it again."): "change first",   # P305: the file saved with a BOM
     ("cli.py", "also save that file as UTF-8 with BOM; then run the same command again:"): "change first",   # P305
+    ("updated.py", "type /reload-plugins or start it again"): "no stop",   # P409: a session open before the update
     ("leave.py", "once it opens, run the same uninstall command again"): "change first",   # P325: the home readable
     ("stablecopy.py", "no session start tries again until it can be replaced"): "no stop",       # P317: a log line
     ("stablecopy.py", "the next session start tries again"): "no stop",      # P317: the same line, the other case
