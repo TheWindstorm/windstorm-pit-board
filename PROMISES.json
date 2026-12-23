@@ -1680,7 +1680,7 @@
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
    "ship_in": "0.1.7",
-   "seen": "Seen 2026-11-25 in made homes, with the 0.1.3 release head: with a lane's log that cannot be opened, a typed \"ok A1\" ends with exit 0, says nothing and records nothing, so the person's answer is gone and nobody is told; `pitboard add` ends in \"unexpected error: PermissionError\"; and the board, the list, the status line and the reminder go on showing the asks of the state file as if all were well. `pitboard uninstall`'s plan stops and names the file (exit 11): that half is right. Not seen: on a real home; a full disk. Read in the code 2026-12-13 on the 0.1.6 release head, with P287's and P289's cure: (a) where the disk is full, the line about a typed answer that could not be recorded says only \"OSError\" with the path, not that the disk is full, and not to make room; (b) on a command (add, answer), a log that could not be cut back ends as \"unexpected error: NotKnown: OSError, then OSError cutting it back\", with no path and no step. Neither is false, so neither holds 0.1.6. Seen again 2026-12-20 in made homes on Linux, on the released 0.1.5 and on the release head of 0.1.6, the same in both: with the log at mode 000, `add` and `ok` recorded nothing and ended 1 with \"unexpected error: PermissionError\", cut before the file's name; the board showed both asks with no word of the log; `version` said that 1 lane's log could not be read. Read 2026-12-22 in the code made ready as 0.1.7: `pb` typed in a session, and the reminder at a session's start, still showed the asks of the state file with no word of the log. Kind: LOSES.",
+   "seen": "Seen 2026-11-25 in made homes, with the 0.1.3 release head: with a lane's log that cannot be opened, a typed \"ok A1\" ends with exit 0, says nothing and records nothing, so the person's answer is gone and nobody is told; `pitboard add` ends in \"unexpected error: PermissionError\"; and the board, the list, the status line and the reminder go on showing the asks of the state file as if all were well. `pitboard uninstall`'s plan stops and names the file (exit 11): that half is right. Not seen: on a real home; a full disk. Read in the code 2026-12-13 on the 0.1.6 release head, with P287's and P289's cure: (a) where the disk is full, the line about a typed answer that could not be recorded says only \"OSError\" with the path, not that the disk is full, and not to make room; (b) on a command (add, answer), a log that could not be cut back ends as \"unexpected error: NotKnown: OSError, then OSError cutting it back\", with no path and no step. Neither is false, so neither holds 0.1.6. Seen again 2026-12-20 in made homes on Linux, on the released 0.1.5 and on the release head of 0.1.6, the same in both: with the log at mode 000, `add` and `ok` recorded nothing and ended 1 with \"unexpected error: PermissionError\", cut before the file's name; the board showed both asks with no word of the log; `version` said that 1 lane's log could not be read. Read 2026-12-22 in the code made ready as 0.1.7: `pb` typed in a session, and the reminder at a session's start, still showed the asks of the state file with no word of the log. Seen the same day in a real session: the line about a typed `ok A1` that could not be recorded named the file and not the ask. Kind: LOSES.",
    "promise": "An answer or an ask that Pit Board could not write to the lane's log is never lost in silence. A typed answer that could not be recorded is said to the session in one line that names the ask and the file, so that the agent can tell the person; `add` names the file and the one next step, never \"unexpected error\"; and a view that shows asks from the state file while the log cannot be read says so in a line of its own (P66 holds the status line's part). A test takes the log away each way, reads each line, and is seen red first. Its first part, that a typed answer that could not be recorded is said, is built in 0.1.6 as P287 (and P289 for a log that could not be written whole); 0.1.7 builds what is left: add's \"unexpected error\", the views, and (a) and (b) above.",
    "test": "test_G2_4_P126_a_write_the_lanes_log_could_not_take_is_never_lost_in_silence",
    "proven": "",
@@ -4646,7 +4646,7 @@
     "linux"
    ],
    "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, with a real Claude Code 2.1.356 in a made home on Linux, set up with 0.1.6 and then updated: until the next session start, the launcher's copy in Pit Board's home is still 0.1.6's, and `version`, `list`, `board` and `add` by it ended 1 in a traceback, while the status line said it was not read. A session opened before the update runs its hooks from 0.1.6's folder: a typed `ok A1` there got exit 0 and no word, and the ask stayed open. The cause: the package's first lines called a function only the new launcher has (P86's code). 0.1.5's launcher does the same; the older ones never reach that line. No released version does this. Kind: LOSES.",
-   "promise": "The code of a version runs whole when the launcher of any earlier release starts it, from the copy in Pit Board's home or from the version folder a session opened before the update still uses: a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher. Each release's launcher is kept byte for byte with the tests, and the release step keeps the new one. Seen red first.",
+   "promise": "The code of a version runs whole when the launcher of any earlier release starts it, from the copy in Pit Board's home or from the version folder a session opened before the update still uses: a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher. The other way round too, after a way back (`self-update --pin`): this version's launcher runs the code of the release before whole, kept with the tests as it was tagged. Each release's launcher is kept byte for byte with the tests, and the release step keeps the new one. Seen red first.",
    "test": "test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher",
    "proven": "",
    "issue": "521"
@@ -4662,6 +4662,39 @@
    "test": "test_G18_3_P364_the_readme_says_the_delete_line_goes_in_place_of_the_plain_one",
    "proven": "",
    "issue": "522"
+  },
+  {
+   "id": "P365",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-22 on a busy Linux computer, once: `setup --folder` stopped with \"the folder of process N could not be read (FileNotFoundError)\", though no session was in that folder. Made again on purpose the same day: a process that has ended keeps its number until its parent collects it, so \"is this number there\" says yes, while it has no folder any more. Setup took it for a live session whose folder it could not read. Nothing was written, and a second try works. In 0.1.5 and 0.1.6. Kind: FALSE.",
+   "promise": "Where a Claude Code session ends while `setup --folder` counts the sessions in that folder, it counts as ended and setup goes on. A session that lives and whose folder cannot be read still stops setup (P60). On Windows setup counts none. Seen red first with a real process that had ended and was not collected.",
+   "test": "test_G18_1_P365_a_session_that_ended_while_setup_counts_is_not_there_and_never_stops_it",
+   "proven": "",
+   "issue": "523"
+  },
+  {
+   "id": "P366",
+   "codon": "G22.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32",
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, in a made home on Linux with a stand-in for the timer's own program: set up with 0.1.6, updated, setup run again so that the alarm was set up, then `uninstall --apply` run by a session open since before the update. It runs 0.1.6's own uninstall, written before there was an alarm: it ended 0 and took Pit Board away, and left the alarm's folder, its timer files and its line in the file the terminal reads, and named none of them; the alarm then said that what Pit Board asks could not be read. No released version has the alarm. Kind: RUNS.",
+   "promise": "The alarm goes when its last tool is gone, also when that tool was taken off by an uninstall that does not know the alarm: at its next run, 20 minutes later at most, it takes its timer, its line in the terminal's file and its folder away. \"Gone\" is only where every program file the tool named is surely not there; a file that could not be looked at, or a folder on a drive that is away, is still said as not read, and nothing leaves. With another tool in the alarm, only the one that is gone leaves it. Seen red first.",
+   "test": "test_G22_1_P366_the_alarm_goes_with_a_tool_an_older_uninstall_took_off",
+   "proven": "",
+   "issue": "524"
   }
  ],
  "declined": [

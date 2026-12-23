@@ -988,13 +988,15 @@ def _same(path, data):
         return False
 
 
-def join(tool, version, asks=None, env=None):
+def join(tool, version, asks=None, env=None, folder=None, files=None):
     """A setup the person agreed to: this copy or a higher one in place, the tool in the list, the timer and the login
-    line made (not where the person said off). Returns the words for the person."""
+    line made (not where the person said off). Returns the words for the person. `files`: the tool's own programs, in
+    its `folder`: with all of them gone the tool is (P366)."""
     if not TOOL.fullmatch(tool):
         raise Stop("a tool's name is small letters, digits and dashes")
     v = put()
-    save(here("tools", tool + ".json"), {"form": FORM, "tool": tool, "version": version, "asks": asks or [], "env": env or {}})
+    save(here("tools", tool + ".json"), {"form": FORM, "tool": tool, "version": version, "asks": asks or [], "env": env or {},
+                                           "folder": folder, "files": files or []})
     if os.path.exists(here("off")):
         return [f"the alarm, version {v}: off, as you left it"]
     return [f"the alarm, version {v}"] + on()
@@ -1068,6 +1070,46 @@ def leave(tool, apply=True):
     shutil.rmtree(here(), ignore_errors=True)
     return ["Windstorm's alarm: its timer, its line in the file your terminal reads, and its folder"] + _folders(True), (
         [clean(here(), 200)] if os.path.exists(here()) else [])
+
+
+def gone(one):
+    """P366: whether a joined tool was taken off by an uninstall that does not know the alarm (an older version's, run
+    from a session opened before the update). True only when every program file it named is surely not there: its folder
+    is, or stood in this home, so it is not on a drive that is away. "Could not be looked at" is never gone."""
+    folder, files = one.get("folder"), one.get("files")
+    if not (isinstance(folder, str) and isinstance(files, list) and files and all(isinstance(p, str) for p in files)):
+        return False
+    try:
+        for p in files:
+            try:
+                os.lstat(p)
+                return False
+            except (FileNotFoundError, NotADirectoryError):
+                pass
+        return os.path.isdir(folder) or os.path.samefile(os.path.dirname(folder), os.path.expanduser("~"))
+    except (OSError, ValueError):
+        return False
+
+
+def swept():
+    """P366: takes the tools that are gone out of the alarm; True when the last one went and the alarm with it."""
+    joined, unread = tools()
+    left = [t for t, one in joined.items() if gone(one)]
+    for t in left[:-1] if len(left) == len(joined) and not unread else left:
+        drop(here("tools", t + ".json"))
+    if not left or unread or len(left) < len(joined):
+        return False
+    if not (MAC and own_home()):
+        leave(left[-1])                                          # what could not be taken away: tried at the next run
+        return True
+    drop(here("line"))
+    if not login_off():                                          # launchd ends this very program with its agent: last
+        for path, _ in timer_files():
+            drop(path)
+        shutil.rmtree(here(), ignore_errors=True)
+        _folders(True)
+        _agent("bootout", f"gui/{os.getuid()}/{LABEL}")
+    return True
 
 
 # ---------------------------------------------------------------- what the person types
@@ -1152,7 +1194,7 @@ def main(argv):
     word, rest = (argv[0], argv[1:]) if argv else ("status", [])
     try:
         if word == "run" and not rest:
-            if not os.path.exists(here("off")):
+            if not swept() and not os.path.exists(here("off")):
                 run()
         elif word == "status" and not rest:
             print(status())

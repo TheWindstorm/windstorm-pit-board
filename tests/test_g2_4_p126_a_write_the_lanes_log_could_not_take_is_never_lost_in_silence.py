@@ -190,6 +190,22 @@ def a_typed_answer_a_full_disk_could_not_take_says_the_disk_is_full_and_to_make_
     assert L._short(store.log_path(key)) in said and log_bytes(key) == before, said
 
 
+def a_typed_answer_that_was_not_recorded_names_its_ask(home, monkeypatch, typed, named, how):
+    """The hook's line names the ask, or what was typed for all of them, and the file (or that the lane was busy)."""
+    key = a_lane_with_open_asks(2)
+    if how == "the lane is busy":
+        with store.LaneLock(key, timeout=0.1):
+            said = hook("user-prompt-submit", prompt=typed)
+    else:
+        with monkeypatch.context() as m:
+            cut = (lambda: OSError(errno.EIO, "Input/output error")) if how == "not known" else None
+            Disk(m, store.log_path(key), room=60, **({"cut_error": cut} if cut else {}))
+            said = hook("user-prompt-submit", prompt=typed)
+        assert L._short(store.log_path(key)) in said, said
+    line = [ln for ln in said.splitlines() if ("not known whether" if how == "not known" else "not recorded") in ln]
+    assert len(line) == 1 and named in line[0], said
+
+
 def g6_3_and_cli_py_hold_14_with_one_meaning(home, monkeypatch):
     """G6.3 and cli.py's own list hold 14 (P129's one-meaning test reads them whole)."""
     from test_g6_3_p129_one_meaning_per_exit_code import docstring_codes, plan_codes
@@ -206,6 +222,11 @@ CASES = (
                     id=f"{name}, written whole, then the state file refused") for name in ("add", "ok")]
     + [pytest.param(a_typed_answer_a_full_disk_could_not_take_says_the_disk_is_full_and_to_make_room, {"world": world},
                     id=f"a typed ok, {world}") for world in ("a short write, then a full disk", "no room at the first byte")]
+    + [pytest.param(a_typed_answer_that_was_not_recorded_names_its_ask, {"typed": typed, "named": named, "how": how},
+                    id=f"{typed} names its ask, {how}")
+       for typed, named in (("ok A1", "ok on A1 "), ("no A2", "no on A2 "), ("ok A1, A2", "ok on A1, A2 "),
+                            ("ok all", "ok on every open ask "))
+       for how in ("a full disk", "not known", "the lane is busy")]
     + [pytest.param(a_view_of_asks_while_the_log_cannot_be_read_says_so_in_its_own_line, {"view": view},
                     id=f"{view}, the log cannot be read") for view in ("board", "list")]
     + [pytest.param(a_session_shown_asks_while_the_log_cannot_be_read_is_told_so_in_its_own_line, {"road": road},

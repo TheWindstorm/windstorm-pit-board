@@ -1755,8 +1755,9 @@ def alarm_join():
     env = {"PITBOARD_HOME": store.home()}
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         env["CLAUDE_CONFIG_DIR"] = os.environ["CLAUDE_CONFIG_DIR"]
-    return alarm.join(ALARM_TOOL, __version__, [sys.executable, "-I", os.path.join(store.home(), "pitboard", "launch.py"),
-                                                "alarm", "--waits"], env)
+    program = os.path.join(store.home(), "pitboard", "launch.py")
+    return alarm.join(ALARM_TOOL, __version__, [sys.executable, "-I", program, "alarm", "--waits"], env,
+                      folder=store.home(), files=[program, os.path.join(store.home(), "bin", "pitboard")])
 
 
 def cmd_alarm(argv, stdout, stderr):

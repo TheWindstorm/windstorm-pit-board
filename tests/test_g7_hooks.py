@@ -436,7 +436,7 @@ def test_G7_2_busy_lane_still_marks_busy_and_logs(home):
     with s.LaneLock("api-server", timeout=0.1):
         out = prompt("ok A1")
     said = out["hookSpecificOutput"]["additionalContext"]                  # never dropped in silence (P98)
-    assert "the operator's ok was not recorded" in said and "type it once more" in said, said
+    assert "the operator's ok on A1 was not recorded" in said and "type it once more" in said, said
     assert s.read_state("api-server")["asks"][0]["status"] == "open"
     log = (home / "pb" / "logs" / "pitboard.log").read_text()
     assert "lane-busy user-prompt-submit api-server" in log

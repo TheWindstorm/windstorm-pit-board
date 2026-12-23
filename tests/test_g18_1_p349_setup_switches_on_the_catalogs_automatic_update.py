@@ -149,6 +149,7 @@ def test_G18_1_P349_setup_switches_updates_on_after_the_yes_and_uninstall_puts_b
     assert code == 0 and w.files() == files, plan
     line = w.item(plan)
     assert line and line.startswith("switch on for catalog thewindstorm (") and DOES in line and FLAG in line, plan
+    assert ("by your choice or left so by an earlier uninstall" in " ".join(line.split())) == (stand == "false"), plan
     said = w.set_up()
     d = w.read()
     assert d[KNOWN] == dict(STANDS[stand] or {}, **{CAT: {"source": SOURCE, "autoUpdate": True}}), said

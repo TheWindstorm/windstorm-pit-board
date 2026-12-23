@@ -1088,7 +1088,9 @@ def update_items(settings_path, settings, switch, shared, home):
         else:
             false = rec["before"] is not None and rec["before"].get("autoUpdate") is False
             return [Item(UPDATES, settings_path, "\n".join([
-                f"switch on for catalog {cat} ({'autoUpdate is false there now' if false else 'it is off now'}; "
+                f"switch on for catalog {cat} ("
+                + ("autoUpdate is false there now, by your choice or left so by an earlier uninstall; " if false else
+                   "it is off now; ")
                 + ("no settings file before)" if not os.path.exists(settings_path) else
                    "the backup of the step above holds the file as it was)" if shared else "backup kept)"),
                 "Claude Code will then install new releases of this catalog's plugins by itself",

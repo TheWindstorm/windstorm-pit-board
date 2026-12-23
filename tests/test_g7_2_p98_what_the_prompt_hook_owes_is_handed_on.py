@@ -76,7 +76,7 @@ def test_G7_2_P98_a_typed_answer_that_meets_a_busy_lane_says_it_was_not_recorded
     monkeypatch.setattr(s, "LOCK_WAIT_HOOK", 0.2)
     with s.LaneLock(API[2], timeout=0.1):                                    # another Pit Board command holds the lane
         obj, said = prompt(typed)
-    assert f"the operator's {verb} {BUSY}" in said and "Ask the operator to type it once more." in said, said
+    assert f"the operator's {verb} on A3 {BUSY}" in said and "Ask the operator to type it once more." in said, said
     assert asks()["A3"] == was, "the answer was recorded although the lane was busy"
     assert f" not-recorded {verb}" in last_log(home), last_log(home)
     obj, said = prompt(typed)

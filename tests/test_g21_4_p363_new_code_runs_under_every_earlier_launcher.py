@@ -12,8 +12,11 @@ Each release's own launcher is kept, byte for byte, beside its fixture home (tes
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import zipfile
 
 import pytest
 
@@ -82,3 +85,60 @@ def test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher(tmp_
     assert "A1" in told, f"the typed answer was taken in silence: {told!r}"
     assert "Paint the door?" not in run("board", "--plain"), "the typed answer was lost: the ask is still open"
     assert launcher.read_bytes() == kept, "the walk no longer ran the earlier launcher"
+
+
+WAY_BACK = "0.1.6"                    # the release one pins to go back from this version; its own code, as it was tagged
+CODE = {"0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
+
+
+def test_G21_4_P363_this_versions_launcher_runs_the_code_of_the_release_before_whole(tmp_path):
+    """The other way round, after a way back: `pitboard self-update --pin 0.1.6` leaves this version's launcher in Pit
+    Board's home, and it starts 0.1.6's code for every command, the status line and a home's own hook."""
+    def number(v):
+        return tuple(int(n) for n in v.split("-")[0].split("."))
+    before = max((v for v in os.listdir(RELEASES) if number(v) < number(__version__)), key=number)
+    assert WAY_BACK == before, ("keep the code of the release before: git archive --format=zip -9 -o tests/fixtures/"
+                                f"releases/{before}/code.zip v{before} pitboard .claude-plugin/plugin.json hooks")
+    kept = os.path.join(RELEASES, WAY_BACK, "code.zip")
+    with open(kept, "rb") as f:
+        assert hashlib.sha256(f.read()).hexdigest() == CODE[WAY_BACK]
+    home = tmp_path / "home"
+    plugins = home / ".claude" / "plugins"
+    cached = plugins / "cache" / "thewindstorm" / "windstorm-pit-board"
+    with zipfile.ZipFile(kept) as z:
+        z.extractall(str(cached / WAY_BACK))
+    (home / ".pitboard" / "pitboard").mkdir(parents=True)
+    launcher = home / ".pitboard" / "pitboard" / "launch.py"
+    for name in ("launch.py", "leave.py"):
+        shutil.copyfile(os.path.join(ROOT, "pitboard", name), str(launcher.with_name(name)))
+    ours = launcher.read_bytes()
+    (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": ROOT, "version": __version__}]}}),
+        encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PITBOARD_", "CLAUDE", "TMUX"))}
+    env.update(HOME=str(home), USERPROFILE=str(home), PATH=NO_CLAUDE_PATH, CLAUDE_CODE_SESSION_ID=SID,
+               PYTHONIOENCODING="utf-8", COLUMNS="200")
+
+    def run(*argv, **given):
+        r = subprocess.run([sys.executable, str(launcher), *argv], input=json.dumps(given), env=env, timeout=60,
+                           capture_output=True, encoding="utf-8", cwd=str(tmp_path))
+        assert r.returncode == 0 and "Traceback" not in r.stderr, (argv, r.returncode, r.stdout, r.stderr)
+        return r.stdout
+
+    said = {"session_id": SID, "cwd": str(tmp_path), "transcript_path": str(tmp_path / "t.jsonl")}
+    assert __version__ in run("version").splitlines()[0]
+    run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)
+    run("add", "--title", "Asked before the way back?", "--suggested", "yes", "--stops-nothing")
+    run("self-update", "--pin", WAY_BACK)
+    assert WAY_BACK in run("version").splitlines()[0], "the launcher does not run the pinned release's code"
+    run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)
+    run("add", "--title", "Paint the door?", "--suggested", "yes", "--stops-nothing")
+    board = run("board", "--plain")
+    assert "Paint the door?" in board and "Paint the door?" in run("list"), board
+    bar = run("status", **said)
+    assert "not read" not in bar and any(c.isdigit() for c in bar), bar
+    ask = re.search(r"(A\d+)\D[^\n]*(?:\n[^\n]*)?Paint the door", board).group(1)
+    told = run("hook", "user-prompt-submit", hook_event_name="UserPromptSubmit", prompt="ok " + ask, **said)
+    assert ask in told and "approved" in told, f"the typed answer was taken in silence: {told!r}"
+    assert "Paint the door?" not in run("board", "--plain"), "the typed answer was lost: the ask is still open"
+    assert launcher.read_bytes() == ours, "the walk no longer ran this version's launcher"

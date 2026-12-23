@@ -853,13 +853,14 @@ def user_prompt_submit(inp, cfg):
     if pb:
         lines += pb_lines
         did.append(pb_did)
-    unrecorded = ""                         # a typed ok or no that met a busy lane: said, never dropped
+    unrecorded = of = ""                    # a typed ok or no that met a busy lane: said, never dropped
     unwritten = False                       # P287: one whose lane could not be written: said, and no command offered
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
         if m:                                                               # step 2
             ids = ["all"] if m.group(2).lower() == "all" else ["A" + n for n in ASK_IDS.findall(m.group(2))]
+            of = " on every open ask" if ids == ["all"] else " on " + ", ".join(ids)      # P126: the line names the ask
             try:
                 picked, skipped, state, asks = cli.approve(ctx, ids)
             except cli.Doubled as e:                                        # P75: said, never dropped
@@ -877,11 +878,11 @@ def user_prompt_submit(inp, cfg):
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
             except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
-                lines.append(f"{where}: it is not known whether the operator's ok was recorded: {_not_known(e)}")
+                lines.append(f"{where}: it is not known whether the operator's ok{of} was recorded: {_not_known(e)}")
                 did.append("not-known ok")
                 picked, state, unwritten = [], None, True
             except OSError as e:                           # P287: the lane's files could not be written: said
-                lines.append(f"{where}: the operator's ok was not recorded: {_unwritten(e)}")
+                lines.append(f"{where}: the operator's ok{of} was not recorded: {_unwritten(e)}")
                 did.append(f"not-recorded ok {type(e).__name__}")
                 picked, state, unwritten = [], None, True
             if picked:                                     # P75: each approved ask by its uid, with its own answer
@@ -897,6 +898,7 @@ def user_prompt_submit(inp, cfg):
                 did.append("left " + ",".join(skipped))
         elif d:                                                             # step 3
             ids = ["A" + n for n in ASK_IDS.findall(prompt)]
+            of = " on " + ", ".join(ids)
             try:
                 done_ids, state, asks = cli.decline(ctx, ids)
             except cli.Doubled as e:                                        # P75: said, never dropped
@@ -914,11 +916,11 @@ def user_prompt_submit(inp, cfg):
                     more, refused = _cannot(prompt, ids, key, where)
                     lines += more
             except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
-                lines.append(f"{where}: it is not known whether the operator's no was recorded: {_not_known(e)}")
+                lines.append(f"{where}: it is not known whether the operator's no{of} was recorded: {_not_known(e)}")
                 did.append("not-known no")
                 done_ids, unwritten = [], True
             except OSError as e:                           # P287: the lane's files could not be written: said
-                lines.append(f"{where}: the operator's no was not recorded: {_unwritten(e)}")
+                lines.append(f"{where}: the operator's no{of} was not recorded: {_unwritten(e)}")
                 did.append(f"not-recorded no {type(e).__name__}")
                 done_ids, unwritten = [], True
             if done_ids:
@@ -954,7 +956,7 @@ def user_prompt_submit(inp, cfg):
             did.append("closed " + ",".join(closed))
     except store.LaneBusy:
         if unrecorded:
-            lines.append(f"{where}: the operator's {unrecorded} was not recorded: another Pit Board command was "
+            lines.append(f"{where}: the operator's {unrecorded}{of} was not recorded: another Pit Board command was "
                          "writing this lane's log, and the wait for it ran out. Ask the operator to type it once more.")
         log("user-prompt-submit", key,
             f"lane-busy user-prompt-submit {key} {by_prompt}{' not-recorded ' + unrecorded if unrecorded else ''}"
