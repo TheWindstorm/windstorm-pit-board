@@ -5287,7 +5287,8 @@
    "seen": "Seen 2026-12-23 on Linux by whole commands in a made home, with the code of 0.1.7 (b3cbeb5) and of 0.1.8 before this row. A home set up for the account by an earlier version was brought to the newer one by `pitboard setup --minimal --apply`, whose plan said \"keep (already points at the wrapper)\" for the status line. While the command waited for the person's Enter, another program set another status line. Setup wrote its own files, said \"keep (already points at the wrapper)\" once more, and ended 6 with \"NOT done\" and `pitboard uninstall` as its one step. A second setup was all that it took. P381 looks again only at a status line that setup is to write. Nothing was lost. Windows and macOS: the same code, not seen. Kind: FALSE.",
    "promise": "Setup for the account looks at the settings file again after the person's Enter also where its plan keeps the status line as it is. Where the status line there is another one by then, or the file is gone, empty or cannot be read, setup stops before any write, says that the file changed since the plan was read, and gives the one step: run setup once more, which then reads the file as it is. Another key changed there stops nothing. Tests: four such changes, with the step taken after the two where a file that can be read is left, and a control. Seen red first.",
    "test": "test_G18_1_P405_a_kept_status_line_changed_before_the_enter_stops_setup_with_nothing_written",
-   "proven": ""
+   "proven": "",
+   "issue": 559
   },
   {
    "id": "P406",
@@ -5303,7 +5304,8 @@
    "seen": "Seen 2026-12-23 on Linux by whole commands in made homes, with the code of 0.1.7 (b3cbeb5) and of 0.1.8 before this row: Pit Board's home, ~/.pitboard, was a link to a folder that was not there. `pitboard setup --minimal` and `setup --folder` said \"Pit Board's home cannot be written. no write permission in ~/.pitboard\", and the one step was \"Give yourself write permission there\", which nobody can do. P391 names this for the .claude folder only. Nothing was changed. Windows and macOS: not seen. Kind: FALSE.",
    "promise": "Where Pit Board's home, or a folder above it, is a link to a folder that is not there, setup for the account and setup for one folder say so, in the plan and with --apply, and name the link and the folder it leads to; nothing is changed. The one step: make that folder reachable, or, to begin without what it holds, asks too, take the link away; then run setup once more. No permission is spoken of. Other commands are not part of this row. Tests: both roads, the plan and --apply, the home itself and a folder above it, and each half of the step taken. Seen red first.",
    "test": "test_G18_1_P406_a_home_that_is_a_link_to_nothing_is_named_with_a_step_that_works",
-   "proven": ""
+   "proven": "",
+   "issue": 560
   },
   {
    "id": "P407",
@@ -5335,7 +5337,8 @@
    "seen": "Seen 2026-12-23 on Linux by whole commands in made homes, a stand-in for Claude Code, with 0.1.7's code and 0.1.8's code before this row. (a) A folder was set up with `setup --folder`, and Pit Board's home was then deleted by hand: the folder's status line ended 127 (no such file), `setup --folder` for it was refused with \"already set up here\" and \"Undo it first.\", with no line to type, and `version` said \"no launcher copy in this home\", with no step. Uninstall for that folder by the version's own copy, and then setup for it, put things right. (b) After an update from 0.1.4, and before the next session start, the last line of `version` was \"status line runs: unknown (AttributeError)\". Windows and macOS: not seen. Kind: MISS.",
    "promise": "Setup for a folder that is set up already, where Pit Board's home or the launcher copy or the status line file in it is gone, makes the home's files there and changes nothing in the folder: its plan is that one step, and a stop takes back what it made. A status line file that was changed by hand is left, and the plan says so. Where there is nothing to do, the refusal hands the whole line that takes Pit Board off that folder. Where the home has no launcher copy, `version` says that setup makes one. It cannot name the folder, for the record of folders went with the home. Where the launcher copy is from before 0.1.5, `version` says that it is older than this version. The asks that were in a deleted home are not brought back. Tests: the whole home gone and the launcher copy alone, a stop while the files are made, the refusal's line run as printed, and a copy without the names that 0.1.4's did not have. Seen red first.",
    "test": "test_G18_1_P408_setup_for_a_folder_that_is_set_up_makes_a_deleted_home_anew",
-   "proven": ""
+   "proven": "",
+   "issue": 561
   }
  ],
  "declined": [
