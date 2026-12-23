@@ -4172,13 +4172,15 @@ def copy_line(home, *words):
     return kept(own + " ".join([str(_running_copy()), *words]))
 
 
-def keeps_step():
-    """P171: the line that takes Pit Board off and keeps the asks, for the home this call acts for: off Windows
-    copy_line's; there each shell's own form, the home named where it is not the default one (P270)."""
+def keeps_step(folder=None):
+    """P171: the line that takes Pit Board off (P388: out of `folder` alone) and keeps the asks, for the home this call
+    acts for: off Windows copy_line's; there each shell's own form, the home named where it is not the default one
+    (P270)."""
     home = os.environ.get("PITBOARD_HOME") or default_home()
+    folder = os.path.abspath(folder) if folder else None
     if os.name != "nt":
-        return copy_line(home, "uninstall", "--apply")
-    return Steps([_again_argv([home]) + ["uninstall", "--apply"]],
+        return copy_line(home, "uninstall", *(["--folder", _shell(folder)] if folder else []), "--apply")
+    return Steps([_again_argv([home]) + ["uninstall", *(["--folder", folder] if folder else []), "--apply"]],
                  home=None if _same_place(home, default_home()) is True else os.path.abspath(home))
 
 
@@ -4422,7 +4424,14 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
 
 
 def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
-    if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
+    if delete and folder:                                     # P388: at a terminal or not, with --apply or not
+        stderr.write("pitboard: --delete-asks-and-log does not go with --folder: your asks and their log are in one "
+                     "place for every folder.\nNothing changed.\n" + "\n".join(tell_block([
+                         "Pit Board's uninstall changed nothing: your asks and their log are in one place for every "
+                         "folder, so they are never deleted with one folder. To take Pit Board out of "
+                         f"{path_in(folder)} and keep your asks and the log, run:\n{keeps_step(folder)}"])) + "\n")
+        return USAGE
+    if delete and not (apply and stdin.isatty() and stdout.isatty()):
         stderr.write("pitboard: --delete-asks-and-log runs only at your own terminal, with --apply: your asks are "
                      "yours to delete.\nNothing changed.\n" + "\n".join(tell_block([      # P171: the last thing printed
                          "Pit Board's uninstall changed nothing: the line that deletes your asks and their log too "

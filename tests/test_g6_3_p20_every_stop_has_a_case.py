@@ -238,11 +238,13 @@ CASES = {
     "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
     # leave.py _main: main's body, moved so that the claude named by --claude is held only for this call (P247)
-    "leave.py _main return 1": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
-    "leave.py _main return 2": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
-    "leave.py _main return 3": READ,
-    "leave.py _main return 4": "none: the person's own no at their terminal; nothing changed",
-    "leave.py _main return 5": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
+    "leave.py _main return 1": ("test_g18_3_p388_the_delete_flag_with_one_folder_says_why_not.py::"
+                                "test_G18_3_P388_the_delete_flag_with_one_folder_says_why_not_and_names_that_folders_own_step"),
+    "leave.py _main return 2": "agent: close call f (--delete-asks-and-log away from the person's own terminal), left as it is",
+    "leave.py _main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
+    "leave.py _main return 4": READ,
+    "leave.py _main return 5": "none: the person's own no at their terminal; nothing changed",
+    "leave.py _main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
     "leave.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- setup.py
     "setup.py ask_first raise Stop 1": BEFORE,

@@ -4999,6 +4999,18 @@
    "test": "test_G11_2_P386_the_lanes_name_is_cut_and_never_the_verdict_or_the_time",
    "proven": "",
    "issue": null
+  },
+  {
+   "id": "P388",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-23 on Linux at a real terminal, in made homes with no Claude Code on the PATH, at 0.1.6 and the code of 0.1.8 before this row: `pitboard uninstall --folder DIR --apply --delete-asks-and-log` ended 2, changed nothing and said that --delete-asks-and-log \"runs only at your own terminal, with --apply\", and it was typed there, with --apply. The one step it named was `~/.pitboard/bin/pitboard uninstall --apply`. Run as printed, that takes Pit Board off the whole account, not out of the one folder: the status line setting, the launcher copy and every file of Pit Board's but the asks went. The refusal itself is right: the asks and their log are in Pit Board's home, one place for every folder, and no row promises to delete them with one folder (P17 deletes them with the whole uninstall). The reason said is false; no ask is lost; who follows the step takes Pit Board off everywhere, after Pit Board's own question at a terminal. Kind: not yet ruled.",
+   "promise": "Where `--folder` and `--delete-asks-and-log` are given together, uninstall changes nothing, at a terminal or not and with `--apply` or not, and says why: the asks and their log are in one place for every folder, so they are never deleted with one folder. Its one step, the last thing printed, is that folder's own uninstall, which keeps the asks; never the line that takes the whole of Pit Board off. Without `--folder` the words of P171 stand. A test reads both, at a real terminal too, and runs the step as printed: that folder is done, and Pit Board and its asks are still there; seen red first.",
+   "test": "test_G18_3_P388_the_delete_flag_with_one_folder_says_why_not_and_names_that_folders_own_step",
+   "proven": "",
+   "issue": null
   }
  ],
  "declined": [
