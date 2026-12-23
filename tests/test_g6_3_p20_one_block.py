@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from conftest import IS_ROOT, given_back, native, shut, unreadable
+from conftest import IS_ROOT, _UNREADABLE, given_back, native, shut, unreadable
 
 import modes
 import winform as W
@@ -63,6 +63,8 @@ def block_faults(err, first="pitboard: "):
 
 def mended(home, pb):
     """The person's step for a read or write refused, or a file that is not JSON: their files as they were."""
+    for back in list(_UNREADABLE):            # a file closed by Windows' access list opens by the list, not by a mode
+        back()
     if home.exists():
         modes.chmod_folders(home, 0o755)
     claude = home / ".claude"

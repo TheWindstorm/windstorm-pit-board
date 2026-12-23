@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -123,8 +124,11 @@ def test_G6_3_P20_an_uninstall_whose_step_is_the_agents_own_line_keeps_its_next_
     steps = [ln for ln in lines if "Next step" in ln]
     step = 1                                                  # the lines to type under it: one
     if os.name == "nt":                                       # or the line for that home in each shell's own form
-        own = W.said_for_home([W.own_argv(w.other, "uninstall", "--apply")], str(w.other)).split("\n")
-        step = len(own) if lines[-len(own):] == ["  " + ln for ln in own] else len(lines)
+        step = len(lines)
+        for name in ("python3.exe", "python.exe"):            # the launcher runs the first of the two that answers
+            own = W.said_for_home([W.own_argv(w.other, "uninstall", "--apply", python=os.path.join(
+                os.path.dirname(sys.executable), name))], str(w.other)).split("\n")
+            step = len(own) if lines[-len(own):] == ["  " + ln for ln in own] else step
     faults = [what for what, wrong in [
         (f"exit {rc}, not 11", rc != 11),
         (f"{len(steps)} Next step lines, not one", len(steps) != 1),
