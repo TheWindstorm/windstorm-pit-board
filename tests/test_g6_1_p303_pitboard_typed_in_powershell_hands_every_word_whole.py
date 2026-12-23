@@ -36,6 +36,7 @@ TYPED = {
     "words with a comma": ("withdraw A1,A2", ["withdraw", "A1,A2"]),
     "letters outside ASCII": ("add --title 'caf\u00e9 \u2713 \u65e5'", ["add", "--title", "caf\u00e9 \u2713 \u65e5"]),
     "signs a shell reads": ("add --title '$x `n %PATH% & | < > ^ !'", ["add", "--title", "$x `n %PATH% & | < > ^ !"]),
+    "numbers typed bare": ("add --title 007 1e3 0x10 1.50 2kb 5d", ["add", "--title", "007", "1e3", "0x10", "1.50", "2kb", "5d"]),
     "a line break": ("add --title 'one\ntwo'", ["add", "--title", "one\ntwo"]),
     "no word at all": ("", []),
     "one word": ("list", ["list"]),
@@ -69,7 +70,8 @@ def stand_in(copy, text=STAND_IN):
 def typed(shell, copy, line, env=None, before="", stdin=subprocess.DEVNULL):
     """The line typed in this PowerShell, from a file with a BOM, so its letters are read as they stand."""
     file = copy.parent / "typed.ps1"
-    file.write_text(f"$env:PATH = '{copy / 'bin'};' + $env:PATH\n{before}\n{line}\nexit $LASTEXITCODE\n", encoding="utf-8-sig")
+    with open(file, "w", encoding="utf-8-sig", newline="") as f:     # the script's own line ends, as they are written here
+        f.write(f"$env:PATH = '{copy / 'bin'};' + $env:PATH\n{before}\n{line}\nexit $LASTEXITCODE\n")
     e = dict(os.environ, PITBOARD_HOME=str(copy.parent / "pb"), PITBOARD_MACHINE="win", PITBOARD_TZ="UTC", **(env or {}))
     e.pop("PITBOARD_LANE", None)
     return subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(file)],

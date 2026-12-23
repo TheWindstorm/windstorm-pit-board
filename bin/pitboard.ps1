@@ -5,10 +5,12 @@
 $start = Join-Path (Split-Path -Parent $PSScriptRoot) 'pitboard\from_powershell.py'
 $words = New-Object 'System.Collections.Generic.List[string]'
 $name = $null
-foreach ($a in $args) {
+function whole([string]$x) { $x }     # a number typed bare (007, 1e3, 5d) comes back as it was typed only this way
+for ($i = 0; $i -lt $args.Count; $i++) {
+    $a = $args[$i]
     # -name:value comes as two words, the first of them marked by PowerShell: put together again as it was typed
-    if ($null -ne $name) { $words.Add($name + [string]$a); $name = $null; continue }
-    $text = if ($a -is [array]) { $a -join ',' } else { [string]$a }
+    if ($null -ne $name) { $words.Add($name + (whole $args[$i])); $name = $null; continue }
+    $text = if ($a -is [array]) { $a -join ',' } else { whole $args[$i] }
     if ($a -is [string] -and $text.EndsWith(':') -and $a.PSObject.Properties['<CommandParameterName>']) { $name = $text; continue }
     $words.Add($text)
 }
@@ -30,7 +32,7 @@ foreach ($c in @(@('python3'), @('python'), @('py', '-3'))) {
 if (-not $python) {
     [Console]::Error.WriteLine('Pit Board needs Python 3.9 or newer and found none that runs, so nothing was recorded. Install Python ' +
         'from python.org, with the box Add python.exe to PATH ticked, then open a new window and run the same command again.')
-    exit 9
+    exit 10
 }
 $before = $null
 try { $before = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
