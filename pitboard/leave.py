@@ -4001,7 +4001,7 @@ def launcher_step(head, sub, home, said=None):
     return whole if len(whole) <= status_width() else head + POINTER.format(sub)
 
 
-PS_IN_PLACE = "On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type {}"
+PS_IN_PLACE = "On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type:"
 TYPED = re.compile(r"(?<![\w./\\-])pitboard (?:add|update|answer|done|withdraw|reopen|list|board|status|show|"
                    r"lane|lanes|page|export|version|setup|uninstall|self-update|hook)\b")
 
@@ -4016,14 +4016,16 @@ def ps_pitboard(home):
     return _ps_line(_again_argv([home]))
 
 
-def ps_beside(text, home):
+def ps_beside(text, home, width=WRAP):
     """P298: on Windows, a message that names `pitboard` for someone to type (a next step, a board's cut line, a
     refusal's way on) ends with PowerShell's line in its place, once; elsewhere, and with no such line, the text as
-    it came. One road for every command's output (cli._emit), so no line is left out."""
+    it came. One road for every command's output (cli._emit), so no line is left out. P304: the sentence on lines of
+    its own within `width`, the columns of the message it ends; under it PowerShell's line alone, whole."""
     if not _windows() or not TYPED.search(text):
         return text
     line = ps_pitboard(home)
-    add = [] if line in text else [PS_IN_PLACE.format(kept(line))]
+    import textwrap
+    add = [] if line in text else textwrap.wrap(PS_IN_PLACE, width, break_on_hyphens=False) + [kept(line)]
     if WORDS_SAY not in text:                       # P295 (c): a line with an ask's words gets its standard input form
         forms = []
         for m in WORDS_TYPED.finditer(text):

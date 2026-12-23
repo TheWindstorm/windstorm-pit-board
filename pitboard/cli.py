@@ -46,6 +46,7 @@ class _NeedFull(Exception):
 class Out:
     def __init__(self, message="", ids=None, asks=None, data=None, code=0):
         self.message, self.ids, self.asks, self.data, self.code = message, ids or [], asks or [], data or {}, code
+        self.width = WIDTH                                     # P304: the columns a view was laid out in
 
 
 def fit(text, width=WIDTH):
@@ -1232,7 +1233,7 @@ def _list_every_lane(args):
     lines = [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
     said = "\n".join(([text] if text else []) + [render.cut(t, width) for t in tail] + lines)
     out = Out(said + _old_wrapper(said), [a["ask"] for a in asks], asks, dict({"lanes": n, "unread": unread}, **_damaged(damaged)))
-    out.raw = True
+    out.raw, out.width = True, width
     out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
 
@@ -1277,7 +1278,7 @@ def cmd_list(args):
             text += ("\n" if text and not text.endswith("\n") else "") + said
     text += _old_wrapper(text)
     out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
-    out.raw = True  # render cut it to the terminal width already
+    out.raw, out.width = True, render.width_of()  # render cut it to the terminal width already
     return out
 
 
@@ -1332,7 +1333,7 @@ def cmd_board(args):
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
         text += "\n" + contract.shown("\n".join(render.wrap(note, width)))
     out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
-    out.raw = True
+    out.raw, out.width = True, width
     return out
 
 
@@ -2126,7 +2127,7 @@ def cmd_show(args):
             lines += render.wrap(f"  {timefmt.show(e['ts'], tz)}  {e['type']} by {e['by']}  "
                                  f"{json.dumps(e['data'], ensure_ascii=False)}", width, "      ")
     out = Out(contract.shown("\n".join(lines)), [found[0]["ask"]], found, {"events": events})
-    out.raw = True                         # P89: never cut; G6.8's cut is for the short views. P123: shown, as main()
+    out.raw, out.width = True, width       # P89: never cut; G6.8's cut is for the short views. P123: shown, as main()
     return out
 
 
@@ -2190,7 +2191,7 @@ def cmd_page(args):
                                         + shut + page.stranger_lines(page.strangers(), width))),
               data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread,
                         **_damaged(damaged)))
-    out.raw = True
+    out.raw, out.width = True, width
     return out
 
 
@@ -2789,8 +2790,9 @@ def _emit(out, as_json, code, stdout, stderr):
         block = "\n" + "\n".join(leave.tell_block(tell))
     if as_json:
         stdout.write(json.dumps({"ok": code == 0 and getattr(out, "ok", True), "exit": code,   # P66: status's unread
-                                 "message": leave.ps_beside(out.message + block, store.home()), "ids": out.ids,
-                                 "asks": out.asks, "data": dict(out.data, tell=leave.tell_items(tell)) if tell
+                                 "message": leave.ps_beside(out.message + block, store.home(), out.width),
+                                 "ids": out.ids, "asks": out.asks,
+                                 "data": dict(out.data, tell=leave.tell_items(tell)) if tell
                                  else out.data},                                     # P28: the one road for its marks
                                 ensure_ascii=False) + "\n")
         return
@@ -2798,7 +2800,7 @@ def _emit(out, as_json, code, stdout, stderr):
         return
     text = (out.message if getattr(out, "raw", False)
             else by_words(out.message) if getattr(out, "whole", False) else fit(out.message)) + block
-    text = leave.ps_beside(text, store.home())                     # P298: PowerShell's line in place of `pitboard`
+    text = leave.ps_beside(text, store.home(), out.width)          # P298: PowerShell's line in place of `pitboard`
     if not getattr(out, "nonl", False) and not text.endswith("\n"):
         text += "\n"
     (stdout if code == 0 else stderr).write(text)

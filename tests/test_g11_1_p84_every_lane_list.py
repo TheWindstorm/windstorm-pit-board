@@ -12,7 +12,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, before_windows_lines, unreadable
 
 from pitboard import cli, leave, render, store
 
@@ -98,12 +98,12 @@ def led_by(text):
 
 
 def own_lines(out):
-    """The list's own lines. On Windows a list that names `pitboard` ends with one line for PowerShell (P298): it is
-    typed as it stands, so it is never broken, and it is the one line the width does not hold."""
-    lines = out.splitlines()
-    copy = [ln for ln in lines if ln.startswith(leave.PS_IN_PLACE.split("{}")[0])]
-    assert copy == (lines[-1:] if os.name == "nt" and leave.TYPED.search("\n".join(lines[:-1])) else []), out
-    return lines[:-1] if copy else lines
+    """The list's own lines. On Windows a list that names `pitboard` ends with the sentence for PowerShell and its one
+    line (P298, P304): that line is typed as it stands, so it is never broken, and the width does not hold it."""
+    if os.name == "nt" and leave.TYPED.search(out):
+        return before_windows_lines(out).splitlines()
+    assert "PowerShell" not in out, out
+    return out.splitlines()
 
 
 def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_first(home, monkeypatch):

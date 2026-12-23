@@ -421,11 +421,13 @@ def before_windows_lines(text):
     """P298, P295 (c) (the maintainer's ruling of 2026-12-15): on Windows a message that names `pitboard` to type ends
     with PowerShell's lines (leave.ps_beside), asserted whole by P298's and P295 (c)'s own tests. A test of the text
     every system prints reads, on Windows, the text before the FIRST of those lines, and fails when the text holds
-    none: it never passes on a text cut at nothing. Off Windows the text must hold none, and comes back whole."""
+    none: it never passes on a text cut at nothing. Off Windows the text must hold none, and comes back whole. P304:
+    the sentence is found by its words, however the message's width wraps it."""
     from pitboard import leave
-    heads = (leave.PS_IN_PLACE.split("{}")[0], leave.WORDS_SAY)
+    said = r"\s+".join(map(re.escape, leave.PS_IN_PLACE.split()))
+    found = re.search(f"^(?:{said}|{re.escape(leave.WORDS_SAY)})", text, re.M)
     lines = text.split("\n")
-    at = next((i for i, ln in enumerate(lines) if ln.startswith(heads)), None)
+    at = None if found is None else text.count("\n", 0, found.start())
     if not leave._windows():
         assert at is None, f"PowerShell's lines off Windows: {text!r}"
         return text
