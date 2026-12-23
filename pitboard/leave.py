@@ -1098,6 +1098,9 @@ IN_USE_TAIL = ("An install Claude Code still lists loads Pit Board again in its 
                "is taken off too. ")                     # P306 (c): what follows "not yet off" where a run was left unfinished
 IN_USE_PLAN = ("With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code "
                "still lists loads Pit Board again in its sessions, as named above, until that install is taken off too.")
+GOES_PLAN = "With --apply, Pit Board goes off this computer. "
+UNREAD_PLAN = "With --apply, uninstall stops at {}, where a read failed as named above, and takes nothing away there."
+UNREAD_STEP = " Put that right first, then take the step in the numbered block below."    # P328
 CACHE_UNREAD = "could not be read ({}), so Pit Board cannot say what Claude Code kept there"
 BLOCK_HOLDS = "its step is in the numbered block below"     # P251: a census row whose step the block holds, once
 STEP_BELOW = "the step in the numbered block below"
@@ -1224,6 +1227,7 @@ class Census:
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
+        self.unread_in = []        # P328: each home a read failed in: --apply stops there and takes nothing away in it
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
         self.apart = None          # P133: a home a status line setting names and this run does not undo, and the
         self.apart_in = None       # settings file that names it: the account's, or a folder's setup --folder set up
@@ -1251,6 +1255,11 @@ class Census:
         if where:
             self.kept(f"Pit Board's files in {_short(where)}", "uninstall was stopped there by an error it does not "
                       "know, named below; it went no further")
+
+    def home_unread(self, home):
+        """P23, P328: a read in this home failed, so nothing of it goes and its asks are not counted."""
+        self.failed = self.not_counted = True
+        self.unread_in.append(home)
 
     def gone(self, what, how=""):
         self.rows.append(("gone" if self.apply else "would go", what, how))
@@ -2841,7 +2850,7 @@ def home_off(home, census, apply, blocked="", homes=None):
         return None
     except OSError as e:
         census.kept(_short(home), f"could not be read ({type(e).__name__})", INCOMPLETE)
-        census.failed = census.not_counted = True
+        census.home_unread(home)
         return None
     if blocked:
         census.not_counted = True
@@ -2853,14 +2862,14 @@ def home_off(home, census, apply, blocked="", homes=None):
     except Unread as e:
         census.kept(f"Pit Board's files and your asks in {_short(home)}", f"{e}; nothing in this home was changed",
                     INCOMPLETE)
-        census.failed = census.not_counted = True
+        census.home_unread(home)
         return None
     try:                                                      # P23: not known is never "no writer". A plan looks
         held = lock_holder(home, wait=apply)                  # too: it opens each lock file and takes no lock
     except Unread as e:
         census.kept(f"Pit Board's files in {_short(home)}", f"{e}, so whether a session is writing there now "
                     "could not be told; nothing in this home was changed", INCOMPLETE)
-        census.failed = census.not_counted = True
+        census.home_unread(home)
         return None
     if held:
         census.busy = held                                    # P335: its wait is the block's step
@@ -2891,7 +2900,7 @@ def home_off(home, census, apply, blocked="", homes=None):
                 _files_in(home, name, theirs)
     except Unread as e:
         census.kept(f"Pit Board's files in {_short(home)}", f"{e}; nothing in this home was changed", INCOMPLETE)
-        census.failed = census.not_counted = True
+        census.home_unread(home)
         return None
     last = [n for n in LAUNCHER if n in names]               # P122: what runs goes last. The folder beside the
     names = [n for n in names if n not in LAUNCHER] + last[1:] + last     # launcher's is gone through twice: first
@@ -3031,7 +3040,7 @@ def home_off(home, census, apply, blocked="", homes=None):
         if apply:                                             # P286: the plan says what --apply will do, never done
             lead = IN_USE if census.in_use else OFF_LEAD
         else:
-            lead = IN_USE_PLAN + " " if census.in_use else "With --apply, Pit Board goes off this computer. "
+            lead = IN_USE_PLAN + " " if census.in_use else GOES_PLAN
         return (lead + f"What it {'left' if apply else 'leaves'} in {_short(home)}, and why, is named above; it is "
                 "yours, to keep or delete after you look at it.")
     back = ("A setup after this leave takes up what is kept here as it is"                # P63: the way back in
@@ -3592,6 +3601,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         if blocked and os.path.isdir(h):
             held.append(h)
             census.held.append((h, blocked))
+            if census.unread:                                 # P328: the read of its record or its wrapper failed
+                census.unread_in.append(h)
     if late:                                                  # P247: then the named claude, only when Pit Board's own
         if census.code == code_before and not census.stopped:     # step finished: never one without the other's word
             take_plugins()
@@ -3604,8 +3615,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         after_plugins()
     # P236 (seen 2026-12-09): never "removed" with a home kept; with one kept, the line to type is the numbered
     # block's, last (held_steps, P251)
-    if not held and census.in_use and not census.stopped and not any(l.startswith((IN_USE, IN_USE_PLAN))
-                                                                     for l in kept_lines):
+    if not apply and census.unread_in and not census.stopped and not census.apart:
+        # P328: what --apply does is said only of a home that was read; never "removed", never "off"
+        kept_lines = [re.sub("^(?:%s|%s)What it" % (re.escape(IN_USE_PLAN + " "), re.escape(GOES_PLAN)),
+                             "With --apply, what it", ln) for ln in kept_lines]
+        kept_lines.append(UNREAD_PLAN.format(" and ".join(_short(h) for h in census.unread_in)) + UNREAD_STEP
+                          + (" " + IN_USE_TAIL.rstrip() if census.in_use else ""))
+    elif not held and census.in_use and not census.stopped and not any(l.startswith((IN_USE, IN_USE_PLAN))
+                                                                       for l in kept_lines):
         kept_lines.append(IN_USE.rstrip() if apply else IN_USE_PLAN)   # P236: said even where the home went whole
     return out, kept_lines, census, homes
 
@@ -4395,7 +4412,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         tell = must_hear(p_census, folder, deleting, *found)
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
-            shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
+            shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + (
+                [] if delete else [ln.replace(UNREAD_STEP, "") for ln in p_kept])      # P328: this block has no step
             stdout.write("".join(_shown(ln) + "\n" for ln in shown + tell_block(tell, here=True)))   # P123
             went_on = True
     if delete:                                                # the count first: a wrong one changes nothing at all

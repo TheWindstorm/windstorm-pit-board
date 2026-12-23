@@ -4227,7 +4227,7 @@
    "ship_in": "0.1.8",
    "seen": "Read 2026-12-18 on Linux, in a made home where a folder of Pit Board's own (views) could not be read and Claude Code still lists an install for a repository: `pitboard uninstall` without --apply named the failed read (\"kept: Pit Board's files in ~/.pitboard (.../views could not be read (PermissionError); nothing in this home was changed)\") and exited 11, and then closed with its own sentence: \"With --apply, Pit Board's own files are removed from this account's home, but an install Claude Code still lists loads Pit Board again ...\". --apply would stop at that read and remove nothing in the home. Kind: UNCLEAR (low): the plan names the failed read and exits 11, but then says what --apply would do as if that read had not failed; the person is told of the failed read in the line above, and nothing is changed. Follows P286 (#445).",
    "promise": "A plan of `pitboard uninstall` whose read of a home failed says what --apply would do only for what it could read: where a home could not be read, its closing sentence says --apply stops there and names the step, never that Pit Board's own files are removed. Tests: a plan with a failed read in each place the census reads, with and without an install Claude Code still lists, on every system (a listing refused at the read, as Windows has no mode-000 folder); seen red first.",
-   "test": "",
+   "test": "test_G18_3_P328_a_plan_whose_read_of_a_home_failed_says_that_apply_stops_there",
    "systems": ["darwin", "linux", "win32"],
    "proven": "",
    "issue": 486,
