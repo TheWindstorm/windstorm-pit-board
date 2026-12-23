@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from pitboard import leave
+from pitboard import cli, leave, setup
 from claude_list import listed_for_the_account
 from test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step import (  # noqa: F401
     A, ADD, OFF, SETUP, done, flat, run, w)
@@ -207,3 +207,80 @@ def test_G2_1_P411_setup_keeps_a_status_line_file_whose_command_could_not_be_rea
         assert code == 0 and len(kept_aside(ours)) == 1, said
         (line,) = lines(said)
         assert leave._short(str(kept_aside(ours)[0])) in line and "could not be read" in line, said
+
+
+# ------------------------------------------------------------ a line that setup never took out of the settings (P381)
+
+def stopped(w, monkeypatch, then):  # noqa: F811
+    """setup --apply that stops just before it writes settings.json: another program writes `then` there first."""
+    real = cli._make_home
+
+    def make(*a):
+        got = real(*a)
+        w.settings.write_text(then, encoding="utf-8")
+        return got
+    with monkeypatch.context() as m:
+        m.setattr(cli, "_make_home", make)
+        code, said = run(*SETUP + A)
+    assert code == 6 and "changed since the plan was read" in flat(said), said
+
+
+@pytest.mark.parametrize("then", ['{"statusLine": {"type": "command", "command": "echo another"}}\n', "{}\n"],
+                         ids=["another line", "no line"])
+def test_G2_1_P411_after_a_setup_that_stopped_the_file_stays_until_the_person_deletes_it(
+        w, monkeypatch, then):  # noqa: F811
+    """Setup's record does not tell whether setup took the line out or another program did: what is not told is kept."""
+    monkeypatch.setenv("COLUMNS", "400")
+    stopped(w, monkeypatch, then)
+    ours = w.pb / leave.wrapper_name()
+    for argv in (OFF, OFF + A, OFF, OFF + A):
+        code, said = run(*argv)
+        (line,) = lines(said)
+        assert code == 0 and leave._short(str(ours)) in line and "delete that file" in line and MINE not in said, said
+        assert leave.wrapper_read(str(ours)) == ("command", MINE)
+    assert [p.name for p in w.pb.iterdir()] == [ours.name], "nothing else of Pit Board's stays"
+    ours.unlink()                                              # the last words of the step, by hand
+    code, said = run(*OFF + A)
+    assert code == 0 and not lines(said) and not w.pb.exists(), said
+    assert w.settings.read_text(encoding="utf-8") == then
+
+
+def test_G2_1_P411_a_setup_killed_after_it_wrote_the_settings_still_owes_the_line(w, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+
+    class Killed(BaseException):
+        pass
+    real = setup.note
+
+    def note(home, settings=None, **k):
+        if settings:
+            raise Killed
+        return real(home, settings=settings, **k)
+    with monkeypatch.context() as m:
+        m.setattr(setup, "note", note)
+        with pytest.raises(Killed):
+            run(*SETUP + A)
+    ours = w.pb / leave.wrapper_name()
+    assert leave.wrapper_name() in w.settings.read_text(encoding="utf-8") and "files" not in json.loads(
+        (w.pb / leave.SETUP_RECORD).read_text(encoding="utf-8"))
+    w.settings.write_text("{}\n", encoding="utf-8")            # an uninstall while the folder was away, as above
+    for b in backups(w):
+        b.unlink()
+    code, said = run(*OFF + A)
+    assert code == 0 and lines(said) and leave.wrapper_read(str(ours)) == ("command", MINE), said
+
+
+def test_G2_1_P411_a_kept_only_copy_outlives_a_later_setup_that_stops(w, monkeypatch):  # noqa: F811
+    """Uninstall keeps the only copy and takes setup's record; a later setup stops before the settings, and its new
+    record knows nothing of that copy."""
+    monkeypatch.setenv("COLUMNS", "400")
+    ours, bak = left_behind(w, "echo another")
+    bak.unlink()
+    done(*OFF + A)
+    assert ours.exists() and not (w.pb / leave.SETUP_RECORD).exists()
+    listed_for_the_account(w.user / ".claude")
+    stopped(w, monkeypatch, "{}\n")
+    (aside,) = kept_aside(ours)
+    code, said = run(*OFF + A)
+    assert code == 0 and any(leave._short(str(aside)) in x for x in lines(said)), said
+    assert leave.wrapper_read(str(aside)) == ("command", MINE), said
