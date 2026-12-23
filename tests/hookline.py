@@ -7,8 +7,12 @@ NO_PYTHON = ('{"systemMessage":"Pit Board needs Python 3.9 or newer and found no
 
 
 def sh_part(event):
-    none = (f"IFS= read -r L; case \"$L\" in *'\"source\"'*'\"compact\"'*) ;; *) printf '%s\\n' '{NO_PYTHON}' ;; esac; "
-            if event == "session-start" else "")
+    # P353 (c): the input is read beside the line, and stopped after 3 s; the read ends 1 on a compaction alone
+    none = ("exec 3<&0; { IFS= read -r L; case \"$L\" in *'\"source\"'*'\"compact\"'*) exit 1 ;; "
+            "esac; exit 0; } <&3 3<&- & r=\"$!\"; "
+            "{ PATH=\"$PATH:/usr/bin:/bin\"; sleep 3; kill \"$r\"; } </dev/null >/dev/null 2>&1 3<&- & "
+            "k=\"$!\"; { wait \"$r\"; c=\"$?\"; kill \"$k\"; } 2>/dev/null; "
+            f"[ \"$c\" -eq 1 ] || printf '%s\\n' '{NO_PYTHON}'; " if event == "session-start" else "")
     return ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '
             '[ -f "$R/pitboard/launch.py" ] || exit 0; for P in python3 python py; do set --; '
             '[ "$P" != py ] || set -- -3; "$P" "$@" -I -c pass </dev/null >/dev/null 2>&1 && '
@@ -16,7 +20,9 @@ def sh_part(event):
 
 
 def powershell_part(event):
-    none = (f"if ([Console]::In.ReadToEnd() -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
+    none = ("$s=''; try { $t=(New-Object IO.StreamReader ([Console]::OpenStandardInput())).ReadToEndAsync(); "
+            "if ($t.Wait(3000)) { $s=$t.Result } } catch {}; "
+            f"if ($s -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
             if event == "session-start" else "")
     return ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; $R=$env:CLAUDE_PLUGIN_ROOT; "
             "if (-not $R -or -not (Test-Path -LiteralPath \"$R/pitboard/launch.py\")) { exit 0 }; "
