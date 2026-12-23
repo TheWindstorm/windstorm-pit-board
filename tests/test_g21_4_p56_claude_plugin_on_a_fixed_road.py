@@ -46,6 +46,16 @@ def world(tmp_path, monkeypatch):
     return home, lane, bindir
 
 
+def shown(bindir):
+    """The program the plan names, by its path, as the plan writes it: on Windows the file `claude` leads to there
+    (claude.cmd, its ending as PATHEXT has it), in quotes."""
+    if os.name != "nt":
+        return str(bindir / "claude")
+    found = shutil.which("claude", path=str(bindir))
+    assert found and os.path.normcase(found) == os.path.normcase(str(bindir / "claude.cmd")), found
+    return f"'{found}'"
+
+
 class Run:
     """A stand-in for subprocess.run: records each call; `lists` says what Claude Code's plugin list holds after."""
 
@@ -97,7 +107,7 @@ def test_G21_4_P56_the_plan_names_the_claude_it_will_run(world):
     home, lane, bindir = world
     fresh()
     text = "\n".join(F.plan(str(lane)))
-    assert f"{bindir / 'claude'} plugin install --scope local" in text
+    assert f"{shown(bindir)} plugin install --scope local" in text
 
 
 def test_G21_4_P56_the_plan_says_when_there_is_no_claude_to_run(world, monkeypatch):
@@ -230,7 +240,7 @@ def test_G21_4_P56_uninstalls_plan_names_the_claude_it_will_run(world):
     _, _, bindir = world
     census = leave.Census(False)
     leave.folder_undo(str(lane), run=Run(home), census=census, apply=False)
-    assert any(f"{bindir / 'claude'} plugin uninstall {PLUGIN} --scope local there" in r for r in rows(census)), \
+    assert any(f"{shown(bindir)} plugin uninstall {PLUGIN} --scope local there" in r for r in rows(census)), \
         rows(census)
 
 
@@ -255,7 +265,7 @@ def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world)
         {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
     fresh()
     _, _, census, _ = leave.uninstall(apply=False, run=Run(home))
-    assert f"would go: plugin {PLUGIN} (user scope) ({bindir / 'claude'} plugin uninstall {PLUGIN} --scope user)" \
+    assert f"would go: plugin {PLUGIN} (user scope) ({shown(bindir)} plugin uninstall {PLUGIN} --scope user)" \
         in rows(census), rows(census)
 
 
