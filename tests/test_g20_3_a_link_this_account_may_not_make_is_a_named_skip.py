@@ -28,6 +28,25 @@ def test_G20_3_a_link_windows_refuses_this_account_is_a_skip_by_name(tmp_path, m
     assert not os.path.lexists(str(tmp_path / "at"))
 
 
+def test_G20_3_a_link_that_windows_makes_and_does_not_follow_is_a_skip_by_name(tmp_path, monkeypatch):
+    (tmp_path / "to").write_text("x")
+
+    def stat(path, *a, **k):
+        e = OSError(errno.EINVAL, "The path cannot be traversed because it contains an untrusted mount point", str(path))
+        e.winerror = 448
+        raise e
+    with monkeypatch.context() as m, pytest.raises(pytest.skip.Exception) as e:
+        m.setattr(os, "stat", stat)
+        C.make_link(str(tmp_path / "to"), str(tmp_path / "at"))
+    assert C.LINK_NOT_FOLLOWED in str(e.value) and "WinError 448" in str(e.value), str(e.value)
+    assert not os.path.lexists(str(tmp_path / "at"))
+
+
+def test_G20_3_a_link_to_nothing_is_made_as_the_test_asks(tmp_path):
+    C.make_link(str(tmp_path / "nothing"), str(tmp_path / "at"))
+    assert os.path.lexists(str(tmp_path / "at")) and not os.path.exists(str(tmp_path / "at"))
+
+
 @pytest.mark.parametrize("winerror,code", [(5, errno.EACCES), (3, errno.ENOENT), (None, errno.EEXIST)],
                          ids=["access denied", "a folder on the way not there", "already there, no Windows code"])
 def test_G20_3_every_other_error_making_a_link_is_raised_as_it_came(tmp_path, monkeypatch, winerror, code):

@@ -1903,7 +1903,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
                     "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
-        now = read_object(ls) or {}
+        raw = read_bytes(ls)
+        now = _object_of(raw, ls) or {}
     except Unread as e:            # never write a settings file that could not be read
         census.kept(f"{ls}", f"{e}; nothing in it was changed", INCOMPLETE)
         out.append(f"{ls}: {e}; nothing in it was changed, and the record stays for the next run")
@@ -1911,7 +1912,12 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     old = json.loads(before) if before and before.strip() else {}
     keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
     mine = _drop(now, home, plugin, not keep_env)
-    if mine == _drop(old, home, plugin, not keep_env):
+    # P381: emptied or taken away since setup, perhaps to be written anew: nothing of Pit Board's is in it, or goes in
+    hollow = ("empty now" if raw is not None and not raw.strip() and (before is None or before.strip()) else
+              "not there any more" if raw is None and before and before.strip() else None)
+    if hollow:
+        how = f"it is {hollow}, so nothing of Pit Board's is in it; left as it is"
+    elif mine == _drop(old, home, plugin, not keep_env):
         if before is None and not os.path.islink(ls):
             if os.path.exists(ls):
                 os.remove(ls)

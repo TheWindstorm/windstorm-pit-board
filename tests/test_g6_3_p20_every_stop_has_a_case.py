@@ -262,6 +262,7 @@ CASES = {
     "setup.py apply raise Stopped 1": AFTER,
     "setup.py _switch_on raise Unread 1": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
     "setup.py _switch_on raise Unread 2": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
+    "setup.py _switch_on raise Unread 3": READ + " (P381: the file is empty now; setup stops there, in apply's own block)",
     # ---------------------------------------------------------------- updates.py (P348: the state is "could not be read"; P349: setup leaves the switch)
     "updates.py _object raise Unread 1": READ,
     "updates.py _part raise Unread 1": READ,
