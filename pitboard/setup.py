@@ -330,16 +330,24 @@ class HomeBefore:
         return sorted([p for p in self.new if os.path.lexists(p)] + left, key=len)
 
 
-def folder_there(d, who="setup"):
+def folder_there(d, who="setup", what="the folder .claude", else_=", or put a folder in the link's place, then"):
     """P391: a .claude that is a link to nothing is a Stop with its step, never read as "no .claude folder"."""
     if not os.path.islink(d) or os.path.lexists(os.path.realpath(d)):
         return
     to = os.path.realpath(d)
-    raise Stop("the folder .claude is a link, and the folder it leads to is not there.\n"
+    raise Stop(f"{what} is a link, and the folder it leads to is not there.\n"
                f"  the link: {leave._short(d)}\n  the folder it leads to: {leave._short(to)}\nNothing changed.", tell=[
                    f"Pit Board's {who} changed nothing: {leave.path_in(d)} is a link, and the folder it leads to, "
                    f"{leave.path_in(to)}, is not there. Make that folder reachable (a folder not yet fetched, a drive "
-                   f"not attached), or put a folder in the link's place, then run {who} once more."])
+                   f"not attached){else_} run {who} once more."])
+
+
+def home_there(home, who="setup"):
+    """P406: the same for Pit Board's home, or a folder above it: a link to nothing is never "no write permission"."""
+    home = os.path.abspath(home)
+    d = _nearest(home)[0]
+    folder_there(d, who, "Pit Board's home" if d == home else "a folder above Pit Board's home",
+                 ". Or, to begin without what that folder holds, asks too, take the link away. Then")
 
 
 def home_stop_text(e, home, left):
@@ -1416,6 +1424,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     def fix(what):                                            # P20: the person's step, in the block
         return [told(f"changed nothing: {what}", "Correct that file (Claude Code reads it too)")]
     folder_there(os.path.dirname(settings_path))              # P391
+    home_there(home)                                          # P406
     if setting:
         named = leave.other_config()          # Claude Code reads another folder's settings: this one's would be unread
         if named:

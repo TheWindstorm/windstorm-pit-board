@@ -538,6 +538,7 @@ def _home_items(home, root=None):
     statusline.cmd where the home has none, or the line that says why it cannot be named (P285)."""
     try:
         setup_mod.folder_there(leave.claude_dir(), "setup for this folder")
+        setup_mod.home_there(home, "setup for this folder")  # P406
         made, old, lacks = _home_made(home), older(home), no_speaker(home)
         wanted = [WRAPPER] * old + [setup_mod.SPEAKER] * (lacks == "missing")          # of a home that is made
         items = [] if made and not wanted else setup_mod.plan_minimal(home=home, root=root, setting=False)
