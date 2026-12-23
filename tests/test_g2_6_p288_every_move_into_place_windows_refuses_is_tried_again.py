@@ -242,7 +242,7 @@ def test_G2_6_P288_the_compiled_code_is_kept_after_a_file_held_a_moment(tmp_path
         assert len(C._key(str(tmp_path), str(folder), True) or b"") == C.SUM, (asked, slept)
     else:
         source = tmp_path / "small.py"
-        source.write_text("x = 1\n")
+        source.write_text("x = 1\n# P417: the last line of small.py.\n")
         kept = folder / f"{C.FIRST}small.{sys.implementation.cache_tag}"
         asked, slept = windows(kept, 2)
         kind = type("Loader", (C.Loader,), {"folder": str(folder), "key": b"k" * C.SUM, "keep": True})

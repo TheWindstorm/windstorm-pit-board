@@ -53,6 +53,7 @@ def main():
     leave.claude(["plugin", "list", "leave"], here)
     folder._claude(["plugin", "list", "folder"], here)
     return 0
+# P417: the last line of cli.py.
 '''
 
 STAND_IN_PROGRAM = '''#!{python} -I
@@ -73,6 +74,8 @@ def root(tmp_path):
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(os.path.join(ROOT, "bin"), r / "bin")
     os.rename(r / "pitboard" / "cli.py", r / "pitboard" / "realcli.py")
+    with open(r / "pitboard" / "realcli.py", "a", encoding="utf-8") as f:
+        f.write("# P417: the last line of realcli.py.\n")
     (r / "pitboard" / "cli.py").write_text(STAND_IN_CLI)
     (r / "seen").mkdir()
     (r / "fake").mkdir()
