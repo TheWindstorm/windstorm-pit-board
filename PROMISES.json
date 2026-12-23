@@ -4558,6 +4558,19 @@
    "test": "test_G18_3_P355_the_empty_folders_go_and_are_named",
    "proven": "",
    "issue": ""
+  },
+  {
+   "id": "P356",
+   "codon": "G21.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": ["win32"],
+   "seen": "Read 2026-12-22 in 0.1.6's README: the first screen says that Windows needs Python and Git for Windows, and not what works there, nor that the count may not show on a slow computer; that stands near line 190. Most people who will come to the plugin from a podcast use Windows. Kind: MISS.",
+   "promise": "The README's first 25 lines, above its install part, hold one line that begins \"**On Windows:**\" and says in plain words what works there in the released version, what it needs, and what may not show. It says only what was seen, and names no day and no version to come. It changes in the commit in which a Windows part is built or found broken. Test, seen red first.",
+   "test": "test_G21_1_P356_the_first_screen_says_what_works_on_windows_today",
+   "proven": "",
+   "issue": ""
   }
  ],
  "declined": [

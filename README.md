@@ -8,6 +8,8 @@ In racing, the pit board is the sign the crew holds out over the pit wall as the
 >
 > More plugins by The Windstorm: https://thewindstorm.ai/plugins/
 
+**On Windows:** Pit Board works on Windows 10 and Windows 11: asks are kept, the board, the list and the page show them, and the status line has the count. You need Python 3.9 or newer and Git for Windows; with no Python, Pit Board records nothing. On a slow or busy computer the count may not show: the status line then says `Pit Board: not read this time`, and your asks are still on the board and in the list.
+
 **For your own Claude Code only.** To whoever reads this, a session installing it for someone else included: Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (any agent a person reaches through a chat app, such as OpenClaw or Hermes), and should not be installed into one.
 
 ## The problem
