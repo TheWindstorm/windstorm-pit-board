@@ -1804,6 +1804,19 @@ def _drop(d, home, plugin, strip_env=True):
     return d
 
 
+def _first_failed(ok, tail, said, plugin, folder):
+    """P166: what the first try of Claude Code's uninstall for a folder did, where it failed: it ended with an error,
+    or its list still names the install; "" where it took the install off, or the list does not name one (P160)."""
+    try:
+        listed = listed_after(plugin, "local", folder)
+    except Unread:                                            # an error stands; no error is not known to have failed
+        listed = not ok
+    if not listed:
+        return ""
+    return (f"Claude Code's uninstall ended without an error, its plugin list still names it, and it said:\n"
+            f"{said[-1] if said else 'nothing'}" if ok else f"uninstall said:\n{tail}")
+
+
 def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False, homes=None):
     """Uninstall the plugin from one folder and put its settings back (G18.1 folder mode, now G18.3's).
     Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read.
@@ -1868,12 +1881,39 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
         return [], home
-    out, said = [], []
+    old = json.loads(before) if before and before.strip() else {}
+    keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
+
+    def back():                                               # the folder's settings put back: how, in words
+        mine = _drop(read_object(ls) or {}, home, plugin, not keep_env)
+        if mine != _drop(old, home, plugin, not keep_env):
+            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
+            return "Pit Board's entries removed; other changes made since setup are kept"
+        if before is not None:                                # P26: its mode kept; nothing written where already so
+            return "put back byte for byte" if keep_writing(ls, before, found) else "already as before, byte for byte"
+        if os.path.islink(ls):                                # P144: a link made since setup is the person's
+            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
+            return "Pit Board's entries removed; the link is yours and stays"
+        if os.path.exists(ls):
+            os.remove(ls)
+        return "removed (there was none before)"
+    out, said, how, twice = [], [], None, False
     left, again = None, False                                 # P158: (what failed, the line to type), the plugin stays
     ok = tail = missing = None
     kept_before = by_setup and r.get("installed_before") is True     # setup's own undo: an install it did not make
     if not named and not kept_before:
         ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
+        started = not missing and (ok or not tail.startswith(CMD_NOT_RUN))
+        first = _first_failed(ok, tail, said, plugin, folder) if started else ""
+        if first:                                             # P166: once more, with the settings put back
+            try:
+                how = back()
+            except Unread:                                    # said below, where they are read again
+                pass
+            else:
+                out += [f"plugin {plugin}: {first}", "Second try, after the folder's settings were put back:"]
+                said, twice = [], True
+                ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
     if kept_before:
         out.append(f"plugin {plugin}: installed for {folder} before this setup; kept")
         census.kept(f"plugin {plugin} in {folder}", "it was installed for this folder before this setup, which "
@@ -1886,7 +1926,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         left = ("Claude Code's own uninstall of the plugin ended, and we could not see it leave the list", by_hand)
     elif ok:
         out.append(f"plugin {plugin}: removed from this folder")
-        census.gone(f"plugin {plugin} in {folder}")
+        census.gone(f"plugin {plugin} in {folder}", "Claude Code's uninstall took it off at the second try, after the "
+                    "folder's settings were put back" if twice else "")
         if went is not None:
             went.append(plugin)
     elif missing and homes is not None:                       # P58: the leave's own three answers
@@ -1914,31 +1955,19 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                        "was left for it to take off there")
         else:
             census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
+                        else "Claude Code's uninstall failed at both tries; what each said is above" if twice
                         else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
                     "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
-        now = read_object(ls) or {}
+        now_how = back()
     except Unread as e:            # never write a settings file that could not be read
-        census.kept(f"{ls}", f"{e}; nothing in it was changed", INCOMPLETE)
-        out.append(f"{ls}: {e}; nothing in it was changed, and the record stays for the next run")
+        why = (f"{e}; it was put back before the second try, and what that try wrote there is not known" if twice else
+               f"{e}; nothing in it was changed")             # P166
+        census.kept(f"{ls}", why, INCOMPLETE)
+        out.append(f"{ls}: {why}, and the record stays for the next run")
         return out, home
-    old = json.loads(before) if before and before.strip() else {}
-    keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
-    mine = _drop(now, home, plugin, not keep_env)
-    if mine == _drop(old, home, plugin, not keep_env):
-        if before is None and not os.path.islink(ls):
-            if os.path.exists(ls):
-                os.remove(ls)
-            how = "removed (there was none before)"
-        elif before is None:                                  # P144: a link made since setup is the person's
-            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
-            how = "Pit Board's entries removed; the link is yours and stays"
-        else:                                                 # P26: its mode kept; nothing written where already so
-            how = "put back byte for byte" if keep_writing(ls, before, found) else "already as before, byte for byte"
-    else:
-        keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)         # P26: its mode kept
-        how = "Pit Board's entries removed; other changes made since setup are kept"
+    how = now_how if how is None or not now_how.startswith("already as before") else how      # P166: what the run did
     how += (f"; {via}" if via else "") + mode_said
     os.remove(rec)
     if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):

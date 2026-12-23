@@ -2134,7 +2134,7 @@
    "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340).",
    "seen": "Seen 2026-12-01, once, on a stock Linux guest, Claude Code 2.1.332: where a person's folder settings file is a link, Claude Code's own uninstall refuses to write through it; after Pit Board has put the settings back, the same command, typed again, ends without an error and the row is gone.",
    "promise": "After Pit Board has put a folder's settings back, it tries Claude Code's own uninstall for that folder once more where the first try failed, and says what each try did.",
-   "test": "",
+   "test": "test_G18_1_P166_the_uninstall_is_tried_once_more_after_the_settings_are_put_back",
    "proven": "",
    "issue": 240
   },

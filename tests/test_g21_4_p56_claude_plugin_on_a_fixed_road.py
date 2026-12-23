@@ -288,7 +288,8 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
         _, _, census, _ = leave.uninstall(apply=True, run=run)
         what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
     got = rows(census)
-    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]], calls
+    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]
+                     ] * (2 if (road, lists) == ("the folder", "not as set") else 1), calls    # P166: once more
     kept = [r for r in got if r.startswith(f"kept: {what} (")]
     assert len(kept) == 1 and not any(r.startswith(f"gone: {what}") for r in got), got
     if lists == "unreadable":
