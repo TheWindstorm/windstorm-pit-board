@@ -77,7 +77,7 @@ def test_G6_1_P303_the_starters_refusal_names_a_line_for_setup_that_needs_no_hom
     quoted = "'" + sys.executable.replace("'", "''") + "'"
     assert lines[1:] == [f"{SET}& {quoted} -I {WHERE} setup --minimal",                # what works now comes first
                          f"{SET}& {quoted} -I {AFTER} list --all-lanes"], r.stderr
-    assert "In Git Bash, type the same line again." in lines[0] and "before setup has run" in lines[0], r.stderr
+    assert "In Git Bash the same line works." in lines[0] and "before setup has run" in lines[0], r.stderr
     assert ".pitboard" not in lines[0] + lines[1] and str(ver) not in r.stderr, r.stderr      # P68
 
 

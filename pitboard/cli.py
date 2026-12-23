@@ -2659,11 +2659,11 @@ def _status_line(home):
     try:
         os.stat(path)
     except (FileNotFoundError, NotADirectoryError):
-        return "status line runs: no launcher copy in this home; setup makes one"
+        return "status line runs: no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR"
     except OSError as e:                                     # P23: there, and could not be looked at
         return f"status line runs: not known: the launcher copy could not be looked at ({type(e).__name__})"
     if not os.path.isfile(path):
-        return "status line runs: no launcher copy in this home; setup makes one"
+        return "status line runs: no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR"
     if not sys.executable:                                   # never a python looked up on the PATH
         return "status line runs: not known: this Python's own path is not known"
     from . import winline

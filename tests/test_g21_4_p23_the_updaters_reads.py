@@ -30,7 +30,7 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD, NEW = "0.1.2", "0.1.9"                     # two installed versions; a copy from 0.1.2 on is refreshed
 NONE_INSTALLED = "status line runs nothing: the launcher copy finds no installed version"
-NO_COPY = "status line runs: no launcher copy in this home; setup makes one"
+NO_COPY = "status line runs: no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR"
 BEFORE = "launcher copy from before-0.1.2; the next session start refreshes it"
 
 
@@ -331,7 +331,7 @@ def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_
         if code != 0:
             faults.append(f"{label}: version ended {code!r}: {err.strip()!r}")
         if rows[-1] == NO_COPY:
-            faults.append(f"{label}: said 'no launcher copy in this home'; it is there")
+            faults.append(f"{label}: said that there is no launcher copy; it is there")
         elif rows[-1] != "status line runs: not known: the launcher copy could not be looked at (PermissionError)":
             faults.append(f"{label}: the last row is {rows[-1]!r}")
     w.reopen()

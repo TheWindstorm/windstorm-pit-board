@@ -87,7 +87,7 @@ def test_G21_4_version_names_what_the_status_line_runs(copy_home):
 
 def test_G21_4_the_status_line_line_never_fails_version(copy_home):
     os.remove(copy_home / "pitboard" / "launch.py")
-    assert last(cli.cmd_version(None)) == "status line runs: no launcher copy in this home; setup makes one"
+    assert last(cli.cmd_version(None)) == "status line runs: no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR"
     (copy_home / "pitboard" / "launch.py").write_text("# a broken copy\n")
     out = cli.cmd_version(None)
     assert out.code == 0 and last(out) == "status line runs: unknown (AttributeError)"

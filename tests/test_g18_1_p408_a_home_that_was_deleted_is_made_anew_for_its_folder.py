@@ -27,7 +27,7 @@ def test_G18_1_P408_setup_for_a_folder_that_is_set_up_makes_a_deleted_home_anew(
     local, wrapper = ls_of(lane).read_bytes(), (pb / "statusline.sh").read_bytes()
     if gone == "the whole home":
         shutil.rmtree(pb)
-        assert "no launcher copy in this home; setup makes one" in run("version")[1]
+        assert "no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR" in run("version")[1]
     else:
         (pb / "bin" / "pitboard").unlink()
     left = sorted(p.name for p in pb.iterdir()) if pb.exists() else None

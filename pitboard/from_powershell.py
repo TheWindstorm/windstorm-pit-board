@@ -44,8 +44,8 @@ def refusal():
     ends = "'\u2018\u2019\u201a\u201b"                     # P216: each of the five ends a '...' in PowerShell
     exe = "".join(c * 2 if c in ends else c for c in sys.executable)
     run = f"  $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; & '{exe}' -I "
-    return ("pitboard: the words typed in PowerShell did not arrive, so nothing was run or recorded. In Git Bash, type the "
-            "same line again. In PowerShell, the next line plans setup, also before setup has run; once it has, the "
+    return ("pitboard: the words typed in PowerShell did not arrive, so nothing was run or recorded. In Git Bash the "
+            "same line works. In PowerShell, the next line plans setup, also before setup has run; once it has, the "
             "last line lists your asks:\n"
             + run + '"$(Split-Path (Split-Path (Get-Command pitboard).Path))\\pitboard\\launch.py" setup --minimal\n'
             + run + '"$env:USERPROFILE\\.pitboard\\pitboard\\launch.py" list --all-lanes\n')
