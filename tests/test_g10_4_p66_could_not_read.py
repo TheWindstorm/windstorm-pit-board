@@ -27,7 +27,7 @@ import time
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import IS_ROOT, native, shut, unreadable
 
 import modes
 import winform as W
@@ -118,10 +118,10 @@ def stale(home):
 
 
 UNREAD = {     # name: (the one change, the words in the segment's brackets, needs an account that is not root)
-    "the lanes folder, no permission": (lambda h: os.chmod(h / "lanes", 0), "lane's log: PermissionError", True),
+    "the lanes folder, no permission": (lambda h: shut(h / "lanes"), "lane's log: PermissionError", True),
     "the lane's log behind a cache that must be built again, no permission":
-        (lambda h: (stale(h), os.chmod(h / "lanes" / (KEY + ".jsonl"), 0)), "lane's log: PermissionError", True),
-    "the lane map, no permission": (lambda h: os.chmod(h / "lanes.json", 0), "lane map: PermissionError", True),
+        (lambda h: (stale(h), shut(h / "lanes" / (KEY + ".jsonl"))), "lane's log: PermissionError", True),
+    "the lane map, no permission": (lambda h: shut(h / "lanes.json"), "lane map: PermissionError", True),
     "the lane map, cut short": (lambda h: put(h / "lanes.json", (h / "lanes.json").read_text()[:40]),
                                 "lane map: not JSON", False),
     "the lane map, an empty answer": (lambda h: put(h / "lanes.json", ""), "lane map: not JSON", False),
@@ -197,12 +197,12 @@ def test_G10_4_P66_a_session_start_that_set_the_lane_by_the_environment_says_an_
 
 def no_lock(home):
     os.remove(home / "lanes" / (KEY + ".lock"))
-    os.chmod(home / "lanes", 0o500)
+    shut(home / "lanes", 0o500)
 
 
 WRITES = {     # a write that cannot be made, each with the cache to build again: the log is read, the asks are shown
-    "the state folder cannot be written": lambda h: (stale(h), os.chmod(h / "state", 0o500)),
-    "the state folder cannot be read or written": lambda h: os.chmod(h / "state", 0),
+    "the state folder cannot be written": lambda h: (stale(h), shut(h / "state", 0o500)),
+    "the state folder cannot be read or written": lambda h: shut(h / "state"),
     "the lane's lock cannot be made": lambda h: (stale(h), no_lock(h)),
 }
 
@@ -270,14 +270,14 @@ def test_G10_4_P66_control_a_lane_with_no_log_is_a_lane_with_no_ask(home):
 @NOT_ROOT
 def test_G10_4_P66_control_a_cache_that_is_whole_answers_for_a_log_that_cannot_be_opened(home):
     world(home)
-    os.chmod(home / "lanes" / (KEY + ".jsonl"), 0)        # its size is still read; the cache was built from it
+    shut(home / "lanes" / (KEY + ".jsonl"))               # its size is still read; the cache was built from it
     assert line() == (0, ASKS, "")
 
 
 @NOT_ROOT
 def test_G10_4_P66_control_a_cache_that_cannot_be_opened_is_built_again(home):
     world(home)
-    os.chmod(home / "state" / (KEY + ".json"), 0)
+    shut(home / "state" / (KEY + ".json"))
     assert line() == (0, ASKS, "")
 
 
@@ -300,26 +300,28 @@ def test_G10_4_P66_the_stores_reads_have_three_answers(home):
         faults.append("the store's own answer is an OSError: a reader that takes OSError for 'not there' would take it too")
     if s.log_size("no-such-lane") != 0 or s.read_from("no-such-lane") != ([], 0, 0):
         faults.append("a log that is not there is not an empty one")
-    os.chmod(home / "lanes" / (KEY + ".jsonl"), 0)
+    opened = shut(home / "lanes" / (KEY + ".jsonl"))
     try:
         s.read_from(KEY)
         faults.append("a log that cannot be opened was read")
     except unread as e:
-        want = "the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl"
+        want = native("the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl")
         if str(e) != want:
             faults.append(f"the log's read says {str(e)!r}")
-    os.chmod(home / "lanes", 0)
+    opened()
+    opened = shut(home / "lanes")
     for what, read, want in (
             ("the log's size", lambda: s.log_size(KEY),
-             "the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl"),
-            ("the lanes folder", s.lane_keys, "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes")):
+             native("the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl")),
+            ("the lanes folder", s.lane_keys,
+             native("the lanes folder could not be read (PermissionError): ~/.pitboard/lanes"))):
         try:
             got = read()
             faults.append(f"{what}: read as {got!r}")
         except unread as e:
             if str(e) != want or (getattr(e, "what", None), getattr(e, "why", None)) != (want[4:].split(" could")[0], "PermissionError"):
                 faults.append(f"{what}: says {str(e)!r} ({getattr(e, 'what', None)!r}, {getattr(e, 'why', None)!r})")
-    os.chmod(home / "lanes", 0o700)
+    opened()
     os.rename(home / "lanes", home / "lanes-away")
     if s.lane_keys() != []:
         faults.append("a lanes folder that is not there is not an empty one")
@@ -402,8 +404,8 @@ def test_G10_4_P66_a_second_read_of_the_lanes_folder_and_of_the_log(home, monkey
 @NOT_ROOT
 def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monkeypatch):
     world(home)
-    os.chmod(home / "lanes", 0)
-    folder = "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes"
+    shut(home / "lanes")
+    folder = native("the lanes folder could not be read (PermissionError): ~/.pitboard/lanes")
     faults = []
 
     def check(what, got, want):
@@ -415,14 +417,15 @@ def test_G10_4_P66_the_board_and_the_lists_say_what_could_not_be_read(home, monk
             faults.append(f"{what}: {got!r}, wanted {want!r}")
 
     check("the board, no lane known", run("board", "--plain"),
-          (3, "", "pitboard: which lane? Pass --lane KEY. The lanes folder could not be read (PermissionError):\n"
-                  "  ~/.pitboard/lanes\n"
-                  'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
-                  "and the session start set it as PITBOARD_LANE.\n"))
+          (3, "", native("pitboard: which lane? Pass --lane KEY. The lanes folder could not be read "
+                         "(PermissionError):\n"
+                         "  ~/.pitboard/lanes\n"
+                         'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
+                         "and the session start set it as PITBOARD_LANE.\n")))
     check("lanes", run("lanes"), (1, "", f"pitboard: {folder}\n"))
     check("list --all-lanes", run("list", "--all-lanes"), (1, "", f"pitboard: {folder}\n"))
     monkeypatch.setenv("PITBOARD_LANE", KEY)
-    log = "pitboard: the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl\n"
+    log = native("pitboard: the lane's log could not be read (PermissionError): ~/.pitboard/lanes/api-server.jsonl\n")
     check("the board, its lane known", run("board", "--plain"), (14, "", log))      # P126: 14, the lane's log's
     check("list, its lane known", run("list"), (14, "", log))
     code, out, err = run("board", "--json")
