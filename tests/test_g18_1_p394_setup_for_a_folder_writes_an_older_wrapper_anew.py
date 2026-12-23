@@ -92,7 +92,7 @@ def test_G18_1_P394_setup_for_a_folder_names_the_older_wrapper_in_its_plan_and_w
 @NOT_THERE
 @pytest.mark.parametrize("what, launcher", [
     ("changed by hand", "there"), ("not Pit Board's", "there"), ("a newer setup's", "there"),
-    ("changed by hand", "gone"), ("not Pit Board's", "gone")])       # a home with no launcher copy is made anew
+    ("changed by hand", "gone"), ("not Pit Board's", "gone"), ("a newer setup's", "gone")])       # a home with no launcher copy is made anew
 def test_G18_1_P394_a_wrapper_a_person_changed_or_a_newer_setups_is_never_written_over(old, tmp_path, what, launcher):
     home, pb, lane, wrapper = old
     second = tmp_path / "work" / "second"
@@ -203,6 +203,21 @@ def test_G18_1_P394_a_setup_that_stops_later_puts_the_older_wrapper_back(old, tm
     assert code == 6 and "written anew" not in out + err and "Traceback" not in err, (code, out, err)
     assert after == before, ({k for k in {**before, **after} if before.get(k) != after.get(k)}, err)
     assert ("; undone" if which == "another folder" else "Nothing changed.") in err, err
+
+
+@NOT_THERE
+def test_G18_1_P394_control_a_wrapper_nobody_changed_stops_nothing_where_the_launcher_copy_is_gone(old, tmp_path):
+    """The person has another status line of their own since: the plan writes the wrapper with it, and so does setup."""
+    home, pb, lane, wrapper = old
+    second, account = tmp_path / "work" / "second", home / ".claude" / "settings.json"
+    second.mkdir()
+    was = account.read_bytes()
+    run("setup", "--folder", str(lane), "--apply")            # this version's wrapper
+    account.write_text('{"statusLine": {"type": "command", "command": "echo another"}}')
+    (pb / "bin" / "pitboard").unlink()
+    code, out, err = run("setup", "--folder", str(second), "--apply")
+    account.write_bytes(was)
+    assert code == 0 and oldwrapper._called(wrapper.read_text())[1] == "echo another", (code, out, err)
 
 
 @NOT_THERE

@@ -885,6 +885,7 @@ class Item:
         self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
         self.bak = None                                   # P391, P394: the backup its write made
         self.read = None                                  # P381: what the plan read there: a link's file, the bytes
+        self.was = None                                   # P394: the bytes the plan read of a file of Pit Board's own
         self.new = False                                  # P393: a file never written over one made since
 
     def as_dict(self):
@@ -909,7 +910,9 @@ def _file_item(name, path, content, mode):
         action = "create"
     else:
         action = "replace (backup kept)"
-    return Item(name, path, action, content, mode)
+    it = Item(name, path, action, content, mode)
+    it.was = old                                              # P394: setup for one folder looks again before its write
+    return it
 
 
 def posix_owners():

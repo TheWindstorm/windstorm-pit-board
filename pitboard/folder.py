@@ -110,9 +110,11 @@ def older(home):
         return False
 
 
-def _by_hand(home):
+def _by_hand(home, newer=False):
+    """P394: a wrapper that setup for one folder leaves: changed by hand; with `newer`, a newer version's setup's too."""
     try:
-        return oldwrapper.read(home) == "hand"
+        what = oldwrapper.read(home)
+        return what == "hand" or newer and what == "other" and not older(home)
     except leave.Unread:                                  # plan_minimal has said it, and stopped
         return False
 
@@ -129,11 +131,18 @@ def again(folder, home=None, plugin=PLUGIN):
         return False
 
 
+def _bytes(path):
+    try:
+        return leave.read_bytes(path)
+    except leave.Unread:
+        return False                                          # never what the plan read
+
+
 def _write(items, home):
-    """P394: the home's steps, written; but where the wrapper there is no older setup's any more, somebody changed it
-    since the plan was read: nothing is written, and the stop says to run setup once more."""
+    """P394: the home's steps, written; but where the wrapper there is not the file that the plan read, somebody changed
+    it since: nothing is written, and the stop says to run setup once more."""
     it = next((it for it in items if it.name == WRAPPER and not it.action.startswith("keep")), None)
-    if it is not None and os.path.lexists(it.path) and not older(home):
+    if it is not None and os.path.lexists(it.path) and _bytes(it.path) != it.was:
         stop = setup_mod.Stopped(items, it, [], setup_mod.Moved("it is not the file that the plan read"))
         stop.tell = [f"Pit Board's setup for one folder stopped, and its steps were taken back: "
                      f"{leave.path_in(it.path)} changed since its plan was read. {setup_mod.PLAN_ANEW}"]
@@ -542,7 +551,7 @@ def _home_items(home, root=None):
         made, old, lacks = _home_made(home), older(home), no_speaker(home)
         wanted = [WRAPPER] * old + [setup_mod.SPEAKER] * (lacks == "missing")          # of a home that is made
         items = [] if made and not wanted else setup_mod.plan_minimal(home=home, root=root, setting=False)
-        items = [it for it in items if (it.name in wanted if made else it.name != WRAPPER or not _by_hand(home))]
+        items = [it for it in items if (it.name in wanted if made else it.name != WRAPPER or not _by_hand(home, True))]
         items += [setup_mod.speaker_item(home, None)] if made and lacks == "odd" else []
         rec = setup_mod.Item("", os.path.join(home, leave.SETUP_RECORD), "write")
         setup_mod.ask_first([setup_mod.Item("", os.path.abspath(i.path), i.action, close=i.close, name_only=i.name_only)
