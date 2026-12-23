@@ -227,6 +227,9 @@ The plan is [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md). This list tr
 - [ ] 2026-12-22 P351 (#511, G10.5, none, due 0.1.8): a count not read in time is shown as the last one read, with its time.
 - [ ] 2026-12-22 P352 (#512, G10.3, none, due 0.1.8): on macOS Python's own library is not compiled anew at every start.
 - [ ] 2026-12-22 P353 (#513, G10.3, none, due 0.1.8): status and the hooks never wait for ever for a standard input left open.
+- [ ] 2026-12-22 P355 (#515, G18.3, none, due 0.1.7): uninstall names ~/.windstorm and its holds folder: taken, or why it stays. Cure built, walked on Windows and Linux; macOS is left.
+- [ ] 2026-12-22 P356 (#516, G21.1, MISS, due 0.1.7): the README's first screen says what works on Windows today. Built; its line is brought to 0.1.7 in the release commit.
+- [ ] 2026-12-22 P357 (#517, G21.14, guard, due 0.1.7): the next version holds every row, test and proven line of the last release. Built; after each tag: python3 tests/release_rows.py vX.Y.Z
 - [ ] 2026-12-22 P86 (#168, G10.3, back in 0.1.7): measure `status` with the compiled code kept, ten calls each on a Windows desktop and a low-power Windows laptop; then the compiled code in a folder of Pit Board's own.
 
 ## Done

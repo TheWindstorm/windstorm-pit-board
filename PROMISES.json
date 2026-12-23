@@ -3480,7 +3480,7 @@
    "seen": "Seen 2026-12-12 on reading pitboard/leave.py (setting_kind) at 53475a6 in the Windows triage of the suite: on Linux and macOS a statusLine.command that names the wrapper from ~/ counts, and a person's change of it is kept and named. On Windows the names it is compared with are the full paths of statusline.py and statusline.cmd only, so a person's own \"~/.pitboard/statusline.cmd --mine\" reads as not about Pit Board: uninstall says nothing of it, takes the wrapper away, and the setting is left naming a file that is gone. Setup never writes that form. Not yet seen: whether Claude Code on Windows runs a statusLine command that starts with ~/. Kind: says. Read again 2026-12-20 on 0.1.6's release head, the function asked on Linux as if on Windows: the form from ~ reads as \"other\", the full path as \"changed\". 0.1.5 had no setup on Windows, so this is not in it. Kind: FALSE. Seen 2026-12-22 on a Windows 10 laptop (Git Bash installed, Claude Code 2.1.355 in a made home with a stand-in model): statusLine.command as ~/.pitboard/statusline.cmd, with slashes and unquoted, is run and shown; ~\\.pitboard\\statusline.cmd, with backslashes, is not run; \"~/.pitboard/statusline.cmd\", in quotes, is not run; the full path is run. In Windows PowerShell alone all three forms from ~ run. Not seen: Claude Code on Windows with no Git Bash. Log: sha256 8103951aa37af211. So the row is built, not closed.",
    "promise": "On Windows, uninstall reads a statusLine.command that names Pit Board's wrapper or statusline.cmd by a path from ~ (either separator, any case) as it reads the same form on Linux and macOS: the person's change is kept and named, never taken for something else, and the wrapper it runs is not taken away from under it. Before it is built, one sighting on a Windows seat says whether Claude Code there runs a statusLine command that starts with ~/; if it does not, the row closes as meant, with that sighting written in it.",
    "test": "test_G18_3_P271_a_setting_from_the_home_sign_is_read_as_on_linux",
-   "proven": "",
+   "proven": "Seen 2026-12-22 at commit 5139464 on a Windows 10 laptop of ours (Python 3.13.17, over ssh), in seven made homes, one for each form of the setting, with setup and uninstall as typed. The full path, ~/.pitboard/statusline.cmd, and the same in another case: uninstall read each as setup's own, put the person's own status line back, took the wrapper away and ended 0. The same with a word added, with backslashes, and in quotes: uninstall named the changed setting, left it as it was, kept the wrapper and ended 11; with the wrapper taken out of the setting, a second uninstall took it away and ended 0. A path in a folder that is not ours: left alone, and uninstall ended 0. Not seen: Windows with no Git Bash. Log: sha256 49bf43791cebd77a.",
    "issue": 429
   },
   {
@@ -4557,7 +4557,7 @@
    "promise": "When uninstall takes the family's alarm away, its list names the folders ~/.windstorm/holds and ~/.windstorm too, each in a line: taken away, or kept with the reason: files of another tool are in it (the tool named by the first word of the file's name), something else is in it, it is a link, or it could not be read or taken away. It takes a folder only when it is empty and no link (a junction on Windows counts as a link), never what is in it, and never what a link leads to. The plan says the same and takes nothing. While another tool uses the alarm, all of it stays and that is said once. Tests, seen red first: both empty, never made, two other tools' files, a file of the person's, a link, one that cannot be read and one that cannot be taken away.",
    "test": "test_G18_3_P355_the_empty_folders_go_and_are_named",
    "proven": "",
-   "issue": ""
+   "issue": "515"
   },
   {
    "id": "P356",
@@ -4570,7 +4570,7 @@
    "promise": "The README's first 25 lines, above its install part, hold one line that begins \"**On Windows:**\" and says in plain words what works there in the released version, what it needs, and what may not show. It says only what was seen, and names no day and no version to come. It changes in the commit in which a Windows part is built or found broken. Test, seen red first.",
    "test": "test_G21_1_P356_the_first_screen_says_what_works_on_windows_today",
    "proven": "",
-   "issue": ""
+   "issue": "516"
   },
   {
    "id": "P357",
@@ -4583,7 +4583,7 @@
    "promise": "Every row of the newest release stands in the next version's PROMISES.json, with a test that is in tests/, and no proven line of it is empty. The list of that release's rows is a small file kept in the tree, so the check needs no git; it is written anew after each release, and a test is red while it is not the newest release's. A row whose test was renamed names the old one in test_was; one that a later row replaced is held by that row's test. Tests, seen red first: a row gone, a proven line gone, a test gone, a test renamed with and without being said.",
    "test": "test_G21_14_P357_every_row_of_the_newest_release_stands_here",
    "proven": "",
-   "issue": ""
+   "issue": "517"
   }
  ],
  "declined": [
