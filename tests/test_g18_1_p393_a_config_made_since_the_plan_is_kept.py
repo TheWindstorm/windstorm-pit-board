@@ -166,23 +166,25 @@ def test_G18_1_P393_setup_for_one_folder_keeps_it_too(world, monkeypatch, tmp_pa
                          ids=["this run's own", "another program's, with the same bytes", "changed after this run made it"])
 def test_G18_1_P393_a_setup_that_fails_later_takes_back_only_the_config_it_made(w, monkeypatch, theirs):  # noqa: F811
     """P391: the home goes back to what it was; a config.json that another program made or changed meanwhile stays."""
-    config, real_new, real_note = w.pb / "config.json", leave.write_new, setup.note
+    config, real_new, real_write, late = w.pb / "config.json", leave.write_new, leave.write_settings, []
 
     def new(path, *a, **k):                                          # it is made just before the create
         if theirs == DEFAULTS_AS_WRITTEN and os.path.basename(path) == "config.json":
             put(config, theirs)
         return real_new(path, *a, **k)
 
-    def note(home, *a, **k):                                         # the last write of a folder's setup is refused
-        if "folder" in k:
-            if theirs:
-                put(config, theirs)
-            raise PermissionError(13, "Permission denied", str(w.pb / leave.SETUP_RECORD))
-        return real_note(home, *a, **k)
+    def write(path, *a, **k):                                        # the folder's status line, after the home, is refused
+        if os.path.basename(path) != "settings.local.json" or late:
+            return real_write(path, *a, **k)
+        late.append(config.exists())
+        if theirs:
+            put(config, theirs)
+        raise PermissionError(13, "Permission denied", str(path))
     monkeypatch.setattr(leave, "write_new", new)
-    monkeypatch.setattr(setup, "note", note)
+    monkeypatch.setattr(leave, "write_settings", write)
     code, out, err = run("setup", "--folder", str(w.lane), "--apply")
-    assert code == 6 and "; undone" in err and not (w.lane / ".claude" / "pitboard-folder.json").exists(), (code, err)
+    assert late == ([] if theirs == DEFAULTS_AS_WRITTEN else [True]), (late, err)     # this run had made it by then
+    assert code == 6 and "; undone" in " ".join(err.split()) and not (w.lane / ".claude" / "pitboard-folder.json").exists(), (code, err)
     if theirs == DEFAULTS_AS_WRITTEN:                                # and the step, as setup for the account says it
         said = " ".join(err.split())
         assert f"undone: {leave._short(str(config))} changed since its plan was read. {setup.PLAN_ANEW}" in said, err
