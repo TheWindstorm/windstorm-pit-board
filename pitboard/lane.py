@@ -337,6 +337,23 @@ def shared_once(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
     return n
 
 
+def first_told(session_id, what, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P279: whether the session was not told `what` yet; its row holds from now on that it was. Where the map cannot
+    be read or written it counts as not told: twice may happen, never may not."""
+    try:
+        with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+            m = read_map()
+            row = m.get(session_id)
+            if isinstance(row, dict):
+                if row.get(what):
+                    return False
+                row[what] = True
+                store.write_json_atomic(map_path(), m)
+    except (OSError, store.LaneBusy, MapUnread):
+        pass
+    return True
+
+
 def settle_unnamed(session_id, name, lock_timeout=store.LOCK_WAIT_HOOK):
     """P299: the transcript holds no name a person gave: the row's name is Claude Code's own, and the transcript is not
     read again for it. A map that cannot be written now is asked again at the next prompt."""

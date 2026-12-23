@@ -71,6 +71,7 @@ def no_person_in_it(env=None, proc="/proc"):
 # ---------------------------------------------------------------- plumbing
 
 LOG_MAX = 1024 * 1024      # P33: logs/pitboard.log is rotated when a writer finds it at this size or over
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
 LOG_KEPT = 3               # and this many files before it are kept: pitboard.log.1 (the newest) to .3
 
 
@@ -179,6 +180,9 @@ def _open_log(path):
         raise
 
 
+_LOST = []                 # P279: the first error that kept a line of this hook's out of the log
+
+
 def log(hook, key, what):
     """One line per handler run in logs/pitboard.log (no ask text). It ends with the version of the code that ran
     and the G21.4 step that picked its folder (P15, plan 1.25); `?` when a launcher before 0.1.3 picked it."""
@@ -200,8 +204,27 @@ def log(hook, key, what):
             os.write(fd, f"{contract.now_ts()} {hook} {key or '-'} {what} v={__version__} step={step}{tail}\n".encode("utf-8"))
         finally:
             os.close(fd)
-    except OSError:
-        pass
+    except OSError as e:
+        _LOST[:] = _LOST or [e]
+
+
+def _with_log_lost(out, sid):
+    """P279: the session start's answer with one line above it that says the log could not be written; once per session,
+    where the lane map can hold that it was said."""
+    e = _LOST[0]
+    if sid and not lane.first_told(sid, "log_unwritten"):
+        return out
+    step = ("make room on that disk" if e.errno in FULL else "give your user write on that file and its folder"
+            if isinstance(e, PermissionError) else "")
+    why = type(e).__name__ + (f", {e.strerror}" if type(e) is OSError and e.strerror else "")
+    line = (f"Pit Board's log could not be written ({why}: "
+            f"{lane._short(os.path.join(store.home(), 'logs', 'pitboard.log'))}), so what its hooks did, or could not "
+            "do, is not kept there. Tell the operator this once, in your next message"
+            + (f", with the step: {step}." if step else "."))
+    out = out or {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ""}}
+    said = out["hookSpecificOutput"]
+    said["additionalContext"] = "\n".join(filter(None, (line, said["additionalContext"])))
+    return out
 
 
 def _row(inp, refresh=False, reminded=None):
@@ -488,7 +511,7 @@ def _unwritten(e):
     """P287: why an answer was not recorded when the lane's own files could not be written (a home that cannot be
     written, a full disk), and its next step."""
     path = getattr(e, "filename", None)
-    if getattr(e, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):    # P126 (a)
+    if getattr(e, "errno", None) in FULL:                 # P126 (a)
         return (f"Pit Board could not write this lane's files: the disk that holds them is full"
                 + (f" ({lane._short(path)})" if path else "") + ". Tell the operator so, and that it can be typed "
                 "again once there is room: make room on that disk first.")
@@ -1171,6 +1194,8 @@ def not_read(name, logged, why):
 
 def handle(name, raw):
     """Run one hook. Returns the JSON object to print, or None. Never raises (INV6)."""
+    del _LOST[:]
+    out, inp = None, {}
     try:
         fn = HANDLERS.get(name)
         if fn is None:
@@ -1181,17 +1206,26 @@ def handle(name, raw):
             if name == "session-start":         # P256: but the home's launcher copy is refreshed as at a person's start
                 _refresh_copy(None, store.config(), None)
             return None
+        bad = None
         try:
-            inp = json.loads(raw if raw or name in UNREAD else "{}")
+            got = json.loads(raw if raw or name in UNREAD else "{}")
+            if not isinstance(got, dict):
+                bad = "error not a JSON object", "it is not a JSON object"
         except (ValueError, RecursionError) as e:
-            return not_read(name, f"error {type(e).__name__}", "it is not JSON" if raw else "it is empty")
-        if not isinstance(inp, dict):
-            return not_read(name, "error not a JSON object", "it is not a JSON object")
-        out = fn(inp, store.config())
-        return out if isinstance(out, dict) else None
+            bad = f"error {type(e).__name__}", "it is not JSON" if raw else "it is empty"
+        if bad:
+            out = not_read(name, *bad)
+        else:
+            inp = got
+            out = fn(inp, store.config())
     except Exception as e:  # noqa: BLE001 - INV6
         try:
             log(name, None, f"error {type(e).__name__}")
         except Exception:  # noqa: BLE001
             pass
-        return None
+    if name == "session-start" and _LOST:                 # P279
+        try:
+            out = _with_log_lost(out, inp.get("session_id"))
+        except Exception:  # noqa: BLE001 - INV6: what the hook gives goes on without the line
+            pass
+    return out if isinstance(out, dict) else None
