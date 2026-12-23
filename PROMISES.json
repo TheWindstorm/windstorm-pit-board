@@ -4136,10 +4136,11 @@
    "first_ship_in": "0.1.7",
    "ship_in": "0.1.8",
    "seen": "Read 2026-12-18 in code, against the words Claude Code gives at install (\"A hook reads every prompt you send\"; \"A hook may approve or rewrite every CronCreate / ScheduleWakeup call before you're asked ... Couldn't check what this hook does\"), seen that day on a Mac installing 0.1.5: the hook on CronCreate and ScheduleWakeup returns only a refusal or nothing; the prompt hook's log lines name what it did, never a prompt's text; no part of Pit Board opens a network connection. No test holds any of the three. Kind: none: read in code, not seen.",
-   "promise": "Three things the README says of Pit Board's hooks are held by tests: (a) the hook on CronCreate and ScheduleWakeup never approves or rewrites a call: its only answers are a refusal or nothing; (b) the prompt hook writes no prompt's text to Pit Board's log, for any prompt it reads; (c) no part of Pit Board's own code (its hooks and the pitboard tool) opens a network connection; installing or updating it through Claude Code or git is not Pit Board's code. Each test is seen red first against a planted change that breaks it.",
-   "test": "",
+   "promise": "Three things the README says of Pit Board's hooks are held by tests: (a) the hook on CronCreate and ScheduleWakeup never approves or rewrites a call: its only answers are a refusal or nothing; (b) the prompt hook writes no prompt's text to Pit Board's log, but for the IDs of asks typed in it, for any prompt it reads; (c) no part of Pit Board's own code (its hooks and the pitboard tool) opens a network connection, but for the one address the person gave the alarm with `pitboard alarm send --address`; there is none until they do; installing or updating it through Claude Code or git is not Pit Board's code. Each test is seen red first against a planted change that breaks it.",
+   "test": "test_G7_2_P322_the_three_things_the_readme_says_of_the_hooks_hold",
    "proven": "",
    "issue": 480,
+   "promise_changed": "Part (b) (the words \"but for the IDs of asks typed in it\") and part (c) (the words \"but for the one address the person gave the alarm with `pitboard alarm send --address`; there is none until they do\") changed on 2026-12-23 by the maintainer, with the build: both were added, because neither part was true without them. The log line of a typed answer names the asks it answered (\"approved A1\"), and since 0.1.7 the alarm (P340) can send its notice to one address the person gives it.",
    "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
   {
