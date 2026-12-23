@@ -119,7 +119,7 @@ def told(what, step):
 
 
 class Moved(OSError):
-    """P381: the settings file is not as the plan read it, in a way setup does not decide: nothing was written to it."""
+    """P381, P393: a file is not as the plan read it, in a way setup does not decide: nothing was written to it."""
 
     def __init__(self, what):
         super().__init__(errno.EINVAL, what)
@@ -312,7 +312,7 @@ class HomeBefore:
                 return None
         if tried(leave.read_bytes, self.rec) != NOTED[self.rec]:
             return [self.home]
-        wrote, left = {it.path: it.content for it in self.items}, []
+        wrote, left = {it.path: it.content for it in self.items if not it.new}, []    # P393: not made by this run
         for it in self.items:
             if it.bak and tried(leave.read_bytes, it.path) == it.content:
                 tried(os.replace, it.bak, it.path)
@@ -865,6 +865,7 @@ class Item:
         self.catalog, self.wrote = catalog, None          # P349: the catalog of the switch; the bytes a settings step wrote
         self.bak = None                                   # P391: the backup its write made
         self.read = None                                  # P381: what the plan read there: a link's file, the bytes
+        self.new = False                                  # P393: a file never written over one made since
 
     def as_dict(self):
         return {"item": self.name, "path": self.path, "action": self.action}
@@ -1382,6 +1383,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     else:
         body = (json.dumps(store.DEFAULTS, indent=2) + "\n").encode("utf-8")
         items.append(Item("config file", cfg_path, "create with the defaults", body, 0o600))
+        items[-1].new = True                              # P393
 
     for rel, mode in stablecopy.FILES:                  # the launcher and leave.py (G21.4, G18.3)
         src = _read(os.path.join(root, rel))
@@ -1700,15 +1702,22 @@ def as_it_stands(it):
     return raw, dict(now, statusLine=it.json_obj["statusLine"])
 
 
+THERE_NOW = "it is there now, and was not when the plan was read"      # P393: another program's file
+
+
 def moved(items):
     """P381: asked right after the person's Enter, before anything is made: the words for a settings file that setup
-    does not write as it stands now, and the person's step; None when the plan holds."""
+    does not write as it stands now, or a config file made since (P393), and the person's step; None: the plan holds."""
     for it in items:
-        if it.read is not None:                           # the status line's step; the switch (P349) reads at its write
+        if it.read is not None or it.new:                 # the status line's step; the switch (P349) reads at its write
             try:
-                as_it_stands(it)
+                if not it.new:
+                    as_it_stands(it)
+                elif os.path.lexists(it.path):
+                    raise Moved(THERE_NOW)
             except Moved as e:
-                return (f"stopped before any write: the settings file changed since the plan was read.\n"
+                return (f"stopped before any write: the {'config' if it.new else 'settings'} file changed since the "
+                        "plan was read.\n"
                         f"  file: {leave._short(it.path)}\n  why: {why(e)}\nNothing changed.",
                         [f"Pit Board's setup changed nothing: {leave.path_in(it.path)} changed since its plan was "
                          f"read. {PLAN_ANEW}"])
@@ -1776,6 +1785,16 @@ def _apply_one(it, stamp, home, done, fresh):
         d = os.path.dirname(d)
     fresh["dirs"] = made_dirs
     os.makedirs(os.path.dirname(it.path), exist_ok=True)
+    if it.new:                                           # P393: the one create, which fails over anything that is
+        try:                                              # there by now, a link too; only what it made is recorded
+            leave.write_new(it.path, it.content, it.mode)
+        except FileExistsError:
+            raise Moved(THERE_NOW) from None
+        fresh["files"], fresh["dirs"], it.new = [], [], False
+        done.append(it)
+        if home:
+            note(home, made=[os.path.basename(it.path)])
+        return
     new_here = not os.path.exists(it.path)
     before, obj = as_it_stands(it) if it.json_obj is not None else (None, None)          # P381
     before_mode = os.stat(it.path).st_mode & 0o777 if before is not None else None
@@ -1797,7 +1816,7 @@ def _apply_one(it, stamp, home, done, fresh):
         it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)
     done.append(it)
     if new_here and home and it.json_obj is None and os.path.dirname(it.path) == home:
-        note(home, made=[os.path.basename(it.path)])     # P40: config.json and the wrapper, by record
+        note(home, made=[os.path.basename(it.path)])     # P40: the wrapper, by record
     if it.json_obj is not None and home:
         note(home, settings=(it.path, before, before_mode, content), backup=bak, made_dirs=made_dirs)
 

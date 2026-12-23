@@ -5115,6 +5115,22 @@
    "test": "test_G18_1_P391_one_folders_setup_stops_before_claude_code_is_called_and_before_a_home_is_made",
    "proven": "",
    "issue": 550
+  },
+  {
+   "id": "P393",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in a made home, by the whole command at a terminal, with 0.1.6, with the code of 0.1.7 (b3cbeb5) and with the code of 0.1.8 (49a0008): with no config.json there, `pitboard setup --minimal --apply` said in its plan \"create with the defaults\" and waited at \"Press Enter alone to go on\". Another program wrote a config.json while it waited. After Enter the file held Pit Board's defaults. A backup of the other's file was made, no line said so, and `pitboard uninstall --apply` took that backup away too, as it does a config.json that setup did not make. P381 covers Claude Code's settings files only. Setup for one folder read its plan for the home after the Enter, just before the write, so the time there was short; since P391 it reads it before Claude Code's own install, which takes longer. Found in the code, seen in a test. Windows and macOS: the same code, not seen. Kind: LOSES.",
+   "promise": "A config.json that another program makes after setup read its plan is kept as it is, and setup says so. Setup makes the file only by a create that fails where anything stands there by then: an empty file, one cut in the middle, and a link, also to nothing, count as there. Then setup stops with exit 6, names the file, and gives the one step: run setup once more, whose plan then reads that file. A config.json is kept by that plan; at a link setup refuses, as before. Where the file was made while setup waited for the person's Enter, nothing is written at all. Where it was made after that, setup writes nothing from that step on, and names what it wrote before. Setup for one folder takes back what it did in that folder and in Pit Board's home (P391); a config.json there that this run did not make, or that another program changed since, stays. One made before that road reads its plan for the home is kept, and no line names it. Setup records as made by it only a config.json it made. `pitboard uninstall` keeps, and names in its plan and after --apply, a config.json that setup did not record as made by it, and each config.json.bak-DATE that setup made of one, unless what the file says is Pit Board's own defaults; one that is empty or cannot be read as settings is kept. The home then stays with them, and uninstall says so. So who was hit in 0.1.6 or before finds their text in the backup. Tests: made at each of the two moments and at the create itself, on both roads, and once at a real terminal device (not on Windows), each with an uninstall after it; and a home as 0.1.6 leaves it. Seen red first.",
+   "test": "test_G18_1_P393_a_config_made_since_the_plan_is_kept_and_setup_says_so",
+   "proven": ""
   }
  ],
  "declined": [

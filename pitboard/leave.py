@@ -308,6 +308,28 @@ def recorded(home, rel):
     return rel in [m for m in rec.get("made") or [] if isinstance(m, str)]
 
 
+# P393: what setup writes in a new config.json, one text in every release from 0.1.0 on (this file runs alone in a home)
+CONFIG_DEFAULTS = {"machine": None, "operator_name": "you", "display_tz": None, "escalate_after_hours": 24,
+                   "urgent_deadline_hours": 24, "stop_catch": True, "hub_url": None, "wake": "off",
+                   "reminder_max_items": 20, "self_update": True, "update_check_hours": 6}
+
+
+def not_our_config(home, name):
+    """P393: why a config.json that setup did not record as its own, or a backup of one, stays: "" for any other file,
+    and for one that says no more than Pit Board's defaults."""
+    if name != "config.json" and not re.fullmatch(r"config\.json" + BACKUP_STAMP, name) or recorded(home, name):
+        return ""
+    try:
+        raw = read_bytes(os.path.join(home, name)) or b""
+        if raw.strip() and dict(CONFIG_DEFAULTS, **_object_of(raw, name)) == CONFIG_DEFAULTS:
+            return ""
+        how = "does not hold Pit Board's defaults" if raw.strip() else "is empty"
+    except Unread:
+        how = "could not be read as Pit Board's settings"
+    return ("setup did not make it" if name == "config.json" else
+            "the config.json that stood there before a setup wrote its own") + f", and it {how}; yours"
+
+
 def foreign_text(found, most=5):
     """The names foreign() gives, as said to the person: P189, in Windows' own separator there (the names themselves
     keep "/", since other code compares them)."""
@@ -3091,6 +3113,11 @@ def home_off(home, census, apply, blocked="", homes=None):
             continue
         if name in top_foreign or path in census.yours:        # P128: the person's own file at the wrapper's path
             census.kept(_short(path), "not made by Pit Board; yours")
+            left = True
+            continue
+        theirs_why = not_our_config(home, name)
+        if theirs_why:                                        # P393
+            census.kept(_short(path), theirs_why)
             left = True
             continue
         if os.path.isdir(path) and not _linked(path):        # P324: a junction too

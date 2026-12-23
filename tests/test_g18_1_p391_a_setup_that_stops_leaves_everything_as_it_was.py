@@ -164,13 +164,12 @@ if sys.argv[2:3] == ["install"]:
 
 def refuse(monkeypatch, end):
     """The system refuses the write of the file whose path ends so."""
-    real = leave.write_atomic
-
-    def write(path, *a, **k):
-        if str(path).replace(os.sep, "/").endswith(end):
-            raise PermissionError(errno.EACCES, "Permission denied", str(path))
-        return real(path, *a, **k)
-    monkeypatch.setattr(leave, "write_atomic", write)
+    for name in ("write_atomic", "write_new"):                # P393: config.json is made by the second
+        def write(path, *a, real=getattr(leave, name), **k):
+            if str(path).replace(os.sep, "/").endswith(end):
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return real(path, *a, **k)
+        monkeypatch.setattr(leave, name, write)
 
 
 def broken_after(monkeypatch, change):
