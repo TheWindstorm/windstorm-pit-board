@@ -5060,6 +5060,22 @@
    "promise": "A census row of `pitboard uninstall` points at the numbered block only where the block printed with it holds the step for that very install or that very file; everywhere else the row gives the step's own line. Where Claude Code's own uninstall failed for a folder and for the account, the block holds both steps, the account's first. Where a read failed in the same run, the block holds the account's step beside the one for that read, and no step sends the reader to the block it stands in. The step for an install in one folder names that folder. Tests: at a terminal before the Enter and after it; a read-only settings file; the folder and the account both failing; a repository's own install; an install made by hand for one folder; a folder that could not be read. Seen red first.",
    "test": "test_G18_3_P384_a_row_points_at_the_numbered_block_only_where_that_block_holds_its_step",
    "proven": ""
+  },
+  {
+   "id": "P389",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux, in made homes, with the refusal stood in (a real link; what goes through it answered as Windows 11 answered over ssh: Windows error 448). Pit Board's home such a link: `pitboard add` ended \"unexpected error: OSError\", exit 1, with no step; `ok`, `update`, `answer` and `withdraw` told the person to give their user read and write on the lane's log, which changes nothing; `board`, `show`, `list` and `lanes` named a file that could not be read and no step; `page` named `pitboard list --all-lanes` as the next step, which failed too; `uninstall` ended 13, \"Pit Board's copy of its uninstall failed as it ran\", and named the same uninstall as the step. A folder given to `uninstall --folder` such a link: the same end. The folder's own settings file such a link: setup for that folder printed a bare [Errno 22] and no step, and uninstall \"an error it does not know\". The account's settings file such a link and no home made yet: `setup --folder DIR --apply` started Claude Code's install, took it back and ended \"Nothing changed.\" with a new ~/.pitboard left; `uninstall --apply` took the plugin off and left the setting, \"could not be written (OSError)\". ~/.claude or the account's settings file such a link: setup stopped with nothing changed, and its step was to put right what stops the read. No line named the link as a link. The hooks and the status line let the session go on. On Windows itself one road was seen, on a Windows 11 laptop over ssh: setup's last look before its write ended in an unexpected error (cured with P381). The rest was not seen there. Kind: MISS.",
+   "promise": "Where the system does not follow a link (Windows error 448) that is, or is on the way to, Pit Board's home, Claude Code's folder or settings file, a folder given with --folder or that folder's settings file, Pit Board says so before it reads or writes there: the link by its path, that the system did not follow it here, what the link leads to where that can be read, and one step: put the file or folder itself in the link's place, or, for a folder or a PITBOARD_HOME the person named, name it by the path the link leads to. Nothing is written and Claude Code's own command is not started. This holds for setup, setup for one folder, uninstall (a folder that Claude Code's list or a home's record names counts too), uninstall for one folder, and each command that reads or writes asks; `pitboard version` names the link beside the rest. A command that does not need the place behind the link is not stopped: one folder's uninstall needs neither Pit Board's home nor the account's settings file, and one folder's setup needs that file only to make the home. A hook and the status line let the session go on, and the session's start tells the agent the link and the step where Pit Board's home is behind it. Why the system does not follow the link is not said. A link made after that look is not covered here (P381 has setup's). Tests: the link in each of these places with each of these commands, plan and --apply; the step taken, and the command goes through; a link the system follows is no stop. Seen red first.",
+   "test": "test_G18_1_P389_a_link_the_system_does_not_follow_is_named_with_one_step_and_nothing_is_written",
+   "proven": ""
   }
  ],
  "declined": [

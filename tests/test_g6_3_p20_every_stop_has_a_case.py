@@ -124,6 +124,8 @@ CASES = {
     "cli.py cmd_self_update raise Fail 5": ARGS,
     "cli.py cmd_self_update raise Fail 6": READ,
     "cli.py cmd_self_update raise Fail 7": ARGS,
+    "cli.py _followed raise Fail 1": "test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step.py::"
+        "test_G18_1_P389_a_link_the_system_does_not_follow_is_named_with_one_step_and_nothing_is_written",
     "cli.py main return 1": "launcher: the launcher's floor (G21.15), printed before Pit Board runs; not in P20's row",
     "cli.py main return 2": PASS,
     # ---------------------------------------------------------------- folder.py
@@ -237,6 +239,8 @@ CASES = {
     "leave.py main return 1": ARGS,
     "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
+    "leave.py main return 3": "test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step.py::"
+        "test_G18_1_P389_a_link_the_system_does_not_follow_is_named_with_one_step_and_nothing_is_written",
     # leave.py _main: main's body, moved so that the claude named by --claude is held only for this call (P247)
     "leave.py _main return 1": ("test_g18_3_p388_the_delete_flag_with_one_folder_says_why_not.py::"
                                 "test_G18_3_P388_the_delete_flag_with_one_folder_says_why_not_and_names_that_folders_own_step"),

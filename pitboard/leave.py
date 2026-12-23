@@ -456,6 +456,62 @@ def write_atomic(path, data, mode=0o600):
         raise
 
 
+# ------------------------------------------------------------------ a link the system does not follow (P389)
+def unfollowed(path):
+    """P389: the first link on the way to `path`, or `path` itself, that the system does not follow (Windows error
+    448, seen over ssh on Windows 11): (the link, the error, what it leads to, `path` by that road; the two last None
+    where the link's own words could not be read). None for every other answer: each reader says its own."""
+    def refused(p):
+        try:
+            os.stat(p)
+        except OSError as e:
+            return e if getattr(e, "winerror", None) == 448 else None
+        except ValueError:                                    # no path at all: its reader's to say
+            return None
+    path = os.path.abspath(path)
+    if not refused(path):
+        return None
+    way = [path]
+    while os.path.dirname(way[-1]) != way[-1]:
+        way.append(os.path.dirname(way[-1]))
+    link = next(p for p in reversed(way) if refused(p))
+    if not _linked(link):
+        return None
+    try:
+        to = os.path.normpath(os.path.join(os.path.dirname(link), re.sub(r"^\\\\\?\\(?=\w:)", "", os.readlink(link))))
+    except (OSError, ValueError):
+        return link, refused(link), None, None
+    return link, refused(link), to, os.path.normpath(os.path.join(to, os.path.relpath(path, link)))
+
+
+def not_followed(did, more, *places):
+    """P389: the person's one line where the system does not follow a link on the way to one of `places`, each (path,
+    the words that name it by the road the link leads to, or None where only the link can change): that link, by its
+    path, and the one step, then `more`. None where there is no such link. Why it is not followed is not known here."""
+    for path, named in places:
+        got = unfollowed(path)
+        if got:
+            link, e, to, real = got
+            said = f"{did}: {path_in(link)} is a link, and the system did not follow it here ({_err_words(e)})."
+            if named and real:
+                return f"{said} {named}, {path_in(real)}, {more}"
+            kind = "file" if link == os.path.abspath(path) and link.endswith(".json") else "folder"
+            return (said + (f" It leads to {path_in(to)}." if to else "")
+                    + f" Put that {kind} itself in the link's place, {more}")
+    return None
+
+
+def ways(homes=(), folder=None, at="settings.json"):
+    """P389: the places a command goes to, for not_followed: these homes, `at` in Claude Code's folder, and one folder
+    with its settings file. A home is named by its variable only where the person set it (P134)."""
+    mine = os.environ.get("PITBOARD_HOME")
+    mine = None if mine == os.environ.get("PITBOARD_LAUNCH_HOME") else mine
+    return ([(h, "Set PITBOARD_HOME to the folder the link leads to" if h == mine else None) for h in homes]
+            + [(os.path.join(claude_dir(), at), None)]
+            + ([(folder, "Name the folder by the path the link leads to"), (_folder_settings(folder), None)]
+               if folder else []))
+
+
 # ------------------------------------------------------------------ a settings file that is a link (P144)
 class LinkStop(OSError):
     """P144: a settings file is a symbolic link, and the file it leads to is not one Pit Board can write into.
@@ -4475,6 +4531,26 @@ def end_with(code):
     return code
 
 
+def _way_stop(folder):
+    """P389: uninstall's words where the system does not follow a link on its way: for one folder that folder and Claude
+    Code's (its list is there); else the homes, the account's settings, and each folder that list or a home's record
+    names. None: go on."""
+    did, more = "Pit Board's uninstall changed nothing", "then run uninstall once more."
+    if folder:
+        return not_followed(did, more, *ways((), folder, ""))
+    homes = [h for h in (os.environ.get("PITBOARD_HOME"), default_home()) if h]
+    told, found = not_followed(did, more, *ways(homes)), []
+    if told:
+        return told
+    for read in [lambda: [f for _, scope, f in registry(claude_dir()) if scope == "local" and f]] + [
+            lambda h=h: (read_object(os.path.join(h, SETUP_RECORD)) or {}).get("folders") or [] for h in homes]:
+        try:
+            found += read()
+        except Unread:                                        # said by the uninstall itself, as before
+            pass
+    return not_followed(did, more, *[(_folder_settings(f), None) for f in found if isinstance(f, str)])
+
+
 def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
     _utf8_streams()                                           # P195: run by the launcher, or alone
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -4488,6 +4564,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
         stderr.write(_shown(f"pitboard: --claude names Claude Code's program by its full path, and {named} is not a "
                             "file by a full path.\nNothing changed.\n"))
         return USAGE
+    told = _way_stop(folder)
+    if told:                                                  # P389: before anything is read by that road, or changed
+        census = Census(apply)
+        census.kept("Pit Board", " ".join(tell_lines(told)), INCOMPLETE)
+        return _say(stdout, as_json, ["pitboard: uninstall: stopped before any change."] + tell_block([told]), census,
+                    apply, extra={"tell": tell_items([told]), "next": tell_items([told])[0]})
     _NAMED[:] = [os.path.abspath(named)] if named else []
     try:
         return _main(apply, delete, folder, as_json, stdin, stdout, stderr, run)

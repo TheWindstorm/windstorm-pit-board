@@ -2385,6 +2385,10 @@ def cmd_version(args):
         data["updates"], more = updates.version_lines()
     except Exception:  # noqa: BLE001
         data["updates"], more = "could not be read", []
+    from . import leave
+    told = leave.not_followed("A link on the way is not followed", "then run the same command once more.",    # P389
+                              *leave.ways([store.home()]))
+    said = (leave.tell_lines(told, WIDTH) if told else []) + said
     said = (said + more + _self_update_lines() + _config_lines(store.home())
             + _unread_lines(store.home()) + _open_lines(store.home()) + setting
             + oldwrapper.version_lines(store.home()))                                    # P362
@@ -2861,6 +2865,28 @@ def _left(stdout, text):
         return True
 
 
+def _followed(args):
+    """P389: a link on the way that the system does not follow stops a command before it reads or writes there, with one
+    step. Not a hook nor the status line, which go on, nor `version`, which names it with the rest."""
+    if args.command in ("status", "version"):
+        return
+    from . import leave
+    if args.command == "setup":
+        code, did, last, again = 6, "Pit Board's setup changed nothing", "Nothing changed.", "run setup once more."
+        from . import folder
+        try:                                               # one folder: the account's file only to make the home
+            needs = not args.folder or not folder._home_made(store.home())
+        except folder.Unusable:                            # a home that cannot be looked at: said below, or by setup
+            needs = False
+        places = leave.ways([store.home()], args.folder, "settings.json" if needs else "")
+    else:
+        code, did, last = LOG_UNWRITTEN, "Pit Board read and recorded nothing", "Nothing was recorded."
+        again, places = "run the same command once more.", leave.ways([store.home()])[:1]
+    told = leave.not_followed(did, "then " + again, *places)
+    if told:
+        raise Fail(code, f"pitboard: {args.command}: stopped: a link on the way is not followed. {last}", tell=[told])
+
+
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
@@ -2909,6 +2935,7 @@ def main(argv=None, stdout=None, stderr=None):
             return int(e.code or 0)
         args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
         take_words(args, real, marked)                     # P295 (c)
+        _followed(args)                                    # P389
         out = COMMANDS[args.command](args)
         code = out.code
     except Fail as e:

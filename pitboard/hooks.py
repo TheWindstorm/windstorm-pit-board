@@ -221,6 +221,13 @@ def _with_log_lost(out, sid):
             f"{lane._short(os.path.join(store.home(), 'logs', 'pitboard.log'))}), so what its hooks did, or could not "
             "do, is not kept there. Tell the operator this once, in your next message"
             + (f", with the step: {step}." if step else "."))
+    try:                                                    # P389: where a link on the way is not followed, that is why
+        from . import leave
+        told = leave.not_followed("The log is behind a link", "then start a new session.",
+                                  leave.ways([store.home()])[0])
+        line += " " + " ".join(leave.tell_lines(told, in_sentence=True)) if told else ""
+    except Exception:  # noqa: BLE001 - INV6: the line above stands
+        pass
     out = out or {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ""}}
     said = out["hookSpecificOutput"]
     said["additionalContext"] = "\n".join(filter(None, (line, said["additionalContext"])))
