@@ -32,7 +32,8 @@ def test_G21_15_the_floor_is_one_version_in_every_place():
     assert re.search(r"^4\. \*\*Python ([0-9.]+) or newer, standard library only\.\*\*", plan, re.M).group(1) == WANT
     assert re.search(r"^\*\*G21\.15 The Python floor\*\*.*?Pit Board runs on Python ([0-9.]+) or newer", plan,
                      re.M).group(1) == WANT
-    assert re.findall(r"Python ([0-9.]+) or newer", _read("README.md")) == [WANT]
+    said = re.findall(r"Python ([0-9.]+) or newer", _read("README.md"))         # P356 says it on the first screen too
+    assert said and set(said) == {WANT}, said
     pythons = re.search(r'^\s*python: \[([^\]]*)\]', _read(".github", "workflows", "tests.yml"), re.M).group(1)
     found = [p.strip().strip('"') for p in pythons.split(",")]
     assert min(found, key=lambda v: tuple(int(x) for x in v.split("."))) == WANT

@@ -342,7 +342,7 @@ def test_G21_9_P348_the_readmes_install_steps_say_it(w):
     text = readme()
     steps = text.split("**For every project**", 1)[1].split("**For one project folder only**", 1)[0]
     after = steps.split("claude plugin install windstorm-pit-board@thewindstorm\n```\n", 1)[1].lstrip("\n").split("\n\n")[0]
-    assert "Claude Code does not update this plugin by itself until you switch that on" in after, after
-    assert re.search(r'type `/plugin`, open the Marketplaces tab, choose `thewindstorm`, choose "Turn on auto-update"', after)
+    assert "Claude Code does not update Pit Board by itself until you do" in after, after
+    assert re.search(r'type `/plugin`, open the \*\*Marketplaces\*\* tab, choose `thewindstorm`, and choose the line .*"Turn on auto-update"', after), after
     assert "It does not read" in after and "a Mac profile" in after and "the Windows registry" in after, after
     assert text.count("Turn on auto-update") == 1
