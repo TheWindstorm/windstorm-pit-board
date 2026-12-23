@@ -1362,7 +1362,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     link, raw = None, None
     try:
         link = leave.link_target(settings_path) if setting else None      # P381: only the item written asks it again
-        with open(settings_path, "rb") as f:
+        with leave.opened(settings_path) as f:               # P285
             raw = f.read()
         settings = json.loads(raw.decode("utf-8-sig"))       # P302: a byte order mark is no part of the JSON
     except FileNotFoundError:

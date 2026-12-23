@@ -182,7 +182,7 @@ def test_G18_1_P381_a_settings_file_whose_link_is_not_followed_at_the_plan_is_a_
         raise OSError(22, "The path cannot be traversed because it contains an untrusted mount point")
     monkeypatch.setattr(leave, name, refused)
     if name == "through_link":                                  # and so ends opening it, as Windows does
-        monkeypatch.setattr(setup, "open", lambda p, *a, **k: refused(p) if str(p) == str(world) else open(p, *a, **k),
+        monkeypatch.setattr(leave, "open", lambda p, *a, **k: refused(p) if str(p) == str(world) else open(p, *a, **k),
                             raising=False)
     code, out, err = run("setup", "--minimal", "--apply")
     assert (code, out) == (6, "") and "the settings file could not be read" in err, (code, out, err)

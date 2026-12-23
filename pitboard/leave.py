@@ -321,10 +321,29 @@ class Unread(Exception):
     """A read a step hangs on could not be made: not "absent" (family rule 6)."""
 
 
+def opened(path, mode="rb", **how):
+    """P285: open() to read, with one answer on every system for what stands in the way. Windows says "not found" for a
+    path under a plain file and "permission denied" for a folder: here the first is "not a directory" and the second
+    "is a directory", as Linux and macOS say it, so neither is taken for no file or for a permission."""
+    try:
+        return open(path, mode, **how)
+    except PermissionError:
+        if os.path.isdir(os.path.realpath(path)):             # a link's own name is refused there too
+            raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), path) from None
+        raise
+    except FileNotFoundError:
+        above = os.path.dirname(os.path.abspath(path))
+        while not os.path.exists(above) and os.path.dirname(above) != above:
+            above = os.path.dirname(above)
+        if os.path.isfile(above):
+            raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR), path) from None
+        raise
+
+
 def read_bytes(path):
     """The file's bytes; None when it is missing; Unread when it is there and cannot be read."""
     try:
-        with open(path, "rb") as f:
+        with opened(path) as f:
             return f.read()
     except FileNotFoundError:
         return None
@@ -585,6 +604,8 @@ def through_link(path):
     except OSError:
         if os.path.islink(target):                        # realpath stops on a link only where the links loop
             raise LinkStop(path, target, *LINK_FOUND["loop"]) from None
+        if os.path.isdir(target):                         # P285: a link made to a file, and a folder is there now:
+            raise LinkStop(path, target, *LINK_FOUND["other"]) from None      # Windows refuses the look (error 5)
         raise
     if not stat.S_ISREG(st.st_mode):
         raise LinkStop(path, target, *LINK_FOUND["other"])
@@ -1939,7 +1960,10 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
         return [], home
     git_ignore_left(census, r)                                # P109: outside the folder, and not Pit Board's
-    found = mode_of(ls, None)                                 # P347: before Claude Code's own uninstall edits the file
+    try:
+        found = mode_of(ls, None)                             # P347: before Claude Code's own uninstall edits the file
+    except OSError:                                           # P285: it cannot be looked at: the read below says so
+        found = None
     mode_said = mode_back(found & 0o777, r.get("settings_local_mode"))[1] if found is not None else ""
     try:
         sl = (read_object(ls) or {}).get("statusLine")

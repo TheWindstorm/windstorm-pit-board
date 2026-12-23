@@ -246,7 +246,7 @@ def _load(ls):
     """The folder's settings file: (its text, its object), and (None, {}) when it is not there. P23: Unusable when
     it is there and cannot be opened, is a link to nothing, or is not JSON text; never "no settings file"."""
     try:
-        with open(ls, "rb") as f:
+        with leave.opened(ls) as f:                          # P285
             raw = f.read()
     except FileNotFoundError:
         if _looked(ls, NO_READ):
@@ -305,7 +305,7 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
     when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
     registry = registry or _registry_path()
     try:
-        with open(registry, encoding="utf-8-sig") as f:                # P302
+        with leave.opened(registry, "r", encoding="utf-8-sig") as f:   # P302, P285
             d = json.load(f)
     except FileNotFoundError:
         return False

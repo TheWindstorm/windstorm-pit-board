@@ -1,5 +1,6 @@
 """G18.1 folder mode: pitboard setup --folder (one folder's own settings, never the user's; promises P5 and P6)."""
 import hashlib
+import importlib
 import io
 import json
 import os
@@ -111,6 +112,29 @@ def test_G18_1_folder_refuses_a_folder_where_two_sessions_run(world):
     with pytest.raises(F.Refused, match="2 Claude Code sessions"):
         F.apply(str(lane), root=ROOT, sessions=[101, 102])
     assert not (lane / ".claude").exists()
+
+
+def test_G18_1_P285_setup_folder_opens_on_windows_only_together_with_p285s_tests(tmp_path, monkeypatch):
+    """P285: on Windows setup --folder refuses, because it cannot count the folder's sessions. The change that opens it
+    needs P285's tests there and run: this one is red where the refusal is gone while they are gone, or marked to be
+    skipped. (A link this account cannot make or follow skips its case by name; the file at .claude needs none.)"""
+    with monkeypatch.context() as m:
+        m.setattr(F.sys, "platform", "win32")
+        try:
+            F.sessions_in(str(tmp_path))
+            opened = True
+        except F.Uncounted:
+            opened = False
+        except Exception:                                     # it went to count: another system's calls fail here
+            opened = True
+    try:
+        rows = vars(importlib.import_module("test_g18_1_p285_a_file_or_a_folder_in_the_way_is_never_no_settings_file"))
+    except (ImportError, pytest.skip.Exception):
+        rows = {}
+    main = rows.get("test_G18_1_P285_setup_for_one_folder_names_what_is_in_the_way_and_makes_nothing")
+    marks = list(getattr(main, "pytestmark", [])) + [x for x in [rows.get("pytestmark")] if x]
+    runs = main is not None and "skip" not in repr(marks)
+    assert runs or not opened, "setup --folder is open on Windows, and P285's tests are gone or skipped"
 
 
 def test_G18_1_folder_counts_sessions_by_their_command_on_macos(tmp_path):
