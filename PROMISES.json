@@ -4987,7 +4987,7 @@
    "promise": "With `--json`, `pitboard done` and `pitboard withdraw` print in `asks` the ask they closed, as it stands after the write: its status, its times, and its note or reason. So does every command that writes to one ask: `add`, `update`, `ok`, `answer` and `reopen`. A test runs each of them and reads that `asks` holds the same ask as `pitboard show --json` gives from the log; seen red first.",
    "test": "test_G6_2_P385_each_command_that_writes_to_an_ask_prints_the_ask_as_it_stands_after_the_write",
    "proven": "",
-   "issue": null
+   "issue": 542
   },
   {
    "id": "P386",
@@ -4999,7 +4999,7 @@
    "promise": "The board's first line always says whole what it says of the lane (\"nothing waits on you\", \"no open ask in what could be read\", \"3 open\", or the history's count) and the time. Where the line is too long for the width, the lane's name is cut, with …, and nothing after it. The lower limit: where a cut name would keep fewer than 12 columns, the line is not cut but goes over as many lines as it needs, broken between words, with at most 24 columns of the name; so at every width down to 20 columns, the least the board takes, the answer and the time are whole. A name that fits is never cut. A test reads all four at widths from 20 to 150, with names of 1 to 120 characters and one of wide characters, and the whole way from a session's start to the command at 100 and 80; seen red first.",
    "test": "test_G11_2_P386_the_lanes_name_is_cut_and_never_the_verdict_or_the_time",
    "proven": "",
-   "issue": null
+   "issue": 543
   },
   {
    "id": "P388",
@@ -5011,7 +5011,7 @@
    "promise": "Where `--folder` and `--delete-asks-and-log` are given together, uninstall changes nothing, at a terminal or not and with `--apply` or not, and says why: the asks and their log are in one place for every folder, so they are never deleted with one folder. Its one step, the last thing printed, is that folder's own uninstall, which keeps the asks; never the line that takes the whole of Pit Board off. Without `--folder` the words of P171 stand. A test reads both, at a real terminal too, and runs the step as printed: that folder is done, and Pit Board and its asks are still there; seen red first.",
    "test": "test_G18_3_P388_the_delete_flag_with_one_folder_says_why_not_and_names_that_folders_own_step",
    "proven": "",
-   "issue": null
+   "issue": 544
   }
  ],
  "declined": [
