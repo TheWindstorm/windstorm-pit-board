@@ -649,7 +649,8 @@ def test_G18_3_leave_is_standard_library_only_and_imports_no_pit_board_code():
             assert node.level == 0, "a relative import"
             names.add(node.module.split(".")[0])
     assert names <= {"fcntl", "hashlib", "json", "os", "re", "shlex", "shutil", "stat", "subprocess", "sys", "textwrap",
-                     "time", "ntpath", "ctypes", "msvcrt", "errno"}, names  # ntpath (W-SEGMENT): Windows' own path
+                     "time", "ntpath", "ctypes", "msvcrt", "errno",
+                     "threading"}, names  # threading (P417): a hook's input left open is not waited for; ntpath (W-SEGMENT): Windows' own path
     # rules, on every system; ctypes (P217): Windows' long form of a path, imported on Windows only; msvcrt and errno
     # (P336): the lane lock read as Pit Board's writers take it on Windows, and what its try answers
 
