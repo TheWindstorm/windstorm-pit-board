@@ -1,5 +1,5 @@
 """P376 (G18.1): on Windows a settings file that is read-only and hidden. Its step clears both marks, and the last step
-puts the hidden mark back.
+puts the hidden mark back. (c) A write in place of a hidden file keeps its marks. (d) The line for Pit Board's own copy.
 
 Seen 2026-12-23 on a Windows 10 laptop: `attrib -r` and the path, the line P370 prints, said "Not resetting hidden
 file", ended 0 and changed nothing. `attrib -r -h` cleared both marks.
@@ -88,6 +88,74 @@ def test_G18_1_P376_a_file_that_is_not_hidden_has_p370s_words_and_no_last_step(w
     os.chmod(st, 0o444)
     code, said = run("setup", "--minimal")
     assert code != 0 and len(_block(said)) == 1 and "hidden" not in said and "-h" not in _flat(said).split(), said
+
+
+HIDDEN, SYSTEM = stat.FILE_ATTRIBUTE_HIDDEN, stat.FILE_ATTRIBUTE_SYSTEM
+
+
+@pytest.fixture
+def kept_marks(monkeypatch):
+    """(set, read) of a file's hidden and system marks. On Windows by attrib and os.stat. Elsewhere stood in: a move
+    into place gives the file the marks of the new one, as Windows does, and the two calls Pit Board makes are met."""
+    if os.name == "nt":
+        def put(path, marks):
+            words = [w for w, m in (("+h", HIDDEN), ("+s", SYSTEM)) if marks & m] or ["-h", "-s"]
+            subprocess.run([ATTRIB, *words, str(path)], check=True)
+        return put, lambda path: os.stat(path).st_file_attributes & (HIDDEN | SYSTEM)
+    has, replace = {}, os.replace
+
+    def moved(src, dst, *a, **k):
+        replace(src, dst, *a, **k)
+        has[os.path.realpath(dst)] = has.pop(os.path.realpath(src), 0)
+    monkeypatch.setattr(os, "replace", moved)
+    monkeypatch.setattr(L, "file_marks", lambda p: has.get(os.path.realpath(p), 0), raising=False)
+    monkeypatch.setattr(L, "_put_marks", lambda p, m: has.update({os.path.realpath(p): m}), raising=False)
+    return (lambda path, marks: has.update({os.path.realpath(path): marks})), \
+        lambda path: has.get(os.path.realpath(path), 0) & (HIDDEN | SYSTEM)
+
+
+@pytest.mark.parametrize("marks", [HIDDEN, SYSTEM, HIDDEN | SYSTEM, 0], ids=["hidden", "system", "both", "none"])
+def test_G18_1_P376_a_write_keeps_the_marks_of_a_hidden_settings_file(world, kept_marks, marks):  # noqa: F811
+    """(c) Found in the code 2026-12-23: the new file took the old one's place with no mark, and nothing said so."""
+    home, st = world
+    put, read = kept_marks
+    own = st.read_bytes()
+    put(st, marks)
+    try:
+        assert read(st) == marks, "the world was not made"
+        code, said = run("setup", "--minimal", "--apply")
+        assert code == 0 and st.read_bytes() != own and read(st) == marks, (read(st), said)
+        code, said = run("uninstall", "--apply")
+        assert code == 0 and st.read_bytes() == own and read(st) == marks, (read(st), said)
+        assert [n for n in os.listdir(st.parent) if n.endswith(".tmp")] == []
+    finally:
+        put(st, 0)
+
+
+def test_G18_1_P376_a_mark_that_cannot_be_set_never_stops_the_write(tmp_path, monkeypatch):
+    def no(*a):
+        raise OSError(5, "Access is denied (planted)")
+    p = tmp_path / "settings.json"
+    p.write_text("before")
+    monkeypatch.setattr(L, "file_marks", lambda path: HIDDEN, raising=False)
+    monkeypatch.setattr(L, "_put_marks", no, raising=False)
+    L.write_settings(str(p), "after")
+    assert p.read_text() == "after" and os.listdir(tmp_path) == ["settings.json"]
+
+
+@pytest.mark.parametrize("is_hidden", [True, False], ids=["hidden", "not hidden"])
+def test_G18_1_P376_the_copys_own_line_clears_both_marks(tmp_path, monkeypatch, is_hidden):
+    """(d) P317's line for a read-only file of Pit Board's own copy of its command."""
+    from pitboard import stablecopy as SC
+    p = tmp_path / "launch.py"
+    p.write_text("x")
+    monkeypatch.setattr(L, "hidden_mark", lambda path: is_hidden and path == str(p))
+    said = SC._words(str(p), "0.1.8", "0.1.6", "mark", "PermissionError", True)
+    line = said.split("\n")[-1]
+    assert line.startswith("attrib -r -h " if is_hidden else "attrib -r ") and ("-h" in line.split()) is is_hidden, said
+    assert f"as Windows marks it {'read-only and hidden' if is_hidden else 'read-only'}. " in said, said
+    what = "both marks" if is_hidden else "its read-only mark"
+    assert f"ends it: clear {what} with the line below, then" in said, said
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' own attrib and its own marks")

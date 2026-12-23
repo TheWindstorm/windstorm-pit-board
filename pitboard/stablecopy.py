@@ -155,15 +155,15 @@ def _refused(home, version, was_text, rel, e, whole, tell):
 def _words(path, version, was_text, why, error, whole):
     """P317: the person's one line, with the one step that ends it."""
     from . import leave
-    folder = os.path.dirname(path)
+    folder, clear = os.path.dirname(path), leave.clear_it(path)
     said, step = {
-        "mark": ("Windows marks it read-only", "clear that mark with the line below"),
+        "mark": (f"Windows marks it {leave.marks(path)}", clear[0].lower() + clear[1:]),            # P376 (d)
         "folder": ("this account cannot write in its folder", "run the line below"),
         "stays": (f"the system still refuses it ({error})", "close the program that has it open, or restart the computer"),
     }[why]
     line = ""
     if why == "mark":
-        line = "\n" + leave._win_steps([["attrib", "-r", path]])
+        line = f"\n{leave.clear_line(path)}"
     elif why == "folder":
         try:
             own = os.stat(folder).st_uid == os.geteuid()

@@ -435,13 +435,15 @@ def _move(tmp, path, left=None, how=None):
 
 
 def write_atomic(path, data, mode=0o600):
-    """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename."""
+    """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename. P376 (c):
+    on Windows the new file gets the hidden and the system mark of the one it replaces."""
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
         _unlink_ours(tmp)                                # one this process id left before: never reused
     except FileNotFoundError:
         pass
     write_new(tmp, data, mode)
+    _keep_marks(path, tmp)
     try:
         _move(tmp, path)
     except BaseException:                                # P250: a refused rename leaves no file of ours beside it
@@ -2425,23 +2427,43 @@ MADE_PRIVATE = ("0.1.3", "0.1.4")
 def read_only_mark(path):
     """P250: on Windows, whether the file's read-only mark is read as set (the file a link leads to); False elsewhere,
     and where it cannot be read: never guessed. P370: False for a folder, whose mark stops nothing on Windows."""
-    return _file_mark(path, stat.FILE_ATTRIBUTE_READONLY)
+    return bool(file_marks(path) & stat.FILE_ATTRIBUTE_READONLY)
 
 
-def _file_mark(path, mark):
+def file_marks(path):
+    """Windows' marks of a file (the file a link leads to), as one number; 0 elsewhere and where they are not read."""
     if os.name != "nt":
-        return False
+        return 0
     try:
         st = os.stat(path)
-        return stat.S_ISREG(st.st_mode) and bool(st.st_file_attributes & mark)
+        return st.st_file_attributes if stat.S_ISREG(st.st_mode) else 0
     except (OSError, AttributeError):
-        return False
+        return 0
+
+
+def _keep_marks(path, tmp):
+    """P376 (c): the new file `tmp` gets the marks `path` has. A mark that cannot be set never stops the write."""
+    keep = file_marks(path) & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM)
+    if keep:
+        try:
+            _put_marks(tmp, file_marks(tmp) | keep)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _put_marks(path, marks):
+    import ctypes
+    from ctypes import wintypes
+    put = ctypes.WinDLL("kernel32", use_last_error=True).SetFileAttributesW
+    put.argtypes, put.restype = [wintypes.LPCWSTR, wintypes.DWORD], wintypes.BOOL
+    if not put(os.path.abspath(path), marks):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def hidden_mark(path):
     """P376: read_only_mark's question of the hidden mark. attrib clears no other mark of a hidden file: it says "Not
     resetting hidden file", ends 0 and changes nothing. So where both are set, one line clears both."""
-    return _file_mark(path, stat.FILE_ATTRIBUTE_HIDDEN)
+    return bool(file_marks(path) & stat.FILE_ATTRIBUTE_HIDDEN)
 
 
 def marks(path):
