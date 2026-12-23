@@ -1126,9 +1126,8 @@ def _staying(census, apply):
             continue
         for e in _installs(path, entries):
             scope, project = str(e.get("scope") or "user"), str(e.get("projectPath") or "")
-            if not apply and (f"plugin {name} ({scope} scope)" in going
-                              or project and any(w.startswith("plugin ") and w.endswith(f" in {project}")
-                                                 for w in going)):
+            if not apply and (f"plugin {name} ({scope} scope)" in going or scope == "local" and project     # P382
+                              and (name, os.path.realpath(project)) in census.takes):
                 off.append((name, scope, project, e.get("installPath")))
                 continue
             out.append((name, scope, project, e.get("installPath")))
@@ -1233,6 +1232,7 @@ class Census:
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
         self.apart = None          # P133: a home a status line setting names and this run does not undo, and the
         self.apart_in = None       # settings file that names it: the account's, or a folder's setup --folder set up
+        self.takes = set()         # P382: (plugin, folder) of each folder's install that this plan's --apply takes off
         self.in_use = False        # P236: Claude Code still lists an install that loads Pit Board's code from its cache
         self.claude_line = None    # P236: the line naming claude by its place (--claude), as handed in the census
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
@@ -1835,11 +1835,13 @@ def _first_failed(ok, tail, said, plugin, folder):
             f"{said[-1] if said else 'nothing'}" if ok else f"uninstall said:\n{tail}")
 
 
-def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False, homes=None):
+def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=None, by_setup=False, homes=None,
+                plan=None):
     """Uninstall the plugin from one folder and put its settings back (G18.1 folder mode, now G18.3's).
     Returns (lines, home). Raises NoRecord when the folder has no record, Unread when the record cannot be read.
     P23: the folder's settings are read before anything is started; where the file, or its statusLine.command, could
-    not be read, nothing in the folder is changed, Claude Code's uninstall is not started and the record stays."""
+    not be read, nothing in the folder is changed, Claude Code's uninstall is not started and the record stays.
+    P382: `plan`, as settings_back's: what --apply would leave in the folder's settings file."""
     census = census if census is not None else Census()
     folder = os.path.realpath(folder)
     cd = os.path.join(folder, ".claude")
@@ -1882,6 +1884,28 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         by_hand = person_step(f"cd {_shell(folder)} && {unconfigured(typed)}",
                               [["pushd", os.path.abspath(folder)], [prog, "plugin", "uninstall", plugin, "--scope",
                                                                     "local"]], clear="CLAUDE_CONFIG_DIR")
+    old = json.loads(bare(before)) if before and bare(before).strip() else {}
+    keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
+
+    def after():                                              # the folder's settings as they go back: (the text or
+        raw = read_bytes(ls)                                  # None, --apply's words, the plan's)
+        mine = _drop(_object_of(raw, ls) or {}, home, plugin, not keep_env)
+        # P381: emptied or taken away since setup, perhaps to be written anew: nothing of Pit Board's is or goes in it
+        empty, was_empty = raw is not None and not raw.strip(), before is not None and not bare(before).strip()
+        if (empty and not was_empty) or (raw is None and before is not None and not was_empty):
+            how = (f"it is {'empty now' if empty else 'not there any more'}, so nothing of Pit Board's is in it; "
+                   "left as it is")
+            return raw if raw is None else raw.decode("utf-8", "replace"), how, how
+        if mine != _drop(old, home, plugin, not keep_env):
+            return (json.dumps(mine, indent=2) + "\n", "Pit Board's entries removed; other changes made since setup "
+                    "are kept", "Pit Board's entries taken out; the rest kept")
+        if before is not None:
+            return before, "put back byte for byte", "as it was before setup, byte for byte"
+        if os.path.islink(ls):                                # P144: a link made since setup is the person's
+            return (json.dumps(mine, indent=2) + "\n", "Pit Board's entries removed; the link is yours and stays",
+                    "Pit Board's entries taken out; the link is yours and stays")
+        return None, "removed (there was none before)", "the file goes: there was none before"
+
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
         not_here = homes is not None and not named and exe is None and claude_place() == (None, None)
@@ -1894,33 +1918,28 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                         f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
         census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here or signs else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
-                    "then its settings back") + (f"; {via}" if via else "") + mode_said)
+                    "then its settings back"))
+        to, _, how = after()                                  # P382: its settings file by name, once
+        census.gone(f"{ls}: Pit Board's settings", how + (f"; {via}" if via else "") + mode_said)
+        if plan is not None:
+            plan[ls] = to if to is None else to.encode("utf-8")
+        if not (named or not_here or signs):
+            census.takes.add((plugin, folder))
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
         return [], home
-    old = json.loads(bare(before)) if before and bare(before).strip() else {}
-    keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
 
     def back():                                               # the folder's settings put back: how, in words
-        raw = read_bytes(ls)
-        mine = _drop(_object_of(raw, ls) or {}, home, plugin, not keep_env)
-        # P381: emptied or taken away since setup, perhaps to be written anew: nothing of Pit Board's is or goes in it
-        empty, was_empty = raw is not None and not raw.strip(), before is not None and not bare(before).strip()
-        if (empty and not was_empty) or (raw is None and before is not None and not was_empty):
-            return (f"it is {'empty now' if empty else 'not there any more'}, so nothing of Pit Board's is in it; "
-                    "left as it is")
-        if mine != _drop(old, home, plugin, not keep_env):
-            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
-            return "Pit Board's entries removed; other changes made since setup are kept"
-        if before is not None:                                # P26: its mode kept; nothing written where already so
-            return "put back byte for byte" if keep_writing(ls, before, found) else "already as before, byte for byte"
-        if os.path.islink(ls):                                # P144: a link made since setup is the person's
-            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
-            return "Pit Board's entries removed; the link is yours and stays"
-        if os.path.exists(ls):
-            os.remove(ls)
-        return "removed (there was none before)"
+        to, how, _ = after()
+        if how.endswith("left as it is"):                     # P381: not touched, whatever stands there by now
+            return how
+        if to is None:
+            if os.path.exists(ls):
+                os.remove(ls)
+        elif not keep_writing(ls, to, found) and to is before:     # P26: its mode kept; nothing written where already so
+            return "already as before, byte for byte"
+        return how
     out, said, how, twice = [], [], None, False
     left, again = None, False                                 # P158: (what failed, the line to type), the plugin stays
     ok = tail = missing = None
@@ -3411,7 +3430,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         return [f for f in (rec or {}).get("folders", []) if isinstance(f, str)]
     for rec in records.values():
         folders += named_in(rec)
-    seen_folders, unseen = set(), set()
+    seen_folders, unseen, plan = set(), set(), None if apply else {}
     for f in folders:                                         # the folders first: each holds its own settings
         # (P131: the list grows while it is walked, by the folders of each home met on the way)
         real = os.path.realpath(f)
@@ -3430,7 +3449,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue
         seen_folders.add(real)
         try:
-            lines, h = folder_undo(real, run=run, census=census, apply=apply, went=went, homes=homes)
+            lines, h = folder_undo(real, run=run, census=census, apply=apply, went=went, homes=homes,
+                                   plan=plan)
             out += lines
             if h not in homes:
                 homes.append(h)
@@ -3446,7 +3466,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
     for real in sorted(seen_folders):                         # P133: with every home of this run known: what a folder's
         set_apart(_folder_settings(real))                     # setting, changed by hand since setup, still runs
-    settings_ok, plan, said = {}, None if apply else {}, {}
+    settings_ok, said = {}, {}
 
     def back(p, h, e):                                        # P139: one census line for one file, the last answer
         n = len(census.rows)                                  # standing (two homes may each put the same file back)

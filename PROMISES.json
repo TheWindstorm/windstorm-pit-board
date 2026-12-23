@@ -5012,6 +5012,22 @@
    "test": "test_G18_3_P388_the_delete_flag_with_one_folder_says_why_not_and_names_that_folders_own_step",
    "proven": "",
    "issue": 544
+  },
+  {
+   "id": "P382",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, with 0.1.6 and with the code of 0.1.7 (24773ac): with a folder set up by `setup --folder`, `pitboard uninstall` said \"would go: Pit Board in DIR (claude plugin uninstall ... there, then its settings back)\", then \"kept: ... used by the install Claude Code still lists (local scope, for DIR) ... To take that install off too, run: cd DIR && claude plugin uninstall ...\", and closed with \"until that install is taken off too\", exit 0. `uninstall --apply` took that install off by itself, exit 0. With the code of 0.1.7 the plan also had two rows for the folder's settings: \"then its settings back\", and \"status line setting in DIR/.claude/settings.local.json (... your own status line is back)\", where that folder never had one and --apply removed the file. Read in the code: the plan looked for the install under a name its own row does not have. Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "The plan of `pitboard uninstall` names an install as one Claude Code still lists only where --apply leaves it: an install in a folder set up with --folder, which --apply takes off, is never named as staying, and no closing sentence says that one stays. The plan names each folder's settings file once, by its path, with what --apply does to it: the file goes, it is as it was before setup, or Pit Board's entries are taken out and the rest is kept. An install --apply does not take off, such as a repository's own, is named as staying, as before. Tests: a folder alone and with the account set up too; no settings file before setup, one before, and a key set since; the plan for one folder; a second install that does stay; then --apply after the plan. Seen red first.",
+   "test": "test_G18_3_P382_the_plan_says_stays_only_of_what_apply_leaves_and_names_a_file_once",
+   "proven": ""
   }
  ],
  "declined": [
