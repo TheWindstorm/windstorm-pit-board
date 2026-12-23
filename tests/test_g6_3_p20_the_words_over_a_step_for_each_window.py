@@ -1,4 +1,4 @@
-"""P20 (G6.3): the words over the person's step say how many lines there are to type.
+"""P419 (G6.3): the words over the person's step say how many lines there are to type.
 
 Read 2026-12-23 in what Pit Board prints on Windows: a step is said there for each window, one line under each window's
 name, and the words over it still said "the numbered line below" and "the command below". Only the names told the person
@@ -50,7 +50,7 @@ def faults(text, what):
     return [f"{what}: {f}: {block}" for f in out + [f"it says {w!r}" for w in ONE if w in block]]
 
 
-def test_G6_3_P20_over_a_step_for_each_window_the_words_never_call_it_one_line(home, monkeypatch):
+def test_G6_3_P419_over_a_step_for_each_window_the_words_never_call_it_one_line(home, monkeypatch):
     windows_steps(monkeypatch)
     said = [("setup --apply", setup("--apply"))]
     for what, text in (("the way back for a folder", folder._way_back(str(home / "work"), str(home / ".pitboard"))),
@@ -65,7 +65,7 @@ def test_G6_3_P20_over_a_step_for_each_window_the_words_never_call_it_one_line(h
         told(said[0][1])[0][-1].split())
 
 
-def test_G6_3_P20_over_a_step_said_once_the_words_are_as_they_were():
+def test_G6_3_P419_over_a_step_said_once_the_words_are_as_they_were():
     """Asked with steps that are the same in every window, and with none: the block's count and "the command below"."""
     step = leave.Steps([["claude", "plugin", "list"]])
     text = leave.way_back(step, "it takes Pit Board off.")

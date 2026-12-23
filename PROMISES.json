@@ -5430,6 +5430,35 @@
    "issue": 576
   },
   {
+   "id": "P419",
+   "codon": "G6.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23, read in what Pit Board prints on Windows: a step for the person is said there once for each window, one line under each window's name (P216), and the words over it still said \"the numbered line below\" and \"the command below\". Only the names over the lines told the person which one is theirs; an agent that hands on one line alone, as the words say, can hand on the one for another window. The code of 0.1.7 (b3cbeb5) has the same words. On Linux and macOS such a step is one line, and the words are right. Kind: FALSE.",
+   "promise": "Where a step is said for each window, the words over it say so: everything below is to be given, with its numbers and the name of each window, and the person types the one for theirs. Where a step is said once, the words count the numbered lines as before. Tests: setup's way back, a folder's way back and the read-only mark, each in the windows' own forms, and the same with a step said once.",
+   "test": "test_G6_3_P419_over_a_step_for_each_window_the_words_never_call_it_one_line",
+   "proven": "",
+   "issue": 577
+  },
+  {
+   "id": "P420",
+   "codon": "G6.8",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "seen": "Read 2026-12-23 in the log of a test on Windows 11, and shown the same evening on Linux with the printer's own function, of the code being made for 0.1.8 and of 0.1.7 (b3cbeb5): a line over 100 columns that holds a path with a space in it can break inside the path, at that space (\"... /pb\" at the end of one line and \"home ...\" at the start of the next). The printer knows a path by its slashes, word by word, and a word such as \"home\" holds none. So P339's \"a path never leaves the line it follows\" is not so for a path that holds a space. No character is lost, and the lines handed to type are not wrapped at all (P254). Kind: MISS.",
+   "promise": "A path that Pit Board names in a line it wraps is never broken at a space inside it: it stays whole on its line, whatever its folders are called.",
+   "test": "",
+   "proven": "",
+   "issue": 578
+  },
+  {
    "id": "P414",
    "codon": "G18.3",
    "owner": "maintainer",
