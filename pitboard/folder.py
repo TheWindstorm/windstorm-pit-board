@@ -87,6 +87,17 @@ def _home_made(home):
             and _looked(setup_mod.wrapper_path(home), NO_HOME, link=False))
 
 
+def no_speaker(home):
+    """P285: on Windows the setting names statusline.cmd where its path can be named so (P217): "missing" when it is not
+    in Pit Board's home, so the home is not whole; "odd" when it cannot be named, which setup says; "" for neither."""
+    if sys.platform != "win32" or not setup_mod.CMD_RUNS:
+        return ""
+    word, odd = setup_mod.speaker_word(home)
+    if odd:
+        return "odd"
+    return "missing" if word and not _looked(setup_mod.speaker_path(home), NO_HOME, link=False) else ""
+
+
 def older(home):
     """P394: did an older setup write the wrapper in this home? A file a person changed, one that is no wrapper of Pit
     Board's, one that cannot be read, and one from a newer version's setup (by its record) are never written over."""
@@ -107,13 +118,13 @@ def _by_hand(home):
 
 def again(folder, home=None, plugin=PLUGIN):
     """P394: is this folder set up already for this home, with a wrapper of an older setup's? Then setup for it writes
-    that file anew and nothing else."""
+    that file anew and nothing else. P285: so too where the home has no statusline.cmd, which the setting names."""
     home = home or store.home()
     try:
         d = leave.read_object(_paths(os.path.realpath(folder))[2])
         return bool(d) and d.get("plugin") == plugin and (d.get("home") or default_home()) == home \
-            and not leave.other_config() and older(home)
-    except (leave.Unread, OSError, ValueError):
+            and not leave.other_config() and (older(home) or no_speaker(home) == "missing")
+    except (leave.Unread, OSError, ValueError, Unusable):
         return False
 
 
@@ -138,8 +149,20 @@ def _anew(folder, home, root):
 
 
 def _written(items):
-    return [ln for it in items for ln in [f"status line wrapper: written anew, {it.path}"] + (
-        [f"  the one before is kept: {leave._short(it.bak)}"] if it.bak else [])]
+    return [ln for it in items for ln in (_step(it) if it.name_only else [
+        f"{it.name}: written{' anew' if it.name == WRAPPER else ''}, {it.path}"] + (
+        [f"  the one before is kept: {leave._short(it.bak)}"] if it.bak else []))]
+
+
+def _step(it, pad=""):
+    """P285: one step of the home's plan, as setup --minimal says it."""
+    return [f"{pad}{it.name}: {it.path}"] + ([f"{pad}   {OLDER}"] if it.name == WRAPPER else []) + [
+        f"{pad}   {ln}" for ln in it.action.split("\n")]
+
+
+def _speaks(items):
+    """P285: of a new home's steps, statusline.cmd or the line that says why it cannot be named; none off Windows."""
+    return [it for it in items if it.name in (setup_mod.SPEAKER, setup_mod.NO_PYTHON)]
 
 
 def default_home():
@@ -477,12 +500,15 @@ def _said(e):
 def _home_items(home, root=None):
     """P391: the plan of Pit Board's home for one folder, asked before the first write anywhere: what the account's
     settings file or the home itself would refuse later is a refusal here. Every step where the home is not made yet,
-    but for a wrapper a person changed; else [], or the wrapper alone where an older setup wrote it (P394)."""
+    but for a wrapper a person changed; else [], or the wrapper alone where an older setup wrote it (P394), with
+    statusline.cmd where the home has none, or the line that says why it cannot be named (P285)."""
     try:
         setup_mod.folder_there(leave.claude_dir(), "setup for this folder")
-        made = _home_made(home)
-        items = [] if made and not older(home) else setup_mod.plan_minimal(home=home, root=root, setting=False)
-        items = [it for it in items if (it.name == WRAPPER if made else it.name != WRAPPER or not _by_hand(home))]
+        made, old, lacks = _home_made(home), older(home), no_speaker(home)
+        wanted = [WRAPPER] * old + [setup_mod.SPEAKER] * (lacks == "missing")          # of a home that is made
+        items = [] if made and not wanted else setup_mod.plan_minimal(home=home, root=root, setting=False)
+        items = [it for it in items if (it.name in wanted if made else it.name != WRAPPER or not _by_hand(home))]
+        items += [setup_mod.speaker_item(home, None)] if made and lacks == "odd" else []
         rec = setup_mod.Item("", os.path.join(home, leave.SETUP_RECORD), "write")
         setup_mod.ask_first([setup_mod.Item("", os.path.abspath(i.path), i.action, close=i.close, name_only=i.name_only)
                              for i in items + [rec]])         # by its full path: PITBOARD_HOME can be a relative one
@@ -511,9 +537,13 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """The numbered plan for one folder (nothing changes). Raises Refused."""
     home = home or store.home()
     if again(folder, home, plugin):                       # P394
-        it = _home_items(home, root)[0]
-        return [f"already set up here: {_paths(os.path.realpath(folder))[2]}", "One step is left:",
-                f"1. {WRAPPER}: {it.path}", "   " + OLDER] + [f"   {ln}" for ln in it.action.split("\n")]
+        items = _home_items(home, root)
+        lines = [f"already set up here: {_paths(os.path.realpath(folder))[2]}",
+                 "One step is left:" if len(items) == 1 else f"{len(items)} steps are left:"]
+        for n, it in enumerate(items, 1):
+            head, *rest = _step(it)
+            lines += [f"{n}. {head}"] + rest
+        return lines
     folder, text, d = check(folder, home, plugin, sessions)
     items = _home_items(home, root)                          # P391
     cd, ls, rec = _paths(folder)
@@ -538,6 +568,7 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     if not _home_made(home):
         lines += [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
                   "(the user's own status line setting is not touched)"]
+        lines += [ln for it in _speaks(items) for ln in _step(it, "   ")]                                # P285
         n += 1
     lines += [f"{n}. folder status line: {ls}",
               "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
@@ -545,8 +576,10 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     lines += ["   that file was changed by hand: yours, left as it is"] if _by_hand(home) else []         # P394, P362
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
-    for it in items if _home_made(home) else []:             # P394
-        lines += [f"{n + 1}. {it.name}: {it.path}", "   " + OLDER] + [f"   {ln}" for ln in it.action.split("\n")]
+    for it in items if _home_made(home) else []:             # P394, P285
+        n += 1
+        head, *rest = _step(it)
+        lines += [f"{n}. {head}"] + rest
     return lines
 
 
@@ -558,6 +591,9 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     anew = [f"Pit Board's setup writes its status line file, {leave.path_in(setup_mod.wrapper_path(home))}, anew: an "
             "older setup wrote the one there, which is kept beside it as a backup. Every status line that runs that "
             "file then runs the new one; no settings file changes for it."] if older(home) else []       # P394
+    if _home_made(home) and no_speaker(home) == "missing":   # P285
+        anew.append(f"Pit Board's setup makes {leave.path_in(setup_mod.speaker_path(home))}, the file that a status "
+                    "line setting of this Pit Board home names on Windows. It is not there now.")
     if again(folder, home, plugin):
         return anew + [_way_back(folder, home)]
     here = installed_here(folder, plugin)
@@ -607,6 +643,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
     try:
         if make:
             make()
+        if any(it.action == setup_mod.SPEAKER_LATER for it in items):   # P217, P285: named now that the home is made
+            store.own_dir(home)
+            items = _home_items(home, root)
+            before.watch(items)
         os.makedirs(cd, exist_ok=True)
         _write_atomic(rec, record)
         if here:
@@ -639,6 +679,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, 
         if not made and items:                               # P391: planned before the first write
             setup_mod.apply(items, home=home)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
+            out += [ln for it in _speaks(items) if it.name_only for ln in _step(it)]                      # P285
         try:
             then, now = _load(ls)
         except Unusable as e:                                # P23: a file that cannot be read is never written over

@@ -2888,7 +2888,8 @@ def _followed(args):
         code, did, last, again = 6, "Pit Board's setup changed nothing", "Nothing changed.", "run setup once more."
         from . import folder
         try:                                               # one folder: the account's file only to make the home
-            needs = not args.folder or not folder._home_made(store.home())
+            needs = (not args.folder or not folder._home_made(store.home())
+                     or folder.no_speaker(store.home()) == "missing")          # P285
         except folder.Unusable:                            # a home that cannot be looked at: said below, or by setup
             needs = False
         places = leave.ways([store.home()], args.folder, "settings.json" if needs else "")

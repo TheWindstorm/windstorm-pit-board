@@ -603,6 +603,18 @@ def speaker_text(word):
         ""])
 
 
+SPEAKER, NO_PYTHON = "status line speaker", "status line with no Python"
+
+
+def speaker_item(home, word):
+    """P217: the .cmd as a step of the plan, or the one line that says why it cannot be named."""
+    sw, odd = speaker_word(home)
+    if sw:
+        return _file_item(SPEAKER, speaker_path(home), speaker_text(word).encode("utf-8"), 0o755)
+    return (Item(SPEAKER, speaker_path(home), SPEAKER_LATER, name_only=True) if odd is None else
+            Item(NO_PYTHON, home, no_python_line(odd), name_only=True))
+
+
 def windows_odd(path):
     """W-SEGMENT: the first character of `path` that neither of Windows' shells passes whole inside double quotes, or
     None. P283: a double quote is also one that no Windows name can hold."""
@@ -1480,13 +1492,10 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     if not known and not wrap.action.startswith("keep"):     # P130: said before the write, never in silence
         wrap.action += "\n" + "\n".join(not_shown_lines(settings_path))
     items.append(wrap)
+    if sys.platform == "win32" and CMD_RUNS:                 # P285: for one folder too
+        items.append(speaker_item(home, pyw))
     if not setting:
         return items + [link_item(home)] + closing_items(home, settings_path)
-    if sys.platform == "win32" and CMD_RUNS:                 # P217: the .cmd, or the one line that says why not
-        sw, odd = speaker_word(home)
-        items.append(_file_item("status line speaker", speaker_path(home), speaker_text(pyw).encode("utf-8"), 0o755)
-                     if sw else Item("status line speaker", speaker_path(home), SPEAKER_LATER, name_only=True)
-                     if odd is None else Item("status line with no Python", home, no_python_line(odd), name_only=True))
     if seen and seen[0] == "no" and ("below" in seen[1] or not py_runs()):     # P210, P262: what the hooks try
         items.append(Item(HOOKS_ITEM, os.path.join(root, "hooks", "hooks.json"), hooks_text(seen[1]), name_only=True))
     names_cmd = str(current).strip(" \t").lower().endswith(".cmd")            # P271: from ~ too
