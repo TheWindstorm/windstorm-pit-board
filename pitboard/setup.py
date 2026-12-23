@@ -687,7 +687,7 @@ def original_from_record(home, settings_path, wpath):
     if entry["before"] is None:
         return None, True
     try:
-        before = json.loads(entry["before"])
+        before = json.loads(leave.bare(entry["before"]))
     except (TypeError, ValueError):
         return None, False
     sl = before.get("statusLine") if isinstance(before, dict) else None
@@ -1336,7 +1336,7 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
                        + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
         ask_folder(settings_path, home)
     try:
-        with open(settings_path, encoding="utf-8") as f:
+        with open(settings_path, encoding="utf-8-sig") as f:      # P302: a byte order mark is no part of the JSON
             settings = json.load(f)
     except FileNotFoundError:
         settings = {}

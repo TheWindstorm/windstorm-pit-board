@@ -1347,7 +1347,7 @@ def _is_whole(raw):
     if not raw.rstrip().endswith(b"}"):
         return False
     try:
-        return isinstance(json.loads(raw.decode("utf-8", "replace")), dict)
+        return isinstance(json.loads(raw.decode("utf-8-sig", "replace")), dict)
     except ValueError:
         return False
 
@@ -1429,13 +1429,14 @@ def _parts(fd):
 
 def read_input(stream, seconds=None):
     """P353: the text of standard input, or None when nothing whole came within the limit. Whole is what was closed, as
-    ever, or one JSON object on an input that is left open: that one is taken as soon as nothing follows it."""
+    ever, or one JSON object on an input that is left open: that one is taken as soon as nothing follows it. P302: a
+    byte order mark before it, as a Windows PowerShell pipe can put there, is no part of it."""
     try:
         more = _parts(stream.fileno())
     except (AttributeError, OSError, ValueError):          # no file under it (a caller's own text): it never waits
         more = None
     if more is None:
-        return stream.read()
+        return stream.read().removeprefix("\ufeff")
     end, raw = time.monotonic() + (INPUT_LIMIT_SECONDS if seconds is None else seconds), b""
     while True:
         left, whole = end - time.monotonic(), _is_whole(raw)
@@ -1443,7 +1444,7 @@ def read_input(stream, seconds=None):
         if part:
             raw += part
         elif part is not None or whole:
-            return raw.decode("utf-8", "replace")
+            return raw.decode("utf-8-sig", "replace")
         elif time.monotonic() >= end:
             return None
 

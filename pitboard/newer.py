@@ -21,7 +21,7 @@ def catalog_of(folder):
 
 
 def _json(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:                       # P302: a byte order mark is no part of the JSON
         d = json.load(f)
     if not isinstance(d, dict):
         raise ValueError("not a JSON object")

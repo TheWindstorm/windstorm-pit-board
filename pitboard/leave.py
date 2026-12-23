@@ -337,12 +337,19 @@ def read_object(path):
     return _object_of(read_bytes(path), path)
 
 
+def bare(text):
+    """P302: a text another program wrote, without the byte order mark some editors and shells on Windows put first (so
+    does Windows PowerShell): the mark is no part of it. Only for reading: what is put back is the text as it was."""
+    return text.removeprefix("\ufeff") if isinstance(text, str) else text     # json reads bytes with the mark itself
+
+
 def _object_of(raw, path):
     """read_object's answer for bytes already in hand (P139: a plan reads what an earlier step would have written)."""
     if raw is None:
         return None
     try:
-        d = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+        text = bare(raw.decode("utf-8"))
+        d = json.loads(text) if text.strip() else {}
     except ValueError as e:
         raise Unread(f"{path} could not be read ({type(e).__name__})")
     if not isinstance(d, dict):
@@ -1881,7 +1888,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
         return [], home
-    old = json.loads(before) if before and before.strip() else {}
+    old = json.loads(bare(before)) if before and bare(before).strip() else {}
     keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
 
     def back():                                               # the folder's settings put back: how, in words
@@ -2120,7 +2127,7 @@ def mode_back(now, was, made_private=False):
 def _names_wrapper(before, wpath):
     """P371: does this text of a settings file, recorded as the one before setup, run Pit Board's own wrapper?"""
     try:
-        sl = json.loads(before).get("statusLine")
+        sl = json.loads(bare(before)).get("statusLine")
         return setting_kind(sl.get("command"), wpath) in ("ours", "changed")
     except (ValueError, TypeError, AttributeError):
         return False
@@ -2189,7 +2196,7 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
         old = None
         if entry and entry.get("before"):
             try:
-                old = json.loads(entry["before"]).get("statusLine")
+                old = json.loads(bare(entry["before"])).get("statusLine")
             except (ValueError, AttributeError):
                 old = None
         why = ""
@@ -2335,7 +2342,7 @@ class Switch:
         if self.found is not True or not entry or entry.get("after_sha256") != sha256(raw):
             return False
         try:
-            before = json.loads(entry["before"]) if entry.get("before") is not None else {}
+            before = json.loads(bare(entry["before"])) if entry.get("before") is not None else {}
         except ValueError:
             before = None
         return bool(self.stays) or self.says_off or _entry_of(before, self.cat) != self.before
@@ -2492,7 +2499,7 @@ def own_line_said(home):
 
     def own(text):                                            # (whether the text tells, the person's setting or None)
         try:
-            d = json.loads(text)
+            d = json.loads(bare(text))
             sl = d.get("statusLine")
             return (True, None) if sl is None else (setting_kind(sl.get("command"), wpath) == "other", sl)
         except (ValueError, TypeError, AttributeError):

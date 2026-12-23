@@ -256,7 +256,7 @@ def _load(ls):
         raise Unusable(NO_READ, ls, setup_mod.why(e))
     try:
         text = raw.decode("utf-8")
-        d = json.loads(text) if text.strip() else {}
+        d = json.loads(leave.bare(text)) if leave.bare(text).strip() else {}
     except ValueError as e:
         raise Unusable(NO_JSON, ls, type(e).__name__)
     if not isinstance(d, dict):
