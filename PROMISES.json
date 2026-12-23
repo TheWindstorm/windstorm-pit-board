@@ -817,14 +817,14 @@
    "codon": "G6.1",
    "owner": "maintainer",
    "first_ship_in": "0.1.4",
-   "ship_in": "0.1.8",
+   "ship_in": "0.2.0",
    "systems": ["darwin", "linux"],
    "seen": "2026-11-24, in a real Claude Code session on Linux (a throwaway session with no sign-in, P54's sighting): one Pit Board run of the status line starts python3 three times: the wrapper's time cap, the launcher's check that python3 works (`python3 -I -c pass`), and `launch.py`. Every hook starts the same check before `launch.py`. The check is there to fall back to `python` where `python3` does not run.",
    "promise": "A Pit Board run of the status line starts two python3, not three, and a hook one, not two, with the same fallback where `python3` does not run; the proven line gives the count before and after. On macOS, where `/usr/bin/python3` can be a stand-in that offers to install the developer tools, what it does when they are missing is seen on a real Mac before the check is changed.",
    "test": "",
    "proven": "",
    "issue": 126,
-   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. Moved from 0.1.5 to 0.1.7 on 2026-12-02 by the maintainer: not built in 0.1.5; a hook and the status line still start python3 once more than needed. It asks for a sighting on a Mac that has no developer tools, and none has been seen. Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340)."
+   "moved_why": "Renumbered from 0.1.4 to 0.1.5 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-03. Moved from 0.1.5 to 0.1.7 on 2026-12-02 by the maintainer: not built in 0.1.5; a hook and the status line still start python3 once more than needed. It asks for a sighting on a Mac that has no developer tools, and none has been seen. Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340). Moved from 0.1.8 to 0.2.0 on 2026-12-23 by the maintainer's ruling, together with P352: both change the line that starts Python in every hook, in bin/pitboard and in the status line, on every system, and nothing is lost and nothing false is said while they wait."
   },
   {
    "id": "P62",
@@ -1495,8 +1495,9 @@
    "first_ship_in": "0.1.5",
    "ship_in": "0.1.8",
    "seen": "Seen 2026-11-25 in a copy of the 0.1.3 release head: a `latest` runner label planted in the workflow, once in the matrix list and once on a job's own line, turned the suite red each time, by `test_G20_8_standard_github_hosted_runners_only` (the first time by the matrix test beside it as well). The test that P22's row names, `test_G20_8_every_job_names_its_runner_image_never_latest`, stayed green both times: it tries the label reader on made-up workflow text and never reads the workflow files. P22's promise held, by the test beside the one its row names; the gate, which counts a row's test by name, was counting one that a broken workflow does not turn red. Found by planting the fault the row is about, which no run before had done for this row.",
-   "promise": "The test a row names goes red when that row's promise is broken in the tree. P22's named test reads the workflow files itself, with the label reader's own cases kept in it, and is seen red by a planted `latest` label, the output kept and named in the row.",
-   "test": "",
+   "promise": "P22's named test reads the workflow files itself, with the label reader's own cases kept in it, and is seen red by a planted `latest` label, the output kept and named in the row.",
+   "promise_changed": "Part (a) (its first sentence) changed on 2026-12-23 by the maintainer's ruling: it read \"The test a row names goes red when that row's promise is broken in the tree.\" It is about every row and is a row of its own now, P392. What stays is built: with a `latest` label planted in the workflow, the test that P22's row names went red on 2026-12-23 (log a42541464e3756ef).",
+   "test": "test_G20_8_every_job_names_its_runner_image_never_latest",
    "proven": "",
    "issue": 194,
    "moved_why": "Moved from 0.1.5 to 0.1.7 on 2026-12-02 by the maintainer: its second sentence is built in 0.1.5 (the test that P22's row names reads the workflow files itself). Its first sentence is about every row, and no one test holds it; what it would need is not built. Moved from 0.1.7 to 0.1.8 on 2026-12-22 by the maintainer's ruling: nothing is lost and nothing false is said while it waits, and 0.1.7 first carries hooks that run on Windows with no Git Bash (P238, P262) and the alarm that tells the person what waits (P340)."
@@ -1827,9 +1828,9 @@
    "codon": "G7.2",
    "owner": "maintainer",
    "first_ship_in": "0.1.6",
-   "ship_in": "0.1.7",
-   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-07 by the maintainer (the sort of 0.1.6's rows): its own text says it is built after a trial, and no trial has run. A session with no person in it is held by P202 in 0.1.6, and one known way by P136 since 0.1.5. Only a loss, a run or a false statement on a road a person reaches holds a release.",
-   "seen": "As P136's.",
+   "ship_in": "0.1.8",
+   "moved_why": "Moved from 0.1.6 to 0.1.7 on 2026-12-07 by the maintainer (the sort of 0.1.6's rows): its own text says it is built after a trial, and no trial has run. A session with no person in it is held by P202 in 0.1.6, and one known way by P136 since 0.1.5. Only a loss, a run or a false statement on a road a person reaches holds a release. Moved from 0.1.7 to 0.1.8 on 2026-12-23 by the maintainer's ruling, after the trial.",
+   "seen": "As P136's. The trial, 2026-12-23, on Linux with the real Claude Code 2.1.356 and a stand-in for the model that scripts the tool calls, eight sessions (typed, resumed, headless, a cron, a wakeup, a background notice, a message from another session): Claude Code writes into its transcript who started a turn, but not yet at the moment Pit Board's prompt hook runs. There it was missing for all 12 prompts, also in a resumed session; at each tool call and at the end of the turn it was there, 19 of 19 (log b1e10fc1216508d3). So nothing of Pit Board's may lean on who started a turn at the prompt hook.",
    "promise": "An approval or a decline taken from a prompt counts only once Pit Board has seen that the operator typed that prompt. Where that cannot be read, it does not count, Pit Board says so, and nothing is done on it. What Pit Board reads for this is held by a contract row and by a fixture for each Claude Code version and platform in use. Built after a trial; only the trial's result moves this row's date.",
    "test": "",
    "proven": "",
@@ -4547,7 +4548,7 @@
    "codon": "G10.3",
    "owner": "maintainer",
    "first_ship_in": "0.1.8",
-   "ship_in": "0.1.8",
+   "ship_in": "0.2.0",
    "systems": [
     "darwin"
    ],
@@ -4555,7 +4556,8 @@
    "promise": "Where the Python that runs Pit Board on macOS has no compiled copy of its own library and cannot write one, `pitboard status` and each hook start it with a folder of Pit Board's own for those files, so a second start compiles none of the library's modules it loads. The folder is Pit Board's alone: closed to other accounts, never the plugin's cache folder, taken away by uninstall and named in its census; another Python or another version never runs what was kept for the last one; and P37 holds. A folder that another account may write is not used. The test counts what is compiled at the second start and never rests on a number of milliseconds. Seen red first.",
    "test": "",
    "proven": "",
-   "issue": 512
+   "issue": 512,
+   "moved_why": "Moved from 0.1.8 to 0.2.0 on 2026-12-23 by the maintainer's ruling, together with P61: both change the line that starts Python in every hook, in bin/pitboard and in the status line, on every system, and nothing is lost and nothing false is said while they wait."
   },
   {
    "id": "P353",
@@ -5128,6 +5130,18 @@
    "issue": 550
   },
   {
+   "id": "P392",
+   "codon": "G20.8",
+   "owner": "maintainer",
+   "first_ship_in": "0.2.0",
+   "ship_in": "0.2.0",
+   "seen": "Split from P111 on 2026-12-23 by the maintainer's ruling. Seen 2026-11-25: the test that P22's row named stayed green with the fault that row is about planted in the workflow, because it read made-up text and never the workflow files; the gate counts a row's test by its name. Nobody has planted every row's fault. Kind: MISS.",
+   "promise": "The test a row names goes red when that row's promise is broken in the tree: for each row, a planted fault that breaks its promise, and the named test seen red by it, the fault and the output kept.",
+   "test": "",
+   "proven": "",
+   "issue": 572
+  },
+  {
    "id": "P393",
    "codon": "G18.1",
    "owner": "maintainer",
@@ -5205,10 +5219,11 @@
     "linux",
     "win32"
    ],
-   "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands through the launcher copy in the home, each file of the installed version's `pitboard/` taken away in turn, on this row's base (ac5391c). Without leave.py, `version`, `list`, `add`, `answer`, `page` and `status` ended 1 in Python's traceback (ImportError), and nothing was recorded. Without setup.py, winacl.py, winline.py, newer.py or oldwrapper.py, `version` said \"unexpected error: ImportError\" and gave no step; without page.py, so did `page`. Without hooks.py, alarm.py, page.py, folder.py, updates.py or from_powershell.py, `version` said that the version is installed and named no missing file; without hooks.py each session start ended 0, said nothing and wrote no log line. Without any of the ten files that are loaded at its start (render.py and store.py among them), P253's line stood, and named no file. Without cli.py, P232's line named it. The session went on each time, and no start ended in another code than 0. The released 0.1.6 did the same without leave.py, hooks.py and setup.py; without render.py it ended in a traceback too (P253). The step, with the real Claude Code 2.1.356 in a made home, no account, a made catalog: with the folder there, `claude plugin list`, `plugin update` and `plugin install` each left it without the files (update said \"already at the latest version\", install \"already installed\"); with the folder taken away, the next `plugin list` fetched it whole; uninstall and then install did so too. Not seen: how a file comes to be missing on a person's computer; Windows and macOS. Kind: MISS.",
+   "seen": "Seen 2026-12-23 on Linux in made homes, by whole commands through the launcher copy in the home, each file of the installed version's `pitboard/` taken away in turn, on this row's base (ac5391c). Without leave.py, `version`, `list`, `add`, `answer`, `page` and `status` ended 1 in Python's traceback (ImportError), and nothing was recorded. Without setup.py, winacl.py, winline.py, newer.py or oldwrapper.py, `version` said \"unexpected error: ImportError\" and gave no step; without page.py, so did `page`. Without hooks.py, alarm.py, page.py, folder.py, updates.py or from_powershell.py, `version` said that the version is installed and named no missing file; without hooks.py each session start ended 0, said nothing and wrote no log line. Without any of the ten files that are loaded at its start (render.py and store.py among them), P253's line stood, and named no file. Without cli.py, P232's line named it. The session went on each time, and no start ended in another code than 0. The released 0.1.6 did the same without leave.py, hooks.py and setup.py; without render.py it ended in a traceback too (P253). The step, with the real Claude Code 2.1.356 in a made home, no account, a made catalog: with the folder there, `claude plugin list`, `plugin update` and `plugin install` each left it without the files (update said \"already at the latest version\", install \"already installed\"); with the folder taken away, the next `plugin list` fetched it whole; uninstall and then install did so too. Not seen: how a file comes to be missing on a person's computer; Windows and macOS. Kind: FALSE (the maintainer's ruling of 2026-12-23): without hooks.py `version` says that the version is installed, while no hook does anything.",
    "promise": "Where the installed version's folder misses a file of Pit Board's code (`pitboard/*.py`), `pitboard version`, and every command that needs that file, end 1, name the file and give the one step that puts it back: take that folder away, then `claude plugin list`. Never a traceback. A command says \"nothing run\" where it stopped before it began, and that it did not finish where it had begun. A command that does not need the file runs as before. For a folder that Claude Code's plugin list does not name, the file and the folder are named, and never that the folder is to be taken away. A hook ends 0 and says nothing to the session, and where hooks.py, leave.py or a file loaded at the start is what is missing, its log line names it. The status line shows what is missing or its mark, or runs as before, and never a traceback. This holds under the launcher copy of 0.1.6 and before too, but for a file that is loaded at the start: there that older copy still ends in its own traceback, until a session start of a whole version has refreshed it.",
    "test": "test_G10_7_P396_version_names_each_missing_file_of_the_code_with_its_step",
-   "proven": ""
+   "proven": "",
+   "issue": 571
   },
   {
    "id": "P400",
