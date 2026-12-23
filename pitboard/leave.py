@@ -1118,8 +1118,11 @@ def gone_after(census, out, what, cmd, said, name, scope, project="", step=None)
         return False
     if still:
         out.append(f"{what}: Claude Code's uninstall ended without an error and said:\n{said[-1] if said else 'nothing'}")
-        census.kept(what, step or "Claude Code's uninstall ended without an error, and its plugin list still names "
-                    f"it; run it yourself:\n{cmd}", INCOMPLETE)
+        why = "Claude Code's uninstall ended without an error, and its plugin list still names it"
+        if step:
+            census.kept(what, step, INCOMPLETE)
+        else:                                                 # P251: said once, in the block where that holds it
+            census.pointed(what, why, f"{why}; run it yourself:\n{cmd}", cmd)
         return False
     return True
 
@@ -1306,7 +1309,7 @@ def cache_left(census, skip, apply):
                         + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
                         "its log). To take that install off too, run")
                 own = f"{said}:{_install_off_step(name, scope, project)}"
-                if census.claude_line or census.steps:        # P384: where the block holds this very install's step
+                if census.claude_line or census.steps or census.left:    # P384, P251: the block holds this very step
                     census.points.append((_short(d), f"{said} {STEP_BELOW}", own,
                                           _steps_of(census, name, scope, project)))
                     own = f"{said} {STEP_BELOW}"
@@ -1391,12 +1394,18 @@ class Census:
             self.fault = (what, why)
         self.code = max(self.code, code)
 
+    def pointed(self, what, why, full, step):
+        """P251: a kept row that points at the block's step; `full` is its why where the block does not hold it (P384)."""
+        self.kept(what, f"{why}; {BLOCK_HOLDS}", INCOMPLETE)
+        self.points.append((what, f"{why}; {BLOCK_HOLDS}", full, [step]))
+
     def settle(self, block):
         """P384: a row points at the numbered block only where `block`, the one printed with it, holds its step;
         elsewhere the row gives the step's own line."""
         said = "\n".join(str(b) for b in block)
         for what, why, full, steps in self.points:
-            if not any(str(s) in said for s in steps):
+            # a step that goes on in the block is the same step: in PowerShell's form it goes on inside its braces
+            if not any(all(ln.rstrip(" }") in said for ln in str(s).split("\n")) for s in steps):
                 self.rows = [(st, w, _no_line_said(full) if st == "kept" and y == why and what in (None, w) else y)
                              for st, w, y in self.rows]
 
@@ -2111,7 +2120,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     elif missing and homes is not None:                       # P58: the leave's own three answers
         out.append(f"plugin {plugin}: {NO_CLAUDE}")
         why, code = no_claude(census, homes, plugin_cmd, folder)
-        census.kept(f"plugin {plugin} in {folder}", why, code)
+        census.kept(f"plugin {plugin} in {folder}", *in_the_block(census, why, code))        # P251
         if code:
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found",
                     "\n".join(why.split("\n")[1:]))             # P200: the step whole (on Windows, several lines)
@@ -2119,8 +2128,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     elif tail.startswith(CMD_NOT_RUN):                        # P290: never started; PowerShell's line
         out.append(f"plugin {plugin}: {tail}")
         step = by_path(plugin_cmd, folder)
-        census.kept(f"plugin {plugin} in {folder}", f"Claude Code's own entry for the plugin stays until this is "
-                    f"run:\n{step}", INCOMPLETE)
+        why = "Claude Code's own entry for the plugin stays"
+        census.pointed(f"plugin {plugin} in {folder}", why, f"{why} until this is run:\n{step}", step)      # P251
         left = ("Claude Code's own uninstall of the plugin was not run", step)
     else:
         out.append(f"plugin {plugin}: uninstall said:\n{tail}")
@@ -2132,9 +2141,11 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             out.append(f"plugin {plugin}: Claude Code's plugin list does not name it for this folder, so nothing "
                        "was left for it to take off there")
         else:
-            census.kept(f"plugin {plugin} in {folder}", f"run it yourself:\n{by_hand}" if missing
-                        else "Claude Code's uninstall failed at both tries; what each said is above" if twice
-                        else "Claude Code's uninstall failed; its error is above", INCOMPLETE)
+            if missing:                                       # P251: the block holds the line
+                census.pointed(f"plugin {plugin} in {folder}", NO_CLAUDE, f"run it yourself:\n{by_hand}", by_hand)
+            else:
+                census.kept(f"plugin {plugin} in {folder}", "Claude Code's uninstall failed" + (
+                    " at both tries; what each said is above" if twice else "; its error is above"), INCOMPLETE)
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
                     "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
@@ -3741,10 +3752,18 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 continue
             said = []
             ok, tail, missing = claude(["plugin", "uninstall", name, "--scope", scope or "user"], where, run, said)
-            if ok and not gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
-                                     scope or "user", project,
-                                     named_left(cmd, where) if late else None):    # P247: never a bare claude
-                continue
+            if ok:
+                if scope == "local" and project:              # P384: that install's line works in its folder only
+                    cmd = _install_off_step(name, scope, project)[1:]
+                points = len(census.points)
+                gone = gone_after(census, out, f"plugin {name} ({scope or 'user'} scope)", cmd, said, name,
+                                  scope or "user", project,
+                                  named_left(cmd, where) if late else None)    # P247: never a bare claude
+                if len(census.points) > points:               # P251: its row points at the block, which holds the line
+                    census.steps.append(("Claude Code's own uninstall of the plugin ended without an error, and its "
+                                         "plugin list still names it. Run it yourself:", cmd))
+                if not gone:
+                    continue
             if ok:
                 user_settings = f"status line setting in {_short(os.path.join(claude_dir(), 'settings.json'))}"
                 census.rows = [(st, w, y + "; then Claude Code's own uninstall changed its entries in that file")

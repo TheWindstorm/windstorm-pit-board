@@ -296,5 +296,8 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
     if lists == "unreadable":
         assert "could not be read" in kept[0] and "Pit Board cannot say that it is gone" in kept[0], kept
     else:
-        assert kept[0].endswith(f"its plugin list still names it; run it yourself:\n{step})"), kept
+        # P251: the block says the step once; the row keeps it for a run whose block does not hold it
+        why = "its plugin list still names it; "
+        assert kept[0].endswith(f"{why}{leave.BLOCK_HOLDS})"), kept
+        assert [w for w, _, full, _ in census.points if w == what and full.endswith(f"{why}run it yourself:\n{step}")]
     assert census.code == leave.INCOMPLETE
