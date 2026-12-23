@@ -22,15 +22,16 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import time
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, unreadable
 
 import modes
 import winform as W
-from pitboard import cli, lane as L, launch, store as s
+from pitboard import cli, lane as L, launch, leave, store as s
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "00000000-0000-4000-8000-000000000201"
@@ -437,7 +438,13 @@ def version_lines():
     return out.splitlines()
 
 
+STATE_SHUT = "the state folder cannot be written: {} (asks are read from the logs each time)"
+
+
 @NOT_ROOT
+@pytest.mark.skipif(os.name == "nt", reason="mode 000 and 500 shut nothing on Windows; the same promise there, with "
+                    "access lists: test_G10_4_P274_on_windows_version_names_a_log_it_cannot_open_and_a_state_folder_it_"
+                    "cannot_write_into")
 def test_G10_4_P66_version_names_what_the_status_line_could_not_read(home):
     world(home)
     other = "00000000-0000-4000-8000-000000000202"
@@ -460,9 +467,74 @@ def test_G10_4_P66_version_names_what_the_status_line_could_not_read(home):
     os.chmod(home / "lanes" / (KEY + ".jsonl"), 0)
     said("two logs", "2 lanes' logs could not be read: pitboard list --all-lanes names them")
     os.chmod(home / "state", 0o500)
-    said("the state folder", "the state folder cannot be written: ~/.pitboard/state (asks are read from the logs each time)")
+    said("the state folder", STATE_SHUT.format("~/.pitboard/state"))
     os.chmod(home / "lanes", 0)
     said("the lanes folder", "the lanes folder could not be read (PermissionError): ~/.pitboard/lanes")
     put(home / "lanes.json", "{not json")
     said("the lane map", "the lane map could not be read (not JSON): ~/.pitboard/lanes.json")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
+
+
+def test_G10_4_P274_version_tries_the_state_folder_and_leaves_nothing_in_it(home, monkeypatch):
+    """P274: whether the state folder can be written is answered by making a file there and taking it away, never by
+    os.access, which on Windows does not read an access list. Stood in on every system: os.access says yes to all, and
+    the system refuses the new file, then only its removal."""
+    world(home)
+    st, real_open, real_remove = str(home / "state"), os.open, os.remove
+    monkeypatch.setattr(os, "access", lambda *a, **k: True)
+    there, shown = sorted(os.listdir(st)), leave._short(st)
+    assert not [ln for ln in version_lines() if "state folder" in ln], "a whole home"
+    assert sorted(os.listdir(st)) == there, "the file it tried with is taken away"
+
+    def refuse(what, real):
+        def f(path, *a, **k):
+            if os.path.dirname(os.fspath(path)) == st:
+                raise PermissionError(13, what)
+            return real(path, *a, **k)
+        return f
+    with monkeypatch.context() as m:
+        m.setattr(os, "open", refuse("no new file", real_open))
+        assert STATE_SHUT.format(shown) in version_lines()
+    assert sorted(os.listdir(st)) == there
+    with monkeypatch.context() as m:
+        m.setattr(os, "remove", refuse("no removal", real_remove))
+        lines = version_lines()
+    left = sorted(set(os.listdir(st)) - set(there))
+    assert len(left) == 1 and [ln for ln in lines if ln.startswith("the state folder: ") and left[0] in ln
+                               and "could not be taken away (PermissionError)" in ln], (left, lines)
+    old = time.time() - 2 * s.TMP_LEFT_SECONDS
+    os.utime(os.path.join(st, left[0]), (old, old))
+    s.clear_leftovers()                                    # P62: named as a cut write's, so taken away as one
+    assert sorted(os.listdir(st)) == there
+
+
+@pytest.mark.skipif(os.name != "nt", reason="an access list that refuses while os.access says yes is Windows' own; the "
+                    "rest: test_G10_4_P274_version_tries_the_state_folder_and_leaves_nothing_in_it")
+def test_G10_4_P274_on_windows_version_names_a_log_it_cannot_open_and_a_state_folder_it_cannot_write_into(home):
+    """P274: each world made with a real access list, and proved made: a read deny on one lane's log; a deny on making
+    files and folders in the state folder. version says each, and nothing once it is given back."""
+    world(home)
+    st, log = home / "state", home / "lanes" / (KEY + ".jsonl")
+    said = STATE_SHUT.format(leave._short(str(st)))
+    one = "1 lane's log could not be read: pitboard list --all-lanes names it"
+    bad = lambda: [ln for ln in version_lines() if ln in (said, one)]               # noqa: E731
+    there = sorted(os.listdir(st))
+    assert bad() == [], "a whole home"
+    give_back = unreadable(log)
+    try:
+        with pytest.raises(PermissionError):
+            open(log, "rb").close()
+        assert os.access(log, os.R_OK), "os.access says yes: the world the row is about"
+        assert bad() == [one]
+    finally:
+        give_back()
+    assert bad() == []
+    subprocess.run(["icacls", str(st), "/deny", "*S-1-1-0:(WD,AD)"], check=True, capture_output=True)
+    try:
+        with pytest.raises(PermissionError):
+            open(st / "tried.txt", "w").close()
+        assert os.access(st, os.W_OK | os.X_OK), "os.access says yes: the world the row is about"
+        assert bad() == [said]
+    finally:
+        subprocess.run(["icacls", str(st), "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+    assert bad() == [] and sorted(os.listdir(st)) == there

@@ -709,6 +709,25 @@ def can_read(path):
         return False
 
 
+def try_state(folder):
+    """P274: whether state/ can be written, answered by making a file there and taking it away, never by os.access: on
+    Windows that does not read an access list, so a folder that refused every new file passed as writable. (True, None);
+    (False, None) when no file could be made; (True, (its name, the error's)) when it could not be taken away: it
+    carries the name of a cut write (P62), so a later run takes it away as one."""
+    p = os.path.join(folder, f"can-make.json.{os.getpid()}.tmp")
+    try:
+        os.close(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:                              # one of this process id is there already: it was made
+        pass
+    except OSError:
+        return False, None
+    try:
+        os.remove(p)
+    except OSError as e:
+        return True, (os.path.basename(p), type(e).__name__)
+    return True, None
+
+
 def peek_state(key, cfg=None):
     """P82: a lane's state read without a write and without its lock: the cache when it is fresh, else the log
     folded here. For a reader that looks into lanes that are not its own."""

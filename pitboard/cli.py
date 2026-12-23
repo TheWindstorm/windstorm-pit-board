@@ -2228,8 +2228,11 @@ def _unread_lines(home):
             lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
                          f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
         st = os.path.join(home, "state")
-        if os.path.isdir(st) and not os.access(st, os.W_OK | os.X_OK):
+        made, left = store.try_state(st) if os.path.isdir(st) else (True, None)      # P274: tried, never os.access
+        if not made:
             lines.append(f"the state folder cannot be written: {leave._short(st)} (asks are read from the logs each time)")
+        if left:
+            lines.append(f"the state folder: {left[0]} could not be taken away ({left[1]})")
     except Exception:  # noqa: BLE001                  # never fails `version`
         pass
     return lines
