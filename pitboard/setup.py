@@ -1613,7 +1613,11 @@ def as_it_stands(it):
     now, or the file is gone, leads elsewhere or cannot be read: setup decides nothing over those."""
     link, was = it.read
     try:
-        if leave.link_target(it.path) != link:
+        to = leave.link_target(it.path)
+    except OSError:                                           # a link Windows does not follow here (error 448)
+        to = ""
+    try:
+        if to != link:
             raise Moved("it is a link now, or leads to another file")
         raw = leave.read_bytes(it.path)
         if raw is None and was is not None:

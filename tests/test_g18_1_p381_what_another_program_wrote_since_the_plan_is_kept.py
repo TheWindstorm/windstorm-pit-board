@@ -140,6 +140,19 @@ def test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_
     assert (world.read_text(encoding="utf-8") if os.path.lexists(world) else None) == newer
 
 
+def test_G18_1_P381_a_link_made_since_that_the_system_does_not_follow_is_said_the_same_way(world, monkeypatch):
+    """Windows follows no link an ordinary account made in some sessions (error 448, seen over ssh on Windows 11)."""
+    put(world, text(**MINE))
+
+    def change():
+        def refused(path):
+            raise OSError(22, "The path cannot be traversed because it contains an untrusted mount point")
+        monkeypatch.setattr(leave, "link_target", refused)
+    code, out, err = set_up(monkeypatch, WAITS, change)
+    assert (code, out) == (6, "") and "it is a link now, or leads to another file" in " ".join(err.split()), (code, err)
+    assert "Nothing changed." in err and world.read_text(encoding="utf-8") == text(**MINE), err
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Windows gives a test no terminal device of this kind")
 def test_G18_1_P381_at_a_real_terminal_a_deny_rule_added_before_the_enter_stays(world, monkeypatch):
     from test_g18_1_p28_own_eyes import at_terminal
