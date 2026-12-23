@@ -1968,6 +1968,8 @@ def cmd_setup(args):
         _commands_run(setup_mod, setup_mod.describe(items, applied).rsplit("\n", 1)[0])    # P63 (c): the last act
     out = Out(("" if args.apply else unasked) + setup_mod.describe(items, applied),
               data={"items": [i.as_dict() for i in items], "applied": args.apply})
+    aside = next((i.bak[len(i.path):] for i in items if i.own and i.bak), setup_mod.LATER)       # P411
+    tell = [ln.replace(setup_mod.LATER, aside) for ln in tell]
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
 

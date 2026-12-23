@@ -1563,7 +1563,7 @@ class Census:
         self.failed = False        # P122: a removal or a read in a home failed; the last lines give the one step
         self.stopped = None        # P122: the error uninstall does not know that stopped it, in a line
         self.not_back = []         # P128: (settings file, why, its backups by name): a status line not put back
-        self.own_at = {}           # P411: {Pit Board's status line file: (the numbered line, whether the file stays)}
+        self.own_at = {}           # P411: {a status line file of Pit Board's: own_line_of's answer}
         self.unread = False        # P128: the plan stops at a record or a wrapper it could not read
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
@@ -2532,39 +2532,53 @@ def not_back_lines(census):
                  "and for a statusLine entry in each; delete none before you have looked.")    # P23
         out.append(f"Your own status line {'could not' if census.apply else 'cannot'} be put back in {path_in(path)}: "
                    f"{why}. Pit Board took no command out of a backup and wrote none. {where}")
-    return out + [said for said, _ in census.own_at.values()]                                # P411
+    return out + [got[0] for got in census.own_at.values()]                                  # P411
+
+
+def own_line_of(f, path, now, homes, held, keeps, then=""):
+    """P411, for uninstall and setup: a status line file of Pit Board's, f, holds the person's own command and the
+    settings file at `path`, which runs `now`, does not (as 0.1.7 left it): (what to tell them, whether f must stay,
+    the command), else None. The backup that holds it is named; with none that is read to hold it, the file, at `held`.
+    Nothing is put back: they may have chosen another line since, or none. The command itself is never printed."""
+    try:
+        state, own = wrapper_read(f)
+    except Unread:
+        return (f"A status line command of your own may be in {path_in(held)}, and it could not be read: {keeps} that "
+                "file. Look in it before you delete it.", True, None)
+    if state != "command" or own == now or any(                # (one that runs a home of Pit Board's is not theirs)
+            setting_kind(own, os.path.join(h, wrapper_name())) in ("ours", "changed") for h in homes):
+        return None
+    head = (f"A status line command of your own, kept by Pit Board, is not in {path_in(path)}, and Pit Board does not "
+            "put it back by itself: you may have chosen another since, or none. It is in ")
+    for b in [os.path.join(os.path.dirname(path), n) for n in reversed(_backups(path) or [])]:
+        if _runs_now(b) == own:
+            return (f"{head}{path_in(b)}. To have it back, copy the statusLine entry of that file into {path_in(path)} "
+                    f"yourself{then}; do not delete that file before.", False, own)
+    return (f"{head}{path_in(held)}, after {MARK.strip()}, and in no backup of your settings that Pit Board could "
+            f"read: {keeps} that file. To have it back, put a statusLine entry with that command into {path_in(path)} "
+            f"yourself{then}; after that you can delete that file.", True, own)
+
+
+def _runs_now(p, plan=None):
+    """P411: the status line command in that settings file (as the plan would leave it), or None."""
+    try:
+        return json.loads(bare(plan[p] if plan and p in plan else read_bytes(p)))["statusLine"]["command"]
+    except (Unread, ValueError, TypeError, KeyError):
+        return None
 
 
 def own_line_at(home, homes, census, plan):
-    """P411: Pit Board's status line file in this home holds the person's own command and their settings do not (as
-    0.1.7 left it): the backup that holds it is named, and with none that is read to hold it the file stays. Nothing
-    is put back: they may have chosen another line since, or none. The command itself is never printed."""
+    """P411: own_line_of the status line file in this home, and of each copy setup kept of one, the newest first. A copy
+    whose command a backup holds is told of only where no status line stands in the settings."""
     path, wpath = os.path.join(claude_dir(), "settings.json"), os.path.join(home, wrapper_name())
-
-    def runs(p):                                              # the status line command in that settings file, or None
-        try:
-            return json.loads(bare(plan[p] if plan and p in plan else read_bytes(p)))["statusLine"]["command"]
-        except (Unread, ValueError, TypeError, KeyError):
-            return None
-    try:
-        state, own = wrapper_read(wpath)
-    except Unread:
-        census.own_at[wpath] = (f"Your own status line command may be in {path_in(wpath)}, and it could not be read: "
-                                "uninstall leaves that file. Look in it before you delete it.", True)
+    if any(p == path and baks for p, _, baks in census.not_back):       # P139: each backup is named, and none is read
         return
-    if (state != "command" or runs(path) == own or any(p == path and baks for p, _, baks in census.not_back)     # P139
-            or any(setting_kind(own, os.path.join(h, wrapper_name())) in ("ours", "changed") for h in homes)):
-        return                                                # (a line that runs another of these homes is not theirs)
-    head = (f"Your own status line command is not in {path_in(path)}, and Pit Board does not put it back by itself: "
-            "you may have chosen another since, or none. It is in ")
-    for b in [os.path.join(os.path.dirname(path), n) for n in reversed(_backups(path) or [])]:
-        if runs(b) == own:
-            census.own_at[wpath] = (f"{head}{path_in(b)}. To have it back, copy the statusLine entry of that file into "
-                                    f"{path_in(path)} yourself; do not delete that file before.", False)
-            return
-    census.own_at[wpath] = (f"{head}{path_in(wpath)}, after {MARK.strip()}, and in no backup of your settings that Pit "
-                            "Board could read: uninstall leaves that file. To have it back, put a statusLine entry "
-                            f"with that command into {path_in(path)} yourself; then delete that file.", True)
+    now, seen = _runs_now(path, plan), set()
+    for f in [wpath] + [os.path.join(home, n) for n in reversed(_backups(wpath) or [])]:
+        got = own_line_of(f, path, now, homes, f, "uninstall leaves")
+        if got and (got[2] is None or got[2] not in seen) and (f == wpath or got[1] or now is None):
+            census.own_at[f] = got
+            seen.add(got[2])
 
 
 def made_dirs_off(path, entry, census, apply):

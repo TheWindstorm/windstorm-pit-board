@@ -991,6 +991,7 @@ class Item:
         self.bak = None                                   # P391, P394: the backup its write made
         self.read = None                                  # P381: what the plan read there: a link's file, the bytes
         self.was = None                                   # P394: the bytes the plan read of a file of Pit Board's own
+        self.own = None                                   # P411: where the person's own command is, a line to tell
         self.new = False                                  # P393: a file never written over one made since
 
     def as_dict(self):
@@ -1608,6 +1609,12 @@ def plan_minimal(home=None, settings_path=None, root=None, setting=True, switch=
     else:
         original, known = (current if isinstance(current, str) and current.strip() else None), True
     wrap = _file_item("status line wrapper", wpath, wrapper_text(original, home, known).encode("utf-8"), 0o755)
+    if setting and kind == "other" and wrap.action.startswith("replace"):    # P411: never written over in silence
+        got = leave.own_line_of(wpath, settings_path, current, leave._homes(), wpath + LATER, "setup keeps",
+                                ", then run setup once more")
+        if got:
+            wrap.own = got[0]
+            wrap.action += "\n" + "\n".join(leave.tell_lines(got[0], 90))
     if not known and not wrap.action.startswith("keep"):     # P130: said before the write, never in silence
         wrap.action += "\n" + "\n".join(not_shown_lines(settings_path))
     items.append(wrap)
@@ -1800,6 +1807,9 @@ def apply(items, home=None):
     return done
 
 
+LATER = ".bak-DATE-TIME"                                 # P411: a copy's name, until it is made
+
+
 def _backup(path, stamp, fresh):
     """The backup of a file that is there, beside it: its path."""
     bak, n = f"{path}.bak-{stamp}", 1
@@ -1951,6 +1961,8 @@ def _apply_one(it, stamp, home, done, fresh):
         it.action += "\nthat file changed since the plan was read: what it holds now is kept"
     if bak and OWN_KEPT in it.action:                    # where the person's own command is kept, by its path
         it.action = it.action.replace(OWN_KEPT, f"the backup {leave._short(bak)}", 1)
+    if bak and it.own:                                   # P411
+        it.action = it.action.replace(LATER, bak[len(it.path):])
     done.append(it)
     if new_here and home and it.json_obj is None and os.path.dirname(it.path) == home:
         note(home, made=[os.path.basename(it.path)])     # P40: the wrapper, by record
@@ -2004,7 +2016,7 @@ def must_hear(items, home):
                      "can read them then.")
     back = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} uninstall --apply",       # P216
                              [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + ["uninstall", "--apply"]])
-    return lines + told_alarm + hooks + [
+    return lines + [it.own for it in changing if it.own] + told_alarm + hooks + [          # P411
         leave.way_back(back, "it takes Pit Board off your account and keeps your asks.")]
 
 

@@ -14,12 +14,13 @@ import os
 import pytest
 
 from pitboard import leave
+from claude_list import listed_for_the_account
 from test_g18_1_p389_a_link_the_system_does_not_follow_is_named_with_its_step import (  # noqa: F401
     A, ADD, OFF, SETUP, done, flat, run, w)
 from told import told
 
 MINE = "echo mine"
-NAMED = "Your own status line"
+NAMED = "A status line command of your own"
 
 
 def left_behind(w, now=None):  # noqa: F811
@@ -112,3 +113,97 @@ def test_G2_1_P411_nothing_more_is_said_where_the_persons_line_is_in_the_setting
     code, said = run(*argv)
     assert code == 0 and not lines(said), said
     assert ours.exists() == (argv == OFF)
+
+
+# ------------------------------------------------------------------ setup over such a home, and the uninstall after it
+
+def installed_again(w, now=None):  # noqa: F811
+    """left_behind, and then the plugin installed again, as the README has it."""
+    ours, bak = left_behind(w, now)
+    listed_for_the_account(w.user / ".claude")
+    return ours, bak
+
+
+def kept_aside(ours):
+    """What setup kept of its status line file: the copies beside it, oldest first."""
+    return sorted(ours.parent.glob(ours.name + ".bak-*"))
+
+
+@pytest.mark.parametrize("now", [None, "echo another"], ids=["no status line now", "another one now"])
+def test_G2_1_P411_a_setup_over_such_a_home_names_the_backup_with_the_persons_line(w, monkeypatch, now):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    ours, bak = installed_again(w, now)
+    code, said = run(*SETUP)
+    assert code == 0 and NAMED in flat(said) and leave._short(str(bak)) in flat(said), said
+    assert MINE not in said and not kept_aside(ours), said
+    was = w.settings.read_bytes()
+    code, said = run(*SETUP + A)
+    assert code == 0 and lines(said), f"nothing says where the person's own status line is: {said}"
+    (line,) = lines(said)
+    assert leave._short(str(bak)) in line and "statusLine" in line and "setup once more" in line, said
+    assert MINE not in said and leave.wrapper_read(str(ours)) == (("command", now) if now else ("none", "")), said
+    code, said = run(*OFF + A)
+    assert code == 0 and w.settings.read_bytes() == was and "put back byte for byte" in said, said
+    assert len(lines(said)) == (now is None) and MINE in bak.read_text() and not kept_aside(ours), said
+
+
+@pytest.mark.parametrize("now", [None, "echo another"], ids=["no status line now", "another one now"])
+def test_G2_1_P411_the_only_file_with_the_persons_line_outlives_a_setup_and_an_uninstall(
+        w, monkeypatch, now):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    ours, bak = installed_again(w, now)
+    bak.unlink()
+    held = ours.read_bytes()
+    code, said = run(*SETUP)
+    assert code == 0 and NAMED in flat(said) and leave._short(str(ours)) + ".bak-" in flat(said), said
+    code, said = run(*SETUP + A)
+    assert code == 0 and lines(said), f"nothing says where the person's own status line is: {said}"
+    (line,), (aside,) = lines(said), kept_aside(ours)
+    assert aside.read_bytes() == held and MINE not in said, said
+    assert line.count(leave._short(str(aside))) == 1 and leave.MARK.strip() in line, said
+    assert flat(said).count(leave._short(str(aside))) == 2, f"the step and the block name the copy: {said}"
+    for argv in (OFF + A, OFF, OFF + A):
+        code, said = run(*argv)
+        assert code == 0 and aside.exists() and aside.read_bytes() == held, f"the only copy is gone: {said}"
+        (line,) = lines(said)
+        assert leave._short(str(aside)) in line and MINE not in said, said
+    assert not ours.exists()
+
+
+def test_G2_1_P411_the_step_setup_gives_brings_the_persons_line_back(w, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    ours, bak = installed_again(w)
+    bak.unlink()
+    done(*SETUP + A)
+    d = json.loads(w.settings.read_text(encoding="utf-8"))
+    d["statusLine"] = {"type": "command", "command": MINE}    # the step, by hand
+    w.settings.write_text(json.dumps(d), encoding="utf-8")
+    was = w.settings.read_bytes()
+    code, said = run(*SETUP + A)
+    assert code == 0 and not lines(said) and leave.wrapper_read(str(ours)) == ("command", MINE), said
+    code, said = run(*OFF + A)
+    assert code == 0 and not lines(said) and w.settings.read_bytes() == was and not kept_aside(ours), said
+
+
+def test_G2_1_P411_an_update_over_a_status_line_of_the_persons_says_nothing_more(w, monkeypatch):  # noqa: F811
+    """The everyday case: the settings run Pit Board's file, an older one, and setup writes it anew."""
+    monkeypatch.setenv("COLUMNS", "400")
+    done(*SETUP + A)
+    ours = w.pb / leave.wrapper_name()
+    ours.write_text(ours.read_text(encoding="utf-8") + "# older\n", encoding="utf-8")
+    code, said = run(*SETUP + A)
+    assert code == 0 and not lines(said) and kept_aside(ours), said
+    code, said = run(*OFF + A)
+    assert code == 0 and not lines(said) and MINE in w.settings.read_text() and not w.pb.exists(), said
+
+
+def test_G2_1_P411_setup_keeps_a_status_line_file_whose_command_could_not_be_read(w, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("COLUMNS", "400")
+    ours, _ = installed_again(w)
+    text = ours.read_text(encoding="utf-8")
+    ours.write_text(text.replace(leave.MARK + json.dumps(MINE), leave.MARK + '"echo mi'), encoding="utf-8")
+    for argv in (SETUP + A, OFF + A):
+        code, said = run(*argv)
+        assert code == 0 and len(kept_aside(ours)) == 1, said
+        (line,) = lines(said)
+        assert leave._short(str(kept_aside(ours)[0])) in line and "could not be read" in line, said
