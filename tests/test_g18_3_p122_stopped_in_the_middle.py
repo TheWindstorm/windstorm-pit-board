@@ -19,21 +19,11 @@ import subprocess
 import pytest
 
 from claude_list import listed_for_the_account, taken_off_by_claude_code
-from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native, claude_code_shell, shut, typed_in_the_shell, with_python
 from pitboard import cli, leave as L
 from told import step_line
 
 MINE_TEXT = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}, indent=4) + "\n"
-CLOSED = []                                           # the folders made unlistable, opened again after each test
-
-
-@pytest.fixture(autouse=True)
-def reopen():
-    yield
-    while CLOSED:
-        p = CLOSED.pop()
-        if os.path.isdir(p) and not os.path.islink(p):
-            os.chmod(p, 0o700)
 
 
 def world(root, monkeypatch):
@@ -85,8 +75,9 @@ def step_of(text):
 
 
 def take(line, home):
-    """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH."""
-    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
+    """The printed line, as printed, by a shell whose HOME is the made home; no `claude` on its PATH. On Windows the
+    step says a line for each shell: the one named for Git Bash, in Git Bash."""
+    r = subprocess.run([claude_code_shell("bash"), "-c", typed_in_the_shell(line)], env=with_python({"HOME": str(home), "PATH": NO_CLAUDE_PATH, "LANG": "C.UTF-8"}),
                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
     return r.returncode, r.stdout + r.stderr
 
@@ -111,8 +102,7 @@ def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_
     p = str(pb) if folder == "." else str(pb / folder)
     os.makedirs(p, mode=0o700, exist_ok=True)
     was = tree(home)
-    os.chmod(p, mode)
-    CLOSED.append(p)
+    opened = shut(p, mode)                                              # opened again after the test, whatever it does
     faults = []
     try:
         plan_code, plan = run()
@@ -134,7 +124,7 @@ def test_G18_3_P122_a_folder_of_pit_boards_that_cannot_be_listed_ends_with_last_
         faults.append(f"{folder}: the last two lines are not the one next step with its line to type: {done[-400:]!r}")
     if "Traceback" in done or "Traceback" in plan:
         faults.append(f"{folder}: a traceback was printed")
-    os.chmod(p, 0o700)                                                  # put right what the lines name
+    opened()                                                            # put right what the lines name
     if tree(home) != was:                                               # never taken for empty: nothing went
         faults.append(f"{folder}: it went on past the listing that failed: {sorted(set(was) ^ set(tree(home)))}")
     if line:

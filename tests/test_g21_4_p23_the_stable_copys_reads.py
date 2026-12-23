@@ -23,7 +23,7 @@ import subprocess
 
 import pytest
 
-from conftest import IS_ROOT, as_person
+from conftest import A_FOLDER_OPENED, IS_ROOT, as_person, shut
 
 from pitboard import __version__, launch, stablecopy as SC
 
@@ -87,16 +87,11 @@ class World:
         return self.pb
 
     def close(self, path, mode=0):
-        self.shut.append((str(path), os.stat(path).st_mode & 0o7777))
-        os.chmod(path, mode)
+        self.shut.append(shut(path, mode))                       # what opens it again
 
     def reopen(self):
         while getattr(self, "shut", None):
-            path, mode = self.shut.pop()
-            try:
-                os.chmod(path, mode)
-            except OSError:
-                pass
+            self.shut.pop()()
 
     def go(self):
         return SC.refresh(str(self.pb), {"self_update": True}, root=str(self.ver), claude_dir=str(self.claude))
@@ -152,11 +147,11 @@ def test_G21_4_P23_bad_versions_that_cannot_be_read_is_never_an_empty_list(world
     for label, make, why in (
             ("mode 000", lambda p: (p.write_text(V + "\n"), w.close(p)), "PermissionError"),
             ("not UTF-8", lambda p: p.write_bytes(V.encode() + b"\n\xff\xfe\n"), "UnicodeDecodeError"),
-            ("a folder of that name", lambda p: p.mkdir(), "IsADirectoryError")):
+            ("a folder of that name", lambda p: p.mkdir(), A_FOLDER_OPENED)):
         bv = w.fresh() / "update" / "bad-versions"
         make(bv)
         before = w.snap()
-        if why == "PermissionError":
+        if label == "mode 000":
             w.close(bv)
         stopped(w, faults, f"update/bad-versions, {label}", left("update/bad-versions", why), before)
     assert not faults, f"{len(faults)} fault(s):\n" + "\n".join(faults)
@@ -174,18 +169,18 @@ def test_G21_4_P23_copied_from_that_cannot_be_read_never_lets_an_older_launcher_
     w.fresh(marker=b"9.9.9\n")                                  # a newer one, read, is left alone with no line
     before = w.snap()
     assert w.go() is None and w.started == [] and w.snap() == before
-    for label, marker, shut, why in (
+    for label, marker, closed, why in (
             ("mode 000", b"9.9.9\n", True, "PermissionError"),
             ("not UTF-8", b"9.9.9\xff\xfe\n", False, "UnicodeDecodeError"),
             ("0 bytes", b"", False, "no version in it"),
             ("cut short", b"9.9", False, "no version in it"),
             ("a word", b"newer\n", False, "no version in it"),
-            ("a folder of that name", None, False, "IsADirectoryError")):
+            ("a folder of that name", None, False, A_FOLDER_OPENED)):
         pb = w.fresh(marker=marker)
         if marker is None:
             (pb / "pitboard" / "copied-from").mkdir()
         before = w.snap()
-        if shut:
+        if closed:
             w.close(pb / "pitboard" / "copied-from")
         stopped(w, faults, f"copied-from, {label}", left("pitboard/copied-from", why), before)
     # the copy's files are this version's already: the file that could not be read is still not written anew

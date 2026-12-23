@@ -22,7 +22,7 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import A_FOLDER_OPENED, IS_ROOT, shut
 
 from pitboard import __version__, cli, launch as L
 
@@ -63,16 +63,11 @@ class World:
         self.shut = []
 
     def close(self, path, mode=0):
-        self.shut.append((str(path), os.stat(path).st_mode & 0o7777))
-        os.chmod(path, mode)
+        self.shut.append(shut(path, mode))                       # what opens it again
 
     def reopen(self):
         while self.shut:
-            path, mode = self.shut.pop()
-            try:
-                os.chmod(path, mode)
-            except OSError:
-                pass
+            self.shut.pop()()
 
     def run(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -111,7 +106,7 @@ def unread_cases(w, path, good):
     def a_folder():
         path.mkdir()
     return (("at mode 000", mode_000, "PermissionError"), ("with bytes that are not UTF-8", not_utf8, "UnicodeDecodeError"),
-            ("a folder in its place", a_folder, "IsADirectoryError"))
+            ("a folder in its place", a_folder, A_FOLDER_OPENED))
 
 
 def clear(w, path):
@@ -297,7 +292,7 @@ def test_G21_4_P23_version_never_says_no_installed_version_when_the_launcher_cop
                 faults.append(f"update/{name} {label}: version ended {code!r}: {err.strip()!r}")
             if rows[-1] == NONE_INSTALLED:
                 faults.append(f"update/{name} {label}: said 'finds no installed version'; two are installed")
-            elif rows[-1] != f"status line runs nothing: update/{name} could not be read ({why})":
+            elif rows[-1] != f"status line runs nothing: update{os.sep}{name} could not be read ({why})":
                 faults.append(f"update/{name} {label}: the last row is {rows[-1]!r}")
         clear(w, path)
     whole = w.plugin_list.read_text()

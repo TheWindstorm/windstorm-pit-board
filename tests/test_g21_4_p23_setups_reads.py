@@ -21,11 +21,11 @@ import os
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import IS_ROOT, NO_CLAUDE_PATH
+from conftest import IS_ROOT, NO_CLAUDE_PATH, native, shut
 from pitboard import cli
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000")
-SHUT = []                                       # (path, the mode it had): every one is put back after each test
+SHUT = []                                       # what opens each path again: every one is opened after each test
 
 
 @pytest.fixture(autouse=True)
@@ -45,14 +45,12 @@ def home(tmp_path, monkeypatch):
 
 
 def close(path, mode=0):
-    SHUT.append((str(path), os.stat(path).st_mode & 0o7777))
-    os.chmod(path, mode)
+    SHUT.append(shut(path, mode))
 
 
 def reopen():
     while SHUT:
-        path, mode = SHUT.pop()
-        os.chmod(path, mode)
+        SHUT.pop()()
 
 
 def run(*argv):
@@ -127,7 +125,7 @@ def test_G21_4_P23_a_file_of_pit_boards_own_that_could_not_be_read_is_never_plan
             code, out, err = run(*argv)
             if "create" in actions(out).get(item, []):
                 faults.append(f"{label}: a file that is there is planned as 'create': {actions(out)[item]!r}")
-            faults += stop_faults(label, code, out, err, ("could not be read", "~/.pitboard/" + rel, "Permission denied"))
+            faults += stop_faults(label, code, out, err, ("could not be read", native("~/.pitboard/" + rel), "Permission denied"))
             if tree(home) != shut:
                 faults.append(f"{label}: something changed: "
                               f"{sorted(k for k in set(shut) | set(tree(home)) if shut.get(k) != tree(home).get(k))!r}")
@@ -150,7 +148,7 @@ def test_G21_4_P23_a_settings_file_that_could_not_be_read_is_never_no_settings_f
     shut = tree(home)
     for label, argv in (("the plan", ("setup", "--minimal")), ("--apply", ("setup", "--minimal", "--apply"))):
         code, out, err = run(*argv)
-        faults += stop_faults(label, code, out, err, ("could not be read", "~/.claude/settings.json", "Permission denied"))
+        faults += stop_faults(label, code, out, err, ("could not be read", native("~/.claude/settings.json"), "Permission denied"))
         if tree(home) != shut:
             faults.append(f"{label}: something changed: {sorted(set(shut) ^ set(tree(home)))!r}")
     reopen()

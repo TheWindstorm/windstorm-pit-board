@@ -18,7 +18,7 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, shut, with_python
 from scratch import scratch_env
 from claude_list import LIST, found_only, listed_for_the_account, taken_off_by_claude_code
 import winform as W
@@ -241,12 +241,12 @@ def _broken_wrapper_line(home, pb, st):
 
 
 def _unreadable_lane_log(home, pb, st):
-    os.chmod(pb / "lanes" / "api.jsonl", 0)
+    return shut(pb / "lanes" / "api.jsonl")                              # what opens it again
 
 
 def _unreadable_settings(home, pb, st):
     st.write_text(json.dumps(dict(json.loads(st.read_text()), theme="dark")))
-    os.chmod(st, 0)
+    return shut(st)
 
 
 @NOT_ROOT
@@ -254,11 +254,12 @@ def _unreadable_settings(home, pb, st):
                                     _unreadable_lane_log, _unreadable_settings])
 def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
     home, pb, st = world
-    breaks(home, pb, st)
-    mode = os.stat(st).st_mode
-    os.chmod(st, 0o600)
+    opened = breaks(home, pb, st)
+    if breaks is _unreadable_settings:                                   # opened for the test's own read, and shut again
+        opened()
     settings_before = st.read_bytes()
-    os.chmod(st, mode)
+    if breaks is _unreadable_settings:
+        opened = shut(st)
     plan_code, plan_out, _ = run()
     code, out, _ = run("--apply")
     assert plan_code == code == L.INCOMPLETE, out
@@ -266,10 +267,10 @@ def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
     assert (pb / "lanes" / "api.jsonl").exists() and (pb / "logs" / "pitboard.log").exists()
     assert any("could not be read" in r or "has no recorded command" in r or "is not a JSON object" in r
                for r in census(out)), out
+    if opened:
+        opened()
     if breaks in (_broken_settings, _broken_wrapper_line, _unreadable_settings):
-        os.chmod(st, 0o600)
         assert st.read_bytes() == settings_before                        # never written when it could not be read
-    os.chmod(pb / "lanes" / "api.jsonl", 0o600)
 
 
 # ---------------------------------------------------------------- deleting what is kept
@@ -786,11 +787,11 @@ def test_G18_3_an_unreadable_catalog_list_is_said_not_guessed(world):
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     ver, effect = _as_seen_on_2_1_331(home)
     known = home / ".claude" / "plugins" / "known_marketplaces.json"
-    os.chmod(known, 0)
+    opened = shut(known)
     try:
         rows = census(run("--apply", effect=effect)[1])
     finally:
-        os.chmod(known, 0o600)
+        opened()
     assert (native("  kept: the plugin catalog thewindstorm (~/.claude/plugins/known_marketplaces.json could not be read "
             "(PermissionError), so Pit Board cannot say whether Claude Code still lists it)")) in rows
     assert P30_CATALOG not in rows

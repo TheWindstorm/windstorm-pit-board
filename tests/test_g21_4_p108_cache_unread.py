@@ -6,8 +6,9 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, shut
 
+import winform as W
 from test_g21_launch import LAUNCH, _run, world  # noqa: F401  (the fixture)
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file with mode 000")
@@ -35,21 +36,22 @@ def test_G21_4_P108_a_cache_folder_that_cannot_be_read_is_said_never_no_installe
     r = _run(world, launch, "board")
     assert r.returncode == 0 and r.stdout.startswith("ran 0.1.3"), r.stderr      # the control: it runs when read
 
-    shut = v if which.startswith("the version") else os.path.dirname(v)
-    os.chmod(shut, 0)
+    opened = shut(v if which.startswith("the version") else os.path.dirname(v))
     try:
         for cmd in ("version", "board"):
             r = _run(world, launch, cmd)
             assert (r.returncode, r.stdout, r.stderr) == (1, "", "pitboard: " + SAID), (cmd, r)
         r = _run(world, launch, "status")
         assert (r.returncode, r.stderr) == (0, ""), r
-        assert r.stdout == "Pit Board cannot read its files · run {} version".format(world.pb / "bin" / "pitboard")
+        head = "Pit Board cannot read its files"
+        assert r.stdout == (W.status_line(head, world.pb, "version") if os.name == "nt"        # P200: PowerShell's line
+                            else head + " · run {} version".format(world.pb / "bin" / "pitboard"))
         r = _run(world, launch, "hook", "stop")
         assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
         log = (world.pb / "logs" / "pitboard.log").read_text()
         assert log.endswith("stop - launcher " + SAID) and v not in log, log
     finally:
-        os.chmod(shut, 0o755)
+        opened()
 
     shutil.rmtree(v)                                   # read, and the folder the list names is gone: P64's line
     r = _run(world, launch, "board")
