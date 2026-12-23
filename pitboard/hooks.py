@@ -596,6 +596,10 @@ def session_start(inp, cfg):
             out["systemMessage"] = "\n".join(filter(None, (moved, leave.ps_beside(line, store.home()))))
     except Exception as e:  # noqa: BLE001 - INV6
         log("session-start", key, f"catalog not read ({type(e).__name__})")
+    from . import cli, leave                                 # P396: a file this start did its work without
+    lost = [f"pitboard/{n}.py" for n in cli.CODE if not cli._here(n)]
+    if lost:
+        out["systemMessage"] = "\n".join(filter(None, (out.get("systemMessage"), leave.file_gone(cli.ROOT, lost))))
     return out
 
 
@@ -1259,8 +1263,13 @@ def _part_home(name, raw):
     return _context(UNREAD[name][0], [head] + leave.tell_lines(told))
 
 
+def _lost(e):
+    from . import cli, leave
+    return leave.lost_code(cli.ROOT, e)
+
+
 def handle(name, raw):
-    """Run one hook. Returns the JSON object to print, or None. Never raises (INV6)."""
+    """Run one hook. Returns the JSON object to print, or None. Raises only where a file of the code is not there."""
     del _LOST[:]
     out, inp = None, {}
     try:
@@ -1296,6 +1305,8 @@ def handle(name, raw):
             log(name, None, f"error {type(e).__name__}")
         except Exception:  # noqa: BLE001
             pass
+        if isinstance(e, ImportError) and _lost(e):       # P396: cli.main says which file is not there
+            raise
     if name == "session-start" and _LOST:                 # P279
         try:
             out = _with_log_lost(out, inp.get("session_id"))

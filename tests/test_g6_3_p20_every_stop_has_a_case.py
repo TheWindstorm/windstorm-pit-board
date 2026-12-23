@@ -196,7 +196,6 @@ CASES = {
     "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
-    "launch.py main return 4": PASS,
     # leave.py nowhere: launch.py's words when no version runs, loaded only then (P232); its returns moved from main
     "leave.py nowhere return 1": "agent: P145's line where the choice of a version raised: claude plugin list",
     "leave.py nowhere return 2": "agent: P253's step for code that raises at its import: the folder put back, the file "
@@ -211,7 +210,8 @@ CASES = {
     "launch.py _nowhere return 1": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                     "test_G18_3_P247_no_copy_can_run_and_the_folder_is_pit_boards_alone_the_persons_line_deletes_it"),
     "launch.py _nowhere return 2": "none: no copy in the home at all and no version: no installed version found; said",
-    "launch.py _nowhere return 3": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
+    "launch.py _nowhere return 3": "none: P396's line for a hook, without leave.py: the plugin uninstalled and installed again",
+    "launch.py _nowhere return 4": "agent: P232's fixed line, leave.py not read: claude plugin list (and for the home's copy a new session, whose hooks write it again)",
     "launch.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- leave.py (uninstall)
     "leave.py read_bytes raise Unread 1": READ + " (uninstall's census keeps it; its step is in the block below)",

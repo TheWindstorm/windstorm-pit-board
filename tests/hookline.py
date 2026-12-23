@@ -22,6 +22,10 @@ RUN = "exec('''" + r"\n".join([
     "try: exec(c,m.__dict__)", "except SystemExit as e: sys.exit(1 if e.code==2 else e.code)"]) + "''')"
 
 
+# P396: the look before Python is for the version's folder: one that an uninstall or an update took away is silent, in a
+# session that is still open (G7.0); one that is there without launch.py gets RUN's line.
+
+
 def sh_part(event):
     # P353 (c): the input is read beside the line, and stopped after 3 s; the read ends 1 on a compaction alone
     none = ("exec 3<&0; { IFS= read -r L; case \"$L\" in *'\"source\"'*'\"compact\"'*) exit 1 ;; "
@@ -30,7 +34,7 @@ def sh_part(event):
             "k=\"$!\"; { wait \"$r\"; c=\"$?\"; kill \"$k\"; } 2>/dev/null; "
             f"[ \"$c\" -eq 1 ] || printf '%s\\n' '{NO_PYTHON}'; " if event == "session-start" else "")
     return ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '
-            '[ -f "$R/pitboard/launch.py" ] || exit 0; for P in python3 python py; do set --; '
+            '[ -d "$R" ] || exit 0; for P in python3 python py; do set --; '
             '[ "$P" != py ] || set -- -3; "$P" "$@" -I -c pass </dev/null >/dev/null 2>&1 && '
             f'exec "$P" "$@" -I -c "{RUN}" "$R/pitboard/launch.py" hook {event}; done; {none}exit 0')
 
@@ -41,7 +45,7 @@ def powershell_part(event):
             f"if ($s -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
             if event == "session-start" else "")
     return ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; $R=$env:CLAUDE_PLUGIN_ROOT; "
-            "if (-not $R -or -not (Test-Path -LiteralPath \"$R/pitboard/launch.py\")) { exit 0 }; "
+            "if (-not $R -or -not (Test-Path -LiteralPath \"$R\")) { exit 0 }; "
             "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
             "foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; "
             "try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; "

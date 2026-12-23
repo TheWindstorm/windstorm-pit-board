@@ -2106,7 +2106,7 @@ def _setup_folder(args):
 
 
 def cmd_hook(args, stdin=None):
-    """G7: one JSON object or nothing on stdout; always exit 0 (INV6)."""
+    """G7: one JSON object or nothing on stdout; exit 0 (INV6), but where a file of the code is not there (P396)."""
     from . import hooks
     out = Out("")
     out.raw, out.nonl = True, True
@@ -2118,6 +2118,8 @@ def cmd_hook(args, stdin=None):
         if obj is not None:
             out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
             out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
+    except ImportError:                                          # P396: main names the file
+        raise
     except Exception:  # noqa: BLE001
         out.message = ""
     return out
@@ -3031,9 +3033,10 @@ def main(argv=None, stdout=None, stderr=None):
     if argv[:1] == ["hook"]:
         try:
             args = parser().parse_args(argv)
-            if not _here("hooks"):                             # P396: its log line names the file
-                return _not_whole(argv, ImportError("No module named 'pitboard.hooks'"), stderr)
-            out = cmd_hook(args)
+            try:
+                out = cmd_hook(args)
+            except ImportError as e:                           # P396: hooks.py, or a file it met on its way
+                return _not_whole(argv, e, stderr)
             if out.message:
                 if _left(stdout, out.message) and out.data.get("told"):         # P338: marked as told only once the
                     store.tell_mark(*out.data["told"])                         # words have left

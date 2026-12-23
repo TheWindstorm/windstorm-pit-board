@@ -366,14 +366,18 @@ def _nowhere(argv, unread, is_hook):
         said = "Pit Board's {} {} is not whole ({} could not be loaded: {}); nothing run · to put it back, {}run: claude " \
                "plugin list{}".format("copy in" if own else "folder", folder, path, type(e).__name__, first, (
                    ", then start a new Claude Code session: its hooks write the copy again") if own else "")
-        if is_hook:                                    # a hook ends 0; its log line, best effort (never nothing)
+        if is_hook:                                    # its log line, best effort (never nothing)
             try:
                 with open(os.path.join(_home(), "logs", "pitboard.log"), "a", encoding="utf-8") as f:
                     f.write("{} {} - {}\n".format(time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                                    argv[1] if len(argv) > 1 else "hook", said))
             except OSError:
                 pass
-            return 0
+            if own or argv[1:2] not in (["session-start"], ["user-prompt-submit"]):
+                return 0
+            sys.stderr.write("Pit Board recorded nothing: its pitboard/leave.py could not be loaded ({}). Next step: uninstall "
+                             "the plugin and install it again. The folder: {}\n".format(type(e).__name__, folder))
+            return 1                                   # P396: on the person's screen, as leave.py's own line
         if argv[:1] == ["status"]:
             sys.stdout.write(said)
             return 0
@@ -680,8 +684,7 @@ def main(argv=None):
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
         cli = load(root) if root is not None else None  # imported before anything is said of it; P252: version asks load too
     except Exception as e:  # noqa: BLE001 - P253, P145: said in words, never a traceback; a hook's in the log, and it
-        code = _nowhere(argv, (root, e), is_hook)       # never breaks the session (INV6)
-        return 0 if is_hook else code
+        return _nowhere(argv, (root, e), is_hook)       # never breaks the session (INV6)
     root = root if cli else None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:                                   # P232: its words load only now, from nowhere.py

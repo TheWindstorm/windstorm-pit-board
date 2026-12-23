@@ -5444,15 +5444,32 @@ def unread_home_step(home, e):
             "uninstall command again.\n")
 
 
+def file_gone(root, lost, head="Pit Board's folder has no"):
+    """P396: the one line for the person in a session. Claude Code shows about 150 characters of a failed hook's line
+    (P416), so the cause and the step stand first, by the road that needs no path, and the folder last."""
+    return "{} {}. Next step: uninstall the plugin and install it again. The folder: {}".format(
+        head, ", ".join(lost), os.path.normpath(root))
+
+
+def _hook_lost(L, argv, root, lost):
+    """P396: a hook whose version folder misses a file it needs: its log line, and for the two whose work a person would
+    miss, the start's and the prompt's, one line on standard error with exit 1, which Claude Code shows them."""
+    hook = argv[1] if len(argv) > 1 else "hook"
+    _nowhere_log(L, hook, "Pit Board {} is not whole: its folder has no {}; nothing run".format(
+        os.path.basename(os.path.normpath(root)), ", ".join(lost)))
+    if hook not in ("session-start", "user-prompt-submit"):
+        return 0
+    sys.stderr.write(file_gone(root, lost, "Pit Board recorded nothing: its folder has no") + "\n")
+    return 1
+
+
 def nowhere(L, argv, unread, is_hook):
     """The launcher's answer when no folder runs: the exit code, its words written here."""
-    if isinstance(unread, tuple) and is_hook:      # P145: a hook ends 0 and says nothing to the session: its log line
+    if isinstance(unread, tuple) and is_hook:      # P145: a hook ends 0 and says nothing to the session: its log line;
         root, e = unread
         lost = lost_code(root, e) if root else []
-        if lost:                                       # P396
-            _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "Pit Board {} is not whole: its folder has no {}; "
-                         "nothing run".format(os.path.basename(os.path.normpath(root)), ", ".join(lost)))
-            return 0
+        if lost:                                       # but a file that is not there is said (P396)
+            return _hook_lost(L, argv, root, lost)
         _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "the launcher could not {} ({}); nothing run".format(
             "start Pit Board " + os.path.basename(os.path.normpath(root)) if root else "tell which version to run", type(e).__name__))
         return 0
@@ -5478,6 +5495,10 @@ def nowhere(L, argv, unread, is_hook):
     if is_hook:
         if removed:
             _nowhere_log(L, argv[1] if len(argv) > 1 else "hook", "Pit Board was removed by Claude Code; nothing done")
+            return 0
+        kept = held(L, rows)                           # P396: without cli.py no folder is picked at all
+        if kept and kept[0] == NOT_WHOLE:
+            return _hook_lost(L, argv, kept[2], ["pitboard/cli.py"])
         return 0
     lost, kept = L.gone(rows), held(L, rows)
     if argv[:1] == ["status"] and (removed or lost or kept):     # P231 (G10.4): a cause it can name, never the mark
