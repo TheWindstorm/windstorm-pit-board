@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, make_link, native
 from claude_list import found_only, listed_for_the_account
 from pitboard import cli, leave as L
 from told import step_line
@@ -690,10 +690,12 @@ def test_G18_1_P128_where_what_is_put_back_runs_another_home_the_line_says_so_an
     path = home / ".claude" / "settings.json"
     was = path.read_bytes()
     code, plan, _ = run()
-    assert "; the setting then runs Pit Board in ~/y-pb" in plan and "your own status line is back" not in plan, plan
+    assert native("; the setting then runs Pit Board in ~/y-pb") in plan \
+        and "your own status line is back" not in plan, plan
     assert code == 0 and path.read_bytes() == was, plan
     code, text, _ = run("--apply")
-    assert "; the setting now runs Pit Board in ~/y-pb" in text and "your own status line is back" not in text, text
+    assert native("; the setting now runs Pit Board in ~/y-pb") in text \
+        and "your own status line is back" not in text, text
     assert code == 0 and settings(home)["statusLine"]["command"] == str(home / "y-pb" / "statusline.sh"), text
 
 

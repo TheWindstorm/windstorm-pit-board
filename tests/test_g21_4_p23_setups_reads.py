@@ -214,7 +214,8 @@ def test_G21_4_P23_a_status_line_that_is_there_and_is_not_an_object_is_never_no_
                 faults.append(f"{label}: said 'no status line before'; one is there")
             if "It shows Pit Board's count of open asks." in out + err:
                 faults.append(f"{label}: the person is told the status line is Pit Board's alone")
-            faults += stop_faults(label, code, out, err, ("statusLine", "~/.claude/settings.json", "not a JSON object"))
+            faults += stop_faults(label, code, out, err, ("statusLine", native("~/.claude/settings.json"),
+                                                          "not a JSON object"))
             if "my-own-line.sh" in out + err:
                 faults.append(f"{label}: the person's own value is printed (it can hold a secret)")
             if settings.read_text() != text or tree(home) != before:

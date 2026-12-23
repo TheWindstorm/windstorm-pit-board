@@ -116,7 +116,7 @@ def refused(faults, label, got, where, never, why=None, code=2):
         faults.append(f"{label}: exit {c}, wanted {code}: {text!r}")
     if not text.startswith("pitboard: setup --folder refused:\n"):
         faults.append(f"{label}: not a refusal: {text!r}")
-    if f"  where: {where}" not in lines:
+    if native(f"  where: {where}") not in lines:
         faults.append(f"{label}: the file is not named in a line of its own ({where}): {text!r}")
     if never not in text:
         faults.append(f"{label}: does not say {never!r}: {text!r}")

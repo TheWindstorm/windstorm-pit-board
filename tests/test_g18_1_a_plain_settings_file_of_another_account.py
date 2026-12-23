@@ -8,8 +8,9 @@ answers another account for that one file."""
 import json
 import os
 
+from conftest import NOT_ON_WINDOWS_OWNER
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, MINE, run, world  # noqa: F401  the same homes
-from pitboard import leave as L
+from pitboard import leave as L, setup as S
 
 
 def theirs(monkeypatch, p):
@@ -22,6 +23,7 @@ def names(root):
     return sorted(os.path.relpath(os.path.join(d, n), str(root)) for d, ds, fs in os.walk(str(root)) for n in ds + fs)
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G18_1_setup_for_the_account_stops_at_a_plain_settings_file_of_another_account(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
@@ -37,6 +39,7 @@ def test_G18_1_setup_for_the_account_stops_at_a_plain_settings_file_of_another_a
     assert os.stat(str(settings)).st_mtime_ns == st.st_mtime_ns
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G18_1_setup_for_one_folder_stops_at_a_plain_settings_file_of_another_account(world, monkeypatch):
     d = world / "work" / "lane"
     (d / ".claude").mkdir(parents=True)
@@ -52,6 +55,7 @@ def test_G18_1_setup_for_one_folder_stops_at_a_plain_settings_file_of_another_ac
     assert names(world) == before and ls.read_text() == LOCAL
 
 
+@NOT_ON_WINDOWS_OWNER
 def test_G18_3_uninstall_leaves_a_settings_file_that_is_now_another_accounts_as_it_is(world, monkeypatch):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
@@ -70,5 +74,10 @@ def test_G18_1_a_plain_settings_file_of_ones_own_goes_on_as_before(world):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 0 and "another account" not in said, said
+    rest = said
+    if os.name == "nt":       # the designed note is there once, word for word; no other line names another account
+        flat, note = " ".join(said.split()), " ".join(S.NOT_READ_ON_WINDOWS.split())
+        assert flat.count(note) == 1, said
+        rest = flat.replace(note, "")
+    assert code == 0 and "another account" not in rest, said
     assert json.loads(settings.read_text())["model"] == "x"

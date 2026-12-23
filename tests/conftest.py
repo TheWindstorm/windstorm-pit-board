@@ -148,6 +148,15 @@ for _n in _SYSTEM[1:]:
             raise
         shutil.copy2(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# A line the README hands for Linux and macOS starts python3, and tests run it in Git Bash on Windows too. GitHub's
+# runner lays a python3.exe beside python.exe; a Python from python.org or NuGet has none. There, with_python() also
+# hands this run's own python3: a sh script (Git Bash runs it by its first line) that starts the running Python.
+_PY3 = None
+if os.name == "nt" and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "python3.exe")):
+    _PY3 = os.path.join(_SESSION_TMP, "python3-of-this-run")
+    os.makedirs(_PY3)
+    with open(os.path.join(_PY3, "python3"), "w", newline="\n") as _f:
+        _f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/"))
 # A link a test makes for its own world is made here. A Windows account with no right to make a link (no Developer
 # Mode, not an administrator: WinError 1314, an ordinary person's Windows, seen on a stock Windows 10 seat 2026-12-15)
 # cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
@@ -179,6 +188,53 @@ IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # run there (the Windows leg, 2026-12-06).
 SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
+# On Windows an account is its SID, not a POSIX number: a test that reads an owner or a group by its number (os.getuid,
+# pwd, grp) is not run there, by name. P268's own tests read a folder's owner there; whether the settings file itself is
+# another account's is not asked on Windows (leave._theirs, P183).
+OWNER_BY_NUMBER_ONLY = ("whose a file is, is asked by its POSIX owner, on Linux and macOS only (P183); on Windows the "
+                        "owners of folders are read by SID (P268)")
+NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows gives a file or folder no POSIX mode: what keeps Pit Board's home and files the account's own there is their
+# access list, and P267's own tests read it. A test that checks only modes, and the sibling named ..._mode that holds a
+# test's mode checks, is not run there, by name: never by a condition inside it.
+OWN_MODES_BY_POSIX_ONLY = ("a mode (700, 600) is Linux and macOS only; on Windows the home and its files are the "
+                           "account's own by their access list (P267)")
+NOT_ON_WINDOWS_MODE = pytest.mark.skipif(sys.platform == "win32", reason=OWN_MODES_BY_POSIX_ONLY)
+# Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
+# that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
+C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"
+
+
+def c0_cases(names):
+    return [pytest.param(n, marks=pytest.mark.skipif(sys.platform == "win32" and n.startswith("C0"),
+                                                     reason=C0_IN_A_NAME)) for n in names]
+
+
+def _zone_list():
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("America/New_York")
+        return True
+    except Exception:                                      # no zoneinfo, or no tzdata under it
+        return False
+
+
+# python.org's and NuGet's Python for Windows have no time zone list (no tzdata), and CI does not add one. There a zone
+# named by TZ, PITBOARD_TZ or display_tz is not read: times are shown in Windows' own zone, and the board says so (P185,
+# P380). A test of how a named zone is shown is not run where this Python has no list, by name; P185's own tests are the
+# Windows road. A test that does not read times names its zone only where it is read (display_zone).
+ZONE_LIST = _zone_list()
+NO_ZONE_LIST = "this Python has no time zone list (no tzdata): a zone named here is not read (P185's tests)"
+NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
+
+
+def display_zone(monkeypatch, name="America/New_York"):
+    """PITBOARD_TZ for a test that does not read times: the zone named where this Python reads it; else none, so the
+    board shows the machine's own zone and says nothing of a zone not read (P185)."""
+    if ZONE_LIST:
+        monkeypatch.setenv("PITBOARD_TZ", name)
+    else:
+        monkeypatch.delenv("PITBOARD_TZ", raising=False)
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
@@ -463,8 +519,20 @@ def with_python(env):
     if os.name != "nt":
         return env
     env = dict(os.environ if env is None else env)
-    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable) + (
+        os.pathsep + _PY3 if _PY3 else "")
     return env
+
+
+def as_agent(argv, env=None):
+    """(argv, env) for Pit Board's sh launcher (bin/pitboard, or a home's copy of it) run the way an agent runs it:
+    on Linux and macOS as a program, as before; on Windows, where Windows itself starts no #!/bin/sh file, by the Git
+    Bash Claude Code's Bash tool runs in (claude_code_shell), with the running Python on the PATH. Both SKILL.md files
+    hand an agent ~/.pitboard/bin/pitboard on every system. `env` None is this process's own environment."""
+    argv = [os.fspath(a) for a in argv]
+    if os.name != "nt":
+        return argv, env
+    return [claude_code_shell(None)] + argv, with_python(env)
 
 
 def stand_in_claude(folder, text):

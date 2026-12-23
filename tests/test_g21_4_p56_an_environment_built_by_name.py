@@ -27,6 +27,7 @@ import pytest
 
 import capped
 import test_g2_settings as settings
+from conftest import as_agent, claude_code_shell, with_python
 from pitboard import launch, setup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -94,13 +95,15 @@ def parent(root, **more):
 def hook_place(root, env):
     with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
         line = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    return subprocess.run(["/bin/sh", "-c", line], input='{"session_id": "s"}', env=env, capture_output=True,
-                          text=True, timeout=60)
+    # Claude Code's shell:
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", line], input='{"session_id": "s"}',
+                          env=with_python(env), capture_output=True, text=True, timeout=60)        # Git Bash on Windows
 
 
 def bin_place(root, env):
-    return subprocess.run([str(root / "bin" / "pitboard"), "add"], env=env, capture_output=True, text=True,
-                          timeout=60, stdin=subprocess.DEVNULL)
+    # an agent's way in: Git Bash on Windows
+    argv, env = as_agent([root / "bin" / "pitboard", "add"], env)
+    return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
 
 
 SEEN = ("code", "tmux", "ps", "claude-leave", "claude-folder")
@@ -111,16 +114,23 @@ def wrapper_place(root, env):
     some or none of the names files and keeps no segment; under load that is the cap at work, not this row's fault. So
     each redraw starts with no names files, and it is made again only while it was cut (P142's capped helper), which
     fails after its tries with words that say every try was cut at the cap, and each try's time."""
-    w = root / "statusline.sh"
-    w.write_text(setup.wrapper_text(None, str(root)))
+    if os.name == "nt":       # P191, P217: the setting names statusline.cmd, which runs statusline.py beside it
+        with open(root / "statusline.py", "w", encoding="utf-8") as f:
+            f.write(setup.wrapper_text(None, str(root)))
+        with open(root / "statusline.cmd", "w", newline="") as f:
+            f.write(setup.speaker_text(f'"{sys.executable}"'))
+        argv = [str(root / "statusline.cmd")]
+    else:
+        w = root / "statusline.sh"
+        w.write_text(setup.wrapper_text(None, str(root)))
+        argv = ["/bin/sh", str(w)]
 
     def redraw():
         for name in SEEN:
             p = root / "seen" / (name + ".json")
             if p.exists():
                 p.unlink()
-        return subprocess.run(["/bin/sh", str(w)], input='{"session_id": "s"}', env=env, capture_output=True,
-                              text=True, timeout=60)
+        return subprocess.run(argv, input='{"session_id": "s"}', env=env, capture_output=True, text=True, timeout=60)
     return capped.again_while_cut(redraw, lambda r: all((root / "seen" / (n + ".json")).exists() for n in SEEN))
 
 

@@ -113,6 +113,7 @@ MACHINE = re.compile(r"(os\.(name|gete?uid|environ)|sys\.(platform|version_info)
 ON_THE_MACHINE = {
     ("conftest.py", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
     ("conftest.py", "getattr(e, 'winerror', None) == 448"): "Windows follows no link this account made here",
+    ("conftest.py", "not ZONE_LIST"): "this machine's Python has no list of time zones",
     ("test_g10_2_p88", "except (TypeError, OSError)"): "this system gives a file no such name",
     ("test_g10_5_p191", "' ' in py"): "where this machine's Python stands",
     ("test_g10_5_p217_on", "not leave._WIN_PY.fullmatch(os.path.dirname(py).replace('\\\\', '/'))"):

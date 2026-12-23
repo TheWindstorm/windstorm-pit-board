@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 from beside import an_unreadable_entry_beside
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +64,8 @@ def _child(args, cwd, umask):
     return r.returncode, r.stdout + r.stderr
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="a child is started under a umask by preexec_fn, which Windows "
+                    "has not; there a file's access is its access list, not its mode (P116; P267)")
 def test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_test_leaves_it_changed(tmp_path):
     """One file by itself, in a child started under umask 000, 002 and 077: the same result each time. Then a planted
     test that leaves the umask changed (it fails in its own result) and a planted fixture that puts back another umask

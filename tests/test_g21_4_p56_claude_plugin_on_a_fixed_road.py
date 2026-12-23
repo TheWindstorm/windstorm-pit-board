@@ -285,9 +285,13 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
     if road == "the folder":
         leave.folder_undo(str(lane), run=run, census=census, apply=True)
         what, step = f"plugin {PLUGIN} in {lane}", f"cd {lane} && claude plugin uninstall {PLUGIN} --scope local"
+        cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]]
     else:
         _, _, census, _ = leave.uninstall(apply=True, run=run)
         what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
+        cmds = [["claude", "plugin", "uninstall", PLUGIN, "--scope", "user"]]
+    if os.name == "nt":                                 # P184, P216: the step in each shell's form, pushd for a folder
+        step = W.said(cmds)
     got = rows(census)
     assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]
                      ] * (2 if (road, lists) == ("the folder", "not as set") else 1), calls    # P166: once more

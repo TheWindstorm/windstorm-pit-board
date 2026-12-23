@@ -13,7 +13,7 @@ import tempfile
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
+from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, native, with_python
 from pitboard import __version__, cli, leave, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -218,7 +218,7 @@ def test_G18_1_P99_uninstall_knows_its_own_line_in_every_form(lived, form):
     else:
         assert command(home) == leave.one_word(wpath) != wpath
     code, out = leave_run("--apply")
-    assert code == 0 and "gone: status line setting in ~/.claude/settings.json" in out, out
+    assert code == 0 and native("gone: status line setting in ~/.claude/settings.json") in out, out
     assert command(home) == "printf mine"
     assert not pb.exists()
 
@@ -269,7 +269,7 @@ def test_G18_1_P99_no_line_printed_or_logged_holds_the_persons_own_status_line_c
     plan, done = said[0], said[1]
     assert "your own status line command is kept" in plan and "the backup made beside this file" in plan, plan
     bak = [n for n in os.listdir(home / ".claude") if n.startswith("settings.json.bak-")]
-    assert len(bak) == 1 and f"the backup ~/.claude/{bak[0]}" in done, (bak, done)
+    assert len(bak) == 1 and native(f"the backup ~/.claude/{bak[0]}") in done, (bak, done)
     r = subprocess.run(["/bin/sh", str(pb / "statusline.sh")], input=INPUT, capture_output=True, timeout=30,
                        cwd=str(home), env={"PATH": os.environ["PATH"], "HOME": str(home)})
     said.append(r.stdout.decode() + r.stderr.decode())                      # the status line itself
