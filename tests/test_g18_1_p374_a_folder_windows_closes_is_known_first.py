@@ -91,10 +91,10 @@ def test_G18_1_P374_a_folder_closed_by_an_access_list_stops_setup_before_its_fir
             if code != 0 or "Not known" in out:
                 faults.append(f"{argv}: exit {code}\n{out}\n{err}")
             continue
-        short = "~" + str(folder)[len(str(world)):]
+        short, err = "~" + str(folder)[len(str(world)):], " ".join(err.split())             # a line may be wrapped
         if code != 6 or out or "stopped before any write" not in err or "Nothing changed." not in err \
                 or f"no write permission in {'its folder: ' if which == 'settings' else ''}{short}" not in err \
-                or "Give yourself write permission there" not in err:
+                or "Give yourself write permission there" not in err or "(mode" in err:
             faults.append(f"{argv}: exit {code}\n{out}\n{err}")
         if files(world) != before:
             faults.append(f"{argv}: the home changed: {sorted(set(files(world)) ^ set(before))}")

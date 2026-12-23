@@ -23,7 +23,8 @@ def test_G21_4_P378_no_line_of_the_first_plan_on_windows_names_the_version_folde
     shutil.copytree(ROOT, ver, ignore=shutil.ignore_patterns(".git", "tests", "__pycache__", "report.xml"))
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "version": __version__, "installPath": str(ver)}]}}))
-    env = scratch_env({"HOME": str(home), "USERPROFILE": str(home), "PATH": NO_CLAUDE_PATH, "PYTHONUTF8": "1",
+    path = os.path.dirname(sys.executable) + os.pathsep + NO_CLAUDE_PATH      # else the plan says no Python is there
+    env = scratch_env({"HOME": str(home), "USERPROFILE": str(home), "PATH": path, "PYTHONUTF8": "1",
                        "PITBOARD_MACHINE": "studio-1", "COLUMNS": "400"})
     copy, faults = str(home / ".pitboard" / "pitboard" / "launch.py").lower(), []
     for argv, there in ((["setup", "--minimal"], False), (["setup", "--minimal", "--apply"], False),

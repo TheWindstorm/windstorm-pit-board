@@ -10,6 +10,7 @@ import errno
 import io
 import json
 import os
+import re
 import stat
 
 import pytest
@@ -132,6 +133,8 @@ def test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_c
         pytest.skip("root reads and writes whatever the mode")
     home = world
     want = native(case(home, monkeypatch))
+    if os.name == "nt":                                        # P374: no mode is said there, for Windows has none
+        want = re.sub(r" \(mode \d+\)", "", want)
     before = listing(home)
     faults = []
     for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):       # the plan and the apply alike

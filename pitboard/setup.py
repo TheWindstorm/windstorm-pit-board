@@ -145,6 +145,10 @@ def _can_write(path):
 
 
 def _mode(path):
+    """The mode, for a line that says a file or folder cannot be written. Not on Windows: there Python makes one up (777
+    for a folder closed by its access list), so it would say the opposite of the line it ends (P374)."""
+    if os.name == "nt":
+        return ""
     try:
         return f" (mode {stat.S_IMODE(os.stat(path).st_mode):o})"
     except OSError:
