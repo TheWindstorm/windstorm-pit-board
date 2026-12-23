@@ -1843,7 +1843,8 @@ def cmd_setup(args):
     switch = not args.no_auto_update                          # P349
     try:
         items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
-        setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
+        # P65: what will refuse is asked before the first write; P374: what gave no answer is said in the plan
+        unasked = setup_mod.unasked_said(setup_mod.ask_first(items) or ())
     except ValueError as e:
         raise Fail(6, f"pitboard: setup: {e}", tell=getattr(e, "tell", None))
     except OSError as e:                                      # P65: never a bare system error
@@ -1855,7 +1856,7 @@ def cmd_setup(args):
                                         + f" for its plan ({setup_mod.why(e)})", "Put that right")])
     applied = None
     tell = setup_mod.must_hear(items, store.home())           # P28
-    went_on = args.apply and _own_eyes(args, setup_mod.describe(items).split("\n")[:-1], tell)
+    went_on = args.apply and _own_eyes(args, (unasked + setup_mod.describe(items)).split("\n")[:-1], tell)
     if args.apply:
         fresh, made = not os.path.lexists(store.home()), False
         try:
@@ -1886,7 +1887,8 @@ def cmd_setup(args):
                                 if os.name == "nt" else              # P200 (P184): the home's own copy, in words
                                 "`pitboard uninstall` shows how to take them back.")])
         _commands_run(setup_mod, setup_mod.describe(items, applied).rsplit("\n", 1)[0])    # P63 (c): the last act
-    out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
+    out = Out(("" if args.apply else unasked) + setup_mod.describe(items, applied),
+              data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
 

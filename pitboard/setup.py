@@ -132,8 +132,11 @@ def why(e):
 
 
 def _can_write(path):
-    """Asked of the system for this process, not read from the mode: on Linux and macOS it also knows a read-only disk
-    and access lists; on Windows it reads only the read-only attribute, and a folder passes whatever its attribute."""
+    """Asked of the system for this process, not read from the mode: it also knows a read-only disk and access lists.
+    P374: on Windows os.access reads no access list, so Windows is asked by opening the path; None there: no answer."""
+    if os.name == "nt":
+        from . import winacl
+        return winacl.may_write(path)
     return os.access(path, os.W_OK | (os.X_OK if os.path.isdir(path) else 0),
                      effective_ids=os.access in os.supports_effective_ids)
 
@@ -158,30 +161,38 @@ def ask_first(items):
     settings file the plan writes: can the file be written, and can a file be made in its folder (the new file and its
     backup are made there)? For everything else the plan writes (Pit Board's home): can a file be made in each folder,
     or the folder itself where it is not there yet? A no is a Stop, with nothing made. What the plan keeps is not
-    asked about."""
+    asked about. P374: what gave no answer is returned, to be said in the plan; it is never taken for a yes."""
     mine, home, spots, clear = [], {}, [], []             # the settings file's noes; the home's, by folder
+    unasked = []
+
+    def shut(path, folder=True):
+        may = _can_write(path) if not folder or os.path.isdir(path) else False
+        if may is None:
+            unasked.append(path)
+        return may is False
+
     for it in items:
         if it.action.startswith("keep") or it.name_only or it.close is not None:
             continue
         d = os.path.dirname(it.path)
         if it.json_obj is None:
             d, gone = _nearest(d)
-            if not (os.path.isdir(d) and _can_write(d)) and (d not in home or not gone):
+            if shut(d) and (d not in home or not gone):
                 home[d] = (f"{leave._short(gone)} is not there, and it cannot be made: " if gone else "") \
                     + f"no write permission in {leave._short(d)}{_mode(d)}"
         elif os.path.lexists(it.path):
             if leave.read_only_mark(it.path):                         # P370: Windows' mark, never "no permission"
                 mine.append(f"the file is read-only: {leave._short(it.path)}")
                 clear.append(it.path)
-            elif not _can_write(it.path):
+            elif shut(it.path, folder=False):
                 mine.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
                 spots.append(leave.path_in(it.path))                  # P28: the spots are said in the block only
-            if not _can_write(d):
+            if shut(d):
                 mine.append(f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
                 spots.append(leave.path_in(d))
         else:
             d, gone = _nearest(d)
-            if not (os.path.isdir(d) and _can_write(d)):
+            if shut(d):
                 mine.append(f"{leave._short(gone)} is not there, and it cannot be made: no write permission in "
                             f"{leave._short(d)}{_mode(d)}" if gone else
                             f"no write permission in its folder: {leave._short(d)}{_mode(d)}")
@@ -197,6 +208,13 @@ def ask_first(items):
                    + "".join(f"  {n}\n" for n in dict.fromkeys(mine + list(home.values()))) + "Nothing changed.",
                    tell=tell + ([told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
                                       "Give yourself write permission there")] if spots else []))
+    return list(dict.fromkeys(unasked))
+
+
+def unasked_said(paths):
+    """P374: the plan's lines for what the system gave no answer about, before its own."""
+    return "".join(f"Not known: whether setup can write in {leave._short(p)}; the system gave no answer. If it cannot, "
+                   "setup stops there\nand says how to take back what it wrote.\n" for p in paths)
 
 
 def stopped_text(e, home, made_home=False):

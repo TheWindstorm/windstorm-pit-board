@@ -99,6 +99,34 @@ def read(path):
         k.LocalFree(whole)
 
 
+@functools.lru_cache(maxsize=1)
+def _open_api():
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    k.CreateFileW.restype = w.HANDLE
+    k.CloseHandle.argtypes = [w.HANDLE]
+    return ctypes, w, k
+
+
+def may_write(path):
+    """P374: may this process add files and folders in this folder, or write this file? Asked of Windows by opening it
+    for that right alone and closing it: nothing is made and no date moves. True, False (access denied, or a disk that
+    is write protected), or None where Windows gave another answer: that is not asked, never a yes."""
+    try:
+        ctypes, w, k = _open_api()
+        folder = os.path.isdir(path)
+        # add a file | add a folder, or write; every sharing; it must be there; a folder may be opened
+        h = k.CreateFileW(os.path.abspath(path), 0x2 | (0x4 if folder else 0), 1 | 2 | 4, None, 3, 0x02000000, None)
+        if h not in (None, w.HANDLE(-1).value):
+            k.CloseHandle(h)
+            return True
+        return False if ctypes.get_last_error() in (5, 19) else None
+    except (OSError, AttributeError, ImportError, ValueError):
+        return None
+
+
 def me():
     """This account's SID, from the process's own token."""
     if os.name != "nt":
