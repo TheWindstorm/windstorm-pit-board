@@ -253,7 +253,9 @@ CASES = {
     "leave.py _main return 3": U + "an_uninstall_stopped_at_a_record_it_cannot_read_ends_with_one_block",
     "leave.py _main return 4": READ,
     "leave.py _main return 5": "none: the person's own no at their terminal; nothing changed",
-    "leave.py _main return 6": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
+    "leave.py _main return 6": ("test_g18_3_p399_no_count_is_asked_where_nothing_will_be_deleted.py::"
+                                "test_G18_3_P399_a_cause_put_right_while_the_run_waited_stops_it_before_any_change"),
+    "leave.py _main return 7": U + "an_uninstall_stopped_by_a_removal_refused_ends_with_one_block_and_its_line_finishes",
     "leave.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- setup.py
     "setup.py folder_there raise Stop 1": P391 + "what_the_plan_can_see_it_says_and_apply_then_changes_nothing",

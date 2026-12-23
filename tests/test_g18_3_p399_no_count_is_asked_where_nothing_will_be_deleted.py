@@ -12,7 +12,7 @@ import pytest
 import winform as W
 from pitboard import leave as L
 from test_g18_3_p384_a_row_points_at_the_block_only_where_it_holds_the_step import at_home, parts
-from test_g18_3_uninstall import Tty, _hold, run, world  # noqa: F401 - world is the fixture
+from test_g18_3_uninstall import Tty, _hold, run, tree, world  # noqa: F401 - world is the fixture
 from test_g21_p184_windows_lines_name_python import _home, _nt, _step, win  # noqa: F401 - win is the fixture
 
 FLAG, ASKS = "--delete-asks-and-log", "your asks and the log of what Pit Board did, in "
@@ -65,6 +65,25 @@ def test_G18_3_P399_where_the_run_stops_after_the_count_it_says_that_nothing_was
             os.close(fd)
     assert code in (L.INCOMPLETE, L.BUSY) and "Type 2 to do both" in out, out
     stay(pb, out)
+
+
+def test_G18_3_P399_a_cause_put_right_while_the_run_waited_stops_it_before_any_change(world, monkeypatch):  # noqa: F811
+    """No count was asked, so that run would take Pit Board off, keep the asks and leave no command that deletes them."""
+    home, pb, st = world
+    marked = [1]                                              # the settings file is read-only (Windows' mark, steered)
+    monkeypatch.setattr(L, "file_marks", lambda p: marked[0] if os.path.realpath(p) == os.path.realpath(st) else 0)
+
+    class PutRight(Tty):
+        def readline(self, *a):
+            marked[0] = 0                                     # the person takes the mark off, then presses Enter
+            return super().readline(*a)
+    before = tree(home)
+    code, out, _ = run("--apply", FLAG, stdin=PutRight("\n"), stdout=Tty())
+    assert marked == [0] and code == L.INCOMPLETE and tree(home) == before, out
+    assert "This deletes " not in out and "Nothing changed." in out, out
+    assert "tell the person 1 of 1: " in out and "Type the same line once more" in one(out), out
+    code, out, _ = run("--apply", FLAG, stdin=Tty("2\n"), stdout=Tty())          # that step: the count, and all is gone
+    assert code == 0 and "Type 2 to do both" in out and not pb.exists(), out
 
 
 def test_G18_3_P399_the_advice_to_delete_them_too_names_claude_as_this_run_was_told(

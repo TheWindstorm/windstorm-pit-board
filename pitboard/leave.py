@@ -4719,6 +4719,12 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         code = enter(stdin, stdout)                           # Enter alone is
         if code is not None:
             return code
+        if theirs and _pass(False, folder, run)[2].code == 0:     # P399: its cause was put right while the run waited:
+            stdout.write("\n".join(["Nothing changed."] + tell_block([     # going on would take Pit Board off and keep
+                "Pit Board's uninstall changed nothing: what kept Pit Board's files here is put right now, and this "  # them
+                "run did not ask you for the count of your asks. Type the same line once more: it asks for the count, "
+                "then takes Pit Board off and deletes them."], here=True)) + "\n")
+            return INCOMPLETE
     out, kept_lines, census, homes = _pass(apply, folder, run)
     not_yet = []
     if theirs and census.code:                                # P399: said, whether their count was typed or not asked
