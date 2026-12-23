@@ -10,6 +10,7 @@ without the variable, said the folder's settings were put back with "other chang
 ended 0 and told the person that Pit Board is off their account; the folder's setting still ran the second home's
 wrapper, and that home was whole."""
 import json
+import os
 import shlex
 
 import pytest
@@ -18,6 +19,9 @@ from pitboard import leave as L
 from test_g18_3_p133_a_home_the_status_line_setting_names import OFF, PLUGINS, quiet, sh  # noqa: F401
 from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, WORLDS, World
 from test_g21_4_p23_the_uninstalls_reads import run
+
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="on Windows setup --folder refuses: this version does not count the sessions there")
 
 
 def files(d):

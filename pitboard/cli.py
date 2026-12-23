@@ -264,8 +264,11 @@ def take_mark(real):
 
 
 def _argv_refusal(args, given):
-    """P295 (c): on Windows outside the sh launcher, a word given as an argument: refused with the one step to take,
-    the same command with its words on standard input, filled in as they came."""
+    """P295 (c), P369: on Windows without the sh launcher's mark, a word given as an argument: refused with the one step
+    to take, the same command with its words on standard input, filled in as they came. The missing mark has two causes
+    Pit Board cannot tell apart (PowerShell, or a session whose starter is older than this version), so both are named
+    and both shells' forms are given; MSYSTEM, which a PowerShell started from Git Bash inherits, picks only their
+    order."""
     lv = leave_mod()
     argv = [args.command] + ([args.id] if getattr(args, "id", None) else [])
     for flag, default in (("lane", None), ("by", "agent"), ("kind", "question"), ("severity", "blocking")):
@@ -273,13 +276,17 @@ def _argv_refusal(args, given):
         if v is not None and v != default:          # a value the parser gives by itself is left to it
             argv += ["--" + flag, v]
     argv += ["--stops-nothing"] * bool(getattr(args, "stops_nothing", False)) + ["--json"] * bool(args.json)
-    form = lv.ps_words(lv.ps_pitboard(store.home()), argv, given)
-    lv.kept(form)
-    return (_wrapped("pitboard: on Windows, outside Git Bash, an ask's words are not taken as arguments, so "
-                     "nothing was recorded: Windows PowerShell changes their double quotes on the way, and Pit Board "
-                     "cannot tell. Give them on standard input. Check each line below against what you meant first: "
-                     "its double quotes and the backslashes before them may already be changed. Then run:")
-            + "\n" + form)
+    broken = any(len(v.splitlines()) > 1 for _, v in given)     # a line of the words must never end the form early
+    given = [(n, " ".join(v.splitlines())) for n, v in given]
+    forms = [("In PowerShell:", lv.ps_words(lv.ps_pitboard(store.home()), argv, given)),
+             ("In Git Bash:", lv.sh_words(lv.sh_pitboard(store.home()), argv, given))]
+    if os.environ.get("MSYSTEM"):
+        forms.reverse()
+    return "\n".join([_wrapped(
+        "pitboard: an ask's words came as arguments and Pit Board cannot tell whether they came whole, so nothing was "
+        "recorded. Either this is PowerShell, which changes their double quotes on the way, or this session was opened "
+        "before Pit Board was updated (a new session ends that). Give the words on standard input. Check each line "
+        "below against what you meant first: its double quotes and the backslashes before them may already be changed. " + "A line break in your words is a space there. " * broken + "Then run the form of your shell.")] + [f"{name}\n{lv.kept(form)}" for name, form in forms])
 
 
 def take_words(args, real, marked=False):

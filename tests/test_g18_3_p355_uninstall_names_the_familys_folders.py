@@ -50,6 +50,7 @@ def test_G18_3_P355_another_skills_file_keeps_both_and_names_the_skill(own):
     assert sorted(os.listdir(os.path.join(alarm.base(), "holds"))) == ["mirror.sync.json", "pit-stop.load.json"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows allows no line break in a file's name")
 def test_G18_3_P355_something_else_beside_them_keeps_the_upper_folder(own):
     joined(own)
     os.makedirs(os.path.join(alarm.base(), "holds"))

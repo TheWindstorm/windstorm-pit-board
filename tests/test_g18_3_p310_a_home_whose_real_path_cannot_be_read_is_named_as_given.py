@@ -167,7 +167,7 @@ def test_G18_3_P310_no_version_runs_and_the_real_path_cannot_be_read_the_fixed_l
     (folder / "pitboard" / "launch.py").write_text("# launch\n")
     leave_py = folder / "pitboard" / "leave.py"
     leave_py.write_text("def (:\n")                                          # not whole: SyntaxError
-    monkeypatch.setattr(launch, "_leave_path", lambda: str(leave_py))
+    monkeypatch.setattr(launch, "_leave_path", lambda setup=False: str(leave_py))
     _refuse_under(monkeypatch, home, folder)
     assert launch._nowhere(["board"], None, False) == 1
     err = capsys.readouterr().err

@@ -351,6 +351,8 @@ P157_CASES = {f.__name__.replace("_", " "): f for f in (the_step_add_and_update_
 
 
 def _run_case(case, home, monkeypatch, tmp_path, name):
+    if os.name == "nt" and case.__name__.startswith("a_folders_plan"):
+        pytest.skip("on Windows setup --folder refuses: this version does not count the sessions there")
     args = (home, monkeypatch, tmp_path) if "tmp_path" in case.__code__.co_varnames[:3] else (home, monkeypatch)
     ended_right, said, found = case(*args)
     assert ended_right and not found, f"{name}:\n" + "\n".join(found) + "\n--- what was printed:\n" + said

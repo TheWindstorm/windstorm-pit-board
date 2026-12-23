@@ -221,6 +221,8 @@ CASES = {
     "leave.py registry raise Unread 1": READ + " (as above)",
     "leave.py neighbours raise Unread 1": READ + " (P349: the switch stays on, and its line says how to turn it off)",
     "leave.py neighbours raise Unread 2": READ + " (P349: the switch stays on, and its line says how to turn it off)",
+    "leave.py copied_word raise Unread 1": "test_g18_1_p349_setup_switches_on_the_catalogs_automatic_update.py::"
+                                           "test_G18_1_P349_where_the_copy_could_not_be_read_no_word_is_left_and_that_is_said_with_the_step",
     "leave.py main return 1": ARGS,
     "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),

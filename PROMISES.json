@@ -4646,10 +4646,11 @@
     "linux"
    ],
    "seen": "Seen 2026-12-22 on the code made ready as 0.1.7, before any release, with a real Claude Code 2.1.356 in a made home on Linux, set up with 0.1.6 and then updated: until the next session start, the launcher's copy in Pit Board's home is still 0.1.6's, and `version`, `list`, `board` and `add` by it ended 1 in a traceback, while the status line said it was not read. A session opened before the update runs its hooks from 0.1.6's folder: a typed `ok A1` there got exit 0 and no word, and the ask stayed open. The cause: the package's first lines called a function only the new launcher has (P86's code). 0.1.5's launcher does the same; the older ones never reach that line. No released version does this. Kind: LOSES.",
-   "promise": "The code of a version runs whole when the launcher of any earlier release starts it, from the copy in Pit Board's home or from the version folder a session opened before the update still uses: a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher. The other way round too, after a way back (`self-update --pin`): this version's launcher runs the code of the release before whole, kept with the tests as it was tagged. Each release's launcher is kept byte for byte with the tests, and the release step keeps the new one. Seen red first.",
+   "promise": "The code of a version runs whole when the launcher of any earlier release starts it, from the copy in Pit Board's home or from the version folder a session opened before the update still uses: a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher. One thing does not: on Windows, under 0.1.4's or 0.1.5's starter, an ask's words given as arguments are refused and nothing is recorded, and the refusal gives the form that records them (P369). The other way round too, after a way back (`self-update --pin`): this version's launcher runs the code of the release before whole, kept with the tests as it was tagged. Each release's launcher is kept byte for byte with the tests, and the release step keeps the new one. Seen red first.",
    "test": "test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher",
    "proven": "",
-   "issue": "521"
+   "issue": "521",
+   "promise_changed": "Its second sentence (\"One thing does not\") was added on 2026-12-22 by the maintainer's ruling. The promise read before: \"a command, the status line, the reminder at a session's start and a typed answer each do what they do under this version's own launcher\", with no exception named. Seen that day on a Windows 11 laptop of ours: 0.1.4's and 0.1.5's starters do not mark an ask's words as whole, so words given as arguments are refused there."
   },
   {
    "id": "P364",
@@ -4719,6 +4720,22 @@
    "test": "test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not_a_cut_one",
    "proven": "",
    "issue": "526"
+  },
+  {
+   "id": "P369",
+   "codon": "G7.7",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-22 on a Windows 11 laptop of ours, in real Git Bash, with 0.1.5's own starter in a version folder marked as left over after an update, as a session opened before it still has it: `pitboard add --title ...` ended 2 and recorded nothing, and said \"on Windows, outside Git Bash\", which was not so, with PowerShell's form alone. The same with 0.1.6's code and with the code made ready as 0.1.7. The words on standard input were recorded whole. The cause: the starters of 0.1.4 and 0.1.5 give no mark that the words came whole (P295), and the code sees only that it is missing. 0.1.6 does this. Kind: FALSE.",
+   "promise": "On Windows, an ask's words given as arguments with no mark from Pit Board's starter are refused as before and nothing is recorded, and the refusal names both causes: this is PowerShell, or this session was opened before Pit Board was updated, which a new session ends. It gives the form for Git Bash and the form for PowerShell, each under its shell's name; MSYSTEM picks which comes first and changes no word. The Git Bash form, run as printed, records the words whole (quotes, dollar signs, backslashes, letters outside ASCII), also under 0.1.4's and 0.1.5's starter, and no line of the words can end it early. Seen red first.",
+   "test": "test_G7_7_P369_the_refusal_names_both_causes_and_msystem_picks_only_the_order",
+   "proven": "",
+   "issue": "527"
   }
  ],
  "declined": [

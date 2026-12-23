@@ -29,6 +29,7 @@ ON_WINDOWS = sys.platform == "win32"
 PS51 = "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 KEY = "api"
 LINE = "& 'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
+SH_LINE = "'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
 CHECK = "check: \u00e9\u2713"
 QUOTES = ['say "hi"', 'a\\"b', "ends with a backslash\\", "caf\u00e9 \u2014 \u2713 \U0001F600 $HOME `n ''single''"]
 ASK = ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all")
@@ -53,6 +54,7 @@ def windows(monkeypatch):
     """Windows, for Pit Board's one check of it, and the line it hands; nothing else of the system changes."""
     monkeypatch.setattr(leave, "_windows", lambda: True)
     monkeypatch.setattr(leave, "ps_pitboard", lambda home: LINE)
+    monkeypatch.setattr(leave, "sh_pitboard", lambda home: SH_LINE)
 
 
 def run(*words, stdin=b"", real=False, monkeypatch=None):
@@ -186,7 +188,8 @@ def test_G7_7_P295c_on_windows_a_word_given_as_an_argument_is_refused_with_the_f
     fields.sort(key=lambda f: order.index(f[0]))
     form = leave.ps_words(LINE, head, fields)
     assert form in said and CHECK in said and "may already be changed" in said, said
-    assert all(len(s) <= cli.WIDTH or s in form.split("\n") for s in said.split("\n")), said
+    whole = form.split("\n") + leave.sh_words(SH_LINE, head, fields).split("\n")            # P369: Git Bash's form too
+    assert all(len(s) <= cli.WIDTH or s in whole for s in said.split("\n")), said
 
 
 def test_G7_7_P295c_on_windows_under_the_sh_launcher_arguments_are_taken(pb, monkeypatch):

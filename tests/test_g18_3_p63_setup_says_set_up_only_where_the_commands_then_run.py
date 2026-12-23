@@ -79,6 +79,7 @@ def test_G18_3_P63_setup_where_the_commands_run_says_done_and_ends_0(home):
     assert after.returncode == 0 and "no installed version found" not in after.stderr, after
 
 
+@pytest.mark.skipif(os.name == "nt", reason="on Windows setup --folder refuses: this version does not count the sessions there")
 @pytest.mark.parametrize("listed", [True, False], ids=["a copy that runs", "only a row whose folder is not there"])
 def test_G18_3_P63_for_one_folder_too(home, tmp_path, listed):
     """Claude Code's list names the folder's install by the stand-in at a folder that is not there; with a copy that

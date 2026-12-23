@@ -20,7 +20,7 @@ import zipfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
 from pitboard import __version__
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,8 +67,12 @@ def test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher(tmp_
     env.update(HOME=str(home), USERPROFILE=str(home), PATH=NO_CLAUDE_PATH, CLAUDE_CODE_SESSION_ID=SID,
                PYTHONIOENCODING="utf-8", COLUMNS="200")
 
-    def run(*argv, **given):
-        r = subprocess.run([sys.executable, str(launcher), *argv], input=json.dumps(given), env=env, timeout=60,
+    unmarked = sys.platform == "win32" and version < "0.1.6"      # P369: that starter gives no mark, so words as
+    if unmarked:                                                  # arguments are refused: they go on standard input
+        env["PITBOARD_WORDS_WHOLE"] = ""
+
+    def run(*argv, words=None, **given):
+        r = subprocess.run([sys.executable, str(launcher), *argv], input=words or json.dumps(given), env=env, timeout=60,
                            capture_output=True, encoding="utf-8", cwd=str(tmp_path))
         assert r.returncode == 0 and "Traceback" not in r.stderr, (version, argv, r.returncode, r.stdout, r.stderr)
         return r.stdout
@@ -77,7 +81,10 @@ def test_G21_4_P363_this_versions_code_runs_whole_under_an_earlier_launcher(tmp_
     assert __version__ in run("version")
     run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)
     launcher.write_bytes(kept)                # that start may have written the home's copy anew: the old one, put back
-    run("add", "--title", "Paint the door?", "--suggested", "yes", "--stops-nothing")
+    if unmarked:
+        run("add", "--stops-nothing", "--words", "-", words="check: \u00e9\u2713\ntitle: Paint the door?\nsuggested: yes\n")
+    else:
+        run("add", "--title", "Paint the door?", "--suggested", "yes", "--stops-nothing")
     assert "Paint the door?" in run("board", "--plain") and "Paint the door?" in run("list")
     bar = run("status", **said)
     assert "1" in bar and "not read" not in bar, bar
@@ -108,13 +115,14 @@ def test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not
 
     def ends(data):
         launcher.write_bytes(data)
-        r = subprocess.run(["sh", str(starter), "version"], env=env, timeout=60, capture_output=True, encoding="utf-8",
+        r = subprocess.run([claude_code_shell("sh"), str(starter), "version"], env=with_python(env), timeout=60, capture_output=True, encoding="utf-8",
                            stdin=subprocess.DEVNULL, cwd=str(tmp_path))
         return r.returncode, r.stdout, r.stderr
     code, out, err = ends(kept)
     assert code == 0 and out.startswith(__version__) and "damaged" not in err, (version, code, out, err)
     lines = kept.rstrip().split(b"\n")
-    for cut in (b"", b"\n".join(lines[:-1]) + b"\n", b"\n".join(lines[:len(lines) // 2]) + b"\n", kept.rstrip()[:-3]):
+    runs = max(i for i, x in enumerate(lines) if x.strip().startswith(b"sys.exit("))    # from 0.1.7 a comment stands after it
+    for cut in (b"", b"\n".join(lines[:runs]) + b"\n", b"\n".join(lines[:len(lines) // 2]) + b"\n", kept.rstrip()[:-3]):
         code, out, err = ends(cut)
         assert code == 12 and "damaged" in err, (version, len(cut), code, out, err)
 

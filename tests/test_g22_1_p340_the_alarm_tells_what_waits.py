@@ -84,7 +84,7 @@ def ask(title="a title that names Maria", severity="urgent", hours_ago=30, deadl
     """An ask recorded by the command itself, its time set back in the lane's log."""
     out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "pitboard", "launch.py"), "add", "--title", title,
                           "--suggested", "yes", "--severity", severity, "--lane", lane] + (["--deadline", deadline] if deadline else []),
-                         capture_output=True, text=True, encoding="utf-8")
+                         capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))   # P295: conftest's mark
     assert out.returncode == 0, out.stderr
     p = store.log_path(lane)
     with open(p, encoding="utf-8") as f:
@@ -886,6 +886,7 @@ def test_G22_1_P340_g_signed_in_or_not_goes_by_the_accounts_name_not_its_folders
 def test_G22_1_P340_h_a_systemd_that_did_not_answer_is_asked_again_by_the_next_uninstall(own, monkeypatch):
     on_system(monkeypatch, "linux")
     joined(own)
+    monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)            # Windows has none
     monkeypatch.setattr(alarm, "start", lambda argv, timeout=20, **how: (1, "Failed to connect to bus"))
     for _ in range(2):
         said, left = alarm.leave("pit-board")
@@ -982,6 +983,7 @@ def test_G22_1_P340_g_a_timer_that_systemd_linked_but_did_not_start_leaves_no_li
     """`enable --now` makes its link first and starts the timer after: where the start fails, the unit files went back and
     the link stayed, pointing at nothing, and no later uninstall asked for it."""
     on_system(monkeypatch, "linux")
+    monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)            # Windows has none
     (_, _), (unit, _) = alarm.timer_files()
     wants = os.path.join(os.path.dirname(unit), "timers.target.wants")
     link = os.path.join(wants, os.path.basename(unit))

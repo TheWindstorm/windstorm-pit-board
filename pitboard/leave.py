@@ -3785,6 +3785,18 @@ def ps_words(line, argv, fields):
                      + ["'@ | " + line + " " + tail])
 
 
+def sh_pitboard(home):
+    """P369: Git Bash's line for the same program ps_pitboard names."""
+    return shlex.join(_again_argv([home]))
+
+
+def sh_words(line, argv, fields):
+    """P369: Git Bash's form of a command with an ask's words: the check line, then each field as `name: value`, in a
+    quoted here-document (the shell rewrites nothing in it), read by `line` with `argv` and `--words -`."""
+    return "\n".join([" ".join([line, shlex.join(list(argv) + ["--words", "-"]), "<<'PITBOARD'"]), WORDS_CHECK_LINE]
+                     + [f"{n}: {v}" for n, v in fields] + ["PITBOARD"])
+
+
 def _words_form(line, command, rest):
     """P295 (c): the standard input form of one printed `pitboard <command> ...` line that gives an ask's words, or
     None when it gives none. The line's own placeholders ("WORDS", '...', <ID>) are kept as they are printed."""
