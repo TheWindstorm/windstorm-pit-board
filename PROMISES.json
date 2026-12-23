@@ -4929,6 +4929,17 @@
    "promise": "A session whose name is longer than 120 characters can record. The name is cut for keeping, by one rule used everywhere the name is kept or compared: the lane key, the lane map, a rename (P299), the lane's log, and the status line in its sh and its Python form. Two long names that differ only after the cut are never silently made one lane: where they give one lane, that is said. A lane map from before that holds a long name mends at the session's next hook, not only at a session start. Tests, seen red first: an add, a typed ok and no, a done and a withdraw in a session with such a name, the name reaching Pit Board by the session start's input, by the transcript a /rename wrote, and from an older map; two names that differ only after the cut.",
    "test": "test_G3_2_P358_a_session_with_a_name_over_120_characters_records",
    "proven": ""
+  },
+  {
+   "id": "P361",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Read 2026-12-22 while P282 was built: an ask ID in small letters inside a longer message (\"ok a3 go ahead\") got the agent no line that the message mentions the ask, though `ok a3` alone is read as an answer and \"ok A3 go ahead\" gets the line.",
+   "promise": "An ID of an open ask typed in small letters in a longer message gets the agent the same line as one in capitals: that the message mentions the ask, whose answer counts, and the command that records it. A letter and digits inside another word, or an ID of no open ask, get nothing, as before. Seen red first.",
+   "test": "test_G7_2_P361_an_id_in_small_letters_in_a_longer_message_is_seen",
+   "proven": ""
   }
  ],
  "declined": [

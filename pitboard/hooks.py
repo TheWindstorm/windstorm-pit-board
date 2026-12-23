@@ -20,7 +20,7 @@ BOARD_PROMPTS = {"pb": False, "pb all": True, "/board": False, "/board all": Tru
 APPROVE = re.compile(r"^\s*(ok|yes|approve|approved)\s+(all|(A\d+)([\s,]+A\d+)*)\s*[.!]?\s*$", re.I)
 DECLINE = re.compile(r"^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s*$", re.I)
 ASK_IDS = re.compile(r"\bA\d+\b", re.I)                        # P282: A0 and A01 too: refused as no ask ID, and said
-MENTION = re.compile(r"\bA[1-9][0-9]*\b")
+MENTION = re.compile(r"\bA[1-9][0-9]*\b", re.I)                    # P361: a3 as A3, as an ok alone reads it
 STALE_SOURCES = ("permission", "question-box")
 PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and more in the same message
 WRAPPER = re.compile(r"^\s*<([A-Za-z][\w-]*)[\s/>]")           # P83: a prompt that opens with a tag is not typed text
@@ -1043,7 +1043,7 @@ def user_prompt_submit(inp, cfg):
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
         open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"} if hint else set()
         mentioned = []
-        for i in MENTION.findall(prompt):
+        for i in map(str.upper, MENTION.findall(prompt)):
             if i in open_ids and i not in mentioned:
                 mentioned.append(i)
         wrap = WRAPPER.match(prompt)                      # P83: whose message, from what the hook is handed
