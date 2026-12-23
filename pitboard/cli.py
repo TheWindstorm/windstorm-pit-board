@@ -280,13 +280,15 @@ def _argv_refusal(args, given):
     given = [(n, " ".join(v.splitlines())) for n, v in given]
     forms = [("In PowerShell:", lv.ps_words(lv.ps_pitboard(store.home()), argv, given)),
              ("In Git Bash:", lv.sh_words(lv.sh_pitboard(store.home()), argv, given))]
-    if os.environ.get("MSYSTEM"):
+    env = lv.person_env() or os.environ         # as it was handed over: the launcher keeps only its own names (P56)
+    if env.get("MSYSTEM"):
         forms.reverse()
     return "\n".join([_wrapped(
         "pitboard: an ask's words came as arguments and Pit Board cannot tell whether they came whole, so nothing was "
         "recorded. Either this is PowerShell, which changes their double quotes on the way, or this session was opened "
         "before Pit Board was updated (a new session ends that). Give the words on standard input. Check each line "
-        "below against what you meant first: its double quotes and the backslashes before them may already be changed. " + "A line break in your words is a space there. " * broken + "Then run the form of your shell.")] + [f"{name}\n{lv.kept(form)}" for name, form in forms])
+        "below against what you meant first: its double quotes and the backslashes before them may already be changed. "
+        + "A line break in your words is a space there. " * broken + "Then run the form of your shell.")] + [f"{name}\n{lv.kept(form)}" for name, form in forms])
 
 
 def take_words(args, real, marked=False):

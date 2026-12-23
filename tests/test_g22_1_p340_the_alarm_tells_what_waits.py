@@ -122,7 +122,8 @@ def test_G22_1_P340_a_wait_is_told_from_its_first_day_to_its_end(own):
     assert "it is in the notice again" in alarm.later("2h", now)
     assert alarm.run(now + 1200) == [] and len(alarm.run(now + 2 * H + 60)) == 1
     done = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "pitboard", "launch.py"), "answer", "A1", "--by", "agent",
-                           "--answer", "signed", "--lane", "closed-lane"], capture_output=True, text=True, encoding="utf-8")
+                           "--answer", "signed", "--lane", "closed-lane"], capture_output=True, text=True, encoding="utf-8",
+                          env=dict(os.environ))                       # P295: conftest's mark
     assert done.returncode == 0, done.stderr
     assert alarm.run(now + 2 * D) == [] and alarm.staying(now + 2 * D)[0] is None
     leave.alarm_off(leave.Census(True), True, [store.home()])
@@ -228,7 +229,8 @@ def test_G22_1_P340_b_the_places_that_stay_say_it_until_the_wait_ends(own):
     built = page.build()
     assert page.HOLDS in built and "No session is updated" in built and "session Blue" in built
     st = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "pitboard", "launch.py"), "add", "--title", "x",
-                         "--suggested", "yes", "--severity", "can-wait", "--lane", "here"], capture_output=True, text=True)
+                         "--suggested", "yes", "--severity", "can-wait", "--lane", "here"], capture_output=True, text=True,
+                        env=dict(os.environ))
     assert st.returncode == 0, st.stderr
     st = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "pitboard", "launch.py"), "status", "--plain", "--lane",
                          "here"], capture_output=True, text=True, encoding="utf-8", input="{}")
@@ -647,7 +649,8 @@ def test_G22_1_P340_adds_beside_a_looping_alarm_never_fail(own):
     try:
         for n in range(25):
             r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "pitboard", "launch.py"), "add", "--title",
-                                f"ask {n}", "--suggested", "yes", "--severity", "urgent", "--lane", "busy"], capture_output=True, text=True)
+                                f"ask {n}", "--suggested", "yes", "--severity", "urgent", "--lane", "busy"], capture_output=True, text=True,
+                               env=dict(os.environ))
             assert r.returncode == 0 and "failed" not in r.stdout + r.stderr, r.stdout + r.stderr
             hold(f"h{n}")
             hold(f"h{n}")
@@ -883,6 +886,7 @@ def test_G22_1_P340_g_signed_in_or_not_goes_by_the_accounts_name_not_its_folders
     assert alarm.timer_on() == (True, "a systemd timer of yours, signed in or not")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="systemd")
 def test_G22_1_P340_h_a_systemd_that_did_not_answer_is_asked_again_by_the_next_uninstall(own, monkeypatch):
     on_system(monkeypatch, "linux")
     joined(own)

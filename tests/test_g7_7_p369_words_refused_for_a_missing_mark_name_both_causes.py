@@ -57,6 +57,14 @@ def test_G7_7_P369_the_refusal_names_both_causes_and_msystem_picks_only_the_orde
     assert sorted(said.split("\n")) == sorted(plain.split("\n"))            # the same lines, in another order
 
 
+def test_G7_7_P369_msystem_is_read_as_the_launcher_was_handed_it(tmp_path, monkeypatch):
+    """The launcher drops every name that is not on its list (P56), MSYSTEM too: it is read in what was kept aside."""
+    monkeypatch.delenv("MSYSTEM", raising=False)
+    monkeypatch.setattr(sys.modules["__main__"], "HANDED", {"MSYSTEM": "MINGW64"}, raising=False)
+    said = refusal(monkeypatch, tmp_path, "--title", "x", "--suggested", "y")
+    assert said.index("In Git Bash:") < said.index("In PowerShell:"), said
+
+
 @pytest.mark.parametrize("word", WORDS)
 def test_G7_7_P369_the_git_bash_form_run_as_printed_brings_the_words_whole(tmp_path, monkeypatch, word):
     said = refusal(monkeypatch, tmp_path, "--title", word, "--suggested", word, "--stops-nothing")

@@ -21,15 +21,14 @@ from test_g21_4_p134_a_homes_own_copy_acts_for_its_home import NOTHING, WORLDS, 
 from test_g21_4_p23_the_uninstalls_reads import run
 
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="on Windows setup --folder refuses: this version does not count the sessions there")
-
-
 def files(d):
     return {str(p.relative_to(d)) for p in d.rglob("*") if not {"logs", "state"} & set(p.relative_to(d).parts)}
 
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("on Windows setup --folder refuses: this version does not count the sessions there")
     w = World(tmp_path / "n", monkeypatch, WORLDS[0], folder=True)
     theirs = json.loads((w.a / ".claude" / "settings.local.json").read_text())["statusLine"]["command"]
     assert run("uninstall", "--folder", str(w.a), "--apply")[0] == 0       # nothing read leads to that home now

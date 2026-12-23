@@ -88,6 +88,7 @@ def test_G21_1_P341_the_homes_copy_goes_from_the_release_to_dev_to_the_next_rele
 
 
 @GIT
+@pytest.mark.skipif(os.name == "nt", reason="the release step runs on Linux: on Windows it leaves its own temp folder")
 def test_G21_1_P341_the_release_step_refuses_a_tree_that_is_not_the_release_and_names_its_version(tmp_path):
     m = Made(tmp_path, GREEN, version="9.9.9-dev")
     rc, said = m.step("--push")
