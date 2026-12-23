@@ -2143,8 +2143,8 @@ def cmd_page(args):
                   data=dict(data, written=False), code=1)
         out.raw = True
         out.tell = [f"Pit Board's page of every lane's open asks was not written: {contract.shown(e.what)} "   # P284:
-                    f"({leave.path_in(e.where)}), and Pit Board writes nothing there. Move it "  # what came from outside
-                    f"somewhere else, then run:\n{_own_line('page')}"]    # P20  # is shown before the marks go in
+                    f"({leave.path_in(e.where)}), and Pit Board writes nothing there. "          # what came from outside
+                    f"{e.step}, then run:\n{_own_line('page')}"]          # P20  # is shown before the marks go in
         return out
     except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
         old = page.age_text()

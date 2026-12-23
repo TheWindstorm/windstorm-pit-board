@@ -72,17 +72,23 @@ def page_file(path):
     Board's: a plain file, never a link and never a folder, that begins with the first line Pit Board gives every
     page it writes. Read, never assumed; a file that cannot be read is not shown to be Pit Board's. Nothing behind a
     link is opened."""
-    if _linked(path):                                         # P326: Windows has no O_NOFOLLOW
-        return False
+    return page_read(path)[0]
+
+
+def page_read(path):
+    """P375: page_file's answer and, where it is no because what lies there could not be read, the error: (answer,
+    error or None). A link and a folder are told by their kind, with no error (Windows opens no folder as a file)."""
     try:
+        if link_entry(path) or stat.S_ISDIR(os.lstat(path).st_mode):          # P326: Windows has no O_NOFOLLOW
+            return False, None
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-    except OSError:
-        return False
+    except OSError as e:
+        return False, e
     try:
         want = (PAGE_MARK + "\n").encode("utf-8")
-        return stat.S_ISREG(os.fstat(fd).st_mode) and os.read(fd, len(want)) == want
-    except OSError:
-        return False
+        return stat.S_ISREG(os.fstat(fd).st_mode) and os.read(fd, len(want)) == want, None
+    except OSError as e:
+        return False, e
     finally:
         os.close(fd)
 

@@ -46,11 +46,12 @@ def path():
 
 class NotOurs(OSError):
     """The page's place holds something Pit Board cannot show to be its own: nothing is written there. `what` says
-    it, `where` is its path, and the one step is the same for each: move it somewhere else, then `pitboard page`."""
+    it, `where` is its path, and `step` the one step before `pitboard page` once more: move it somewhere else, or,
+    where it could not be read (P375), what lets it be read."""
 
-    def __init__(self, what, where):
+    def __init__(self, what, where, step="Move it somewhere else"):
         super().__init__(what)
-        self.what, self.where = what, where
+        self.what, self.where, self.step = what, where, step
 
 
 def ours():
@@ -432,7 +433,12 @@ def rebuild(wait=LOCK_WAIT, seen=None):
         raise NotOurs(f"{leave.VIEWS} in Pit Board's home is {leave.entry_word(folder)}, not a folder Pit Board made",
                       folder)
     store.own_dir(folder)
-    if os.path.lexists(p) and not leave.page_file(p):
+    known, why = leave.page_read(p) if os.path.lexists(p) else (True, None)
+    if why:                                               # P375: not read is never "not known"
+        raise NotOurs(f"{'/'.join(PLACE)} in Pit Board's home could not be read ({type(why).__name__}), so it is not "
+                      "known whether Pit Board wrote it", p, leave.or_held("Give yourself read permission on that file")
+                      if isinstance(why, PermissionError) else "Put right what stops that file being read")
+    if not known:
         raise NotOurs(f"{'/'.join(PLACE)} in Pit Board's home is {leave.entry_word(p)} that is not known as a page "
                       "Pit Board wrote", p)
     try:

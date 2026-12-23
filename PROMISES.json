@@ -4846,7 +4846,7 @@
    ],
    "seen": "Seen 2026-12-23 on a Windows 11 laptop of ours, with Pit Board's own page of asks closed to reading by an access list: `pitboard page` said that views/asks.html is \"a file that is not known as a page Pit Board wrote\" and gave the step \"Move it somewhere else\". It had written that page a moment before; that it could not be read was not said (the family's rule 79: an unread file is never told as a known fact). The step was tried: Windows refused the move with reading denied whole, and with no entry for the account; with only the content's reading denied it moved. With the file readable again `pitboard page` worked with no move. 0.1.6 does this. Nothing lost. Kind: FALSE.",
    "promise": "Where the file in the page's place cannot be read, `pitboard page` says that it could not be read and gives the step that works: read permission on that file, then the same command again. \"Not known as a page Pit Board wrote\" is said only of a file that was read. Nothing is written over it in either case. A test holds both, on Windows with an access list; seen red first.",
-   "test": "",
+   "test": "test_G10_2_P375_a_page_file_that_cannot_be_read_is_said_as_that_and_its_step_works",
    "proven": "",
    "issue": 533
   },
