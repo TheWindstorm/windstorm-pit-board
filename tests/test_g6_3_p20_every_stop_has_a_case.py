@@ -175,20 +175,26 @@ CASES = {
     "store.py log_size raise Unread 1": READ,
     "store.py log_there raise Unread 1": READ,
     "store.py lane_keys raise Unread 1": READ,
+    # ---------------------------------------------------------------- from_powershell.py (P303, before launch.py runs)
+    "from_powershell.py main return 1": "none: the words did not arrive; the same command again",
+    "from_powershell.py main return 2": "agent: a new session, then the same command, then Pit Board installed again",
+    "from_powershell.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- launch.py (layer 4, a question to the coordinator)
     "launch.py main return 1": "launcher: the launcher's floor (G21.15), on a Python older than leave.py's helper; not in P20's row",
     "launch.py main return 2": PASS,
     "launch.py main return 3": PASS,
+    "launch.py main return 4": PASS,
     # leave.py nowhere: launch.py's words when no version runs, loaded only then (P232); its returns moved from main
-    "leave.py nowhere return 1": "agent: P253's step for code that raises at its import: the folder put back, the file "
+    "leave.py nowhere return 1": "agent: P145's line where the choice of a version raised: claude plugin list",
+    "leave.py nowhere return 2": "agent: P253's step for code that raises at its import: the folder put back, the file "
                                 "the system refused put right, or Pit Board installed again",
-    "leave.py nowhere return 2": READ,
-    "leave.py nowhere return 3": "agent: P64's line to put the plugin back, a claude command",
-    "leave.py nowhere return 4": "agent: P232's step, the not-whole folder taken away then a claude command, or the version taken off update/bad-versions",
-    "leave.py nowhere return 5": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
-    "leave.py nowhere return 6": ("test_g18_3_p325_a_home_that_could_not_be_read_is_never_said_off.py::"   # P325
+    "leave.py nowhere return 3": READ,
+    "leave.py nowhere return 4": "agent: P64's line to put the plugin back, a claude command",
+    "leave.py nowhere return 5": "agent: P232's step, the not-whole folder taken away then a claude command, or the version taken off update/bad-versions",
+    "leave.py nowhere return 6": "launcher: P63's 'then, in a new Claude Code session', printed before Pit Board runs; not in P20's row",
+    "leave.py nowhere return 7": ("test_g18_3_p325_a_home_that_could_not_be_read_is_never_said_off.py::"   # P325
                                   "test_G18_3_P325_the_step_line_is_said_whole"),
-    "leave.py nowhere return 7": "none: no installed version found; said",
+    "leave.py nowhere return 8": "none: no installed version found; said",
     "launch.py _nowhere return 1": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                     "test_G18_3_P247_no_copy_can_run_and_the_folder_is_pit_boards_alone_the_persons_line_deletes_it"),
     "launch.py _nowhere return 2": "none: no copy in the home at all and no version: no installed version found; said",
