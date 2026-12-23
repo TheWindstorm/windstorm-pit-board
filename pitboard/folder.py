@@ -305,7 +305,7 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
     when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
     registry = registry or _registry_path()
     try:
-        with open(registry, encoding="utf-8") as f:
+        with open(registry, encoding="utf-8-sig") as f:                # P302
             d = json.load(f)
     except FileNotFoundError:
         return False

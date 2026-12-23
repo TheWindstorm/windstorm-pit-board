@@ -72,7 +72,8 @@ def one_line(err):
 @pytest.mark.parametrize("came", [b"", sample()[:40]], ids=["nothing", "cut in the middle"])
 def test_G10_3_P353_status_and_every_hook_end_on_an_input_that_stays_open(home, came):
     """An input never closed, and one cut in the middle and left open: `status` says so on standard error and shows no
-    count, and each hook says nothing and lets the session go on."""
+    count, and each hook lets the session go on: the two with a line to the agent say it there (P302), the others
+    nothing."""
     assert sorted(EVENTS) == sorted(hooks.HANDLERS)
     calls = {"status": Call(home, "status"), "status --json": Call(home, "status", "--json")}
     calls.update({e: Call(home, "hook", e) for e in EVENTS})
@@ -84,7 +85,10 @@ def test_G10_3_P353_status_and_every_hook_end_on_an_input_that_stays_open(home, 
     assert (code, out) == (2, b"") and one_line(err), (code, out, err)
     code, out, err = ends.pop("status --json")
     assert code == 2 and json.loads(out or err)["ok"] is False and b"1 ask" not in out + err, (code, out, err)
-    assert ends == {e: (0, b"", b"") for e in EVENTS}
+    for e in ("session-start", "user-prompt-submit"):
+        code, out, err = ends.pop(e)
+        assert (code, err) == (0, b"") and "it did not come whole in 3 s" in json.dumps(json.loads(out)), (e, out, err)
+    assert ends == {e: (0, b"", b"") for e in EVENTS if e not in ("session-start", "user-prompt-submit")}
     log = (home["pb"] / "logs" / "pitboard.log").read_text(encoding="utf-8")
     assert [e for e in EVENTS if f"{e} - its input did not come whole in 3 s: nothing done" not in log] == []
 

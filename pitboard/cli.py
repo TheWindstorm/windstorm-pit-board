@@ -2084,10 +2084,9 @@ def cmd_hook(args, stdin=None):
     out.raw, out.nonl = True, True
     try:
         raw = read_input(sys.stdin if stdin is None else stdin)
-        if raw is None:                                   # P353: the session goes on, and the hook log says why
-            hooks.log(args.event, None, f"its input did not come whole in {INPUT_LIMIT_SECONDS} s: nothing done")
-            return out
-        obj = hooks.handle(args.event, raw)
+        late = f"did not come whole in {INPUT_LIMIT_SECONDS} s"      # P353: the session goes on, and the hook log
+        obj = (hooks.handle(args.event, raw) if raw is not None      # says why; P302 (b): and the agent is told
+               else hooks.not_read(args.event, f"its input {late}: nothing done", f"it {late}"))
         if obj is not None:
             out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
             out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads

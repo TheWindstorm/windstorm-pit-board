@@ -1147,6 +1147,28 @@ HANDLERS = {"session-start": session_start, "user-prompt-submit": user_prompt_su
             "cwd-changed": cwd_changed, "session-end": session_end, "pre-tool-use": pre_tool_use}
 
 
+# P302 (b): the hooks with a line to the agent, and what each did not do for want of its input
+UNREAD = {"session-start": ("SessionStart", "it does not know this session's lane and shows no reminder"),
+          "user-prompt-submit": ("UserPromptSubmit", "it did not look at the message that came in: an ok or a no in it "
+                                 "for an ask was not recorded")}
+
+
+def not_read(name, logged, why):
+    """P302 (b): a hook that could not read its input says so to the agent, with why and what to do until it can, never
+    nothing; the session goes on. A hook with no line to the agent (stop, cwd-changed, session-end, pre-tool-use)
+    writes the log line alone. Never the input's own words."""
+    try:
+        log(name, None, logged)
+    except Exception:  # noqa: BLE001 - a log that cannot be written takes no word away
+        pass
+    if name not in UNREAD or no_person_in_it() is not None:                                             # P201
+        return None
+    event, so = UNREAD[name]
+    return _context(event, [f"Pit Board could not read what Claude Code handed it ({why}), so {so}. Until it can, ask "
+                            "in the chat as usual. If you have not told the operator this yet, do so in your next "
+                            "message."])
+
+
 def handle(name, raw):
     """Run one hook. Returns the JSON object to print, or None. Never raises (INV6)."""
     try:
@@ -1159,9 +1181,12 @@ def handle(name, raw):
             if name == "session-start":         # P256: but the home's launcher copy is refreshed as at a person's start
                 _refresh_copy(None, store.config(), None)
             return None
-        inp = json.loads(raw or "{}")
+        try:
+            inp = json.loads(raw if raw or name in UNREAD else "{}")
+        except (ValueError, RecursionError) as e:
+            return not_read(name, f"error {type(e).__name__}", "it is not JSON" if raw else "it is empty")
         if not isinstance(inp, dict):
-            return None
+            return not_read(name, "error not a JSON object", "it is not a JSON object")
         out = fn(inp, store.config())
         return out if isinstance(out, dict) else None
     except Exception as e:  # noqa: BLE001 - INV6

@@ -98,7 +98,7 @@ REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed f
 def _read(path):
     """Three answers (P19): the lines (yes), [] when the file is missing (no), None when it could not be read."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:        # P302: a byte order mark a person's editor put first
             return [ln.strip() for ln in f if ln.strip()]
     except FileNotFoundError:
         return []
@@ -152,7 +152,7 @@ def _registry(claude_dir, full=False):
     when it cannot be opened, decoded, is not an object of plugins, or (P64) its key names no folder."""
     path = os.path.join(claude_dir, "plugins", "installed_plugins.json")
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
     except FileNotFoundError:
         return []

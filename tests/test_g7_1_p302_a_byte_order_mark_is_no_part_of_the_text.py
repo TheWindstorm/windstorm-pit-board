@@ -1,4 +1,5 @@
-"""P302 (a) (G7.1, issue 456): a leading UTF-8 byte order mark is no part of a text another program wrote.
+"""P302 (G7.1, issue 456): a leading UTF-8 byte order mark is no part of a text another program wrote (a), and a hook
+that cannot read its input says so (b).
 
 Seen 2026-12-14 on Windows: the session start hook, given its input through a Windows PowerShell pipe that puts the mark
 first, logged "error JSONDecodeError" and said nothing. Read the same day in the code: a settings.json that begins with
@@ -11,11 +12,12 @@ seen here.
 import json
 import os
 import shutil
+import subprocess
 
 import pytest
 
 from claude_list import taken_off_by_claude_code
-from pitboard import cli, folder as F, hooks, leave as L
+from pitboard import folder as F, hooks, launch, leave as L, store
 from pitboard import setup as S
 from test_g10_3_p353_status_and_the_hooks_never_wait_for_ever_for_their_input import Call, home  # noqa: F401
 from test_g10_5_p191_the_status_line_on_windows import installed, sample, world as _windows_world  # noqa: F401
@@ -135,3 +137,105 @@ def test_G7_1_P302_setup_for_one_folder_reads_it_and_its_undo_puts_it_back_whole
     assert code == 0, out + err
     code, out, err = run_cli("uninstall", "--folder", str(lane), "--apply")
     assert code == 0 and ls.read_bytes() == BOM + text.encode("utf-8"), out + err
+
+
+def test_G7_1_P302_pit_boards_own_settings_are_read_when_saved_with_the_mark(set_up, monkeypatch):  # noqa: F811
+    """A person changes config.json in such an editor: each reader of it takes what it says, and names no fault."""
+    home_, pb, st = set_up
+    monkeypatch.delenv("PITBOARD_SELF_UPDATE", raising=False)
+    monkeypatch.setattr(launch, "UNREAD", [])
+    with_the_mark(pb / "config.json", '{"operator_name": "Dana", "self_update": false, "display_tz": 5}\r\n')
+    assert store.config_fault() is None and store.config_wrong() == [("display_tz", store.setting_kind("display_tz"))]
+    assert store.config()["operator_name"] == "Dana" and store.config()["self_update"] is False
+    assert launch._self_update(str(pb)) is False and launch.UNREAD == []
+
+
+def test_G7_1_P302_claude_codes_plugin_list_is_read_with_the_mark(set_up, monkeypatch):  # noqa: F811
+    home_, pb, st = set_up
+    monkeypatch.setattr(launch, "UNREAD", [])
+    p = home_ / ".claude" / "plugins" / "installed_plugins.json"
+    rows = [{"scope": "local", "projectPath": str(home_), "installPath": str(home_), "version": "0.1.6"}]
+    with_the_mark(p, json.dumps({"version": 2, "plugins": {"windstorm-pit-board@thewindstorm": rows}}))
+    assert F.installed_here(str(home_), registry=str(p)) is True
+    assert launch._registry(str(home_ / ".claude")) == [(str(home_), "0.1.6")] and launch.UNREAD == []
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="the sh launcher: where there is a sh")
+def test_G7_1_P302_the_sh_launcher_with_a_damaged_copy_reads_both_files_with_the_mark(set_up):  # noqa: F811
+    """bin/pitboard's own words where launch.py is damaged: self-update off, and the installed copy that repairs it."""
+    home_, pb, st = set_up
+    with_the_mark(pb / "config.json", '{"self_update": false}')
+    there = home_ / "installed"
+    (there / "bin").mkdir(parents=True)
+    (there / "bin" / "pitboard").write_text("")
+    with_the_mark(home_ / ".claude" / "plugins" / "installed_plugins.json", json.dumps({"version": 2, "plugins": {
+        "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(there), "version": "0.1.6"}]}}))
+    (pb / "pitboard" / "launch.py").write_text("def (:\n")
+    r = subprocess.run([shutil.which("sh"), str(pb / "bin" / "pitboard"), "board"], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    said = r.stderr.decode("utf-8", "replace")
+    assert "self-update is off" in said and "setup --minimal --apply" in said, said
+
+
+# ---------------------------------------------------------------- (b) a hook that cannot read its input says so
+
+COULD_NOT = "Pit Board could not read what Claude Code handed it"
+CHAT = "ask in the chat as usual"
+SAYS = {"session-start": "SessionStart", "user-prompt-submit": "UserPromptSubmit"}
+UNREADABLE = {"not JSON": b"{not json", "cut in the middle": PROMPT[:40], "no object": b"[1]", "nothing": b"",
+              "another code page": BOM[:2] + b"{\x00"}
+
+
+def said_by(end, event):
+    code, out, err = end
+    assert code == 0 and err == b"", end
+    assert out != b"", f"{event} said nothing"
+    d = json.loads(out)["hookSpecificOutput"]
+    assert d["hookEventName"] == SAYS[event]
+    return d["additionalContext"]
+
+
+@pytest.mark.parametrize("event", sorted(SAYS))
+def test_G7_1_P302_a_hook_that_cannot_read_its_input_says_so(home, event):  # noqa: F811
+    """The two hooks with a line to the agent, each kind of input that is not read, and one that never ends: said with
+    its cause, and that asks are made in the chat until then. The session goes on (exit 0)."""
+    calls = {}
+    for kind, raw in UNREADABLE.items():
+        calls[kind] = Call(home, "hook", event)
+        calls[kind].say(raw).p.stdin.close()
+    calls["left open"] = Call(home, "hook", event).say(PROMPT[:40])
+    for kind, c in calls.items():
+        said = said_by(c.end(), event)
+        assert said.startswith(COULD_NOT) and CHAT in said and "told the operator" in said, (kind, said)
+        assert ("an ok or a no" in said) == (event == "user-prompt-submit"), (kind, said)
+        assert "not json" not in said and "session_id" not in said, (kind, said)       # never the input's own words
+    log = (home["pb"] / "logs" / "pitboard.log").read_text(encoding="utf-8")
+    assert log.count(f"{event} - error JSONDecodeError") >= 2 and f"{event} - error not a JSON object" in log, log
+    assert f"{event} - its input did not come whole in 3 s: nothing done" in log, log
+
+
+def test_G7_1_P302_a_hook_with_no_line_to_the_agent_writes_the_log_alone(home):  # noqa: F811
+    """Stop, a folder change, a session's end and a tool call: the documented answers of these say nothing to the agent
+    without a change to the session, so the log line is all, as before."""
+    for event in sorted(set(hooks.HANDLERS) - set(SAYS)):
+        c = Call(home, "hook", event).say(b"{not json")
+        c.p.stdin.close()
+        assert c.end() == (0, b"", b""), event
+        assert f"{event} - error JSONDecodeError" in (home["pb"] / "logs" / "pitboard.log").read_text(encoding="utf-8")
+
+
+def test_G7_1_P302_nothing_is_said_into_a_session_with_no_person_in_it(home, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
+    for event in SAYS:
+        c, left = Call(home, "hook", event).say(b"{not json"), Call(home, "hook", event).say(b"{")
+        c.p.stdin.close()
+        assert c.end() == left.end() == (0, b"", b""), event
+
+
+def test_G7_1_P302_a_log_that_cannot_be_written_takes_no_word_away(monkeypatch):
+    def full(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(hooks, "log", full)
+    monkeypatch.setattr(hooks, "no_person_in_it", lambda: None)
+    for event in SAYS:
+        assert COULD_NOT in json.dumps(hooks.handle(event, "{not json")), event

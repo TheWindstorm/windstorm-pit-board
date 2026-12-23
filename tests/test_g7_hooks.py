@@ -451,7 +451,7 @@ def test_G7_8_cwd_changed_adds_the_line_again(home):
     assert (home / "env.sh").read_text() == "export PITBOARD_LANE=api-server\n"
 
 
-@pytest.mark.parametrize("name,raw", [("session-start", "{not json"), ("user-prompt-submit", "[1]"),
+@pytest.mark.parametrize("name,raw", [("session-end", "{not json"), ("cwd-changed", "[1]"),          # P302: the start
                                       ("stop", ""), ("no-such-hook", "{}"), ("session-start", '{"session_id": 5}')])
 def test_INV6_bad_input_exits_0_with_nothing(name, raw):
     assert hook(name, raw) is None

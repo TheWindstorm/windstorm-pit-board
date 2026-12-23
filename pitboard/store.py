@@ -236,7 +236,7 @@ def clean_machine(name):
 
 def read_json(path, default=None):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:          # P302: a byte order mark a person's editor put first
             return json.load(f)
     except (OSError, ValueError):
         return default
@@ -284,7 +284,7 @@ def config_fault(path=None):
     """P107: why a config file that is there cannot be used, in a word or two; None when it is read, or not there.
     config() goes on with the defaults either way (an ask is never lost to a config fault); this is what says so."""
     try:
-        with open(path or os.path.join(home(), "config.json"), encoding="utf-8") as f:
+        with open(path or os.path.join(home(), "config.json"), encoding="utf-8-sig") as f:    # P302
             d = json.load(f)
     except FileNotFoundError:
         return None

@@ -68,7 +68,7 @@ if v in ("0", "1"):
     on = v == "1"
 else:
     try:
-        with open(os.path.join(home, "config.json"), encoding="utf-8") as f:
+        with open(os.path.join(home, "config.json"), encoding="utf-8-sig") as f:
             on = json.load(f).get("self_update", True) is not False
     except (OSError, ValueError, AttributeError):
         on = True
@@ -77,7 +77,7 @@ if on:
     sys.exit(DAMAGED)
 p = os.path.join(u, ".claude", "plugins", "installed_plugins.json")
 try:
-    with open(p, encoding="utf-8") as f:
+    with open(p, encoding="utf-8-sig") as f:
         plugins = json.load(f)["plugins"]
     rows = [e for k, es in plugins.items() if k.split("@", 1)[0] == "windstorm-pit-board" for e in es]
     paths = [e["installPath"] for e in sorted(rows, key=lambda e: e.get("scope") != "user") if isinstance(e, dict)
