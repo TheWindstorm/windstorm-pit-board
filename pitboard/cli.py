@@ -2462,7 +2462,7 @@ def cmd_self_update(args):
     if ver in listed:
         raise Fail(2, f"pitboard: {ver} is in update/bad-versions, so it is not pinned. Nothing changed.")
     n = len(launch.UNREAD)
-    runs = launch._runnable(launch._cached(launch._claude_dir()).get(ver), [])
+    runs = launch._runnable(launch._cached(launch._claude_dir(), ver).get(ver), [])  # P367: marked too
     notes = launch.UNREAD[n:]
     del launch.UNREAD[n:]
     if not runs and notes:                                   # P23: a cache that could not be read is not "no runnable"

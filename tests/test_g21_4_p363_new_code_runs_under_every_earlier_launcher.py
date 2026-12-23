@@ -129,6 +129,7 @@ def test_G21_4_P363_this_versions_launcher_runs_the_code_of_the_release_before_w
     assert __version__ in run("version").splitlines()[0]
     run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)
     run("add", "--title", "Asked before the way back?", "--suggested", "yes", "--stops-nothing")
+    (cached / WAY_BACK / ".orphaned_at").write_text("1766460000000", encoding="utf-8")     # as Claude Code leaves it (P367)
     run("self-update", "--pin", WAY_BACK)
     assert WAY_BACK in run("version").splitlines()[0], "the launcher does not run the pinned release's code"
     run("hook", "session-start", hook_event_name="SessionStart", source="startup", **said)

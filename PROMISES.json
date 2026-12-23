@@ -4695,6 +4695,18 @@
    "test": "test_G22_1_P366_the_alarm_goes_with_a_tool_an_older_uninstall_took_off",
    "proven": "",
    "issue": "524"
+  },
+  {
+   "id": "P367",
+   "codon": "G21.10",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "seen": "Seen 2026-12-22 with a real Claude Code 2.1.356 in a made home on Linux, updated from 0.1.6 to the code made ready as 0.1.7: `self-update --pin 0.1.6` ended 2 with \"no runnable 0.1.6 in the plugin cache\", though the folder was there, whole. After an update Claude Code marks the older version's folder as left over (.orphaned_at) and keeps it for a time, and the pin passed such a folder by: once a new session had started after the update, nobody could go back to the version before. Read in the code of 0.1.5 and 0.1.6: the same there. Kind: FALSE.",
+   "promise": "`pitboard self-update --pin VERSION` takes a version whose folder is still in Claude Code's plugin cache, whether Claude Code marked it as left over or not, and the commands, the status line and the hooks then run it. Where the folder is gone, it says so and changes nothing, as before. Seen red first.",
+   "test": "test_G21_10_P367_a_version_claude_code_marked_as_left_over_can_be_pinned",
+   "proven": "",
+   "issue": "525"
   }
  ],
  "declined": [
