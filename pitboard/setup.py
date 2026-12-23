@@ -91,7 +91,7 @@ def ask_first(items):
     backup are made there)? For everything else the plan writes (Pit Board's home): can a file be made in each folder,
     or the folder itself where it is not there yet? A no is a Stop, with nothing made. What the plan keeps is not
     asked about."""
-    mine, home, spots = [], {}, []                        # the settings file's noes; the home's, by folder
+    mine, home, spots, clear = [], {}, [], []             # the settings file's noes; the home's, by folder
     for it in items:
         if it.action.startswith("keep") or it.name_only or it.close is not None:
             continue
@@ -102,7 +102,10 @@ def ask_first(items):
                 home[d] = (f"{leave._short(gone)} is not there, and it cannot be made: " if gone else "") \
                     + f"no write permission in {leave._short(d)}{_mode(d)}"
         elif os.path.lexists(it.path):
-            if not _can_write(it.path):
+            if leave.read_only_mark(it.path):                         # P370: Windows' mark, never "no permission"
+                mine.append(f"the file is read-only: {leave._short(it.path)}")
+                clear.append(it.path)
+            elif not _can_write(it.path):
                 mine.append(f"no write permission on the file: {leave._short(it.path)}{_mode(it.path)}")
                 spots.append(leave.path_in(it.path))                  # P28: the spots are said in the block only
             if not _can_write(d):
@@ -118,10 +121,14 @@ def ask_first(items):
     if mine or home:
         what = " and ".join((["the settings file"] if mine else []) + (["Pit Board's home"] if home else []))
         spots += [leave.path_in(d) for d in home]
+        tell = []
+        if clear:                                         # one file, however many items ask it
+            tell.append(told(f"changed nothing: {leave.path_in(clear[0])} is read-only", leave.CLEAR_IT)
+                        + f"\n{leave.clear_line(clear[0])}")
         raise Stop(f"stopped before any write: {what} cannot be written.\n"      # P349: two items may ask one file
                    + "".join(f"  {n}\n" for n in dict.fromkeys(mine + list(home.values()))) + "Nothing changed.",
-                   tell=[told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
-                              "Give yourself write permission there")])
+                   tell=tell + ([told(f"changed nothing: it cannot write to {' and '.join(dict.fromkeys(spots))}",
+                                      "Give yourself write permission there")] if spots else []))
 
 
 def stopped_text(e, home, made_home=False):

@@ -4736,6 +4736,26 @@
    "test": "test_G7_7_P369_the_refusal_names_both_causes_and_msystem_picks_only_the_order",
    "proven": "",
    "issue": "527"
+  },
+  {
+   "id": "P370",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "win32",
+    "darwin",
+    "linux"
+   ],
+   "seen": "Read 2026-12-23 in what a whole test run on a Windows 10 laptop of ours printed, then in the code. With Windows' read-only mark on the settings file, `pitboard uninstall --apply` named the mark in its census, and its numbered block told the person to take Pit Board's wrapper out of statusLine.command by hand, which that file refuses too and which leaves their own status line out. The plan ended 0 and said the setting would go. Setup said \"no write permission on the file\" and \"Give yourself write permission there\", and the person had it. 0.1.6 does this. Tried by hand on Linux the same day: a person who takes the wrapper out as told and runs uninstall again gets exit 0, and nothing says that their own line is in the backup beside the file. Kind: FALSE.",
+   "promise": "On Windows, where the settings file's read-only mark is read as set (the file a link leads to included), setup's plan and --apply, and uninstall's plan and --apply, say that the file is read-only and change nothing in it. The numbered block gives, first, the line that clears the mark in each shell's own form (attrib -r), then the same command again; never \"Give yourself write permission\", and never the step to take the wrapper out by hand. Uninstall's plan ends 11 there, as --apply does. A folder is never called read-only. On Linux and macOS, where the mark does not stop the write, nothing of this is said. On every system, where a step does have the person take Pit Board's wrapper out of the settings by hand, one sentence says where their own status line from before setup is, by the path of the file that holds it, or that there was none, or that it could not be read; the line itself is not printed. Seen red first.",
+   "test": "test_G18_1_P370_uninstall_gives_the_step_for_the_read_only_file_and_then_itself_again",
+   "test_on": {
+    "win32": "test_G18_1_P370_on_windows_the_printed_line_is_typed_and_the_same_command_again_ends_0"
+   },
+   "proven": "",
+   "issue": "528"
   }
  ],
  "declined": [

@@ -271,16 +271,23 @@ def test_G18_1_P250_a_refused_delete_whose_name_cannot_be_read_changes_nothing(t
     assert tmp.read_text() == "x"
 
 
-def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path):
-    """Every system reads the words and the line the census gives where Windows' read-only mark is read as set (the
-    mark stood in, each shell's form built as on Windows), and that a refusal with no mark keeps today's words."""
+def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path, monkeypatch):
+    """Every system reads the words of the census row and the step it leaves for the numbered block where Windows'
+    read-only mark is read as set (the mark stood in, each shell's form built as on Windows), and that a refusal with
+    no mark leaves neither. P370: the row's step stands in the block, not under the row."""
     p = str(tmp_path / "a folder" / "settings.json")
-    said = L.refused_why(p, PermissionError(13, "x"), mark=True)
-    head, *lines = said.split("\n")
-    assert head == ("could not be written (PermissionError): the file is read-only. Clear its read-only mark with the "
-                    "line below, then run the same uninstall again"), said
-    assert lines == ["In PowerShell:", f"attrib -r '{p}'", "In Command Prompt or Git Bash:", f'attrib -r "{p}"'], said
-    assert L.refused_why(p, PermissionError(13, "x"), mark=False) == "could not be written (PermissionError)"
+    census = L.Census(True)
+    assert not L.read_only_row(census, "the setting", p, PermissionError(13, "x")) and not census.rows and not census.clear
+    monkeypatch.setattr(L, "read_only_mark", lambda path: path == p)
+    assert L.read_only_row(census, "the setting", p, PermissionError(13, "x"))
+    assert census.rows == [("kept", "the setting", "could not be written (PermissionError): the file is read-only; "
+                            "its step is in the numbered block below")] and census.code == L.INCOMPLETE
+    assert L.read_only_row(census, "the switch", p, L.ReadOnly(p)) and len(census.clear) == 1, "the step is said once"
+    assert census.rows[1][2] == "cannot be written: the file is read-only; its step is in the numbered block below"
+    (words, line), = census.clear
+    assert "is read-only. Clear its read-only mark:" in words
+    assert line.split("\n") == ["In PowerShell:", f"attrib -r '{p}'", "In Command Prompt or Git Bash:",
+                                f'attrib -r "{p}"']
 
 
 # ------------------------------------------------------------------ Windows itself (the Windows legs, the laptop)
@@ -306,13 +313,14 @@ def test_G18_1_P250_on_windows_a_read_only_settings_file_is_named_and_its_line_c
     assert "could not be written (PermissionError): the file is read-only" in flat, out
     assert st.read_bytes() == bytes_before and mode(st) == 0o444
     assert _leftovers(st) == [], out
-    lines = out.split("\n")
-    at = next(i for i, x in enumerate(lines) if "the file is read-only" in x)
+    lines = out.split("\n")                                     # P370: the step stands in the block, first
+    at = next(i for i, x in enumerate(lines) if x.startswith("tell the person 1 of "))
+    at = next(i for i, x in enumerate(lines) if i > at and x.startswith("    ")) - 1      # its first line to type
     block = []
     for x in lines[at + 1:]:
-        if not x.startswith("      "):
+        if not x.startswith("    "):
             break
-        block.append(x[6:])
+        block.append(x[4:])
     line = _line_for(block, shell)
     assert line.startswith("attrib -r "), block
     env = dict(os.environ)
