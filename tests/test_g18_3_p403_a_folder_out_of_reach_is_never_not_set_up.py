@@ -57,8 +57,8 @@ def test_G18_3_P403_a_folder_that_cannot_be_reached_is_named_with_its_step_and_t
     assert ls.read_bytes() == before
     code, out, err = run_cli("uninstall", "--apply")
     assert ls.read_text() == PLAIN and not (lane / ".claude" / "pitboard-folder.json").exists(), (code, out, err)
-    if how != "the folder is a link":                         # there Claude Code's list may name the other path
-        assert code == 0 and not pb.exists() and listed(home) == [], (code, out, err)
+    assert code == 0 and not pb.exists(), (code, out, err)    # P404: of a folder that is a link, that row stays
+    assert listed(home) == (["local"] if how == "the folder is a link" else []), out
 
 
 @pytest.mark.parametrize("how", HOWS)
@@ -75,7 +75,7 @@ def test_G18_3_P403_uninstall_for_that_folder_says_why_and_never_that_setup_was_
         assert "--folder" in last and "--apply" in last and "nothing changed" in rows[0], out      # its own line: P388
     back()
     code, out, _ = run_cli("uninstall", "--folder", str(lane), "--apply")
-    assert ls.read_text() == PLAIN, out
+    assert code == 0 and ls.read_text() == PLAIN, out
 
 
 def test_G18_3_P403_a_folder_never_set_up_is_said_as_before_and_an_install_there_has_its_line(

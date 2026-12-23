@@ -113,6 +113,7 @@ def test_G18_3_P382_an_install_apply_does_leave_is_still_named_as_staying(made):
     d = json.loads(reg.read_text())
     d["plugins"][NAME].append(dict(d["plugins"][NAME][0], scope="project"))
     reg.write_text(json.dumps(d))
+    (lane / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {NAME: True}}))    # as that install does
     plan = run_cli("uninstall")[1]
     assert re.search(r"still lists \(project scope, for " + re.escape(str(lane)), plan), plan
     assert "(local scope" not in plan and L.IN_USE_PLAN in plan, plan

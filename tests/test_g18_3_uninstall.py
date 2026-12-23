@@ -117,6 +117,12 @@ def registry(home, rows):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"version": 2, "plugins": {"windstorm-pit-board@thewindstorm": rows} if rows is not None
                              else {}}))
+    for e in rows or []:                      # a repository's own install switches the plugin on in its shared settings
+        repo = e.get("projectPath") if isinstance(e, dict) and e.get("scope") == "project" else None
+        if repo and os.path.isdir(repo):      # P404: that, not the list, is what makes a session there load it
+            os.makedirs(os.path.join(repo, ".claude"), exist_ok=True)
+            with open(os.path.join(repo, ".claude", "settings.json"), "w") as f:
+                json.dump({"enabledPlugins": {"windstorm-pit-board@thewindstorm": True}}, f)
     return p
 
 
@@ -424,6 +430,7 @@ import json, os, sys
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
 as_claude_code_does()                     # P56: its list, as Claude Code's own does; a refusal ends here, with exit 1
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
+if sys.argv[2] == "uninstall" and not os.path.exists(ls): sys.exit(0)    # P404: it makes none (seen with 2.1.356)
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
 if sys.argv[2] == "install":

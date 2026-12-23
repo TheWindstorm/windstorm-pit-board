@@ -1197,6 +1197,8 @@ def listed_after(name, scope, project=""):
             continue
         if scope in ("local", "project") and os.path.realpath(str(e.get("projectPath") or "")) != os.path.realpath(project):
             continue
+        if linked_since([(name, scope, str(e.get("projectPath") or ""))]):      # P404: another row: no uninstall that
+            continue                                          # runs in that folder is about it
         return True
     return False
 
@@ -1303,6 +1305,8 @@ UNREAD_STEP = " Put that right first, then take the step in the numbered block b
 CACHE_UNREAD = "could not be read ({}), so Pit Board cannot say what Claude Code kept there"
 BLOCK_HOLDS = "its step is in the numbered block below"     # P251: a census row whose step the block holds, once
 STEP_BELOW = "the step in the numbered block below"
+OFF_THERE = "Neither that folder's settings nor your account's switch it on {}"                # P404
+BY_ACCOUNT = "Sessions started there load Pit Board by the install for your account"
 
 
 def _staying(census, apply):
@@ -1324,6 +1328,7 @@ def _staying(census, apply):
         for e in _installs(path, entries):
             scope, project = str(e.get("scope") or "user"), str(e.get("projectPath") or "")
             if not apply and (f"plugin {name} ({scope} scope)" in going or scope == "local" and project     # P382
+                              and (name, project) not in census.linked
                               and (name, os.path.realpath(project)) in census.takes):
                 off.append((name, scope, project, e.get("installPath")))
                 continue
@@ -1358,7 +1363,99 @@ def _install_off_step(name, scope, project):
     return "\n" + str(step)
 
 
-def cache_left(census, skip, apply):
+def switched_on(census, name, project, plan=None):
+    """P404: the settings file that switches this plugin on for a session there, or None: the account's, then the
+    folder's shared and own; the last that speaks counts. `plan`: {path: bytes or None} as --apply will leave them.
+    Unread as it is."""
+    on, plan = None, {os.path.realpath(p): raw for p, raw in (plan or {}).items()}
+    account = os.path.join(claude_dir(), "settings.json")
+    there = os.path.join(os.path.realpath(project), ".claude")
+    for p in [account] + ([os.path.join(there, f) for f in ("settings.json", "settings.local.json")]
+                          if project else []):
+        if p == account and ("would go", f"plugin {name} (user scope)") in [r[:2] for r in census.rows]:
+            continue                                          # Claude Code's own uninstall takes its entry out
+        real = os.path.realpath(p)
+        d = (_object_of(plan[real], p) if plan[real] else None) if real in plan else read_object(p)
+        said = (d or {}).get("enabledPlugins")
+        if isinstance(said, dict) and name in said:
+            on = p if said[name] else None
+    return on
+
+
+def _loads(census, name, project, plan):
+    """P236, P404: whether sessions load an install that Claude Code still lists, in words; census.in_use where so."""
+    try:
+        on = switched_on(census, name, project, plan)
+    except Unread as e:
+        return (f"Whether sessions started {'there' if project else 'for this account'} still load it could not be "
+                f"read ({e}).")
+    if on:
+        census.in_use = True
+        return ("Sessions started " + (f"in {project}" if project else "for this account") + " still load Pit Board, "
+                "and their hooks make Pit Board's home again (its lane map and its log).")
+    return (OFF_THERE.format(_then(census)) + ", so sessions started there do not load it." if project else
+            "Your account's settings do not switch it on, so a session loads it only where a folder's own settings do.")
+
+
+def _then(census):
+    return "now" if census.apply else "after --apply"
+
+
+def _row_off(name, f, at, to):
+    """P404: how a person takes that row off: in words, then the lines. They keep the link: it is put aside, an empty
+    folder stands in its place while Claude Code's own line runs there, and the link comes back (walked 2026-12-23 with
+    the real Claude Code 2.1.356 on Linux). Where the link cannot be put aside, the folder itself in its place."""
+    line, up = _install_off_step(name, "local", f), [os.path.abspath(f)]
+    while up[-1] != at:
+        up.append(os.path.dirname(up[-1]))
+    held = [p for p in (_home_dir(), claude_dir()) if os.path.normcase(os.path.abspath(p) + os.sep).startswith(
+        os.path.normcase(at + os.sep))]
+    if held or not os.access(os.path.dirname(at), os.W_OK):
+        return (f"put the folder the link leads to, {_short(to)}, in that link's place (while the link is there, no "
+                f"line can take it off{', and your home folder is under that link' if held else ''}), then run:{line}")
+    aside = at + ".link"
+    while os.path.lexists(aside):
+        aside += "2"
+    if os.name == "nt":
+        gone = f"that empty folder{f' and the empty {_short(at)}' if up[1:] else ''}"
+        return (f"and keep the link: give the link another name, say {_short(aside)}; make an empty folder "
+                f"{_short(up[0])}; run the line below; then delete {gone} and give the link its name back. The line:"
+                + line)
+    a, b = _shell(at), _shell(aside)
+    return ("and keep the link, run these three lines, one after the other. They put the link aside, let Claude Code "
+            f"take the plugin off in an empty folder in its place, and put the link back:\nmv {a} {b} && mkdir -p "
+            f"{_shell(up[0])}{line}\ncd && rmdir {' '.join(_shell(p) for p in up)} && mv {b} {a}")
+
+
+def link_rows(census, plan=None):
+    """P404: each row of Claude Code's list that names a folder by a path that leads through a link now. Claude Code's
+    own uninstall is never called for it, since it cannot succeed; what was Pit Board's there went as anywhere else. The
+    row can stay: Claude Code finds no install for the folder's real path, so it loads nothing by that row, whatever the
+    settings there say (seen 2026-12-23 with the real 2.1.356: "enabled in project settings but isn't installed")."""
+    for (name, f), (at, to) in census.linked.items():
+        what = f"plugin {name} in {f} (local scope)"
+        if census.unread:                                     # P128
+            census.kept(what, "not taken off: this run stops at the line above that could not be read, before anything "
+                        "changes")
+            continue
+        try:
+            on = switched_on(census, name, f, plan)
+            also = (OFF_THERE.format(_then(census)) if not on else BY_ACCOUNT if _by_account(on, name) else
+                    f"{_short(on)} still switches the plugin on, but Claude Code finds it not installed there; "
+                    "sessions there would load it if the folder itself came back to that place")
+        except Unread as e:
+            also = f"What the settings there say of the plugin could not be read ({e})"
+        census.kept(what, f"{_short(at)} is a link now, and Claude Code takes the plugin off only in a folder that "
+                    "stands there itself. So its entry stays in Claude Code's list, and it can stay: nothing of Pit "
+                    f"Board's runs by it. {also}. To take it off too, " + _row_off(name, f, at, to))
+
+
+def _by_account(on, name):
+    """P404: is it the account's own install that sessions there load? It has its own row, or its own road."""
+    return on == os.path.join(claude_dir(), "settings.json") and listed_after(name, "user")
+
+
+def cache_left(census, skip, apply, plan=None):
     """P236: on every road the account's uninstall takes, each version folder of Pit Board's code in Claude Code's
     plugin cache is named, as what was read there: in use by an install Claude Code still lists (sessions there load
     Pit Board again), marked .orphaned_at by Claude Code, or neither. `skip`: the catalogs claude_left named already.
@@ -1377,7 +1474,7 @@ def cache_left(census, skip, apply):
         staying, off, why = None, [], str(e)
     later = {os.path.normcase(os.path.realpath(ip)) for _, _, _, ip in off if isinstance(ip, str) and ip}
     used = {}
-    for name, scope, project, ip in staying or []:
+    for name, scope, project, ip in sorted(staying or [], key=lambda r: (r[0], r[2]) in census.linked):     # P404: last
         if isinstance(ip, str) and ip:
             used.setdefault(os.path.normcase(os.path.realpath(ip)), (name, scope, project))
     for cat in cats:
@@ -1399,17 +1496,17 @@ def cache_left(census, skip, apply):
                 continue
             if user:
                 name, scope, project = user
-                census.in_use = True
                 said = ("Pit Board's code, in Claude Code's plugin cache, used by the install Claude "
-                        f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). "
-                        "Sessions started " + (f"in {project}" if project else "for this account")
-                        + " still load Pit Board, and their hooks make Pit Board's home again (its lane map and "
-                        "its log). To take that install off too, run")
+                        f"Code still lists ({scope} scope" + (f", for {project}" if project else "") + "). ")
+                if project and os.path.realpath(project) in census.away:       # P400: its line cannot run now
+                    census.kept(_short(d), said + "That folder cannot be reached now, as a line above says")
+                    continue
+                if (name, project) in census.linked:          # P404
+                    census.kept(_short(d), said + "A line above says why it stays there")
+                    continue
+                said += _loads(census, name, project, plan) + " To take that install off too, run"
                 own = f"{said}:{_install_off_step(name, scope, project)}"
-                if project and os.path.realpath(project) in census.away:       # P400: that line cannot run now
-                    own = said[:said.index(" Sessions started")] + (" That folder cannot be reached now, as a line "
-                                                                    "above says")
-                elif census.claude_line or census.steps or census.left:    # P384, P251: the block holds this very step
+                if census.claude_line or census.steps or census.left:    # P384, P251: the block holds this very step
                     census.points.append((_short(d), f"{said} {STEP_BELOW}", own,
                                           _steps_of(census, name, scope, project)))
                     own = f"{said} {STEP_BELOW}"
@@ -1464,6 +1561,7 @@ class Census:
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
         self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.away = set()          # P400: the real path of each folder that cannot be reached now
+        self.linked = {}           # P404: (plugin, path in Claude Code's list): (the link on it, where that leads)
         self.folder = None         # P403: the one folder this run is for (--folder)
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
@@ -1764,6 +1862,9 @@ def must_hear(census, folder=None, delete=False, *before):
                    True: setups.format("") + "; the plugin's install for that folder was there before setup, and it is "
                    "taken off too"}.get(before, setups.format("") + "; the plugin's install for "
                                         "that folder is taken off too: its record does not say whether setup made it")
+        if census.linked:                                     # P404: Claude Code's own entry is not touched
+            install = (setups.format("") + ". Claude Code's own entry for the plugin stays in its list, and the census "
+                       "above says why")
         return [f"Pit Board's uninstall for one folder takes Pit Board off {path_in(os.path.realpath(folder))} only: "
                 f"it takes back {install}.",
                 "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
@@ -2143,7 +2244,9 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     typed = f"{_shell(prog) if _NAMED else prog}{plugin_cmd[len('claude'):]}"
     by_hand = person_step(f"cd {_shell(folder)} && {typed}",                               # P216
                           [["pushd", os.path.abspath(folder)], [prog, "plugin", "uninstall", plugin, "--scope", "local"]])
-    named = other_config()                                    # P56: claude is not run; said as that, in both runs
+    linked = any(n == plugin and os.path.realpath(f) == folder for n, f in census.linked) and not listed_after(
+        plugin, "local", folder)                              # P404: no uninstall takes that row off; link_rows says it
+    named = None if linked else other_config()                # P56: claude is not run; said as that, in both runs
     if named:                                                 # P169: the line works in the shell that set it
         by_hand = person_step(f"cd {_shell(folder)} && {unconfigured(typed)}",
                               [["pushd", os.path.abspath(folder)], [prog, "plugin", "uninstall", plugin, "--scope",
@@ -2170,12 +2273,12 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     "Pit Board's entries taken out; the link is yours and stays")
         return None, "removed (there was none before)", "the file goes: there was none before"
 
-    linked = os.path.islink(cd) and not r.get("claude_dir_existed", True)
-    if linked:                                                # P401: setup made a folder there, never this link
+    cd_link = os.path.islink(cd) and not r.get("claude_dir_existed", True)
+    if cd_link:                                               # P401: setup made a folder there, never this link
         census.kept(_short(cd), "a link made since setup; it stays, and so does the folder it leads to")
     if not apply:
         exe = claude_path()                                   # P56: the claude it runs, named
-        missing = exe is None and not named                   # P383: off the PATH, never "would go"
+        missing = exe is None and not named and not linked    # P383: off the PATH, never "would go"
         if missing and homes is not None:                     # P58: as --apply says it, in its three answers
             census.kept(f"plugin {plugin} in {folder}", *in_the_block(census, *no_claude(census, homes, plugin_cmd,
                                                                                     folder)))
@@ -2185,18 +2288,19 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             census.points.append((None, f"{why}; {BLOCK_HOLDS}", f"{why} until this is run:\n{by_hand}", [by_hand]))
             census.steps.append(("The claude command is not on the PATH, so --apply puts that folder's settings back "
                                  "and leaves the plugin in Claude Code's list. To take it off, run:", by_hand))
-        signs = "" if named or missing else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope", "local"])
+        signs = "" if named or missing or linked else cmd_reads(exe, ["plugin", "uninstall", plugin, "--scope",
+                                                                      "local"])
         if signs:                                             # P290: as --apply says it, never "would go"
             census.kept(f"plugin {plugin} in {folder}", f"{not_run_text(exe, signs)}; Claude Code's own entry for "
                         f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
-        census.gone(f"Pit Board in {folder}", ("its settings back" if named or missing or signs else
+        census.gone(f"Pit Board in {folder}", ("its settings back" if named or missing or signs or linked else
                     f"{_shell(exe)} plugin uninstall {shlex.quote(plugin)} --scope local there, "
                     "then its settings back"))
         to, _, how = after()                                  # P382: its settings file by name, once
         census.gone(f"{ls}: Pit Board's settings", how + (f"; {via}" if via else "") + mode_said)
         if plan is not None:
             plan[ls] = to if to is None else to.encode("utf-8")
-        if not (named or missing or signs):
+        if not (named or missing or signs or linked):
             census.takes.add((plugin, folder))
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
@@ -2217,7 +2321,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     left, again = None, False                                 # P158: (what failed, the line to type), the plugin stays
     ok = tail = missing = None
     kept_before = by_setup and r.get("installed_before") is True     # setup's own undo: an install it did not make
-    if not named and not kept_before:
+    if not named and not kept_before and not linked:
         ok, tail, missing = claude(["plugin", "uninstall", plugin, "--scope", "local"], folder, run, said)
         started = not missing and (ok or not tail.startswith(CMD_NOT_RUN))
         first = _first_failed(ok, tail, said, plugin, folder) if started else ""
@@ -2234,6 +2338,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         out.append(f"plugin {plugin}: installed for {folder} before this setup; kept")
         census.kept(f"plugin {plugin} in {folder}", "it was installed for this folder before this setup, which "
                     "leaves it as it was")
+    elif linked:
+        pass
     elif named:
         census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                     INCOMPLETE)
@@ -2290,7 +2396,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     os.remove(rec)
     if not by_setup:                                          # setup's own undo puts the record back itself (P391)
         _strike(home, folder)
-    if not r.get("claude_dir_existed", True) and not linked and os.path.isdir(cd) and not os.listdir(cd):
+    if not r.get("claude_dir_existed", True) and not cd_link and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
     census.gone(f"{ls}: Pit Board's settings", how)
     out.append(f"{ls}: {how}")
@@ -2302,6 +2408,13 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                             line, homes is not None and not missing, again))     # P58's lines carry theirs
         out.append(f"Its asks stay in {home}.")
         return out, home
+    if linked:                                                # P404: "off" only where the account's does not load there
+        try:
+            left = _by_account(switched_on(census, plugin, folder), plugin)
+        except Unread:
+            left = True
+        if left:
+            return out + [f"Its asks stay in {home}."], home
     out += [f"Pit Board is off in {folder}.", f"Its asks stay in {home}.",
             "Restart or resume the session there to drop the hooks."]
     return out, home
@@ -2851,6 +2964,28 @@ def out_of_reach(folder):
         return None
     return (f"the folder {_short(folder)} is not there", f"Bring {path_in(folder)} back to its place (attach its drive, "
             "or move it back). Did you delete it? Then make an empty folder there.")
+
+
+def linked_since(rows):
+    """P404: {(plugin, path): (the link on that path, where it leads)} of each folder's install that Claude Code's list
+    names by a path that leads through a link now. Claude Code compares that path with the real path of the folder it
+    runs in, so it takes the plugin off only where the folder stands at that path itself."""
+    out = {}
+    for name, scope, f in rows or []:
+        if scope != "local" or not os.path.isabs(f) or unusual(name):
+            continue
+        at, below = os.path.abspath(f), None
+        try:
+            real = os.path.realpath(f)
+            if os.path.normcase(real) == os.path.normcase(at) or not os.path.isdir(real):
+                continue
+            while at != below and not link_entry(at):         # a junction too
+                at, below = os.path.dirname(at), at
+        except (OSError, ValueError):                         # not to be seen: Claude Code's own answer says it
+            continue
+        if at != below:                                       # a link, not only another spelling (Windows' short names)
+            out[(name, f)] = (at, os.path.realpath(at))
+    return out
 
 
 def _strike(home, folder):
@@ -3721,8 +3856,14 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     out, kept_lines, census.folder = [], [], folder
     before, went = {p: _print(p) for p in claude_files()}, []       # P30: what Claude Code's own uninstall does
     if folder:
+        plan = None if apply else {}
+        try:                                                  # P404
+            census.linked = {k: v for k, v in linked_since(registry(claude_dir())).items()
+                             if os.path.realpath(k[1]) == os.path.realpath(folder)}
+        except Unread:                                        # Claude Code's own answer says it, as before
+            pass
         try:
-            lines, _ = folder_undo(folder, run=run, census=census, apply=apply, went=went)
+            lines, _ = folder_undo(folder, run=run, census=census, apply=apply, went=went, plan=plan)
             out += lines
         except NoRecord as e:
             away, mine = out_of_reach(folder), []
@@ -3734,14 +3875,19 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 return out, kept_lines, census, []
             try:                                              # an install Claude Code's list holds there has its line
                 mine = [n for n, scope, f in registry(claude_dir()) if scope == "local" and f
-                        and os.path.realpath(f) == os.path.realpath(folder) and not unusual(n)]
+                        and os.path.realpath(f) == os.path.realpath(folder) and not unusual(n)
+                        and (n, f) not in census.linked]
             except Unread:                                    # not known: nothing said of one
                 pass
-            census.kept(folder, f"{e}; nothing changed" + "".join(
-                ". Claude Code's list names the plugin for it; to take it off there, run:"
-                + _install_off_step(n, "local", folder) for n in mine[:1]), INCOMPLETE)
+            if census.linked and not mine:                    # P404: a later run: link_rows says what is left
+                out += ["Nothing changed."] if apply else []
+            else:
+                census.kept(folder, f"{e}; nothing changed" + "".join(
+                    ". Claude Code's list names the plugin for it; to take it off there, run:"
+                    + _install_off_step(n, "local", folder) for n in mine[:1]), INCOMPLETE)
         except Unread as e:
             census.kept(folder, f"{e}; nothing changed", INCOMPLETE)
+        link_rows(census, plan)
         if went:
             claude_left(census, went, before)
         return out, kept_lines, census, []
@@ -3750,6 +3896,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     except Unread as e:
         rows = None
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
+    census.linked = linked_since(rows)                        # P404
     homes, parts = _homes(), {part_home()} - {None}           # P397: the names an older setup had for a home
 
     def set_apart(at):                                        # P133: in every other case that home is named, with the
@@ -3933,6 +4080,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         for name, scope, project in rows or []:                   # then the plugin installs
             if scope == "local" and os.path.realpath(project) in seen_folders | census.away:       # P400: named above
                 continue
+            if (name, project) in census.linked:                  # P404: link_rows names it
+                continue
             if census.unread:                                     # P128: nothing is taken off in a run that stops at
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: this run stops at the line "
                             "above that could not be read, before anything changes")      # a record or a wrapper
@@ -4029,7 +4178,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
     def after_plugins():
         if went:
             claude_left(census, went, before)
-        cache_left(census, {n.partition("@")[2] for n in went}, apply)       # P236: on every road, the person's too
+        link_rows(census, plan)                               # P404: once the account's own install went
+        cache_left(census, {n.partition("@")[2] for n in went}, apply, plan)     # P236: on every road, the person's too
     if not late:
         take_plugins()
         after_plugins()
@@ -4057,7 +4207,8 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             take_plugins()
         else:
             for name, scope, project in rows or []:
-                if scope == "local" and os.path.realpath(project) in seen_folders | census.away:
+                if scope == "local" and (os.path.realpath(project) in seen_folders | census.away
+                                         or (name, project) in census.linked):
                     continue
                 census.kept(f"plugin {name} ({scope or 'user'} scope)", "not taken off: Pit Board's own step above "
                             f"did not finish, so {_shell(_NAMED[0])} was not run", INCOMPLETE)
@@ -4998,7 +5149,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     tell = first + tell + last + census.hide                  # P376: after the uninstall that the block has them run
     census.settle(tell)                                       # P384
     text = list(out)
-    if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
+    if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0 and homes:
         text.append(f"nothing of Pit Board is here in {' or '.join(_short(h) for h in homes)}; a home PITBOARD_HOME "
                     "named is found only with that variable set")             # P133: which home it looked at
     if not apply:
