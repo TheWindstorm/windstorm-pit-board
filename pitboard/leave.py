@@ -3654,6 +3654,18 @@ def next_step(census, homes, apply):
                    "look at it, then delete it yourself."], None
 
 
+def _deletes_all(home):
+    """P429: the delete line is one home's own copy, and its run deletes the asks of every home it finds, each named with
+    its count before the count is typed. Said before that line where this run sees more than one home that holds asks,
+    with the way to keep one home's."""
+    seen = {os.path.realpath(h): h for h in _homes() + [home]}
+    n = sum(1 for h in seen.values() if any(os.path.exists(os.path.join(h, x)) for x in PERSON) and not is_home_folder(h))
+    return "" if n < 2 else (
+        f"Pit Board has {n} homes with asks or a log on this computer. The line below can delete those of all {n}: it "
+        "names each home with its count before you type anything. To keep one home's, run the plain --apply instead, "
+        "which keeps them all, and then delete the other home's folder yourself.\n")
+
+
 def home_off(home, census, apply, blocked="", homes=None):
     """G18.3 point 5 and P40 (rules 23 and 8). What carries Pit Board's mark, or setup's record lists, goes wherever it
     is. Pit Board's other files go only from folders that hold nothing but Pit Board's own names; a folder goes only
@@ -3871,8 +3883,8 @@ def home_off(home, census, apply, blocked="", homes=None):
     copy = os.path.join(home, "bin", "pitboard")             # rule 7: only a line run as printed, this computer's way
     named = ["--claude", _NAMED[0]] if _NAMED else []         # P399: as this run was told, or the line stops there
     if not apply and os.path.isfile(copy):                    # P48 (rule 23): the one way offered is Pit Board's own
-        return back + ("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "  # flag;
-                "plain one takes this command away), at your own terminal:"                  # no line is ever `rm -r`
+        return back + _deletes_all(home) + ("They are yours. To delete them too, run this in place of the plain "  # flag;
+                "--apply, not after it (the plain one takes this command away), at your own terminal:"                  # no line is ever `rm -r`
                 + (f"\n{home_steps(home, 'uninstall', '--apply', DELETE_FLAG, *named)}" if os.name == "nt"   # P216
                    else " " + " ".join([_shell(copy), "uninstall --apply", DELETE_FLAG, *map(_shell, named)])))   # P104
     return back + (f"They are yours, in {_short(home)}: keep them, or delete them yourself after you look at them; "

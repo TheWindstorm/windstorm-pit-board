@@ -5669,6 +5669,22 @@
    "issue": 581
   },
   {
+   "id": "P429",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "linux",
+    "darwin",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with the code of 0.1.8 before its release, by typing the lines: with two Pit Board homes on one computer, each with asks, `pitboard uninstall` gives each home a paragraph of its own, \"They are yours. To delete them too, run this ...\", with that home's own copy in the line. Either line deletes the asks of both homes. The question before it named each home by its place with its count, and any answer but the count of both changed nothing; the words before the line spoke of one home. Read in the code of 0.1.6 and 0.1.7: the same words. Windows and macOS: the same code, not seen. Kind: FALSE.",
+   "promise": "Where uninstall's plan offers the line that deletes the asks and the log, and more than one home of Pit Board on this computer holds any, the words before the line say how many homes, that the line can delete those of all of them, each named with its count before anything is typed, and how to keep one home's: the plain --apply, which keeps them all, then the other home's folder deleted by the person. With one home the words are as before. Tests: two homes, both lines of the plan, from either home's copy; each line typed at a terminal, where a wrong count, each home's own count too, changes nothing in either home, and the count of both deletes both; the plain --apply keeps both. Seen red first.",
+   "test": "test_G18_3_P429_the_plan_says_before_each_delete_line_that_it_deletes_in_every_home",
+   "proven": ""
+  },
+  {
    "id": "P427",
    "codon": "G7.2",
    "owner": "maintainer",
