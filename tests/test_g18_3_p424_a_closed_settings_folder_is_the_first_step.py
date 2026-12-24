@@ -58,7 +58,7 @@ def test_G18_3_P424_another_cause_names_no_folder(world, monkeypatch):
     home, pb, st = world
     registry(home, USER_ROW)
 
-    def busy(src, dst):
+    def busy(src, dst, *a, **k):
         raise OSError(errno.EBUSY, "busy", dst)
     monkeypatch.setattr(L, "_move", busy)
     code, out, _ = run("--apply")
