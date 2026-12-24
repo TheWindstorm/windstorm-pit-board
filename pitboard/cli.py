@@ -39,6 +39,10 @@ class Unsuggested(Fail):
     """P98: an ok for an ask with no suggested answer, in a line that is recorded whole or not at all."""
 
 
+class NoOption(Fail):
+    """P91: a number that is no option of the ask, or two numbers for one ask; nothing was written."""
+
+
 class _NeedFull(Exception):
     """A target ask is not in the live cache: run the build again with every ask (G2.11)."""
 
@@ -78,6 +82,7 @@ def _fields(p, kind=True):
         p.add_argument("--severity", choices=contract.SEVERITIES)
     p.add_argument("--yours", metavar="WHY")         # P93: for a hand ask, why only a person can do it
     p.add_argument("--suggested")
+    p.add_argument("--option", action="append", dest="options", metavar="TEXT")     # P91: two or three answers
     p.add_argument("--why")
     p.add_argument("--detail")
     p.add_argument("--step", action="append", dest="steps", metavar="STEP")
@@ -98,7 +103,7 @@ WORDS_LINE = re.compile(r"([a-z][a-z-]*):(?: ?)(.*)\Z", re.S)
 
 
 def _word_dest(name):
-    return "steps" if name == "step" else name.replace("-", "_")
+    return {"step": "steps", "option": "options"}.get(name) or name.replace("-", "_")
 
 
 def _argv_words(args, names):
@@ -206,8 +211,8 @@ def parse_words(data, command, check_needed):
     """P295 (c): the words of --words: bytes read as strict UTF-8 (a BOM at the start dropped, CRLF read as LF), one
     `name: value` line each, blank lines skipped. The check line, where it is there, must be exactly the one Pit Board
     prints, and with check_needed it must be there. Anything else (a byte that is not UTF-8, a line that is not
-    `name: value`, a name that is not one of the command's word fields, an empty value, a field other than step given
-    twice) is refused, so nothing is recorded. Returns [(name, value), ...]."""
+    `name: value`, a name that is not one of the command's word fields, an empty value, a field other than step or
+    option given twice) is refused, so nothing is recorded. Returns [(name, value), ...]."""
     lv = leave_mod()
     names = lv.WORD_FIELDS[command]
     if data.startswith(b"\xef\xbb\xbf"):
@@ -243,7 +248,7 @@ def parse_words(data, command, check_needed):
                                    f"{', '.join(names)}), so nothing was recorded."))
         if value == "":
             raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {name} is empty, so nothing was recorded."))
-        if name != "step" and any(n == name for n, _ in fields):
+        if name not in ("step", "option") and any(n == name for n, _ in fields):
             raise Fail(2, _wrapped(f"pitboard: --words: line {i}: {name} a second time, so nothing was recorded."))
         fields.append((name, value))
     if checked is not None and checked != lv.WORDS_CHECK:
@@ -276,10 +281,11 @@ def _argv_refusal(args, given):
     order."""
     lv = leave_mod()
     argv = [args.command] + ([args.id] if getattr(args, "id", None) else [])
-    for flag, default in (("lane", None), ("by", "agent"), ("kind", "question"), ("severity", "blocking")):
+    for flag, default in (("lane", None), ("by", "agent"), ("kind", "question"), ("severity", "blocking"),
+                          ("option", None)):                 # P91: an answer's, a number
         v = getattr(args, flag, None)
         if v is not None and v != default:          # a value the parser gives by itself is left to it
-            argv += ["--" + flag, v]
+            argv += ["--" + flag, str(v)]
     argv += ["--stops-nothing"] * bool(getattr(args, "stops_nothing", False)) + ["--json"] * bool(args.json)
     broken = any(len(v.splitlines()) > 1 for _, v in given)     # a line of the words must never end the form early
     given = [(n, " ".join(v.splitlines())) for n, v in given]
@@ -324,12 +330,12 @@ def take_words(args, real, marked=False):
         if both:
             raise Fail(2, f"pitboard: --{both[0]} given both as an argument and in --words, so nothing was recorded.")
         for n, v in fields:
-            if n == "step":
-                args.steps = (args.steps or []) + [v]
+            if n in ("step", "option"):
+                setattr(args, _word_dest(n), (getattr(args, _word_dest(n)) or []) + [v])
             else:
                 setattr(args, _word_dest(n), v)
     need = WORDS_REQUIRED.get(args.command)
-    if need and getattr(args, _word_dest(need), None) is None:
+    if need and getattr(args, _word_dest(need), None) is None and getattr(args, "option", None) is None:       # P91
         raise Fail(2, f"pitboard: the following arguments are required: --{need}")
 
 
@@ -365,6 +371,7 @@ def parser():
     _common(p)
     p.add_argument("id")
     p.add_argument("--answer")                     # required: checked once --words is read (P295 (c))
+    p.add_argument("--option", type=int, metavar="N")        # P91: or the number of the option they chose
     p.add_argument("--by", choices=("operator", "agent"), default="agent")
     _words_option(p)
 
@@ -849,7 +856,7 @@ def _write(ctx, build, full=False):
 
 # P124: the names a contract refusal's code may hold: the first word of each rule's line, from this list only
 CONTRACT_FIELDS = ("kind", "severity", "source", "title", "detail", "why", "suggested", "step", "steps", "deadline",
-                   "stopped", "stops", "yours", "held_for", "where")
+                   "option", "options", "stopped", "stops", "yours", "held_for", "where")
 
 
 def _contract_code(e):
@@ -996,6 +1003,17 @@ def _unsaid_lines(ctx, a):
     return out
 
 
+def _choice(args, code):
+    """P91: the fields of an ask's options, the first of them the lane's recommended one: `suggested` too, so that an
+    older copy shows it and takes it on an ok."""
+    if args.options is None:
+        return {}
+    if args.suggested is not None:
+        raise Fail(code, "pitboard: give --option or --suggested, not both: the first --option is the one you recommend",
+                   refusal="option-and-suggested")
+    return {"options": args.options, "suggested": args.options[0]}
+
+
 def cmd_add(args):
     """P124: a refusal goes on as it was, after one line for it in Pit Board's own log."""
     ctx = None
@@ -1010,7 +1028,8 @@ def cmd_add(args):
 def _add(ctx, args):
     if args.kind == "hand" and not args.steps:
         raise Fail(6, "pitboard: --kind hand needs at least one --step", refusal="no-step")
-    if args.kind in ("question", "decision") and not args.suggested:
+    choice = _choice(args, 6)
+    if args.kind in ("question", "decision") and not args.suggested and not choice:
         raise Fail(6, f"pitboard: --kind {args.kind} needs --suggested (the answer you recommend)",
                    refusal="no-suggested")
     yours, yours_notes = None, []        # P93 (c) as ruled 2026-11-25: an ask is never refused for what it does not say
@@ -1021,7 +1040,7 @@ def _add(ctx, args):
     elif args.yours is not None:
         yours_notes = ["--yours was not read: what came is not one of the list below."]
     data = {"kind": args.kind, "severity": args.severity, "title": args.title, "source": "agent",
-            "where": where()}
+            "where": where(), **choice}
     stops, stops_notes = _stops_of(args)                       # P94: recorded as said; never a reason to refuse
     data.update({k: v for k, v in stops.items() if v})
     if _held_for(args):
@@ -1078,6 +1097,7 @@ def cmd_update(args):
     ctx = _Ctx(args)
     data = {k: getattr(args, k) for k in ("severity", "title", "suggested", "why", "detail", "steps")
             if getattr(args, k) is not None}
+    data.update(_choice(args, 2))
     if args.deadline is not None:
         data["deadline"] = _deadline(args.deadline, ctx.cfg, off=True)     # P143: none takes it off (null)
     stops, stops_notes = _stops_of(args)                       # P94
@@ -1094,8 +1114,15 @@ def cmd_update(args):
             raise Fail(2, "pitboard: update: put the stopped work's own few words in place of " + STOPS_PLACE)
         raise Fail(2, "pitboard: update needs at least one field (--title, --severity, --stops, ...)")
 
+    ended = []
+
     def build(view):
         a = _target(view, ref, ("open", "answered"), "update", ctx)
+        if "options" in data and a.get("kind") == "hand":
+            raise Fail(2, f"pitboard: update: --option is not for a hand ask, and {a['ask']} is one")
+        ended[:] = ([f"{a['ask']} carries no options now: one suggested answer stands in their place."]            # P91
+                    if a.get("options") and data.get("suggested", a["suggested"]) != a["suggested"]
+                    and "options" not in data else [])
         if "yours" in data and a.get("kind") != "hand":
             raise Fail(2, f"pitboard: update: --yours is for a hand ask, and {a['ask']} is a {a.get('kind')}")
         if not any(k in data for k in contract.MUTABLE_BEFORE_P94):
@@ -1104,22 +1131,36 @@ def cmd_update(args):
     written, state = _write(ctx, build)
     a = written[0]
     now = _asks_by_uid(state, [a["uid"]])
-    more = _zone_lines(args.deadline, data.get("deadline"), ctx.cfg) + stops_notes + (
+    more = _zone_lines(args.deadline, data.get("deadline"), ctx.cfg) + ended + stops_notes + (
         _unsaid_lines(ctx, now[0]) if now and now[0].get("status") == "open" else [])
     return Out(_said(ctx, "\n".join([f"{a['ask']} updated."] + more)), [a["ask"]], now)
 
 
+def _picked(a, n):
+    """P91: the answer that option `n` of an ask is: its own words and its number. `via` stays "text", a word every
+    earlier version knows."""
+    options = a.get("options") or []
+    if not 1 <= n <= len(options):
+        raise NoOption(6, f"pitboard: {a['ask']} has no option {n} ("
+                       + (f"it has 1 to {len(options)})" if options else "it carries no options)"), refusal="no-option")
+    return {"answer": options[n - 1], "via": "text", "option": n}
+
+
 def cmd_answer(args):
     ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
+    if args.option is not None and args.answer is not None:
+        raise Fail(2, "pitboard: answer: give --option or --answer, not both")
     ctx = _Ctx(args)
 
     def build(view):
         a = _target(view, ref, ("open", "answered"), "answer", ctx)
         _can_answer(a, args.by, a["ask"])
-        return ctx.event("answered", a, args.by, {"answer": args.answer, "via": "text"})
+        return ctx.event("answered", a, args.by, {"answer": args.answer, "via": "text"} if args.option is None
+                         else _picked(a, args.option))
     written, state = _write(ctx, build)
     a = written[0]
-    return Out(_said(ctx, f"{a['ask']} answered."), [a["ask"]], _asks_by_uid(state, [a["uid"]]))
+    said = "" if args.option is None else f': option {args.option}, "{a["data"]["answer"]}"'
+    return Out(_said(ctx, f"{a['ask']} answered{said}."), [a["ask"]], _asks_by_uid(state, [a["uid"]]))
 
 
 def _ids(raw):
@@ -1172,14 +1213,21 @@ def approve(ctx, raw_ids):
 
 def answer_line(ctx, groups):
     """P98: the answers of one line, written whole or not at all: one append under the lane's lock. `groups` is
-    [("ok" | "no", [IDs])]. Every ID must name an open ask of the lane, and an ok needs a suggested answer; one that
-    does not fit raises before anything is written. Returns (state, [(verb, the ask as written)])."""
+    [("ok" | "no" | the number of an option (P91), [IDs])]. Every ID must name an open ask of the lane, an ok needs a
+    suggested answer and a number an option of that ask; one that does not fit, and an ID that stands twice, raises
+    before anything is written. Returns (state, [(verb, the ask as written)])."""
     pairs = [(verb, i) for verb, ids in groups for i in _ids(ids)]
+    every = [i for _, i in pairs]
+    if len(set(every)) < len(every):
+        raise NoOption(6, f"pitboard: {next(i for i in every if every.count(i) > 1)} stands twice", refusal="twice")
 
     def build(view):
         events = []
         for verb, i in pairs:
-            a = _target(view, i, ("open",), verb, ctx)
+            a = _target(view, i, ("open",), "an option" if isinstance(verb, int) else verb, ctx)
+            if isinstance(verb, int):
+                events.append(ctx.event("answered", a, "operator", _picked(a, verb)))
+                continue
             if verb == "ok" and not a.get("suggested"):
                 raise Unsuggested(5, f"pitboard: {a['ask']} has no suggested answer to approve")
             events.append(ctx.event("answered", a, "operator",
@@ -2243,6 +2291,11 @@ def cmd_show(args):
                 lines.append("steps:")
                 for i, step in enumerate(v, 1):
                     lines += render.wrap(f"  {i}. {step}", width, " " * (4 + len(str(i))))
+                continue
+            elif k == "options" and isinstance(v, list):   # P91
+                lines.append("options:")
+                for o in render.options_said(a):
+                    lines += render.wrap("  " + o, width, "     ")
                 continue
             elif isinstance(v, (list, dict)):
                 v = json.dumps(v, ensure_ascii=False)

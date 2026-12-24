@@ -11,8 +11,8 @@ import ast
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STOPS = {"Fail", "Doubled", "Unsuggested", "Stop", "Stopped", "Refused", "NotUndone", "Uncounted", "NoRecord",
-         "Unread", "MapUnread", "NoLane", "LaneBusy"}
+STOPS = {"Fail", "Doubled", "Unsuggested", "NoOption", "Stop", "Stopped", "Refused", "NotUndone", "Uncounted",
+         "NoRecord", "Unread", "MapUnread", "NoLane", "LaneBusy"}
 STOP_CALLS = {"floor_stop", "_say"}                 # a main's return of these is an exit with its own words
 
 S = "test_g6_3_p20_one_block.py::test_G6_3_P20_"
@@ -84,11 +84,16 @@ CASES = {
     "cli.py _can_answer raise Fail 1": "none: close call g (only the operator can replace an agent's answer), left as it is",
     "cli.py _add raise Fail 1": ARGS,
     "cli.py _add raise Fail 2": ARGS,
+    "cli.py _choice raise Fail 1": ARGS,                                          # P91: --option with --suggested
     "cli.py cmd_update raise Fail 1": ARGS,
     "cli.py cmd_update raise Fail 2": ARGS,
     "cli.py cmd_update raise Fail 3": ARGS,
     "cli.py cmd_update raise Fail 4": ARGS,
     "cli.py cmd_update.build raise Fail 1": ARGS,
+    "cli.py cmd_update.build raise Fail 2": ARGS,
+    "cli.py _picked raise NoOption 1": ARGS,                                      # P91: a number the ask does not hold
+    "cli.py cmd_answer raise Fail 1": ARGS,
+    "cli.py answer_line raise NoOption 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
     "cli.py _status_input raise Fail 1": "agent: the call it prints, which closes its input (P353)",
     "cli.py cmd_list raise Fail 1": ARGS,                                         # P354: --seen with --all-lanes
@@ -172,6 +177,7 @@ CASES = {
     # ---------------------------------------------------------------- hooks.py, lane.py, page.py, store.py
     "hooks.py user_prompt_submit raise LaneBusy 1": BUSY,
     "hooks.py user_prompt_submit raise LaneBusy 2": BUSY,
+    "hooks.py user_prompt_submit raise LaneBusy 3": BUSY,                         # P91: an option by its number
     "lane.py read_map raise MapUnread 1": "none: out of P20's scope, the hook's text (P103, close call b)",
     "lane.py read_map raise MapUnread 2": "none: out of P20's scope, the hook's text (P103, close call b)",
     "lane.py find raise NoLane 1": READ,

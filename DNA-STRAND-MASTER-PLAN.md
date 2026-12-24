@@ -243,15 +243,22 @@ The event format is the most important part of this plan. Every other gene can b
 | `detail` | string | no | Up to 2 000 characters. |
 | `why` | string | no | Up to 500 characters. What it unblocks. |
 | `suggested` | string | yes unless `kind` is `hand` or `permission` | Up to 500 characters. The answer the agent recommends. |
+| `options` | array of strings | no | Two or three answers to choose from (P91), each one line of 1 to 500 characters, the recommended one first. `suggested` then holds the same words as the first. Never for `hand`. |
 | `steps` | array of strings | yes if `kind` is `hand` | 1 to 10 items, each up to 200 characters. What the operator does. |
 | `deadline` | string or null | no | UTC time in the G1.2 `ts` form. |
 | `source` | string | yes | `agent`, `question-box`, `permission`, `stop-catch`, `operator`. |
 | `held_for` | string | no | One line, up to 120 characters: the name of the lane this ask is held for, where one lane keeps an ask of another's (P85). Not there, or empty: the ask is the lane's own. Every list, the page and `show` say it. |
 | `where` | object | no | `{"cwd": str, "host": str, "tmux_session": str, "tmux_window": str, "tmux_pane": str}`; any key may be missing. `cwd` and `host` up to 500 characters; `host` and every `tmux_*` value must match `^[A-Za-z0-9._%:@-]{1,64}$` or the key is dropped (never refused, never stored). Used to say which terminal to open. |
 
-**G1.4 `updated` data.** Any non-empty subset of `severity`, `title`, `detail`, `why`, `suggested`, `steps`, `deadline`, `held_for` (empty takes it off), with the same rules as G1.3. `kind` and `source` never change.
+**G1.4 `updated` data.** Any non-empty subset of `severity`, `title`, `detail`, `why`, `suggested`, `steps`, `deadline`, `held_for` (empty takes it off), `options`, with the same rules as G1.3. `kind` and `source` never change.
 
-**G1.5 `answered` data.** `{"answer": str (1 to 2 000 chars), "via": "ok" | "no" | "text" | "page" | "question-box" | "permission"}`.
+**An ask's options (P91).** An ask that is a choice carries `options` (G1.3).
+- A copy that does not know the field (before 0.1.8) passes over it (G1.13): it shows `suggested`, the first option, and its `ok` takes that one.
+- An update that gives `suggested` alone, with other words, ends the choice: the fold shows no options where the first is not the suggested answer. So an older copy's update never leaves options beside a recommendation they do not hold. `update --option` gives both.
+- The board, the page, `show` and the reminder list the options, as `1.`, `2.`, `3.`, the first marked `(recommended)`, and after them, with no number, that something else in the person's own words is an answer too.
+- An option is taken only by the person's own answer: never by a default, by time or by a number the ask does not hold.
+
+**G1.5 `answered` data.** `{"answer": str (1 to 2 000 chars), "via": "ok" | "no" | "text" | "page" | "question-box" | "permission"}`, and for an option taken by its number (P91) `"option"`: that number. `answer` then holds the option's own words, and `via` is `text`, which every earlier copy reads.
 
 **G1.6 `done` data.** `{"note": str (0 to 500 chars)}`.
 
@@ -419,9 +426,9 @@ Reset after each coloured span: `\x1b[0m`.
 
 | Command | Does | Prints (text) |
 |---|---|---|
-| `add --title T [--kind K] [--severity S] [--suggested S] [--why W] [--detail D] [--step S]... [--deadline D]` | Appends `asked` (`by: agent`, `source: agent`). Defaults: `--kind question`, `--severity blocking`. | `A12 recorded (RED). Ask it in chat as: "A12: <title>"` |
+| `add --title T [--kind K] [--severity S] [--suggested S \| --option O --option O [--option O]] [--why W] [--detail D] [--step S]... [--deadline D]` | Appends `asked` (`by: agent`, `source: agent`). Defaults: `--kind question`, `--severity blocking`. | `A12 recorded (RED). Ask it in chat as: "A12: <title>"` |
 | `update A12 [same field flags]` | Appends `updated`. It only ever changes an ask: with no ask ID it is refused (exit 2) with one line that names `self-update`, and it never updates Pit Board itself. | `A12 updated.` |
-| `answer A12 --answer TEXT [--by operator\|agent]` | Appends `answered` (`via: text`). Default `--by agent` (an agent writing down an answer the operator gave in chat). | `A12 answered.` |
+| `answer A12 (--answer TEXT \| --option N) [--by operator\|agent]` | Appends `answered` (`via: text`). `--option N` records option N's own words and its number (P91); a number the ask does not hold is refused (exit 6). Default `--by agent` (an agent writing down an answer the operator gave in chat). | `A12 answered.`, or `A12 answered: option 2, "<its words>".` |
 | `ok A12 [A13 ...]` / `ok all` | For each: appends `answered` with `answer` = the ask's `suggested`, `via: ok`, `by: operator`. `all` = every open ask in the lane that has a `suggested`. Asks without `suggested` are skipped with a note. | `Approved: A12, A13. Skipped (no suggested answer): A14.` |
 | `no A12 [A13 ...]` | Appends `answered` with `answer: "No."`, `via: no`, `by: operator`. | `Declined: A12.` |
 | `done A12 [--note N]` | Appends `done`. | `A12 done.` |
@@ -499,6 +506,7 @@ Each handler writes at most one JSON object to stdout. Context for the model goe
 1. **Board request.** If the whole prompt, trimmed and lower-cased, is `pb`, `pb all`, `/board` or `/board all`: block the prompt (`decision: "block"`, `reason` = the board as text, `hookSpecificOutput.suppressOriginalPrompt: true`). The operator sees the board at once and no model turn runs. (`pb` is the sure trigger. Whether a typed `/board`, which is not a registered command, reaches this hook is check C4.)
 2. **Approval.** If the whole prompt matches, case-insensitive, `^\s*(ok|yes|approve|approved)\s+(all|(A\d+)([\s,]+A\d+)*)\s*[.!]?\s*$`: run the `ok` logic (G6.2) for those IDs, then add context: `Pit Board: the operator approved <ID>: "<suggested>"; ... Carry them out now. When each is finished, run: pitboard done <ID>.`
 3. **Decline.** Same with `^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s*$`: run `no`, then add context: `Pit Board: the operator declined <IDs>. Do not do them. Ask what to do instead only if you are blocked.`
+   **An option by its number (P91).** If the whole prompt is IDs, each followed by a number of one or two digits (`A3 2`; `A3 2, A4 1`; commas and an end mark as in step 2): record that option for each, all or none, then add context: `Pit Board: the operator chose <ID>: option <N>, "<its words>"; ... Carry them out now. ...`. It is an answer only where each ask is open and has that option. Else nothing is recorded, one sentence says which ask has no such option (or is closed, or is not in this lane), and step 4 follows as for any message. A sentence that holds `A3 2` is no answer. After `pb`, the same stands before any `ok` or `no` (`pb A3 2 no A4`). One reader (`leave.picks`) serves the hook, the refusal of a scheduled prompt (P136) and the line for an answer that would be lost (P417).
    **What was not recorded (P282, for steps 2 and 3 and an answer after `pb`).** An `ok` or `no` that is not recorded is never silent: the context says that nothing was recorded for it, the cause in Pit Board's words, and to tell the operator, for a refusal by the lane log's contract or any check before the write as for a closed ask; an error that nobody foresaw is said as not known whether it was recorded. Nothing is written for it, and the hook's log line names the case.
 4. **Mentions.** If the prompt contains one or more `A\d+` IDs of open asks in this lane (whole word, in capitals or small letters: P361), add context: `Pit Board: this message answers or mentions <IDs>. If it answers one, record it as the operator's answer only if the operator typed this message themselves; if they did not, record nothing. To record it, run:` and, on a line of its own, `pitboard answer <ID> --by operator --answer "<the operator's answer in a few words>"`.
 5. **Close stale prompts.** Any open `permission` or `question-box` asks of this session are closed: `withdrawn` with reason `prompt closed`.
@@ -527,8 +535,8 @@ Each handler writes at most one JSON object to stdout. Context for the model goe
 Pit Board: you are lane "<lane_name>" (key <key>) on <machine>. <n> ask(s) wait on <operator_name>:
 - A12 [RED, 2d] Merge #651 now or wait for review? Suggested: merge now.
 - A14 [BLUE, 5h] YOUR HAND: create a Stripe account. Due Thu 5:00 PM ET.
-Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID. Put the ask's words in single quotes, with no backtick and no dollar sign in them. That includes an ask only <operator_name> can answer that you send to another agent (a coordinator, a reviewer) or a shared board instead of the chat.
-If <operator_name> has answered one, run `pitboard answer <ID> --by operator --answer '...'`. If it no longer matters, `pitboard withdraw <ID> --reason '...'`. Do not ask again in chat unless it still blocks your next step.
+Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID. Put the ask's words in single quotes, with no backtick and no dollar sign in them. Two or three answers to choose from: `--option` for each, the recommended one first. That includes an ask only <operator_name> can answer that you send to another agent (a coordinator, a reviewer) or a shared board instead of the chat.
+If <operator_name> has answered one, run `pitboard answer <ID> --by operator --answer '...'` (or `--option 2`). If it no longer matters, `pitboard withdraw <ID> --reason '...'`. Do not ask again in chat unless it still blocks your next step.
 ```
 
 When asks of this lane were answered on the master list (`via: page`) and are not `done` yet, add after the open asks, one line each: `Answered on the master list, not done yet: A12 → "<answer>"`.
@@ -622,11 +630,11 @@ A15 🟡 YELLOW  3h  Keep the old pricing page?
 Answer: ok A12 A15 · no A15 · or just reply · pb all = history
 ```
 
-**G11.2** Line 1 is the header. Each ask is one title line plus one line for `suggested` (prefixed `→ `) or steps (numbered, joined on one line). The last line is the answer hint. With no open asks: `PIT BOARD · <lane_name> · nothing waits on you · <time>`. Where the header is too long for the width, the lane's name is cut and never what follows it; where fewer than 12 columns of the name would be left, the header goes over as many lines as it needs (P386).
+**G11.2** Line 1 is the header. Each ask is one title line plus one line for `suggested` (prefixed `→ `) or steps (numbered, joined on one line); an ask with options has one line for each and one for something else (P91). The last line is the answer hint. With no open asks: `PIT BOARD · <lane_name> · nothing waits on you · <time>`. Where the header is too long for the width, the lane's name is cut and never what follows it; where fewer than 12 columns of the name would be left, the header goes over as many lines as it needs (P386).
 
 **G11.3 History view** (`pitboard board --all`): every ask in the lane, sorted by `asked_at`, oldest first, so the newest is at the bottom next to the cursor. Default `--limit 50` (the newest 50); `--limit 0` shows all. Closed asks show their flag, status word, when, and the answer: `A9 🏁 DONE  Nov 12  Use staging first? → yes (ok)`. P155: when it was asked and how long it waited, `A9 🏁 DONE  12NOV26 2:04 PM ET  2 h 0 min  Use staging first? → yes (ok)`.
 
-**G11.4** The view fits `--width`, else the `COLUMNS` env var, else 100. History rows are always one line each (answer on the same line, cut with `…`), so history prints at most `limit + 2` lines (header, rows, hint). The open view shows at most 30 asks (two lines each) and then one line `(+N more: pitboard list)`: at most 2 × 30 + 3 lines.
+**G11.4** The view fits `--width`, else the `COLUMNS` env var, else 100. History rows are always one line each (answer on the same line, cut with `…`), so history prints at most `limit + 2` lines (header, rows, hint). The open view shows at most 30 asks (two lines each, up to five for one with options) and then one line `(+N more: pitboard list)`: with no options, at most 2 × 30 + 3 lines.
 
 ### G12 Tab badge
 
@@ -1293,6 +1301,7 @@ Before you ask the operator anything that you need an answer or an action for (a
 
 1. Record it: `pitboard add --title '<the question or action, one line>' --suggested '<the answer you recommend and why, short>'`.
    - The ask's words go in single quotes, as above, with no backtick and no dollar sign in them; name a command in plain words. Inside double quotes a shell runs what a pair of backticks holds before pitboard even starts, and an ask is often about a risky command. An apostrophe ends single quotes: leave it out or say it another way.
+   - A choice between two or three answers: `--option '<answer>'` once for each, the one you recommend first, in place of `--suggested`. Ask it in chat with the same numbers.
    - Something only they can do with their own hands (pay, sign, log in, create an account, buy): first try what you can do yourself. For what is left, add `--kind hand`, one `--step '...'` per step, no `--suggested`, and `--yours <why it is theirs>`: `card` (their card or money), `signature` (their signature, or their consent on a terms screen), `login` (their own login), `device` (their own device or their presence), `account` (a new account in their name), or `--yours 'other: <a few words>'`.
    - Something you could do yourself, where you only lack the authority, is not a hand ask: add `--kind permission`, and say in `--suggested` exactly what you will do on yes. The answer is still theirs: do none of it before they give it.
    - Say what the ask stops, in a few words of your own: `--stops '<the one piece of work that waits on it>'`, or `--stops-all '<the work>'` when all of your lane's work waits on it. That decides where it stands on the operator's list: what stops the most stands first, and each line shows your words. An ask that does not say it is still recorded, and shows "stops: not said".
@@ -1312,6 +1321,7 @@ Do not record: questions to yourself, questions to other agents that they can an
 
 - The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`. Record it as the operator's answer only if the operator typed that message themselves; if they did not, record nothing.
 - The operator types `ok A12` or `no A12`: Pit Board's line beside that message says whether it was recorded. "the operator approved" or "the operator declined": just act on it. "nothing was recorded", "was not recorded" or "it is not known": tell the operator, with the reason it gives. No line of these: record the answer as above, and tell the operator if that is refused.
+- The operator types `A12 2`: they take option 2 of A12. Pit Board's line says "the operator chose", or that nothing was recorded, as above. They name an option in other words: `pitboard answer A12 --by operator --option 2`.
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.
 

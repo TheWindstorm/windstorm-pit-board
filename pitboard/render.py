@@ -204,12 +204,24 @@ def _label(a, lists=False):
     return t
 
 
-def _second_line(a):
+SOMETHING_ELSE = "something else: type it in your own words"
+
+
+def options_said(a, other=SOMETHING_ELSE):
+    """P91: an ask's options as every view lists them, by their numbers, the first marked as the lane's own
+    recommendation, and after them that the person's own words are an answer too. [] for an ask with none."""
+    said = [f"{i}. {'(recommended) ' if i == 1 else ''}{o}" for i, o in enumerate(a.get("options") or [], 1)]
+    return said + [other] if said else []
+
+
+def _under(a, lead):
+    """The lines under an ask's title on the open board: `lead` columns in; its options near the edge, each on a line
+    of its own, so that a choice can be read (P91)."""
+    if a.get("options"):
+        return [" " * (len(a["ask"]) + 1) + o for o in options_said(a)]
     if a.get("kind") == "hand" and a.get("steps"):
-        return "  ".join(f"{i}. {s}" for i, s in enumerate(a["steps"], 1))
-    if a.get("suggested"):
-        return "→ " + a["suggested"]
-    return None
+        return [" " * lead + "  ".join(f"{i}. {s}" for i, s in enumerate(a["steps"], 1))]
+    return [" " * lead + "→ " + a["suggested"]] if a.get("suggested") else []
 
 
 def yours_said(a):
@@ -268,6 +280,7 @@ def _answer_hint(asks):
     parts = []
     if with_suggested:
         parts.append("ok " + " ".join(with_suggested))
+        parts += [f"{a['ask']} 2 = option 2" for a in asks if a.get("options") and a["ask"] not in shared][-1:]    # P91
         parts.append("no " + with_suggested[-1])
     parts.append("or just reply" if parts else "just reply")
     parts.append("pb all = history")
@@ -382,9 +395,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             # P89: a cut line ends with `way`
             rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way, keep=len(head),
                              words=len(head) + len(_label(a, lists=True))))
-            second = _second_line(a)
-            if second:
-                rows.append(_Row(" " * cols(head) + second, way=way))
+            rows += [_Row(ln, way=way) for ln in _under(a, cols(head))]
         if len(every) > len(part):
             more = _typed("list", lane=every[0].get("lane"), other=lane)
             rows += _rows(f"(+{len(every) - len(part)} more: {more})", width)
@@ -404,6 +415,8 @@ def _closed_tail(a):
     if a.get("status") == "withdrawn":
         reason = a.get("withdrawn_reason")
         return f" → withdrawn: {reason}" if reason else " → withdrawn"
+    if a.get("option"):                                       # P91
+        return f" → {a['answer']} (option {a['option']})"
     if a.get("answer"):
         return f" → {a['answer']} ({a.get('answered_via')})" if a.get("answered_via") else f" → {a['answer']}"
     return ""
@@ -542,9 +555,13 @@ def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way=("pitboard pa
         lines = [f"{i}.".ljust(4) + want + title]
         if a.get("deadline"):
             lines.append(pad + "Due: " + first_when(a["deadline"], tz, now_dt))
-        for word, text in (("Stops: ", a.get("stops")), ("Suggested: ", a.get("suggested"))):
+        for word, text in (("Stops: ", a.get("stops")),
+                           ("Suggested: ", "" if a.get("options") else a.get("suggested"))):
             if (text or "").strip():
                 lines.append(pad + word + " ".join(text.split()))
+        if a.get("options"):                                                  # P91
+            lines += [pad + "  " + o for o in options_said(a, "or your own words")]
+            lines.append(f"{pad}Type the number after its ID: {a['ask']} 2")
         name = names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or ""
         if a.get("lane") in closed:
             folder = os.path.basename(str((a.get("where") or {}).get("cwd") or "").rstrip("/\\"))
@@ -715,7 +732,9 @@ def _reminder_item(a, now_dt, tz, cfg):
     else:
         text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (
             _ended(a.get("title")) if held or a.get("suggested") or a.get("deadline") else a.get("title") or "") + held
-        if a.get("suggested"):
+        if a.get("options"):                                 # P91
+            text += " Options: " + " ".join(_ended(o) for o in options_said(a, "Or something else, in their own words"))
+        elif a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):
         text += f" Due {timefmt.show(a['deadline'], tz, now_dt)}."
@@ -737,6 +756,7 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     first = f'Pit Board: you are lane "{lane_name}" (key {key}) on {machine}.'
     rules_add = ("Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID."
                  " Put the ask's words in single quotes, with no backtick and no dollar sign in them. "
+                 "Two or three answers to choose from: `--option` for each, the recommended one first. "     # P91
                  f"That includes an ask only {op} can answer that you send to another agent (a coordinator, a reviewer) "
                  "or a shared board instead of the chat. "                              # plan 1.24, P13
                  f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
@@ -750,8 +770,8 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
         rules_add += (f"\nThis lane has recorded nothing yet. If something already waits on {op} from before now (a "
                       "question, a decision, an approval, or a step only they can take, asked and not yet answered), "
                       "record each with `pitboard add` too: the rule is not only for new asks.")
-    rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'`. "
-                  "If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
+    rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'` "
+                  "(or `--option 2`). If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
                   "Do not ask again in chat unless it still blocks your next step.")
     open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "stopped", now_dt,
                                 escalate_after_hours=cfg.get("escalate_after_hours", 24),

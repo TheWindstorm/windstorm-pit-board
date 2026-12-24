@@ -58,12 +58,13 @@ TEXT_LIMITS = {
     "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500), "stops": (0, 60),
     "answer": (1, 2000), "note": (0, 500), "reason": (1, 500), "held_for": (0, 120),
 }
+OPTION_MAX, OPTIONS_MIN, OPTIONS_MAX = 500, 2, 3      # P91: an ask's options, each as long as a suggested answer may be
 STEP_MAX = 200
 STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
 MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours",
-           "held_for")
+           "held_for", "options")
 MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
 ONE_LINE = ("title", "stops", "held_for")      # held_for (P85): the name of the lane an ask is held for, "" for none
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
@@ -252,7 +253,7 @@ def _mask_data(data):
     for k, v in data.items():
         if isinstance(v, str) and k in TEXT_LIMITS:
             out[k] = mask(v)
-        elif k == "steps" and isinstance(v, list):
+        elif k in ("steps", "options") and isinstance(v, list):
             out[k] = [mask(s) if isinstance(s, str) else s for s in v]
         elif k == "yours" and isinstance(v, str) and v not in YOURS:      # P93: "other: ..." is the lane's own words
             out[k] = mask(v)
@@ -272,6 +273,9 @@ def _cut_data(data):
             out[k] = cut(v, hi)
     if isinstance(out.get("steps"), list):
         out["steps"] = [cut(s, STEP_MAX) if isinstance(s, str) else s for s in out["steps"][:STEPS_MAX_ITEMS]]
+    if isinstance(out.get("options"), list):                                             # P91
+        out["options"] = [cut(s.replace("\n", " "), OPTION_MAX) if isinstance(s, str) else s
+                          for s in out["options"][:OPTIONS_MAX]]
     return out
 
 
@@ -338,6 +342,22 @@ def _steps(data, errors, required):
             errors.append(f"step {i} must be 1 to {STEP_MAX} characters")
 
 
+def _options(data, errors):
+    """P91: two or three answers to choose from, each one line of 1 to 500 characters; the first is `suggested` too."""
+    o = data.get("options")
+    if o is None:
+        return
+    if not isinstance(o, list) or not OPTIONS_MIN <= len(o) <= OPTIONS_MAX:
+        errors.append("options must be two or three" + (f" (it is {len(o)})" if isinstance(o, list) else ""))
+        return
+    for i, item in enumerate(o, 1):
+        if not isinstance(item, str) or not 1 <= len(item) <= OPTION_MAX:
+            errors.append(f"option {i} must be 1 to {OPTION_MAX} characters"
+                          + (f" (it is {len(item)})" if isinstance(item, str) else ""))
+        elif "\n" in item:
+            errors.append(f"option {i} must be one line")
+
+
 def errors_of(ev):
     """Every rule G1.2 to G1.8 the event breaks; an empty list means valid."""
     errors = []
@@ -392,6 +412,9 @@ def errors_of(ev):
         if needs_suggested and data.get("suggested") == "":
             errors.append("suggested is required")
         _steps(data, errors, kind == "hand")
+        _options(data, errors)
+        if kind == "hand" and data.get("options") is not None:                         # P91
+            errors.append("options are not for a hand item")
         _deadline(data, errors)
         _stopped(data, errors)
         _text(data, "held_for", errors, False)
@@ -413,6 +436,7 @@ def errors_of(ev):
                 _text(data, k, errors, k == "title")
         if "steps" in data:
             _steps(data, errors, True)
+        _options(data, errors)
         _deadline(data, errors)
         if "yours" in data and not yours_ok(data["yours"]):        # P93: said later, by update, for a hand ask
             errors.append("yours must be one of " + YOURS_SAID)
@@ -422,6 +446,9 @@ def errors_of(ev):
         _text(data, "answer", errors, True)
         if data.get("via") not in VIAS:
             errors.append("via must be one of " + ", ".join(VIAS))
+        n = data.get("option")                             # P91: which option the answer is, by its number
+        if n is not None and (type(n) is not int or not 1 <= n <= OPTIONS_MAX):
+            errors.append(f"option must be a number from 1 to {OPTIONS_MAX}")
     elif t == "done":
         _text(data, "note", errors, False)
     elif t in ("withdrawn", "reopened"):
@@ -509,6 +536,13 @@ def _first_asked(d, ts):
     return first if isinstance(first, str) and TS.match(first) and first < ts else ts
 
 
+def _choice(options, suggested):
+    """P91: an ask's options as every view shows them: none where the first is not the suggested answer. So an update
+    that gives another `suggested` alone (an older copy's, or of a lane that wants one answer now) ends the choice."""
+    options = list(options or [])
+    return options if options and options[0] == suggested else []
+
+
 def _new_state(ev):
     d = ev["data"]
     return {
@@ -520,16 +554,17 @@ def _new_state(ev):
         "yours": d.get("yours") or "",                                                   # P93
         "stopped": d.get("stopped") or "", "stops": d.get("stops") or "",                # P94
         "held_for": d.get("held_for") or "",                                             # P85
+        "options": _choice(d.get("options"), d.get("suggested")),                        # P91
         "asked_at": _first_asked(d, ev["ts"]), "was": d.get("was") if ASK_ID.match(str(d.get("was"))) else "",       # P442
         "answered_at": None, "answer": None, "answered_by": None,
-        "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
+        "answered_via": None, "option": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),
         "where": clean_where(d.get("where")), "session_id": ev["session_id"], "events": 1,
     }
 
 
 def _clear_round(st):
-    for k in ("answered_at", "answer", "answered_by", "answered_via", "done_at", "done_note",
+    for k in ("answered_at", "answer", "answered_by", "answered_via", "option", "done_at", "done_note",
               "withdrawn_at", "withdrawn_reason"):
         st[k] = None
 
@@ -550,12 +585,13 @@ def apply_event(asks, ev):
     if t == "updated" and status in ("open", "answered"):
         for k in MUTABLE:
             if k in d:
-                st[k] = list(d[k]) if k == "steps" else d[k]
+                st[k] = list(d[k] or []) if k in ("steps", "options") else d[k]
+        st["options"] = _choice(st["options"], st["suggested"])                          # P91
         applied = True
     elif t == "answered":
         if status == "open" or (status == "answered" and ev["by"] == "operator" and st["answered_by"] == "agent"):
             st.update(status="answered", answered_at=ev["ts"], answer=d["answer"],
-                      answered_by=ev["by"], answered_via=d["via"])
+                      answered_by=ev["by"], answered_via=d["via"], option=d.get("option"))
             applied = True
     elif t == "done" and status in ("open", "answered"):
         st.update(status="done", done_at=ev["ts"], done_note=d.get("note", ""))

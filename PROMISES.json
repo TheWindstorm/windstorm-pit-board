@@ -1230,7 +1230,7 @@
    "ship_in": "0.1.7",
    "seen": "Seen 2026-11-25 by the skill's owner on their own machine, after typing `pb` in several lanes: the board would be better if it showed the lane's recommendations as options, \"whether it's a yes or no or ... something else\". Today an ask carries one `suggested` answer (G1.3), and the person answers with `ok`, `no` or their own words.",
    "promise": "(a) An ask that is a choice may carry up to three options, the lane's recommended one first, plus \"something else\". The board, the page and the reminder show them numbered in that order. (b) One short answer picks any option (for example `A3 2`). `ok` still takes the recommended one, `no` still declines, and words of the person's own are still an answer. (c) An ask with one suggestion stays valid, and readers before 0.1.6 ignore the new field (G1.13). No ask is ever answered by a default or by time. A test plants an ask with three options, answers it each way, and is seen red first. It moves only by the owner's word.",
-   "test": "",
+   "test": "test_G1_3_P91_an_ask_with_three_options_is_shown_numbered_and_answered_each_way",
    "proven": "",
    "issue": 175,
    "moved_why": "Renumbered from 0.1.5 to 0.1.6 on 2026-11-25 by the maintainer: a small release took the number 0.1.4; the day this row is due did not change, Thu 2026-12-10. The owner is told the same day. Filed on 2026-12-09 by the maintainer's word: not built, and its design is not decided; a filed row is due in no version. Moved from 0.1.6 to 0.1.7 on 2026-12-14 by the owner's word of 14DEC26: keep 0.1.6 small and bring both ideas whole in 0.1.7 (this row and P95). Unfiled the same day by that word: the row is due in 0.1.7.",

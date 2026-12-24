@@ -289,6 +289,9 @@ def _to_answer(a, shared):
                 "this tells them apart:\n" + _step("show", ref, "--lane", str(a.get("lane"))))
     if a.get("kind") == "hand":
         return f"Do it, then say so in this lane's own session, naming {ref}."
+    if a.get("options"):                                      # P91
+        return (f"In this lane's own session, pb ok {ref} takes option 1, pb {ref} 2 takes option 2 and pb no {ref} "
+                f"declines; or reply there in your own words, naming {ref}.")
     if a.get("suggested"):
         return (f"In this lane's own session, pb ok {ref} takes the suggested answer and pb no {ref} declines it; "
                 f"or reply there in your own words, naming {ref}.")
@@ -313,7 +316,11 @@ def _ask(a, names, tz, now, cfg, shared):
         rows.append(("why", text(a["why"])))
     if a.get("steps"):
         rows.append(("steps", "<ol>" + "".join(f"<li>{text(s)}</li>" for s in a["steps"]) + "</ol>"))
-    if a.get("suggested"):
+    if a.get("options"):                                      # P91: numbered by the list itself
+        said = [o.split(" ", 1)[1] for o in render.options_said(a)[:-1]]
+        rows.append(("options", "<ol>" + "".join(f"<li>{text(o)}</li>" for o in said) + "</ol>"
+                     + text(render.SOMETHING_ELSE)))
+    elif a.get("suggested"):
         rows.append(("suggested answer", text(a["suggested"])))
     if a.get("detail"):
         rows.append(("detail", text(a["detail"])))

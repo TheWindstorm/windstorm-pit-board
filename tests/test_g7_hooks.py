@@ -270,7 +270,8 @@ def test_G7_7_reminder_with_and_without_asks(home):
                                 f"Pit Board's home here: {home / 'pb'} (set by PITBOARD_HOME)",       # P39
                                 "Rules: record every new ask with `pitboard add` before you ask it, "
                                 "and start the question with its ID. Put the ask's words in single quotes, with no backtick and no "
-                                "dollar sign in them. That includes an ask only the operator can "
+                                "dollar sign in them. Two or three answers to choose from: `--option` for each, the "
+                                "recommended one first. That includes an ask only the operator can "        # P91
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
                                 "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
                                 "chat as usual and say nothing to the operator about the tool.",

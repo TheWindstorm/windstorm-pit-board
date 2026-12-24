@@ -5042,8 +5042,10 @@ PS_ENCODING = "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)"
 WORDS_SAY = ("In PowerShell an ask's words never go as arguments (PowerShell changes their double quotes): give them "
              "on standard input, one `name: value` line each under the check line, as:")
 WORD_FIELDS = {
-    "add": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all", "held-for"),
-    "update": ("title", "yours", "suggested", "why", "detail", "step", "deadline", "stops", "stops-all", "held-for"),
+    "add": ("title", "yours", "suggested", "option", "why", "detail", "step", "deadline", "stops", "stops-all",
+            "held-for"),
+    "update": ("title", "yours", "suggested", "option", "why", "detail", "step", "deadline", "stops", "stops-all",
+               "held-for"),
     "answer": ("answer",), "done": ("note",), "withdraw": ("reason",), "reopen": ("reason",)}
 _KEPT_FLAGS = {"--lane": 1, "--by": 1, "--kind": 1, "--severity": 1, "--stops-nothing": 0, "--json": 0}
 WORDS_TYPED = re.compile(r"(?<![\w./\\-])pitboard (add|update|answer|done|withdraw|reopen)\b([^`\n]*)")
@@ -5784,9 +5786,12 @@ def file_gone(root, lost, nothing=False):
         "let your account read it, or " if "cannot read" in said else "", os.path.normpath(root))
 
 
+_PICK = r"A[1-9][0-9]*[\s,]+[0-9]{1,2}"                 # P91: an ask's ID, then the number of one of its options
+PICKS = re.compile(r"\s*{0}(?:[\s,]+{0})*\s*[.!]?\s*".replace("{0}", _PICK), re.I)
 ANSWER = re.compile(r"\s*(?:(?:ok|yes|approve|approved)\s+(?:all|{0})\s*[.!]?|(?:no|decline|declined)\s+{0}\s*[.!]?|"
-                    r"pb(?=\s)(?:[\s,]+ok[\s,]+all|(?:[\s,]+(?:ok|no)[\s,]+{1})+)[\s,]*)\s*".format(
-                        r"A\d+(?:[\s,]+A\d+)*", r"A[1-9]\d*(?:[\s,]+A[1-9]\d*)*"), re.I)
+                    r"pb(?=\s)(?:[\s,]+ok[\s,]+all|(?=[\s,]+\w)(?:[\s,]+{2})*(?:[\s,]+(?:ok|no)[\s,]+{1})*)[\s,]*)\s*"
+                    .replace("{0}", r"A\d+(?:[\s,]+A\d+)*").replace("{1}", r"A[1-9]\d*(?:[\s,]+A[1-9]\d*)*")
+                    .replace("{2}", _PICK), re.I)
 FAULT = {                                                   # P417: how far a typed answer came, and the step
     "nothing": "Pit Board recorded nothing: it met an error ({}). Next step: type the answer once more; if this comes "
                "again, give it to your agent in other words.",
@@ -5795,12 +5800,20 @@ FAULT = {                                                   # P417: how far a ty
     "not known": "It is not known whether Pit Board recorded your answer ({}). Next step: type the answer once more."}
 
 
+def picks(text):
+    """P91: a whole message that takes options by their numbers (`A3 2`; `A3 2, A4 1`), as [(ID, number)], each once;
+    [] for any other text. The one reader of that form: hooks.py's, and is_answer's."""
+    words = re.findall(r"[0-9A-Za-z]+", text) if PICKS.fullmatch(text) else []
+    return list(dict.fromkeys((i.upper(), int(n)) for i, n in zip(words[::2], words[1::2])))
+
+
 def is_answer(raw):
-    """P417: whether a prompt hook's input holds an ok or a no typed for an ask, as hooks.py reads one. Here too, for a
+    """P417: whether a prompt hook's input holds an answer typed for an ask, as hooks.py reads one. Here too, for a
     fault that leaves hooks.py out of reach."""
     try:
         got = json.loads(raw)
-        return isinstance(got, dict) and isinstance(got.get("prompt"), str) and bool(ANSWER.fullmatch(got["prompt"]))
+        return isinstance(got, dict) and isinstance(got.get("prompt"), str) and bool(
+            ANSWER.fullmatch(got["prompt"]) or picks(got["prompt"]))
     except (TypeError, ValueError, RecursionError):
         return False
 

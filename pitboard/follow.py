@@ -32,7 +32,8 @@ def _event(etype, a, key, ask, name, cfg, sid, data, by="hook"):
                                session_id=sid, by=by, data=data)
 
 
-FIELDS = ("title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours", "held_for")
+FIELDS = ("title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours", "held_for",
+          "options")
 
 
 def _bring(asks, old, new, name, cfg, sid):
@@ -62,7 +63,8 @@ def _bring(asks, old, new, name, cfg, sid):
                 out.append(_event("asked", a, new, ask, name, cfg, a["session_id"], data, by="agent"))
             if a["status"] == "answered":
                 out.append(_event("answered", a, new, ask, name, cfg, sid,
-                                  {"answer": a["answer"], "via": a["answered_via"]}, by=a["answered_by"]))
+                                  dict({"answer": a["answer"], "via": a["answered_via"]},
+                                       **({"option": a["option"]} if a.get("option") else {})), by=a["answered_by"]))
             numbers[a["uid"]] = ask
         return out
 

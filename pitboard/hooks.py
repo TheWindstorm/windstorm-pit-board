@@ -31,7 +31,8 @@ NOT_SCHEDULED = ("Pit Board refused this {tool} call: its prompt reads as the op
                  "answer is the operator's only when the operator typed it. Nothing was scheduled. To come back to an "
                  "open ask later, schedule a prompt that says to run: pitboard board --plain")
 PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
-            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
+            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all); or, before any ok or no, an ID and '
+            "the number of its option (pb A3 2).")
 PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
             '"<their words>". If it is not, ask them.')
 
@@ -774,9 +775,9 @@ def _not_recorded(e, word, prompt, ids, key, name, where, cfg):
         return [_doubled_line(e)], "doubled", True
     if isinstance(e, cli.Fail):
         try:
-            if e.code == 4:                                # P82: an ID this lane does not hold
-                lines, missing = _not_here(prompt, ids, key, name, cfg)
-                if lines:
+            if e.code == 4 and word != "choice":           # P82: an ID this lane does not hold. P91: said in one
+                lines, missing = _not_here(prompt, ids, key, name, cfg)      # sentence of an ID and a number, which may
+                if lines:                                                    # be no answer: the agent is not held back
                     return lines, "not-found " + ",".join(missing), False
             elif e.code == 5:                              # P119: one that cannot take the answer
                 lines, logged = _cannot(prompt, ids, key, where)
@@ -787,7 +788,7 @@ def _not_recorded(e, word, prompt, ids, key, name, where, cfg):
         more = (" Nothing was written for any ask." if ids == ["all"] else
                 f" Nothing was written for any of {', '.join(ids)}." if len(ids) > 1 else "")
         return ([f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": {_cause(e)}.{more} {TELL}'],
-                f"refused {','.join(ids)}:{e.refusal or 'exit-%d' % e.code}", False)
+                f"refused {','.join(ids)}:{e.refusal or 'exit-%d' % e.code}", isinstance(e, cli.NoOption))
     if isinstance(e, store.NotKnown):                      # P289: it may be in the log: never "not recorded"
         return ([f"{where}: it is not known whether the operator's {word}{_on(ids)} was recorded: {_not_known(e)}"],
                 f"not-known {word}", False)
@@ -824,15 +825,20 @@ def _left_out(prompt, ids, asks, where):
 
 def _pb_groups(rest):
     """P98: what follows pb, read as a whole answer: ("all", None), or ([(verb, [IDs])], None), or (None, why it is
-    not one). One word that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
+    not one). P91: an ID and a number before any ok or no takes that option: its verb is the number. One word
+    that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
     words = [w for w in re.split(r"[\s,]+", rest) if w]
     if [w.lower() for w in words] == ["ok", "all"]:
         return "all", None
-    groups, seen = [], []
-    for w in words:
+    groups, seen, picks = [], [], 0
+    while re.fullmatch("[0-9]{1,2}", (words[picks + 1:] or [""])[0]) and PB_ID.match(words[picks]):          # P91
+        seen.append("A" + words[picks][1:])
+        groups.append((int(words[picks + 1]), seen[-1:]))
+        picks += 2
+    for w in words[picks:]:
         if w.lower() in ("ok", "no"):
             groups.append((w.lower(), []))
-        elif PB_ID.match(w) and groups:
+        elif PB_ID.match(w) and len(groups) > picks // 2:
             i = "A" + w[1:]
             if i in seen:
                 return None, f"{i} stands twice"
@@ -846,6 +852,14 @@ def _pb_groups(rest):
         if not ids:
             return None, f'"{verb}" is followed by no ID'
     return groups, None
+
+
+def _chose(where, asks, state):
+    """P91: the line for the agent: the option the operator took for each ask, by its number and its own words."""
+    from . import cli
+    return (f"{where}: the operator chose "
+            + "; ".join(f'{cli._label(a, state)}: option {a["option"]}, "{a["answer"]}"' for a in asks)
+            + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
 
 
 def _pb_answer(prompt, rest, key, name, sid, cfg, where):
@@ -894,7 +908,12 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
     _AT["recorded"] = bool(done)
     ok = [a for verb, a in done if verb == "ok"]
     no = [a for verb, a in done if verb == "no"]
+    chose = [a for verb, a in done if isinstance(verb, int)]
     tell, under, did = [], [], []
+    if chose:                                                               # P91
+        tell.append(_chose(where, chose, state))
+        under.append(", ".join(f"{cli._label(a, state)} option {a['option']}" for a in chose))
+        did.append("chose " + ",".join(a["ask"] for a in chose))
     if ok:
         tell.append(f"{where}: the operator approved "
                     + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}" {cli.asked(a)}' for a in ok)
@@ -934,11 +953,13 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
 
 
 def reads_as_an_answer(prompt):
-    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, or
-    a whole pb answer. The same readers the prompt hook uses, so the two cannot come apart."""
+    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, an
+    option taken by its number (P91), or a whole pb answer. The same readers the prompt hook uses, so the two cannot
+    come apart."""
     if not isinstance(prompt, str):
         return False
-    if APPROVE.match(prompt) or DECLINE.match(prompt):
+    from . import leave
+    if APPROVE.match(prompt) or DECLINE.match(prompt) or leave.picks(prompt):
         return True
     pb = PB_LINE.match(prompt)
     return bool(pb) and _pb_groups(pb.group(1))[0] is not None
@@ -976,12 +997,13 @@ def _not_typed(tag, ids):
 
 def _is_typed(prompt):
     """An answer or a board word typed for Pit Board."""
-    return bool(APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
+    from . import leave
+    return bool(APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt) or leave.picks(prompt)
                 or prompt.strip().lower() in BOARD_PROMPTS)
 
 
 def user_prompt_submit(inp, cfg):
-    from . import cli
+    from . import cli, leave
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     unsaved = None
     typed = _is_typed(prompt)
@@ -1066,10 +1088,11 @@ def user_prompt_submit(inp, cfg):
     not_again = []                          # P282: the IDs that line was said for: step 4 does not name them again
     hint = not pb                           # step 4 names the open asks the message mentions; not after a pb line,
                                             # whose own note says what to do (P98), nor after a refusal (P282)
-    m = d = None
+    m = d = p = None
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
+        p = leave.picks(prompt)
         if m:                                                               # step 2
             ids = ["all"] if m.group(2).lower() == "all" else _typed_ids(m.group(2))
             of = _on(ids)
@@ -1126,7 +1149,24 @@ def user_prompt_submit(inp, cfg):
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
                              f"Ask what to do instead only if you are blocked. {SAY_WHICH}")
                 did.append("declined " + ",".join(done_ids))
-        if m or d:
+        elif p:                                                             # P91: options taken by their numbers
+            ids = list(dict.fromkeys(i for i, _ in p))
+            of = _on(ids)
+            _AT["begun"] = True
+            try:
+                state, done = cli.answer_line(ctx, [(n, [i]) for i, n in p])
+                _AT["recorded"] = True
+            except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
+                if isinstance(e, cli.Fail) and e.code == 7:
+                    unrecorded = "choice"
+                    raise store.LaneBusy(str(e))
+                more, word, hint = _not_recorded(e, "choice", prompt, ids, key, name, where, cfg)
+                lines += more
+                did.append(word)
+            else:
+                lines.append(_chose(where, [a for _, a in done], state))
+                did.append("chose " + ",".join(ids))
+        if m or d or p:
             lines += _was(ids, key, cfg)                                    # P442
         _AT["said"] = True
 
@@ -1141,10 +1181,13 @@ def user_prompt_submit(inp, cfg):
             lines.append(_not_typed(wrap.group(1), mentioned))
             did.append("not-operator mentions " + ",".join(mentioned))
         elif mentioned:
+            choice = [a["ask"] for a in st["asks"] if a["ask"] in mentioned and a.get("options")]      # P91
             lines.append(f"Pit Board: this message answers or mentions {', '.join(mentioned)}. If it answers one, "
                          "record it as the operator's answer only if the operator typed this message themselves; if "
                          "they did not, record nothing. To record it, run:\n"
-                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
+                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\""
+                         + (f"\nWhere it names an option of {', '.join(choice)}: pitboard answer {choice[0]} "
+                            "--by operator --option <its number>" if choice else ""))
             did.append("mentions " + ",".join(mentioned))
 
         closed = _close_stale(ctx, sid)                                     # step 5
@@ -1159,7 +1202,7 @@ def user_prompt_submit(inp, cfg):
             .rstrip())
         return _hand(key, sid, told, lines, cfg)
     except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
-        if not lines or (m or d) and not _AT.get("said"):            # P417: the answer's own line is not among them
+        if not lines or (m or d or p) and not _AT.get("said"):       # P417: the answer's own line is not among them
             raise
         log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
         return _hand(key, sid, told, lines, cfg)
