@@ -480,7 +480,8 @@ def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stop
 
 
 FIRST_MOST, FIRST_DUE_DAYS, FIRST_OLD_DAYS = 10, 2, 14
-FIRST_ANSWER = "To answer: go to that session and type ok A1, no A1, or your own words."
+FIRST_ANSWER = "To answer, in that session: ok A1, no A1, or your own words. Did it yourself: done A1."
+_HAND = re.compile(r"\s*your hands?\s*:\s*", re.I)            # a title that says again what "Do:" says
 _FEW = frozenset("this that with from your have will once into what which when then than them they does need".split())
 
 
@@ -519,7 +520,7 @@ def first_when(stored, tz, now_dt):
     return f"{'today ' if same else ''}{timefmt.show(stored, tz, now_dt)}, in {left}"
 
 
-def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way="pitboard page", closed=()):
+def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way=("pitboard page", "pitboard list --all-lanes --sort stopped"), closed=()):
     """The first screen of every lane's asks: at most ten, each beginning with what is wanted (a word, or a person's
     hands) and the ask itself in full words, then its date, what it stops, the suggested answer, and which session
     asked; then one line that counts the rest. `closed`: the lanes that no session runs any more."""
@@ -535,7 +536,10 @@ def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way="pitboard pag
         out += wrap(FIRST_ANSWER, width) + [""]
     for i, a in enumerate(top, 1):
         want = {"hand": "Do: ", "question": "Answer: "}.get(a.get("kind"), "Yes or no: ")
-        lines = [f"{i}.".ljust(4) + want + " ".join((a.get("title") or "").split())]
+        title = " ".join((a.get("title") or "").split())
+        if a.get("kind") == "hand":
+            title = _HAND.sub("", title, count=1) if _HAND.match(title) else title
+        lines = [f"{i}.".ljust(4) + want + title]
         if a.get("deadline"):
             lines.append(pad + "Due: " + first_when(a["deadline"], tz, now_dt))
         for word, text in (("Stops: ", a.get("stops")), ("Suggested: ", a.get("suggested"))):
@@ -551,7 +555,8 @@ def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way="pitboard pag
             out += wrap(contract.shown(ln), width, pad if n == 0 else pad + "  ")
         out.append("")
     if rest:
-        out += wrap(f"{rest} more can wait. All of them: {way}", width)
+        out += wrap(f"{rest} more can wait. All of them in a browser: {way[0]}", width)
+        out += wrap(f"One line for each, here: {way[1]}", width)
     return top, "\n".join(out).rstrip("\n")
 
 

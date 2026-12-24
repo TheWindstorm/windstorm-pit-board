@@ -927,6 +927,14 @@ YOURS_PLACE = "WHY"        # P93: the same for a hand ask's reason
 STOPS_PLACE = "WORDS"      # P94: what a printed line shows where the lane's own few words go; never taken as words
 
 
+def _short(words, limit):
+    """`words` in at most `limit` characters, with the mark: cut before a part of the sentence, else at a whole word."""
+    head = words[:limit - 1]
+    at = max(head.rfind(x) for x in (", ", "; ", ": ", " ("))
+    at = at if at >= limit // 3 else head.rfind(" ") if words[limit - 1] != " " else len(head)
+    return (head[:at] if at > 0 else head).rstrip(" ,;:(") + "\u2026"
+
+
 def _stops_of(args):
     """P94: what the command's options say is stopped: ({} or the two fields, what was read another way than typed).
     Nothing here refuses: an ask is never refused for what it does not say (the maintainer's ruling of 2026-11-25).
@@ -943,7 +951,7 @@ def _stops_of(args):
             return ""
         if len(w) > limit:
             notes.append(f"{option} took its first {limit} characters; the rest was cut.")
-            w = contract.cut(w, limit)
+            w = _short(w, limit)
         return w
     whole, one = words(args.stops_all, "--stops-all"), words(args.stops, "--stops")
     given = [n for n, on in (("--stops-all", whole), ("--stops", one), ("--stops-nothing", args.stops_nothing)) if on]
@@ -1273,7 +1281,7 @@ def _list_every_lane(args):
         asks, text = render.every_lane(asks, names, tz, width=width, plain=_plain(args), order=args.sort, cfg=cfg)
     else:                                                 # P441: what a person must do first, then one line for the rest
         text = render.first_list(asks, names, tz, width=width, closed=_closed_lanes(),
-                                 way=leave_mod().typed("list", "--all-lanes", "--sort", "stopped"))[1]
+                                 way=(leave_mod().typed("page"), leave_mod().typed("list", "--all-lanes", "--sort", "stopped")))[1]
     n, short, width = len(names), unread or damaged, render.width_of()
     read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
     word = "ask" if args.all else "open ask"

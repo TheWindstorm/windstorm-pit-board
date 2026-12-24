@@ -14,11 +14,15 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pitboard import cli, contract, lane, render, store, timefmt
+from pitboard import cli, contract, hooks, lane, render, store, timefmt
 
 ET = timefmt.zone("America/New_York")
 NOW = datetime(2026, 12, 24, 13, 5, tzinfo=timezone.utc)                                # Thu 8:05 AM ET
 NAMES = {"web-shop": "Web Shop", "night-batch": "Night Batch"}
+
+
+REST = ["1 more can wait. All of them in a browser: pitboard page",
+        "One line for each, here: pitboard list --all-lanes --sort stopped"]
 
 
 def stamp(**ago):
@@ -45,7 +49,7 @@ def test_G11_1_P441_an_ask_stands_in_full_words_with_what_it_stops_the_answer_an
     assert ids == ["A7"]
     assert text.splitlines() == [
         "2 asks open. Now 8:05 AM ET Thu.",
-        "To answer: go to that session and type ok A1, no A1, or your own words.",
+        "To answer, in that session: ok A1, no A1, or your own words. Did it yourself: done A1.",
         "",
         "1.  Answer: May I renew the certificate of the shop's own address before it runs out tonight?",
         "    Due: today 8:05 PM ET, in 12 h",
@@ -53,7 +57,7 @@ def test_G11_1_P441_an_ask_stands_in_full_words_with_what_it_stops_the_answer_an
         "    Suggested: yes, for one year",
         "    Asked by: Web Shop, A7",
         "",
-        "1 more can wait. All of them: pitboard page"], text
+        *REST], text
     narrow = first([a], width=40)[1]
     assert "…" not in narrow and a["title"] in " ".join(narrow.split()), narrow
 
@@ -62,7 +66,7 @@ def test_G11_1_P441_ten_at_most_and_one_line_counts_the_rest():
     many = [ask(f"A{i}", f"Number {i}?", asked=i) for i in range(1, 26)]
     ids, text = first(many)
     assert len(ids) == render.FIRST_MOST == 10 and ids[0] == "A25"                        # the longest wait first
-    assert text.startswith("25 asks open.") and text.splitlines()[-1].startswith("15 more can wait.")
+    assert text.startswith("25 asks open.") and text.splitlines()[-2].startswith("15 more can wait.")
     assert len(text.splitlines()) < 45, text
 
 
@@ -90,7 +94,7 @@ def test_G11_1_P441_two_asks_that_are_nearly_the_same_stand_side_by_side():
 
 def test_G11_1_P441_each_kind_says_what_is_wanted_and_a_closed_session_is_said():
     where = {"cwd": os.path.join(os.sep, "work", "old-shop")}
-    ids, text = first([ask("A1", "Plug in the disk", kind="hand", asked=9), ask("A2", "Ship it?", kind="decision", asked=8),
+    ids, text = first([ask("A1", "YOUR HAND: Plug in the disk", kind="hand", asked=9), ask("A2", "Ship it?", kind="decision", asked=8),
                        ask("A3", "Which one?", "gone-lane", asked=7, where=where)], closed={"gone-lane"})
     said = text.splitlines()
     assert "1.  Do: Plug in the disk" in said and "2.  Yes or no: Ship it?" in said and "3.  Answer: Which one?" in said
@@ -102,7 +106,7 @@ def test_G11_1_P441_when_nothing_presses_it_says_so_and_counts():
     ids, text = first([ask("A1", "Which blue?", severity="can-wait")])
     assert ids == [] and text.splitlines() == [
         "1 ask open. Now 8:05 AM ET Thu.", "Nothing stops work now, and nothing is due within two days.",
-        "1 more can wait. All of them: pitboard page"], text
+        *REST], text
 
 
 # ---------------------------------------------------------------- the command itself
@@ -147,3 +151,21 @@ def test_G11_1_P441_a_lane_that_could_not_be_read_is_still_named_under_the_first
                         if key == "night-batch" else real(key, *a, **k))
     said = run("list", "--all-lanes")
     assert said.startswith("8 asks open.") and "1 lane could not be read: night-batch" in said, said
+
+
+def test_G11_1_P441_what_it_stops_is_cut_at_a_whole_word_and_the_agent_is_told(home):
+    long = "opening the Vault to anyone, and the new sync key for Windy Word on every phone"
+    for words, kept in ((long, "opening the Vault to anyone…"), ("restarting the big billing server that every single shop uses today",
+                        "restarting the big billing server that every single shop…")):
+        run("add", "--lane", "web-shop", "--title", "Go?", "--suggested", "yes", "--stops", words)
+        a = list(store.all_asks("web-shop").values())[-1]
+        assert a["stops"] == kept and len(kept) <= 60, a["stops"]
+
+
+def test_G11_1_P441_an_ok_for_something_only_a_person_can_do_tells_the_agent_it_may_be_done(home):
+    run("add", "--lane", "web-shop", "--title", "Sign in once", "--kind", "hand", "--step", "Sign in", "--yours", "login")
+    sid = "00000000-0000-4000-8000-0000000000d1"
+    out = hooks.user_prompt_submit({"session_id": sid, "prompt": "ok A9", "session_title": "Web Shop"}, store.config())
+    said = out["hookSpecificOutput"]["additionalContext"]
+    assert "they may mean that it is done" in said and "pitboard answer A9 --by operator" in said, said
+    assert store.all_asks("web-shop") and not any(a["status"] != "open" for a in store.all_asks("web-shop").values())

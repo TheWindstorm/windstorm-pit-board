@@ -815,7 +815,10 @@ def _left_out(prompt, ids, asks, where):
     named = ", ".join(ids)
     return (f'{where}: nothing was recorded for {named} from the operator\'s "{prompt.strip()}": '
             + "; ".join(f"{i} {words}" for i, (words, _) in why.items())
-            + f". Tell the operator that the board holds nothing for {named} from that message.",
+            + f". Tell the operator that the board holds nothing for {named} from that message."
+            + "".join(f" {i} is for the operator's own hands, and they may mean that it is done: look, or ask them. Where "
+                      f'it is, run: pitboard answer {i} --by operator --answer "<the operator\'s words>"'
+                      for i in ids if any(a["ask"] == i and a["kind"] == "hand" and a["status"] == "open" for a in asks)),
             "refused " + ",".join(f"{i}:{word}" for i, (_, word) in why.items()))
 
 
