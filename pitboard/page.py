@@ -257,15 +257,19 @@ def collect(cfg):
     return names, asks, unread, damaged
 
 
+def _step(*words):
+    """P422: a command on the page is typed in a terminal of the reader's own, so it is always the home's own copy; on
+    Windows its whole step (P200)."""
+    return str(leave.home_steps(store.home(), *words) if os.name == "nt" else leave.own_line(*words))
+
+
 def _log_said(key, damage):
     """P354: the page's words for a lane whose log could not be read whole: the count, the lane, the file; and, until
     the person has seen it, the step that says so."""
     said = f"{render.log_said(key, damage)}: {leave._short(store.log_path(key))}"
     if damage["seen"]:
         return said
-    step = ("list", "--lane", key, "--seen")                  # P200: on Windows the home's own step, whole
-    return f"{said}\n{render.SEEN_ASK}\n" + (leave.home_steps(store.home(), *step) if os.name == "nt" else
-                                            " ".join(("pitboard",) + step))
+    return f"{said}\n{render.SEEN_ASK}\n" + _step("list", "--lane", key, "--seen")
 
 
 def says(words):
@@ -281,11 +285,8 @@ def says(words):
 def _to_answer(a, shared):
     ref = a["ask"]
     if ref in shared:
-        if os.name == "nt":                                   # P200: the home's own step, whole, after the sentence
-            return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
-                    "this tells them apart:\n" + leave.home_steps(store.home(), "show", ref, "--lane", str(a.get("lane"))))
         return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
-                f"pitboard show {ref} --lane {a.get('lane')} tells them apart.")
+                "this tells them apart:\n" + _step("show", ref, "--lane", str(a.get("lane"))))
     if a.get("kind") == "hand":
         return f"Do it, then say so in this lane's own session, naming {ref}."
     if a.get("suggested"):

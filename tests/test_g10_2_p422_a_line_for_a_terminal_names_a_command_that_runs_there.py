@@ -7,6 +7,7 @@ found": the word `pitboard` is on the PATH of a Claude Code session only.
 - Those two lines always name the copy in Pit Board's own home, in the form this system's own terminal runs.
 - Every other line does so where the command prints to a terminal with no `pitboard` on its PATH. In a session, and
   where a program reads the output, the short word stays; so it does where the home holds no copy.
+- The page (read in a browser) and the step the alarm shows (read on a desktop or in a terminal) always name the copy.
 
 The world is a made home whose plugin cache holds this checkout's code, set up by `setup --minimal --apply`. The lines
 are taken from what was printed and run by a shell; the terminal is a real one (a pty) or, for the rare lines, a stream
@@ -14,6 +15,7 @@ that says it is one.
 """
 import ast
 import glob
+import html
 import io
 import json
 import os
@@ -27,7 +29,7 @@ import pytest
 
 import test_g10_4_p362_an_older_setups_wrapper_is_said as P362
 from conftest import claude_code_shell, typed_in_the_shell, with_python
-from pitboard import cli, lane, leave, newer, render, store, updates
+from pitboard import alarm, cli, lane, leave, newer, page, render, store, updates
 from scratch import scratch_env
 
 NT = os.name == "nt"
@@ -195,6 +197,83 @@ def test_G10_2_P422_in_a_session_on_the_path_and_to_a_program_the_short_word_sta
         assert "pitboard show A2" in said and OWN not in said, (why, said)
 
 
+# ---------------------------------------------------------------- the page and the alarm's detail
+
+HOMES = [".pitboard"] if NT else [".pitboard", "it's  a <b> & \"c\" \u00eb"]
+
+
+def in_home(w, home, *argv):
+    r = subprocess.run([str(home / "bin" / "pitboard"), *argv], env=with_python(env_of(w)) if NT else env_of(w),
+                       capture_output=True, encoding="utf-8", cwd=str(w.home), stdin=subprocess.DEVNULL, timeout=120)
+    assert r.returncode == 0, (argv, r.stdout, r.stderr)
+    return r.stdout
+
+
+def damaged_home(w, name):
+    """This home, or a copy of it by another name (its launcher acts for the home it stands in): one lane's log holds a
+    line that is none, another lane has two asks of one number."""
+    home = w.home / name
+    if home != w.pb:
+        shutil.copytree(w.pb, home)
+    for title in ("The first?", "The second?"):
+        in_home(w, home, "add", "--lane", "walk-two", "--title", title, "--suggested", "Yes")
+    two = home / "lanes" / "walk-two.jsonl"
+    two.write_bytes(two.read_bytes().replace(b'"A2"', b'"A1"'))
+    with open(home / "lanes" / "walk-one.jsonl", "ab") as f:
+        f.write(b"not json at all\n")
+    for lane_key in ("walk-one", "walk-two"):
+        (home / "state" / f"{lane_key}.json").unlink(missing_ok=True)
+    return home
+
+
+@pytest.mark.parametrize("name", HOMES, ids=["the default home", "a name with signs in it"][:len(HOMES)])
+def test_G10_2_P422_the_pages_commands_run_in_a_terminal_of_ones_own(w, name):
+    """The page is read in a browser: each command on it is typed, as shown, in a terminal with no `pitboard`."""
+    home, faults = damaged_home(w, name), []
+    in_home(w, home, "page")
+    raw = (home / "views" / "asks.html").read_text(encoding="utf-8")
+    shown = [html.unescape(x) for x in re.findall(r"<(?:p|dd)\b[^>]*>(.*?)</(?:p|dd)>", raw, re.S)]
+    words = re.compile(r"In a terminal, (?:this tells them apart:\n(.*)|(.*) tells them apart\.)", re.S)
+    apart = [m.group(1) or m.group(2) for m in map(words.search, shown) if m]
+    seen = [x.split(render.SEEN_ASK + "\n")[1] for x in shown if render.SEEN_ASK in x]
+    assert len(apart) == 2 and len(seen) == 1, shown
+    for step, want in [(s, ("The first?", "The second?")) for s in apart] + [(seen[0], ("Marked as seen",))]:
+        r = shell(w, typed_in_the_shell(step))
+        if r.returncode != 0 or not all(x in r.stdout for x in want):
+            faults.append(f"the page: {step!r} ended {r.returncode}: {r.stdout}{r.stderr}")
+    assert not faults, "\n".join(faults)
+    assert "--seen" not in (home / "views" / "asks.html").read_text(encoding="utf-8"), "it acted for this home"
+
+
+@pytest.mark.skipif(NT, reason="there the alarm's detail names no command: the page holds the step (P200)")
+@pytest.mark.parametrize("name", HOMES, ids=["the default home", "a name with signs in it"][:len(HOMES)])
+def test_G10_2_P422_the_step_the_alarm_shows_runs_in_a_terminal_of_ones_own(w, name, monkeypatch):
+    """The alarm shows each line of the detail through its own `clean`, which makes many spaces one and the account's
+    home `~`: what is typed is the line after that."""
+    home = damaged_home(w, name)
+    once = json.loads(in_home(w, home, "alarm", "--waits"))["once"]
+    monkeypatch.setenv("HOME", str(w.home))
+    step = alarm.clean(once[0]["detail"][-1], 400)
+    r = shell(w, step)
+    assert r.returncode == 0 and "Marked as seen" in r.stdout, f"{step!r} ended {r.returncode}: {r.stdout}{r.stderr}"
+    assert json.loads(in_home(w, home, "alarm", "--waits"))["once"] == [] and str(w.home) not in step
+
+
+def test_G10_2_P422_the_page_stands_as_it_is_while_nothing_changed(term):
+    """The page is compared with the words it should hold (page.says), so both are made by one builder; a home with no
+    copy gets the bare word off Windows, never a path."""
+    pb, d = term / ".pitboard", {"not_events": 1, "lost": [], "seen": False}
+    (pb / "views").mkdir()
+    for there in (True, False):
+        words = page._log_said("walk-one", d)
+        (pb / "views" / "asks.html").write_text(page.text(words), encoding="utf-8")
+        assert page.says(page._log_said("walk-one", d)) and page.says(render.log_said("walk-one", d))
+        twice = page._to_answer(asks(1)[0], {"A1"})
+        if not NT:
+            assert (OWN in words and OWN in twice) is there and bool(BARE.search(words + twice)) is not there
+        shutil.rmtree(pb / "bin", ignore_errors=True)
+
+
 # ---------------------------------------------------------------- the rare lines, in this process
 
 class Terminal(io.StringIO):
@@ -292,10 +371,10 @@ def test_G10_2_P422_on_windows_a_terminal_without_pitboard_gets_every_shells_lin
 
 # The bare `pitboard <command>` texts the code still holds outside leave.typed, by file and how many. hooks.py is not
 # counted: a session reads its words. render.py: the reminder, which a session reads. cli.py: two for a home with no
-# copy, one word about `add`, the alarm's detail (a program reads it), one for a session, two that leave.own_step
-# turns. leave.py: the usage line, the plan's title, one typed in a session, and marks of files. page.py: the page's
-# own words, and one for own_step. setup.py, oldwrapper.py: the first or last line of a file setup writes.
-LEFT = {"render.py": 9, "cli.py": 7, "leave.py": 7, "page.py": 2, "setup.py": 3, "oldwrapper.py": 1}
+# copy, one word about `add`, one for a session, two that leave.own_step turns. leave.py: the usage line, the plan's
+# title, one typed in a session, and marks of files. page.py: one for own_step. setup.py, oldwrapper.py: the first or
+# last line of a file setup writes.
+LEFT = {"render.py": 9, "cli.py": 6, "leave.py": 7, "page.py": 1, "setup.py": 3, "oldwrapper.py": 1}
 
 
 def bare_in(path):

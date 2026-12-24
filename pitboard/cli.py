@@ -2009,11 +2009,23 @@ def alarm_waits(cfg=None):
             "once": [_once(key, d, see) for key, d in damaged.items() if not d["seen"]]}
 
 
+def _alarms_word():
+    """P422: the alarm's detail is read at a terminal of the person's own, so its command is the home's own copy (bare
+    where the home holds none). The alarm says the account's home as ~ and many spaces as one: so the path is said from
+    ~, with a backslash before each sign of the shell's and no quotes, which holds in the line it shows."""
+    copy = os.path.join(store.home(), "bin", "pitboard")
+    if not os.path.isfile(copy):
+        return "pitboard"
+    said = lane._short(copy)
+    tilde = "~/" if said.startswith("~/") else ""
+    return tilde + re.sub(r"([^\w/.-])", r"\\\1", said[len(tilde):])
+
+
 def _once(key, damage, see):
     import hashlib
     detail = [f"{render.log_said(key, damage)}: {lane._short(store.log_path(key))}"]
     if os.name != "nt":                                       # there `see` is the page, which holds the step (P200)
-        detail += [render.SEEN_ASK, f"pitboard list --lane {key} --seen"]
+        detail += [render.SEEN_ASK, _alarms_word() + f" list --lane {key} --seen"]
     which = json.dumps([key, store.which(store.peek_state(key))])
     return {"id": hashlib.sha256(which.encode()).hexdigest()[:16], "one": "lane's log could not be read whole",
             "many": "lanes' logs could not be read whole", "see": see, "detail": detail}
