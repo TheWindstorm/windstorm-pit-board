@@ -4994,6 +4994,22 @@
    "issue": 541
   },
   {
+   "id": "P426",
+   "codon": "G11.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.7",
+   "systems": [
+    "linux",
+    "darwin",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by the hooks themselves, in made homes, with 0.1.6, with the code of 0.1.7 before this row and with 0.1.8's: two lanes hold an open A1 each. In the session of lane one `pitboard board --lane two` showed lane two's ask and ended \"Answer: ok A1 · no A1 · or just reply\". Typed there, `ok A1` approved lane ONE's A1, another question, and its agent was told to carry it out; `no A1` declined it, and `pb ok A1` approved it. In 0.1.6 a person came to that board only by asking for it. The code of 0.1.7 also sent a person there while their own lane had asks open: the board of a session that was renamed names the other lane's board (P299). Kind: LOSES.",
+   "promise": "The board of a lane named by --lane says that the answer belongs in that lane's own session, and offers no `ok` and no `no` to type, also where it holds only asks for your hands or one ID that two asks share; the line is whole at 40 columns. The board of one's own session, `pb` and `pitboard board` alike, ends as before. The test goes the person's way by the hooks: a renamed session's `pb`, the board it names, and then all that board offers to type; both lanes' asks stay open. Seen red first.",
+   "test": "test_G11_4_P426_what_another_lanes_board_offers_never_answers_this_sessions_ask",
+   "proven": ""
+  },
+  {
    "id": "P385",
    "codon": "G6.2",
    "owner": "maintainer",

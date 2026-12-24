@@ -155,7 +155,12 @@ def test_G11_board_and_list_commands(home, monkeypatch):
     run("done", "A2", "--lane", "api")
     code, out, _ = run("board", "--lane", "api", "--plain")
     assert code == 0 and out.splitlines()[0].startswith("PIT BOARD · api · 2 open")
-    assert "Answer: ok A1 A3 · no A3" in out and "Second?" not in out
+    assert "Answer in lane api's own session, not in another one." in out.splitlines() and "Second?" not in out   # P426
+    assert "ok A" not in out and "no A" not in out
+    with monkeypatch.context() as m:                                         # the lane's own session: no --lane
+        m.setenv("PITBOARD_LANE", "api")
+        code, out, _ = run("board", "--plain")
+    assert code == 0 and "Answer: ok A1 A3 · no A3" in out and "Second?" not in out
     code, out, _ = run("board", "--lane", "api", "--all", "--plain", "--limit", "0")
     rows = out.splitlines()                                                  # P39: this test's home is not the default,
     at = next(i for i, ln in enumerate(rows) if ln.startswith("Pit Board's home here: "))    # so the view names it last

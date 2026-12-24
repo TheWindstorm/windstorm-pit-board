@@ -176,7 +176,7 @@ def page_mode_faults(path, where):
     return []
 
 
-def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text(home):
+def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text(home, monkeypatch):
     faults = []
     a, b = lane_of(A), lane_of(B)
     run("add", "--lane", a, "--kind", "question", "--title", "Which region first?", "--suggested", "eu")          # A1
@@ -255,13 +255,18 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
 
     # (4) one step from the count, for a terminal that passes no link: the board names the command; the command
     # gives the page's place and its address on lines of their own
-    board = run("board", "--lane", a, "--plain").splitlines()
-    way = [i for i, ln in enumerate(board) if ln.endswith(": pitboard list --all-lanes") or ln.endswith(": pitboard page")]
-    answer = [i for i, ln in enumerate(board) if ln.startswith("Answer:")]
-    if len(answer) != 1 or way != [answer[0] - 2, answer[0] - 1] \
-            or not board[way[0]].endswith("pitboard list --all-lanes"):    # each command last on a line of its own
-        faults.append(f"the open board does not name the two commands for every lane, each last on a line of its "
-                      f"own, the two lines above the answer line: {board[-4:]}")
+    monkeypatch.setenv("PITBOARD_LANE", a)                   # the lane's own session; P426: the other form names a lane
+    boards = {"Answer: ": run("board", "--plain").splitlines()}
+    monkeypatch.delenv("PITBOARD_LANE")
+    boards["Answer in lane "] = run("board", "--lane", a, "--plain").splitlines()
+    for last, board in boards.items():
+        way = [i for i, ln in enumerate(board)
+               if ln.endswith(": pitboard list --all-lanes") or ln.endswith(": pitboard page")]
+        answer = [i for i, ln in enumerate(board) if ln.startswith(last)]
+        if len(answer) != 1 or way != [answer[0] - 2, answer[0] - 1] \
+                or not board[way[0]].endswith("pitboard list --all-lanes"):    # each command last on a line of its own
+            faults.append(f"the open board does not name the two commands for every lane, each last on a line of its "
+                          f"own, the two lines above the answer line: {board[-4:]}")
     narrow = run("board", "--lane", a, "--plain", "--width", "30").splitlines()
     if "pitboard page" not in " ".join(narrow) or "pitboard list --all-lanes" not in " ".join(narrow):
         faults.append(f"a board 30 columns wide cuts a command for every lane: {narrow}")

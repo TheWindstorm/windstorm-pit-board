@@ -342,7 +342,10 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     rows += [_Row(ln) for ln in own]                          # P299
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
         rows.append(_Row(shared_line(open_asks)))
-    rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
+    if lane:                                                  # P426: `ok A1` counts for the session it is typed in
+        rows += [_Row(ln) for ln in wrap(f"Answer in lane {lane}'s own session, not in another one.", width)]
+    else:
+        rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
     return "\n".join(r.out(width, plain) for r in rows)
 
 
