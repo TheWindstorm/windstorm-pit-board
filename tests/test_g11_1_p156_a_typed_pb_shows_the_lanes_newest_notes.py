@@ -21,6 +21,7 @@ import pytest
 from pitboard import cli, contract, hooks, lane, leave, page, store, timefmt
 from test_g18_3_uninstall import Tty, census, world  # noqa: F401 - world is the fixture
 from test_g18_3_uninstall import run as uninstall
+from test_g21_4_p23_the_updaters_reads import world as updater  # noqa: F401 - the fixture: a plugin cache and a home
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -426,3 +427,97 @@ def test_G11_1_P156_a_note_written_after_the_question_is_not_deleted(world, monk
     code, out, _ = uninstall("--apply", FLAG, stdin=Tty("1\n"), stdout=Tty())
     assert code == 0 and log(pb_home).read_text().count('"type":"note"') == 3, out
     assert "the lane logs hold 3 notes now, not the 2 this run named; nothing deleted" in out, out
+
+
+# ---------------------------------------------------------------- a pin to a version that knows no notes
+
+def version_in_the_cache(w, ver):
+    """One more version Claude Code holds, as the fixture's own."""
+    f = w.base / ver
+    shutil.copytree(w.folders["0.1.2"], f)
+    (f / "pitboard" / "__init__.py").write_text(f'__version__ = "{ver}"\n')
+
+
+def noted(w, *ages, key=KEY):
+    (w.pb / "lanes").mkdir(exist_ok=True)
+    for age in ages:
+        planted(w.pb, "wrote the new import page", timedelta(days=age), key)
+
+
+def does_not(count, ver="0.1.7"):
+    are, them = ("note is", "it") if count == 1 else ("notes are", "them")
+    return (f"pitboard: {count} {are} kept in your lane logs; version {ver} does not name {them} when it deletes.\n")
+
+
+def test_G11_1_P156_a_pin_to_a_version_without_notes_says_first_how_many_it_will_not_name(
+        updater, monkeypatch):  # noqa: F811
+    w, real, seen = updater, cli._write_whole, []
+    version_in_the_cache(w, "0.1.7")
+    err = io.StringIO()
+
+    def written(path, text):
+        seen.append((err.getvalue(), w.pin.exists()))
+        real(path, text)
+    monkeypatch.setattr(cli, "_write_whole", written)
+    for ages, key, count in (((1,), KEY, 1), ((20,), KEY, 2), ((2, 400), OTHER, 4)):   # any age, and every lane's
+        noted(w, *ages, key=key)
+        err, out = io.StringIO(), io.StringIO()
+        if w.pin.exists():
+            w.pin.unlink()
+        assert cli.main(["self-update", "--pin", "0.1.7"], stdout=out, stderr=err) == 0, err.getvalue()
+        assert seen.pop() == (does_not(count), False), count             # said, and nothing had moved yet
+        assert err.getvalue() == does_not(count) and "pinned 0.1.7" in out.getvalue().split("\n")[0], count
+    code, out, err2 = w.run("self-update", "--pin", "0.1.7", "--json")
+    assert code == 0 and json.loads(out)["data"]["pinned"] == "0.1.7" and err2 == does_not(4), (out, err2)
+
+
+def test_G11_1_P156_a_pin_says_nothing_of_notes_where_there_are_none_or_the_version_knows_them(updater):  # noqa: F811
+    w = updater
+    for ver in ("0.1.7", "0.1.8", "0.1.8-dev", "0.2.0", "0.1.10"):
+        version_in_the_cache(w, ver)
+    run("add", "--lane", KEY, "--title", "Go?", "--suggested", "yes")
+    assert w.run("self-update", "--pin", "0.1.7")[::2] == (0, "")                   # an ask and no note
+    noted(w, 1)
+    assert w.run("self-update", "--pin", "0.1.7")[::2] == (0, does_not(1))          # the control
+    for argv in (("--pin", "0.1.8"), ("--pin", "0.1.8-dev"), ("--pin", "0.1.10"), ("--pin", "0.2.0"), ("--unpin",)):
+        assert w.run("self-update", *argv)[::2] == (0, ""), argv
+    code, _, err = w.run("self-update", "--pin", "0.1.6")                           # refused: nothing moves
+    assert code == 2 and "no runnable 0.1.6" in err and "lane logs" not in err, err
+
+
+def test_G11_1_P156_a_lane_log_that_cannot_be_read_never_stops_the_pin(updater, monkeypatch):  # noqa: F811
+    w = updater
+    noted(w, 1)
+    real = leave.read_bytes
+
+    def closed(path):
+        if str(path).endswith("api.jsonl"):
+            raise leave.Unread(f"{path} could not be read (PermissionError)")
+        return real(path)
+    monkeypatch.setattr(leave, "read_bytes", closed)
+    code, out, err = w.run("self-update", "--pin", "0.1.2")
+    assert code == 0 and "pinned 0.1.2" in out and w.pinned() == "0.1.2\n", (out, err)
+    assert err == (f"pitboard: the notes in your lane logs could not be counted: {log(w.pb)} could not be read "
+                   "(PermissionError);\nversion 0.1.2 does not name them when it deletes.\n"), err
+
+
+def test_G11_1_P156_the_notes_are_named_when_the_pin_itself_then_fails(updater, monkeypatch):  # noqa: F811
+    w = updater
+    noted(w, 1, 3)
+
+    def full(path, text):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(cli, "_write_whole", full)
+    for more in ((), ("--json",)):
+        code, out, err = w.run("self-update", "--pin", "0.1.2", *more)
+        assert code == 1 and err.startswith(does_not(2, "0.1.2")) and "No space left" in err + out, (out, err)
+        assert w.pinned() is None and "pinned" not in out, out
+
+
+def test_G11_1_P156_the_limit_of_a_step_back_by_another_road_is_written_down():
+    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
+        line = next(ln for ln in f if "(P156)" in ln)
+    with open(os.path.join(ROOT, "PROMISES.json"), encoding="utf-8") as f:
+        row = next(r for r in json.load(f)["rows"] if r["id"] == "P156")
+    for text in (line, row["promise"]):
+        assert "a step back by another road" in text.lower() and "Claude Code's own plugin commands" in text, text

@@ -2973,6 +2973,26 @@ def _write_whole(path, text):
     leave.write_atomic(path, text, 0o600)
 
 
+NOTES_SINCE = "0.1.8"                                    # P156: the first release whose uninstall names the notes
+
+
+def _notes_left_unnamed(ver):
+    """P156: what a pin to a version from before the notes says first: how many notes, of any age, the lane logs hold,
+    which that version's uninstall deletes with the asks and does not name. "" where there is nothing to say."""
+    if launch._vkey(ver) >= launch._vkey(NOTES_SINCE + "-dev"):
+        return ""
+    from . import leave
+    try:
+        n = leave.count_notes(store.home())
+    except leave.Unread as e:                            # never a reason not to pin
+        return contract.shown(f"pitboard: the notes in your lane logs could not be counted: {e};\n"
+                              f"version {ver} does not name them when it deletes.") + "\n"
+    if not n:
+        return ""
+    are, them = ("note is", "it") if n == 1 else ("notes are", "them")
+    return f"pitboard: {n} {are} kept in your lane logs; version {ver} does not name {them} when it deletes.\n"
+
+
 def cmd_self_update(args):
     """G21.10, before the rest of the updater (P10): --pin VER holds this home on a version, --unpin releases it.
     The status line and the hooks follow at their next call (G21.4 step 1)."""
@@ -3010,6 +3030,8 @@ def cmd_self_update(args):
                       f"so {ver} is not pinned. Nothing changed.")
     if not runs:
         raise Fail(2, f"pitboard: no runnable {ver} in the plugin cache, so it is not pinned. Nothing changed.")
+    args.err.write(_notes_left_unnamed(ver))                 # P156: before the pin is written, so it is said where
+    args.err.flush()                                         # that fails too
     _write_whole(pin_path, ver + "\n")
     out = cmd_version(args)
     if launch._orphaned(folder):
@@ -3294,6 +3316,7 @@ def main(argv=None, stdout=None, stderr=None):
         except SystemExit as e:  # --help
             return int(e.code or 0)
         args.io = (sys.stdin, stdout)                      # P28: where a person, if one is there, reads and types
+        args.err = stderr                                  # P156: for a line said before a command changes anything
         take_words(args, real, marked)                     # P295 (c)
         part = _part_home(args)                            # P397
         _followed(args)                                    # P389
