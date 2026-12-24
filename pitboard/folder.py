@@ -6,19 +6,23 @@ the settings file exactly as it was, so the undo can put it back byte for byte. 
 """
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
 import sys
 import time
 
-from . import leave
+from . import launch, leave, oldwrapper
 from . import setup as setup_mod
-from . import store
+from . import __version__, store
 
 PLUGIN = "windstorm-pit-board@thewindstorm"
 RECORD = "pitboard-folder.json"
 CLAUDE_LIMIT_SECONDS = 120   # as G21.3
+WRAPPER = "status line wrapper"
+MINE = "   that file was changed by hand: yours, left as it is"
+OLDER = "an older setup wrote the one there; this version's is put in its place"       # P394
 
 
 class Refused(Exception):
@@ -34,9 +38,9 @@ class NotUndone(RuntimeError):
     """P23: a setup for one folder that stopped, and whose undo could not put the folder back; its record stays.
     `tell`: the person's step, for the numbered block printed last (P20)."""
 
-    def __init__(self, text, tell=()):
+    def __init__(self, text, tell=(), code=6):
         super().__init__(text)
-        self.tell = list(tell)
+        self.tell, self.code = list(tell), code
 
 
 class Unusable(RuntimeError):
@@ -83,6 +87,126 @@ def _home_made(home):
     """Are the launcher's copy and the wrapper both in Pit Board's home? P23: Unusable when one cannot be looked at."""
     return (_looked(os.path.join(home, "bin", "pitboard"), NO_HOME, link=False)
             and _looked(setup_mod.wrapper_path(home), NO_HOME, link=False))
+
+
+def no_speaker(home):
+    """P285: on Windows the setting names statusline.cmd where its path can be named so (P217): "missing" when it is not
+    in Pit Board's home, so the home is not whole; "odd" when it cannot be named, which setup says; "" for neither."""
+    if sys.platform != "win32" or not setup_mod.CMD_RUNS:
+        return ""
+    word, odd = setup_mod.speaker_word(home)
+    if odd:
+        return "odd"
+    return "missing" if word and not _looked(setup_mod.speaker_path(home), NO_HOME, link=False) else ""
+
+
+def older(home):
+    """P394: did an older setup write the wrapper in this home? A file a person changed, one that is no wrapper of Pit
+    Board's, one that cannot be read, and one from a newer version's setup (by its record) are never written over."""
+    try:
+        last = (leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}).get("version")
+        mine, last = launch._vkey(__version__), launch._vkey(last if isinstance(last, str) else "")
+        return oldwrapper.read(home) == "other" and not (mine and last and last > mine)
+    except leave.Unread:
+        return False
+
+
+def _by_hand(home, newer=False):
+    """P394: a wrapper that setup for one folder leaves: changed by hand; with `newer`, a newer version's setup's too."""
+    try:
+        what = oldwrapper.read(home)
+        return what == "hand" or newer and what == "other" and not older(home)
+    except leave.Unread:                                  # plan_minimal has said it, and stopped
+        return False
+
+
+def again(folder, home=None, plugin=PLUGIN):
+    """P394: is this folder set up already for this home, with a wrapper of an older setup's? Then setup for it writes
+    that file anew and nothing else. P285: so too where the home has no statusline.cmd, which the setting names. P408:
+    and where the home was deleted, or its launcher copy or wrapper: setup makes them there."""
+    home = home or store.home()
+    try:
+        _, ls, rec = _paths(os.path.realpath(folder))
+        d = leave.read_object(rec)                        # P398: with no status line set there, its setup was cut off
+        return bool(d) and d.get("plugin") == plugin and (d.get("home") or default_home()) == home \
+            and not leave.other_config() and setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is True \
+            and (not _home_made(home) or older(home) or no_speaker(home) == "missing")
+    except (leave.Unread, OSError, ValueError, Unusable):
+        return False
+
+
+def _bytes(path):
+    try:
+        return leave.read_bytes(path)
+    except leave.Unread:
+        return False                                          # never what the plan read
+
+
+def _write(items, home):
+    """P394: the home's steps, written; but where the wrapper there is not the file that the plan read, somebody changed
+    it since: nothing is written, and the stop says to run setup once more."""
+    it = next((it for it in items if it.name == WRAPPER and not it.action.startswith("keep")), None)
+    if it is not None and os.path.lexists(it.path) and _bytes(it.path) != it.was:
+        stop = setup_mod.Stopped(items, it, [], setup_mod.Moved("it is not the file that the plan read"))
+        stop.tell = [f"Pit Board's setup for one folder stopped, and its steps were taken back: "
+                     f"{leave.path_in(it.path)} changed since its plan was read. {setup_mod.PLAN_ANEW}"]
+        raise stop
+    setup_mod.apply(items, home=home)
+
+
+def _anew(folder, home, root, make=None):
+    """P394, P408: again()'s one step, done; a stop leaves the home as it was (P391)."""
+    whole, items = _home_made(home), _home_items(home, root)
+    before = setup_mod.HomeBefore(home, items)
+    if make:                                              # P398: the command's own call
+        setup_mod.hold()
+    try:
+        if make and not whole:                            # P408, as apply() does it
+            make()
+            if any(it.action == setup_mod.SPEAKER_LATER for it in items):
+                items = _home_items(home, root)
+                before.watch(items)
+        setup_mod.note(home, folder=folder)
+        _write(items, home)                               # last: no later stop calls it undone
+    except (OSError, setup_mod.Stopped, Refused) as e:    # P20: with its one step
+        left = before.take_back()
+        if isinstance(e, Refused):                        # the second plan's own words
+            raise
+        if not whole:                                     # P408: its many steps are taken back, never "left on disk"
+            text, tell = _said(e) + "\n" + ("\n".join(["Left on disk:"] + [f"  {leave._short(p)}" for p in left])
+                                            if left else "Nothing changed."), _late(e, folder, _said(e), "")
+        elif isinstance(e, OSError):
+            text, tell = setup_mod.home_stop_text(e, home, left)
+        else:
+            e.kept = e.kept or left
+            if isinstance(e.error, setup_mod.CtrlC) and not left:
+                e.done = []
+            text, tell = setup_mod.stopped_text(e, home)
+        stop = RuntimeError(text)
+        stop.tell, stop.code = tell, _code(e)
+        raise stop from e
+    if not whole:
+        return [f"made the Pit Board home {home}; the user's own status line setting is not touched"] + [
+            ln for it in _speaks(items) if it.name_only for ln in _step(it)] + [
+            f"{folder} was set up already; nothing in that folder changed."]
+    return _written(items) + [f"{folder} was set up already; nothing else changed."]
+
+
+def _written(items):
+    return [ln for it in items for ln in (_step(it) if it.name_only else [
+        f"{it.name}: written{' anew' if it.name == WRAPPER else ''}, {leave.told(it.path)}"] + (
+        [f"  the one before is kept: {leave._short(it.bak)}"] if it.bak else []))]
+
+
+def _step(it, pad=""):
+    """P285: one step of the home's plan, as setup --minimal says it."""
+    return [f"{pad}{it.name}: {leave.told(it.path)}"] + ([f"{pad}   {OLDER}"] if it.name == WRAPPER else []) + [
+        f"{pad}   {ln}" for ln in it.action.split("\n")]
+
+
+def _speaks(items):
+    """P285: of a new home's steps, statusline.cmd or the line that says why it cannot be named; none off Windows."""
+    return [it for it in items if it.name in (setup_mod.SPEAKER, setup_mod.NO_SPEAKER)]
 
 
 def default_home():
@@ -246,7 +370,7 @@ def _load(ls):
     """The folder's settings file: (its text, its object), and (None, {}) when it is not there. P23: Unusable when
     it is there and cannot be opened, is a link to nothing, or is not JSON text; never "no settings file"."""
     try:
-        with open(ls, "rb") as f:
+        with leave.opened(ls) as f:                          # P285
             raw = f.read()
     except FileNotFoundError:
         if _looked(ls, NO_READ):
@@ -256,7 +380,7 @@ def _load(ls):
         raise Unusable(NO_READ, ls, setup_mod.why(e))
     try:
         text = raw.decode("utf-8")
-        d = json.loads(text) if text.strip() else {}
+        d = json.loads(leave.bare(text)) if leave.bare(text).strip() else {}
     except ValueError as e:
         raise Unusable(NO_JSON, ls, type(e).__name__)
     if not isinstance(d, dict):
@@ -302,10 +426,12 @@ def _registry_path():
 
 def installed_here(folder, plugin=PLUGIN, registry=None):
     """True when Claude Code's plugin list has the plugin with local scope for this folder; False when it has not, or
-    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed"."""
+    when there is no list. P106: leave.Unread when the list is there and cannot be read, never "not installed". P412:
+    an entry whose path leads through a link now is not this folder's: Claude Code compares that path, letter for
+    letter, with the real path of the folder it runs in (seen on Linux). Another spelling with no link is taken for it."""
     registry = registry or _registry_path()
     try:
-        with open(registry, encoding="utf-8") as f:
+        with leave.opened(registry, "r", encoding="utf-8-sig") as f:   # P302, P285
             d = json.load(f)
     except FileNotFoundError:
         return False
@@ -318,7 +444,39 @@ def installed_here(folder, plugin=PLUGIN, registry=None):
     if not isinstance(entries, list):
         raise leave.Unread(f"Claude Code's plugin list could not be read (no list for {plugin}):\n  {leave._short(registry)}")
     return any(isinstance(e, dict) and e.get("scope") == "local"
-               and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder) for e in entries)
+               and os.path.realpath(str(e.get("projectPath", ""))) == os.path.realpath(folder)
+               and not leave.linked_since([(plugin, "local", str(e.get("projectPath", "")))]) for e in entries)
+
+
+def _kept(folder, plugin):
+    """P412: does Claude Code load this folder's install already, so that setup keeps it? Its list names the folder, and
+    a settings file switches the plugin on. Else its own install runs: it does both, also over an entry that is there.
+    A settings file that cannot be read is never "on"."""
+    if not installed_here(folder, plugin):
+        return False
+    try:
+        return bool(leave.switched_on(leave.Census(), plugin, folder))
+    except leave.Unread:
+        return False
+
+
+def unloaded(folder):
+    """P413: for a folder that setup set up: (what a person must hear where Claude Code loads nothing of Pit Board's
+    there, or None; why that is not known, or None). It loads there by an entry of its list for the account, or for this
+    folder as it is now; after a move the entry has the old path."""
+    folder = os.path.realpath(folder)
+    try:
+        rec = leave.read_object(_paths(folder)[2])
+        if not rec or any(scope == "user" or os.path.realpath(at) == folder and not leave.linked_since(
+                [(name, "local", at)]) for name, scope, at in leave.registry(leave.claude_dir())):
+            return None, None
+    except leave.Unread as e:
+        return None, f"Whether Pit Board's reminders run in this folder is not known: {e}"
+    plugin = rec.get("plugin")
+    plugin = plugin if isinstance(plugin, str) and not leave.unusual(plugin) else PLUGIN
+    return (f"In {leave.path_in(folder)} Pit Board's reminders do not run: Claude Code's plugin list does not name "
+            "that folder. That happens when a folder is moved after setup. To put it right, run this, then start a new "
+            f"session there:{leave._install_off_step(plugin, 'local', folder, 'install')}"), None
 
 
 def check(folder, home=None, plugin=PLUGIN, sessions=None):
@@ -359,10 +517,17 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
                           f"Pit Board's setup for one folder changed nothing: {n} Claude Code sessions run in "
                           f"{leave.path_in(folder)}, and the plugin set up there would reach all of them. Give this "
                           "lane its own folder first."])
-    _, ls, rec = _paths(folder)
+    cd, ls, rec = _paths(folder)
+    try:                                                  # P391: before anything is made
+        setup_mod.folder_there(cd, "setup for this folder")
+    except setup_mod.Stop as e:
+        raise Refused(str(e), tell=e.tell) from None
     try:                                                  # P23: each read has its third answer, said as that
         if _looked(rec, NO_RECORD, link=False):
-            raise Refused(f"already set up here: {rec}\nUndo it first.")
+            line = str(leave.keeps_step(folder, home)).replace("\n", "\n  ")               # P408
+            told, why = unloaded(folder)                  # P413
+            raise Refused(f"already set up here: {rec}" + (f"\n{why}" if why else "") + (
+                "" if told else f"\nUndo it first (the asks stay):\n  {line}"), tell=[told] if told else ())
         try:
             to = leave.through_link(ls)                   # P144: a link's file, before the first write anywhere
         except leave.LinkStop as e:
@@ -375,7 +540,13 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     except Unusable as e:
         raise Refused(f"{e}\nNothing changed.")
     except leave.LinkStop as e:
-        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]) from None
+        raise Refused(f"{e}\nNothing changed.", tell=[leave.link_told(e, "setup for this folder")]
+                      + (leave.hide_steps(e.target, "setup done") if e.cmd else [])) from None      # P376
+    near = setup_mod._nearest(cd)[0]                    # P391
+    if os.path.isdir(near) and setup_mod._can_write(near) is False:
+        raise Refused(f"no write permission in {leave._short(near)}{setup_mod._mode(near)}.\nNothing changed.", tell=[
+            setup_mod.told(f"changed nothing: it cannot write to {leave.path_in(near)}",
+                           "Give yourself write permission there")])
     if "statusLine" in d:
         raise Refused("this folder sets its own statusLine; the wrapper wraps only the shared one.\nNothing changed.")
     if (d.get("enabledPlugins") or {}).get(plugin) is not None:
@@ -394,29 +565,112 @@ def check(folder, home=None, plugin=PLUGIN, sessions=None):
     if named:                                             # P56: claude plugin acts only on the list Pit Board reads
         raise Refused(f"Claude Code here runs under another config folder: {leave._short(named)} "
                       "(CLAUDE_CONFIG_DIR).\nPit Board does not work there in this version: it works with Claude "
-                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.")
+                      f"Code's default one,\n{leave._short(leave.claude_dir())}.\nNothing changed.",
+                      tell=["Pit Board's setup for one folder changed nothing: Claude Code here runs under "    # P171
+                            f"another config folder, {leave.path_in(named)}, and Pit Board works only with Claude "
+                            "Code's default one in this version. There is no step for Pit Board to name."])
     return folder, text, d
 
 
-def precheck(folder, home=None, plugin=PLUGIN, sessions=None):
+def _code(e):
+    """P398: 130 for a stop by Ctrl-C, as a shell reports one; 6 for any other."""
+    return leave.INTERRUPTED if isinstance(getattr(e, "error", e), setup_mod.CtrlC) else 6
+
+
+def _said(e):
+    """P391: an error in words: never a bare system error with its number."""
+    if _code(e) == leave.INTERRUPTED:
+        return "stopped by Ctrl-C"
+    return (f"{setup_mod.why(e)}: {leave._short(_TMP.sub('', e.filename))}" if isinstance(e, OSError)
+            and isinstance(e.filename, str) else str(e))
+
+
+_TMP = re.compile(r"\.\d+\.tmp$")                            # leave.write_atomic's name for a file not whole yet
+ONCE_MORE = "then run setup for that folder once more."
+
+
+def _late(e, folder, first, rest):
+    """P391, P393: the one step of a setup that stopped after a write and was undone, where the stop names none."""
+    if _code(e) == leave.INTERRUPTED or leave.NOT_SET_UP in " ".join(rest.split()):     # P398: nothing to put right;
+        # its own lines hold the step already
+        return None
+    if isinstance(getattr(e, "error", None), setup_mod.Moved):
+        first, step = f"{leave.path_in(e.at.path)} changed since its plan was read", setup_mod.PLAN_ANEW
+    else:
+        step = getattr(e, "step", None) or "Put that right, " + ONCE_MORE
+    return [f"Pit Board's setup for {leave.path_in(folder)} was undone: {first.partition(';')[0]}. {step}"]
+
+
+def _stop(text, step):
+    e = RuntimeError(text)
+    e.step = step
+    return e
+
+
+def _home_items(home, root=None):
+    """P391: the plan of Pit Board's home for one folder, asked before the first write anywhere: what the account's
+    settings file or the home itself would refuse later is a refusal here. Every step where the home is not made yet,
+    but for a wrapper a person changed; else [], or the wrapper alone where an older setup wrote it (P394), with
+    statusline.cmd where the home has none, or the line that says why it cannot be named (P285)."""
+    try:
+        setup_mod.folder_there(leave.claude_dir(), "setup for this folder")
+        setup_mod.home_there(home, "setup for this folder")  # P406
+        made, old, lacks = _home_made(home), older(home), no_speaker(home)
+        wanted = [WRAPPER] * old + [setup_mod.SPEAKER] * (lacks == "missing")          # of a home that is made
+        items = [] if made and not wanted else setup_mod.plan_minimal(home=home, root=root, setting=False)
+        items = [it for it in items if (it.name in wanted if made else it.name != WRAPPER or not _by_hand(home, True))]
+        items += [setup_mod.speaker_item(home, None)] if made and lacks == "odd" else []
+        rec = setup_mod.Item("", os.path.join(home, leave.SETUP_RECORD), "write")
+        setup_mod.ask_first([setup_mod.Item("", os.path.abspath(i.path), i.action, close=i.close, name_only=i.name_only)
+                             for i in items + [rec]])         # by its full path: PITBOARD_HOME can be a relative one
+        return items
+    except (Unusable, ValueError, OSError) as e:
+        raise Refused(_said(e).replace("\nNothing changed.", "") + "\nNothing changed.",
+                      tell=getattr(e, "tell", ())) from None
+
+
+def precheck(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """Every refusal of --apply, before the first write anywhere (Pit Board's home too): check()'s, and P106: a plugin
     list that is there and cannot be read. Returns (the folder, whether the plugin is installed for it)."""
+    if again(folder, home, plugin):                       # P394: nothing in the folder changes
+        _home_items(home or store.home(), root)
+        return os.path.realpath(folder), True
     folder = check(folder, home, plugin, sessions)[0]
     try:
-        return folder, installed_here(folder, plugin)
+        here = installed_here(folder, plugin)
     except leave.Unread as e:
         raise Refused(f"{e}\nSetup cannot tell whether the plugin is installed for this folder.\nNothing changed.")
+    _home_items(home or store.home(), root)
+    return folder, here
+
+
+def _makes(n, home, items):
+    return [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
+            "(the user's own status line setting is not touched)"] + [
+            ln for it in _speaks(items) for ln in _step(it, "   ")]                                         # P285
 
 
 def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
     """The numbered plan for one folder (nothing changes). Raises Refused."""
     home = home or store.home()
+    if again(folder, home, plugin):                       # P394
+        items = _home_items(home, root)
+        lines = [f"already set up here: {_paths(os.path.realpath(folder))[2]}",
+                 "One step is left:" if len(items) == 1 or not _home_made(home) else f"{len(items)} steps are left:"]
+        if not _home_made(home):                          # P408
+            return lines + _makes(1, home, items) + ([f"   the wrapper: {setup_mod.wrapper_path(home)}", MINE]
+                                                     if _by_hand(home) else [])
+        for n, it in enumerate(items, 1):
+            head, *rest = _step(it)
+            lines += [f"{n}. {head}"] + rest
+        return lines
     folder, text, d = check(folder, home, plugin, sessions)
+    items = _home_items(home, root)                          # P391
     cd, ls, rec = _paths(folder)
     lines = [f"1. record: {rec}", "   create (the folder's settings as they are now, for the undo)",
              f"2. plugin {plugin}, local scope, this folder only"]
     try:
-        if installed_here(folder, plugin):
+        if _kept(folder, plugin):
             lines.append("   already installed here: kept")
         else:                                                # P109: what that install leaves outside the folder
             gi = leave._short(leave.git_ignore())
@@ -432,14 +686,18 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
                   "   --apply changes nothing in this folder until that list can be read"]
     n = 3
     if not _home_made(home):
-        lines += [f"{n}. Pit Board home: {home}", "   create: config file, stable launcher copy, status line wrapper "
-                  "(the user's own status line setting is not touched)"]
+        lines += _makes(n, home, items)
         n += 1
     lines += [f"{n}. folder status line: {ls}",
               "   set statusLine.command to the wrapper, as one word" + ("" if text is None else " (the rest of the file is kept)")]
     lines += [f"   the wrapper: {setup_mod.wrapper_path(home)}"]
+    lines += [MINE] if _by_hand(home) else []                # P394, P362
     if home != default_home():
         lines.append(f"   and env.PITBOARD_HOME = {home}")
+    for it in items if _home_made(home) else []:             # P394, P285
+        n += 1
+        head, *rest = _step(it)
+        lines += [f"{n}. {head}"] + rest
     return lines
 
 
@@ -448,7 +706,18 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     itself; the last names the way back for that folder, its command alone on a line of its own."""
     home = home or store.home()
     folder = os.path.realpath(folder)
-    here = installed_here(folder, plugin)
+    anew = [f"Pit Board's setup writes its status line file, {leave.path_in(setup_mod.wrapper_path(home))}, anew: an "
+            "older setup wrote the one there, which is kept beside it as a backup. Every status line that runs that "
+            "file then runs the new one; no settings file changes for it."] if older(home) else []       # P394
+    if _home_made(home) and no_speaker(home) == "missing":   # P285
+        anew.append(f"Pit Board's setup makes {leave.path_in(setup_mod.speaker_path(home))}, the file that a status "
+                    "line setting of this Pit Board home names on Windows. It is not there now.")
+    files = [] if _home_made(home) else [f"Pit Board's own files go in {leave.path_in(home)}; your account's own "
+                                         "status line setting is not touched."]
+    if again(folder, home, plugin):
+        told = unloaded(folder)[0]                           # P413
+        return files + anew + ([told] if told else []) + [_way_back(folder, home)]
+    here = _kept(folder, plugin)
     lines = [f"Pit Board's setup for one folder sets Pit Board up in {leave.path_in(folder)} only: "
              + ("the plugin is already installed for that folder, and" if here else
                 "Claude Code installs the plugin for that folder, and")
@@ -456,19 +725,26 @@ def must_hear(folder, home=None, plugin=PLUGIN):
     if not here:                                             # P109
         lines.append(f"Claude Code's own install makes {leave.path_in(leave.git_ignore())}, or adds a line to it, so "
                      "that git does not list the folder's settings file. Pit Board never edits or removes that file.")
-    if not _home_made(home):
-        lines.append(f"Pit Board's own files go in {leave.path_in(home)}; your account's own status line setting "
-                     "is not touched.")
-    copy = leave._shell(os.path.join(home, "bin", "pitboard"))
-    return lines + ["The way back is the command below: it takes Pit Board off that folder and keeps your asks.\n"
-                    f"{copy} uninstall --folder {shlex.quote(folder)} --apply"]
+    return lines + files + anew + [_way_back(folder, home)]
 
 
-def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
-    """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError (undone)."""
+def _way_back(folder, home):
+    words = ["uninstall", "--folder", folder, "--apply"]     # P20: on Windows in each shell's own form (P216)
+    step = leave.person_step(f"{leave._shell(os.path.join(home, 'bin', 'pitboard'))} {shlex.join(words)}",
+                             [leave._python_argv(os.path.join(home, "pitboard", "launch.py")) + words])
+    return leave.way_back(step, "it takes Pit Board off that folder and keeps your asks.")
+
+
+def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None, make=None):
+    """G18.1 folder mode, steps 1 to 6. Returns the lines to print. Raises Refused (nothing changed) or RuntimeError
+    (undone). P391: every refusal comes before the first write, which is `make`: Pit Board's home."""
     home = home or store.home()
-    folder, here = precheck(folder, home, plugin, sessions)
+    folder, here = precheck(folder, home, plugin, sessions, root)
+    if again(folder, home, plugin):                          # P394
+        return _anew(folder, home, root, make)
     _, text, d = check(folder, home, plugin, sessions)
+    made, items = _home_made(home), _home_items(home, root)
+    before = setup_mod.HomeBefore(home, items)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
     mode = None if text is None or os.name == "nt" else leave.mode_of(ls) & 0o777   # P347: for uninstall's words
@@ -477,26 +753,38 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         gi_before = _there(gi)
     except OSError:                                          # P23: it could not be seen: null, never "was not there"
         gi_before = None
-    os.makedirs(cd, exist_ok=True)
-    _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "settings_local_mode": mode,
-                                   "claude_dir_existed": had, "home": home,
-                                   "git_ignore": {"path": gi, "was_there": gi_before},
-                                   "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
-    out = []
+    record = json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                         "settings_local_before": text, "settings_local_mode": mode, "claude_dir_existed": had,
+                         "home": home, "git_ignore": {"path": gi, "was_there": gi_before},
+                         "installed_before": bool(here)}, indent=1) + "\n"             # setup's own undo leaves it
+    out, run, begun = [], setup_mod.at_once(run or subprocess.run), False
     try:
-        if here:
+        if make:
+            make()
+        if any(it.action == setup_mod.SPEAKER_LATER for it in items):   # P217, P285: named now that the home is made
+            store.own_dir(home)
+            items = _home_items(home, root)
+            before.watch(items)
+        setup_mod.between()                                  # P398
+        setup_mod.note(home, folder=folder)                  # P398: before the folder's record, so that `pitboard
+        os.makedirs(cd, exist_ok=True)                       # uninstall` finds this folder from then on (G18.3)
+        _write_atomic(rec, record)
+        begun = True
+        if here and _kept(folder, plugin):                   # P412
             out.append(f"plugin {plugin}: already installed for {folder}; kept")
         else:
             ok, tail = _claude(["plugin", "install", plugin, "--scope", "local"], folder, run)
             if not ok:                                       # P290: a program never started is not "failed"
-                raise RuntimeError(f"claude plugin install {tail}" if tail.startswith(leave.CMD_NOT_RUN)
-                                   else f"claude plugin install failed\n{tail}")
+                never = tail.startswith(leave.CMD_NOT_RUN)
+                raise _stop("claude plugin install " + (tail if never else f"failed\n{tail}"),
+                            "Put right what stopped it, as named above, " + ONCE_MORE)
             try:                                             # P56: read what it did (C13); go on only on "as set"
                 listed = installed_here(folder, plugin)
             except leave.Unread as e:                        # P106's own stop for that list, and undone
-                raise RuntimeError(f"claude plugin install ended without an error\n{e}\n"
-                                   "Setup cannot tell whether the plugin is installed for this folder.")
+                raise _stop(f"claude plugin install ended without an error\n{e}\n"
+                            "Setup cannot tell whether the plugin is installed for this folder.",
+                            f"Claude Code's plugin list, {leave.path_in(_registry_path())}, could not be read after it. "
+                            "Put right what stops that, " + ONCE_MORE)
             if not listed:                                   # the person's own read is the one step
                 e = RuntimeError("claude plugin install ended without an error\n"
                                  "  Claude Code's plugin list, read after, does not name it for this folder\n"
@@ -512,10 +800,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
                 out += [f"{leave._short(gi)} is new since this setup began: Claude Code's own install for one",
                         "folder makes it, so that git does not list .claude/settings.local.json. It is Claude",
                         "Code's and yours; Pit Board never edits or removes it."]
-        if not _home_made(home):
-            items = setup_mod.plan_minimal(home=home, root=root, setting=False)
-            setup_mod.apply(items)
+        if not made and items:                               # P391: planned before the first write
+            _write(items, home)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
+            out += [ln for it in _speaks(items) if it.name_only for ln in _step(it)]                      # P285
         try:
             then, now = _load(ls)
         except Unusable as e:                                # P23: a file that cannot be read is never written over
@@ -523,9 +811,10 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         lost = ("is not there any more" if then is None and text is not None else        # P381: another program's
                 "is empty now" if then is not None and not then.strip() and (text is None or text.strip()) else None)
         if lost:                                             # write that is not at its end is never written over
-            raise RuntimeError(f"this folder's settings file {lost}; setup wrote nothing over it")
+            raise _stop(f"this folder's settings file {lost}; setup wrote nothing over it", setup_mod.PLAN_ANEW)
         if "statusLine" in now:                              # P381: none was there when this setup began
-            raise RuntimeError("this folder got a statusLine of its own while setup ran; setup wrote nothing over it")
+            raise _stop("this folder got a statusLine of its own while setup ran; setup wrote nothing over it",
+                        f"If you want Pit Board's there, take that one out of {leave.path_in(ls)}, " + ONCE_MORE)
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it
@@ -533,33 +822,94 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         leave.write_settings(ls, json.dumps(now, indent=2) + "\n", leave.mode_of(ls))   # P26: its mode kept
         if setup_mod.read_back(ls, setup_mod.wrapper_path(home)) is not True:   # P99 (b): said only after the read
             raise RuntimeError("the folder's status line setting was not read back as the path of Pit Board's wrapper")
+        if not _home_made(home):                             # P407: an uninstall in another window, say
+            raise _stop("Pit Board's own files were taken out of its home while setup ran",
+                        "Run setup for that folder once more: it makes them anew.")
         out.append(f"folder status line: {ls}")
+        if made:                                             # P394: last, so that no later stop calls it undone
+            _write(items, home)
+            out += _written(items)
+        setup_mod.between()                                  # P398
     except Exception as e:
         try:
+            if begun and not _there(rec):              # P398, P407: an uninstall in another window took it with it
+                os.makedirs(cd, exist_ok=True)
+                _write_atomic(rec, record)
             undo(folder, run=run, by_setup=True)       # an install that was there before this setup is left as it was
+            failed = None
         except NoUndo:                             # P23: said below as NOT undone, with the one next step
-            pass
-        first, _, rest = str(e).partition("\n")   # "; undone" on the first line, the error below it
-        try:
+            failed = None
+        except Exception as u:  # noqa: BLE001     # P379: the undo's own error never takes the first one's place
+            failed = u
+        first, _, rest = _said(e).replace("\nNothing changed.", "").partition("\n")   # "; undone" on the first line,
+        try:                                       # the error below it
             left = _there(rec)
         except OSError:
             left = True
+        if left and before.new:                    # P391: the next run needs it
+            rest += ("\n" if rest else "") + f"Pit Board's home, which this run wrote in, stays: {leave._short(home)}"
+        if left and failed is not None:            # P379: both are said, and what is left
+            raise _both(first, rest, failed, folder, ls, rec, text, home) from None
         if left:                                   # P23: "undone" is said only when the folder was put back
-            copy = os.path.join(home, "bin", "pitboard")
             raise NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
                 "The undo stopped before this folder's settings were put back. Its record stays for the next run.",
                 f"  the settings: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
                 f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo could not put "
                 f"that folder's settings back. Put right what stops {leave.path_in(ls)} or its record, "
                 f"{leave.path_in(rec)}, being read, then run:\n"
-                f"{leave._shell(copy) if os.path.exists(copy) else 'pitboard'} uninstall --folder "
-                f"{leave._shell(folder)} --apply"])       # P20: the person's step, the block printed last
-        undone = RuntimeError(f"{first}; undone" + (f"\n{rest}" if rest else ""))
-        undone.tell = getattr(e, "tell", None)    # P56: a step the stop names goes with it (cli prints it last)
+                f"{leave.keeps_step(folder, home)}"], code=_code(e))     # P20: the person's step, printed last
+        if not had and os.path.isdir(cd) and not os.listdir(cd):        # P391: no record in it yet
+            os.rmdir(cd)
+        more = [f"Pit Board's home stays, with what this run made in it: another program uses it by now, or it could\n"
+                f"not be taken away.\n  home: {leave._short(home)}"] if before.take_back() else []
+        if gi_before is False and os.path.lexists(gi):
+            more.append(f"Claude Code's own install made {leave._short(gi)}; it is Claude Code's, and it stays.")
+        if _code(e) == leave.INTERRUPTED and _settings_now(ls, text) == AS_BEFORE:             # P398
+            rest = f"This folder's settings{'' if more else ' and Pit Board' + chr(39) + 's home'} are as they were."
+        undone = RuntimeError("\n".join([f"{first}; undone"] + ([rest] if rest else []) + more))
+        undone.code = _code(e)
+        undone.tell = getattr(e, "tell", None) or _late(e, folder, first, rest)    # P56: cli prints the step last
         raise undone
-    setup_mod.note(home, folder=folder)   # so `pitboard uninstall` finds this folder too (G18.3)
-    out += [f"Pit Board is on in {folder} only.", "A session started (or resumed) there picks it up."]
+    try:                                                     # P400: "only" where Claude Code's list holds no other
+        alone = all(scope == "local" and os.path.realpath(at) == folder
+                    for _, scope, at in leave.registry(leave.claude_dir()))
+    except leave.Unread:
+        alone = False
+    out += [f"Pit Board is on in {folder}{' only' if alone else ''}.", "A session started (or resumed) there picks it up."]
     return out
+
+
+AS_BEFORE = "as they were before"
+
+
+def _settings_now(ls, before):
+    try:
+        same = leave.read_bytes(ls) == (None if before is None else before.encode("utf-8"))
+    except leave.Unread:
+        return "could not be read"
+    return AS_BEFORE if same else "not put back"
+
+
+def _both(first, rest, failed, folder, ls, rec, before, home):
+    """P379: a setup for one folder that stopped, and whose undo stopped too: what failed first, that it is NOT
+    undone and why, what is left, and the one next step."""
+    at = failed.filename if isinstance(getattr(failed, "filename", None), str) else None
+    why = (setup_mod.why(failed) if isinstance(failed, OSError)
+           else str(failed).split("\n", 1)[0] or type(failed).__name__)
+    state = _settings_now(ls, before)
+    if _code(failed) == leave.INTERRUPTED:                   # P398
+        return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+            "A second Ctrl-C stopped the undo. This folder's record stays for the next run.",
+            f"  the settings, {state}: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+            f"Pit Board's setup for {leave.path_in(folder)} was stopped by Ctrl-C, and so was its undo. To take Pit "
+            f"Board off that folder, run:\n{leave.keeps_step(folder, home)}"], code=leave.INTERRUPTED)
+    return NotUndone(f"{first}; NOT undone" + (f"\n{rest}" if rest else "") + "\n" + "\n".join([
+        "The undo stopped too. This folder's record stays for the next run."] + (
+        [f"  where: {leave._short(at)}"] if at else []) + [
+        f"  why: {why}", f"  the settings, {state}: {leave._short(ls)}", f"  the record: {leave._short(rec)}"]), tell=[
+        f"Pit Board's setup for {leave.path_in(folder)} stopped ({first}), and its undo stopped too ({why}"
+        + (f", at {leave.path_in(at)}" if at else "") + "). Put that right, then run:\n"
+        + leave.keeps_step(folder, home)])
 
 
 def undo(folder, run=None, envhome=None, by_setup=False):
@@ -575,3 +925,4 @@ def undo(folder, run=None, envhome=None, by_setup=False):
         why = str(e)
         raise NoUndo(str(Unusable(NO_UNDO, rec, why[len(rec) + 1:] if why.startswith(rec + " ") else why)))
     return lines
+# P417: the last line of folder.py.

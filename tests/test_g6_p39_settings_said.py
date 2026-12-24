@@ -12,9 +12,9 @@ import tempfile
 
 import pytest
 
-from conftest import SHORT_TMP, before_windows_lines
+from conftest import SHORT_TMP, before_windows_lines, display_zone
 
-from pitboard import cli
+from pitboard import cli, render
 
 SID = "00000000-0000-4000-8000-000000000039"
 
@@ -24,7 +24,7 @@ def home(tmp_path, monkeypatch):
     """A home folder of the test's own, and NO PITBOARD_HOME: Pit Board's home is the default one."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    display_zone(monkeypatch)                                # P185: named only where it is read
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "env.sh"))
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE",
               "NO_COLOR", "COLUMNS"):
@@ -74,6 +74,14 @@ def test_G6_P39_the_board_and_the_reminder_name_a_home_that_is_not_the_default(h
 def _another_home(home, monkeypatch, other, faults):
     said = f"Pit Board's home here: {other} (set by PITBOARD_HOME)"
 
+    def whole_again(text):
+        """The board with the home's line, cut at the board's 100 columns, put together again: every line from its
+        first one on, each at most 100 columns wide."""
+        lines = text.splitlines()
+        at = [i for i, ln in enumerate(lines) if ln.startswith("Pit Board's home here")]
+        assert at and max(render.cols(ln) for ln in lines) <= 100, lines
+        return "\n".join(lines[:at[0]] + ["".join(lines[at[0]:])])
+
     def views():
         run("add", "--lane", "api-server", "--title", "Merge now?", "--suggested", "yes")
         ctx = hook("session-start")["hookSpecificOutput"]["additionalContext"]
@@ -91,14 +99,17 @@ def _another_home(home, monkeypatch, other, faults):
             faults.append(f"PITBOARD_HOME set to the default home, {name}: a home is named")
     monkeypatch.setenv("PITBOARD_HOME", other)
     for name, text in views().items():
+        if name.startswith("board"):                           # on Windows PowerShell's lines follow (P298's tests)
+            text = before_windows_lines(text)
+        if name != "the reminder" and render.cols(said) > 100:      # a longer path than the board is wide (Windows'
+            text = whole_again(text)                                # temp folder): on lines of its own, and whole
         if text.count(said) != 1:
             faults.append(f"another home, {name}: it is not named once: {text!r}")
         elif name != "the reminder" and text.splitlines()[-1] != said:
             faults.append(f"another home, {name}: the line is not the last one: {text.splitlines()[-2:]}")
         elif name == "the reminder" and text.splitlines()[1] != said:
             faults.append(f"another home, the reminder: the line is not under the first one: {text.splitlines()[:2]}")
-    narrow = run("board", "--lane", "api-server", "--plain", "--width", "30").splitlines()
-    from pitboard import render
+    narrow = before_windows_lines(run("board", "--lane", "api-server", "--plain", "--width", "30")).splitlines()
     tail = narrow[next(i for i, ln in enumerate(narrow) if ln.startswith("Pit Board's home")):]
     if max(render.cols(ln) for ln in narrow) > 30 or "".join(tail) != said:      # within the width, and whole
         faults.append(f"another home, a board 30 columns wide: {narrow}")

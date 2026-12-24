@@ -30,7 +30,14 @@ of the suite's own (the temp folder when its path is short, else /tmp, else the 
 to a width is not cut by a long temp path. A run given --basetemp keeps it, and that base is one of the run's own temp areas for the watch (a stand-in a test
 makes in its own folder there is the test's own) and is left out of the file watch, inside the home too (P265); when a test fails and the base is longer than SHORT_BASE characters,
 its report says so, since a width-bound line may then be cut by the path alone.
+
+What a run leaves behind (the family's rule 92 (d)). The run's own folder goes when the process that made it ends, also
+where this file was imported by a script and no pytest ran. When a run has ended, each temporary file or folder its
+process made with tempfile that is still there is named and the run is not green; where the temp folder was empty at
+the start (a runner that gave the run one of its own), so is everything in it, whoever made it. The gate test is
+tests/test_g20_7_p92d_a_run_leaves_nothing_behind.py.
 """
+import atexit
 import os
 import re
 import shutil
@@ -52,12 +59,24 @@ try:
 except (ImportError, KeyError):
     REAL_HOME = os.path.realpath(os.path.expanduser("~"))
 os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())   # the runner's own pytest stays importable in a child
+_STARTED_IN = os.path.realpath(tempfile.gettempdir())
+_OWN_TEMP = not os.listdir(_STARTED_IN)                 # empty: a runner gave this run a temp folder of its own
 _SESSION_TMP = os.path.realpath(tempfile.mkdtemp(prefix="pitboard-tests-"))
+_MADE_BY = os.getpid()
+
+
+def _take_away():
+    """The run's own folder goes when the process that made it ends, never when a forked child does."""
+    if os.getpid() == _MADE_BY:
+        shutil.rmtree(_SESSION_TMP, ignore_errors=True)
+
+
+atexit.register(_take_away)
 os.environ.update(HOME=os.path.join(_SESSION_TMP, "home"), TMUX_TMPDIR=os.path.join(_SESSION_TMP, "tmux"),
                   GIT_CONFIG_NOSYSTEM="1")
 for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "PITBOARD_HOME", "PITBOARD_LANE",
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
-           "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
+           "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL", "TERM_PROGRAM", "KITTY_WINDOW_ID"):   # P88: the suite's own terminal
     os.environ.pop(_k, None)
 if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
     os.environ["USERPROFILE"] = os.environ["HOME"]
@@ -148,6 +167,15 @@ for _n in _SYSTEM[1:]:
             raise
         shutil.copy2(os.path.join(_STUBS, _n), os.path.join(_NOCLAUDE, _n))
 NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
+# A line the README hands for Linux and macOS starts python3, and tests run it in Git Bash on Windows too. GitHub's
+# runner lays a python3.exe beside python.exe; a Python from python.org or NuGet has none. There, with_python() also
+# hands this run's own python3: a sh script (Git Bash runs it by its first line) that starts the running Python.
+_PY3 = None
+if os.name == "nt" and not os.path.exists(os.path.join(os.path.dirname(sys.executable), "python3.exe")):
+    _PY3 = os.path.join(_SESSION_TMP, "python3-of-this-run")
+    os.makedirs(_PY3)
+    with open(os.path.join(_PY3, "python3"), "w", newline="\n") as _f:
+        _f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace("\\", "/"))
 # A link a test makes for its own world is made here. A Windows account with no right to make a link (no Developer
 # Mode, not an administrator: WinError 1314, an ordinary person's Windows, seen on a stock Windows 10 seat 2026-12-15)
 # cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
@@ -171,6 +199,40 @@ def make_link(to, at, target_is_directory=False):
         if getattr(e, "winerror", None) == 448:
             (os.rmdir if target_is_directory else os.unlink)(at)
             pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
+
+
+def led_to(at):
+    """What the link at `at` says, without the long-path form (\\\\?\\) Windows' readlink may give it (P205)."""
+    p = os.readlink(str(at))
+    if os.name == "nt" and p.startswith("\\\\?\\"):
+        return "\\\\" + p[8:] if p.startswith("\\\\?\\UNC\\") else p[4:]
+    return p
+
+
+def junction(to, at):
+    """`at`, a folder link as an ordinary Windows account can make one, with no right asked: a junction (what
+    mklink /J makes), or a skip by name where Windows follows none this account made (WinError 448). Off Windows a
+    symbolic link to the folder stands in its place."""
+    if os.name != "nt":
+        make_link(str(to), str(at), target_is_directory=True)
+        return
+    import _winapi
+    _winapi.CreateJunction(str(to), str(at))
+    try:
+        os.listdir(at)
+    except OSError as e:
+        if getattr(e, "winerror", None) == 448:
+            os.rmdir(at)
+            pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
+        raise
+
+
+def still_leads(at, to):
+    """The link is there, is a link, and leads where it led."""
+    from pitboard import leave
+    return bool(leave.link_entry(str(at))) and os.path.samefile(str(at), str(to))
+
+
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
@@ -178,7 +240,63 @@ IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 # statusline.py and its one-line setting, which P191's tests hold. A case that opens or runs the sh wrapper is not
 # run there (the Windows leg, 2026-12-06).
 SH_WRAPPER_ONLY = "the sh wrapper is written on Linux and macOS only; on Windows setup writes statusline.py (P191)"
+SETTING_NAMES = "statusline.cmd" if os.name == "nt" else "statusline.sh"   # the file setup's setting names here (P217)
 NOT_ON_WINDOWS_SH = pytest.mark.skipif(sys.platform == "win32", reason=SH_WRAPPER_ONLY)
+# On Windows an account is its SID, not a POSIX number: a test that reads an owner or a group by its number (os.getuid,
+# pwd, grp) is not run there, by name. P268's own tests read a folder's owner there, and P402's a settings file's.
+OWNER_BY_NUMBER_ONLY = ("an owner by its number, and a file's group, are Linux and macOS only (P183); on Windows the "
+                        "owners are read by SID (P268, P402)")
+NOT_ON_WINDOWS_OWNER = pytest.mark.skipif(sys.platform == "win32", reason=OWNER_BY_NUMBER_ONLY)
+# Windows gives a file or folder no POSIX mode: what keeps Pit Board's home and files the account's own there is their
+# access list, and P267's own tests read it. A test that checks only modes, and the sibling named ..._mode that holds a
+# test's mode checks, is not run there, by name: never by a condition inside it.
+OWN_MODES_BY_POSIX_ONLY = ("a mode (700, 600) is Linux and macOS only; on Windows the home and its files are the "
+                           "account's own by their access list (P267)")
+NOT_ON_WINDOWS_MODE = pytest.mark.skipif(sys.platform == "win32", reason=OWN_MODES_BY_POSIX_ONLY)
+# Windows refuses a C0 control character in a file's or a folder's name, so no path there holds one. A case named C0
+# that makes such a path is not run there, by name; its DEL and C1 cases are (P123).
+C0_IN_A_NAME = "Windows refuses a C0 control character in a file's or folder's name: no path there holds one (P123)"
+
+
+def c0_cases(names):
+    return [pytest.param(n, marks=pytest.mark.skipif(sys.platform == "win32" and n.startswith("C0"),
+                                                     reason=C0_IN_A_NAME)) for n in names]
+
+# PowerShell 7 is a program a person adds to Windows: many computers have none. There a case that runs a line in it is
+# not run, by name, and counts as not run, never as red. In CI, whose Windows has it, its absence stays red: the
+# promises name it, and that leg is where those cases must pass.
+NO_PWSH = "PowerShell 7 (pwsh) is not on this Windows: the line was not run in it"
+PWSH = pytest.param("pwsh", marks=pytest.mark.skipif(
+    sys.platform == "win32" and not os.environ.get("CI") and not shutil.which("pwsh") and not os.path.isfile(
+        os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "PowerShell", "7", "pwsh.exe")),
+    reason=NO_PWSH))
+
+
+def _zone_list():
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("America/New_York")
+        return True
+    except Exception:                                      # no zoneinfo, or no tzdata under it
+        return False
+
+
+# python.org's and NuGet's Python for Windows have no time zone list (no tzdata), and CI does not add one. There a zone
+# named by TZ, PITBOARD_TZ or display_tz is not read: times are shown in Windows' own zone, and the board says so (P185,
+# P380). A test of how a named zone is shown is not run where this Python has no list, by name; P185's own tests are the
+# Windows road. A test that does not read times names its zone only where it is read (display_zone).
+ZONE_LIST = _zone_list()
+NO_ZONE_LIST = "this Python has no time zone list (no tzdata): a zone named here is not read (P185's tests)"
+NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
+
+
+def display_zone(monkeypatch, name="America/New_York"):
+    """PITBOARD_TZ for a test that does not read times: the zone named where this Python reads it; else none, so the
+    board shows the machine's own zone and says nothing of a zone not read (P185)."""
+    if ZONE_LIST:
+        monkeypatch.setenv("PITBOARD_TZ", name)
+    else:
+        monkeypatch.delenv("PITBOARD_TZ", raising=False)
 
 
 _UNREADABLE = []          # what gives the read back, for each file unreadable() made in the test that is running
@@ -213,15 +331,13 @@ def unreadable(path):
 def code_unreadable(folder):
     """P234: a version folder that can be looked at (os.stat says it and its files are there) while its code cannot
     be read, and return what gives the read back. On Linux and macOS: every file in it mode 000, its folders as they
-    are. On Windows: a deny for Everyone on reading data, attributes and extended attributes, inherited by every file
-    and folder in it, and a deny on listing its parent: CI's runner and an elevated account have the backup privilege
-    on, which lets a look at a folder (os.stat, os.listdir) past both, while opening a file to read is refused. No
-    entry holds READ_CONTROL or WRITE_DAC (one that does blocks its own removal), and the parent's is given back
-    first. The give-back is registered before the first change, so a planting that fails half way is undone too, and
-    it reads the result: every file readable again, and on Windows no deny entry left. A folder a test moved away is
-    not given back (as unreadable())."""
+    are. On Windows the same world by an access list: one entry on the folder that its files alone inherit, a deny for
+    Everyone on reading a file's data. It says nothing of the folders, so an ordinary account and an elevated one see
+    the same: the folders are listed, each file answers a look, and opening one to read is refused. It holds no
+    READ_CONTROL and no WRITE_DAC (an entry that does blocks its own removal). The give-back is registered before the
+    first change, so a planting that fails half way is undone too, and it reads the result: every file readable again,
+    and on Windows no deny entry left. A folder a test moved away is not given back (as unreadable())."""
     folder = os.fspath(folder)
-    parent = os.path.dirname(folder)
     files = [os.path.join(d, f) for d, _, fs in os.walk(folder) for f in fs]
     modes = [(p, os.stat(p).st_mode & 0o7777) for p in files]
 
@@ -230,10 +346,9 @@ def code_unreadable(folder):
             for p, m in modes:
                 os.chmod(p, m)
             return
-        for p in (parent, folder):                                             # the parent first
-            subprocess.run(["icacls", p, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
-        r = subprocess.run(["icacls", parent, "/T"], capture_output=True, text=True, errors="replace")
-        assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folders"
+        subprocess.run(["icacls", folder, "/remove:d", "*S-1-1-0"], check=True, capture_output=True)
+        r = subprocess.run(["icacls", folder, "/T"], capture_output=True, text=True, errors="replace")
+        assert r.returncode == 0 and "(DENY)" not in r.stdout, "a deny entry is left in the version's folder"
 
     def give_back():
         if give_back in _UNREADABLE:
@@ -248,8 +363,15 @@ def code_unreadable(folder):
         for p in files:
             os.chmod(p, 0o000)
     else:
-        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(CI)(RD,RA,REA)"], check=True, capture_output=True)
-        subprocess.run(["icacls", parent, "/deny", "*S-1-1-0:(RD)"], check=True, capture_output=True)
+        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(OI)(IO)(RD)"], check=True, capture_output=True)
+        for p in files:                                                        # the world is there, or the test stops
+            os.stat(p)
+            try:
+                with open(p, "rb"):
+                    pass
+            except PermissionError:
+                continue
+            raise AssertionError(f"{p} was to be closed to reading, and it opens")
     return give_back
 
 
@@ -429,11 +551,14 @@ def before_windows_lines(text):
     """P298, P295 (c) (the maintainer's ruling of 2026-12-15): on Windows a message that names `pitboard` to type ends
     with PowerShell's lines (leave.ps_beside), asserted whole by P298's and P295 (c)'s own tests. A test of the text
     every system prints reads, on Windows, the text before the FIRST of those lines, and fails when the text holds
-    none: it never passes on a text cut at nothing. Off Windows the text must hold none, and comes back whole."""
+    none: it never passes on a text cut at nothing. Off Windows the text must hold none, and comes back whole. P304:
+    the sentence is found by its words, however the message's width wraps it; up to 0.1.7 it holds its line itself, at
+    "{}", and is found by the words before that."""
     from pitboard import leave
-    heads = (leave.PS_IN_PLACE.split("{}")[0], leave.WORDS_SAY)
+    said = r"\s+".join(map(re.escape, leave.PS_IN_PLACE.split("{}")[0].split()))
+    found = re.search(f"^(?:{said}|{re.escape(leave.WORDS_SAY)})", text, re.M)
     lines = text.split("\n")
-    at = next((i for i, ln in enumerate(lines) if ln.startswith(heads)), None)
+    at = None if found is None else text.count("\n", 0, found.start())
     if not leave._windows():
         assert at is None, f"PowerShell's lines off Windows: {text!r}"
         return text
@@ -461,8 +586,20 @@ def with_python(env):
     if os.name != "nt":
         return env
     env = dict(os.environ if env is None else env)
-    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable)
+    env["PATH"] = env.get("PATH", "") + os.pathsep + os.path.dirname(sys.executable) + (
+        os.pathsep + _PY3 if _PY3 else "")
     return env
+
+
+def as_agent(argv, env=None):
+    """(argv, env) for Pit Board's sh launcher (bin/pitboard, or a home's copy of it) run the way an agent runs it:
+    on Linux and macOS as a program, as before; on Windows, where Windows itself starts no #!/bin/sh file, by the Git
+    Bash Claude Code's Bash tool runs in (claude_code_shell), with the running Python on the PATH. Both SKILL.md files
+    hand an agent ~/.pitboard/bin/pitboard on every system. `env` None is this process's own environment."""
+    argv = [os.fspath(a) for a in argv]
+    if os.name != "nt":
+        return argv, env
+    return [claude_code_shell(None)] + argv, with_python(env)
 
 
 def stand_in_claude(folder, text):
@@ -514,7 +651,7 @@ _ALLOWED = sorted({r for r in map(os.path.realpath, [ROOT, _SESSION_TMP] + [p fo
 # The run's own temp areas, where a test's stand-in for one of _SYSTEM may sit. A run given --basetemp adds that base
 # (pytest_configure below): its tests' folders, and the stand-ins they make, are there.
 _TEMP = sorted({os.path.realpath(tempfile.gettempdir()), "/tmp", os.path.realpath("/tmp"), _SESSION_TMP})
-_seen = {"test": None, "hits": [], "umask": None}
+_seen = {"test": None, "hits": [], "umask": None, "made": []}
 
 
 def _umask_now():
@@ -605,6 +742,8 @@ def _entry_only(event, path, i):
 
 
 def _audit(event, args):
+    if event in ("tempfile.mkdtemp", "tempfile.mkstemp"):
+        _seen["made"].append(os.path.abspath(os.fsdecode(args[0])) if isinstance(args[0], (str, bytes)) else "")
     if not _seen["test"]:
         return
     if event in ("open", "os.listdir", "os.scandir", "glob.glob", "os.chmod", "os.chown", "os.remove", "os.mkdir",
@@ -671,6 +810,17 @@ def pytest_configure(config):
         return
     config.option.basetemp = os.path.join(tempfile.mkdtemp(prefix="pb", dir=_short_root()), "b")
     _seen["made_base"] = os.path.dirname(config.option.basetemp)
+
+
+def pytest_report_header(config):
+    """Where this run's temporary files go, and that the temp folder it was given was passed over: on a machine several
+    accounts share, a full /tmp makes tests red that are not wrong, and the log of such a run must name the folder."""
+    base, given = str(config.option.basetemp or ""), os.path.realpath(tempfile.gettempdir())
+    line = f"temporary files: {base}"
+    if _seen.get("made_base") and not _under(base, [given]) and not _under(given, [REAL_HOME]):
+        line += (f" (not in {given}, the temp folder this run was given: its path is over {SHORT_BASE - 13} characters, too "
+                 "long for the lines the tests hold to a width)")
+    return line
 
 
 @pytest.fixture(autouse=True)
@@ -755,10 +905,26 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         terminalreporter.write_line(f"and {n - 20} more")
 
 
+def _left_behind(config):
+    """What this run made in a temporary folder and did not take away: what its own process made with tempfile, and all
+    that is in a temp folder that was empty when the run started. A --basetemp the run was given is the runner's."""
+    given = [] if _seen.get("made_base") else [_real(str(config.option.basetemp))]
+    made = {p for p in _seen["made"] if p} | (
+        {os.path.join(_STARTED_IN, n) for n in os.listdir(_STARTED_IN)} if _OWN_TEMP and os.path.isdir(_STARTED_IN)
+        else set())
+    return sorted(p for p in made if os.path.lexists(p) and not _under(p, given)
+                  and not any(_under(g, [p]) for g in given))
+
+
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_SESSION_TMP, ignore_errors=True)
     if _seen.get("made_base"):
         shutil.rmtree(_seen["made_base"], ignore_errors=True)
+    left = _left_behind(session.config)
+    if left:
+        session.exitstatus = session.exitstatus or 1
+        print(f"\nrule 92 (d): this run left {len(left)} behind in the temporary folder, so it is not green: "
+              + "; ".join(left[:10]), file=sys.stderr)
 
 
 if ROOT not in sys.path:

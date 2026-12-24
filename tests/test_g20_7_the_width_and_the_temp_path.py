@@ -75,6 +75,14 @@ def test_G20_7_a_long_temp_folder_gives_a_short_base_of_the_suites_own(tmp_path)
     out = run(root, dict(os.environ, TMPDIR=str(long_tmp)), "-k", "base")
     assert verdict(out, "test_the_base_is_short") == ["PASSED"], out[-3000:]
     assert not [p for p in os.listdir(str(long_tmp)) if p.startswith("pb")], os.listdir(str(long_tmp))
+    assert "temporary files: " in out and f"(not in {os.path.realpath(str(long_tmp))}, the temp folder" in out, out[:1500]
+
+
+def test_G20_7_the_log_names_the_folder_of_the_runs_temporary_files(tmp_path):
+    root = plant(tmp_path)
+    out = run(root, dict(os.environ), "-k", "base", "--basetemp", str(tmp_path / "b"))
+    assert f"temporary files: {tmp_path / 'b'}\n" in out.replace("\r", ""), out[:1500]
+    assert "(not in " not in out, out[:1500]
 
 
 def test_G20_7_a_failed_test_with_a_long_base_says_so_and_with_a_short_one_does_not(tmp_path):

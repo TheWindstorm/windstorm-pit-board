@@ -5,6 +5,8 @@ flag takes two). Colour is added last, to the flag only, so cutting never
 breaks an ANSI code. Standard library only.
 """
 import os
+import re
+import sys
 import unicodedata
 import math
 from datetime import datetime, timedelta, timezone
@@ -15,6 +17,7 @@ DEFAULT_WIDTH = 100
 OPEN_MAX = 30
 HISTORY_LIMIT = 50
 CUT = contract.CUT_MARK
+HELD = "\ufdd0"          # P422: leave.SPACE, a space of a command to type or of a path while its line is wrapped
 
 
 def cols(text):
@@ -43,7 +46,10 @@ def cut(text, width):
 
 def wrap_whole(text, width):
     """P39: `text` over as many lines as it needs at `width` columns, broken anywhere: no line is wider than the
-    board's width and nothing of it is cut (a path that is cut says less than no path)."""
+    board's width and nothing of it is cut (a path that is cut says less than no path). P420: a text with a path that
+    holds a space is broken between words instead, and that path is whole on its line."""
+    if HELD in _held(text):
+        return wrap(text, width)
     out, line = [], ""
     for ch in text:
         if line and cols(line + ch) > width:
@@ -53,11 +59,31 @@ def wrap_whole(text, width):
     return out + ([line] if line else [])
 
 
+def _held(text):
+    """P422, P420: `text` with each command to type and each path in it held whole (leave.hold); as it is where none
+    was made."""
+    leave = sys.modules.get(__package__ + ".leave")
+    return leave.hold(text) if leave else text
+
+
+def _hands(text):
+    leave = sys.modules.get(__package__ + ".leave")
+    return bool(leave) and leave.hands(text)
+
+
+def _typed(*words, lane=None, other=None):
+    """P422: `pitboard ...` as this reader types it. P425: `other`, the key of a lane that is not the reader's own, is
+    named in it always; `lane`, only where the reader's terminal has no lane."""
+    from . import leave
+    return leave.typed(*words, *(("--lane", other) if other else ()), lane=lane)
+
+
 def wrap(text, width, indent=""):
     """P89: `text` over as many lines as it needs at `width` columns, broken between words, every word kept and none
-    cut; only a word wider than a line is broken, where the line ends. Lines after the first begin with `indent`."""
-    out = []
-    for part in str(text).split("\n"):
+    cut; only a word wider than a line is broken, where the line ends. Lines after the first begin with `indent`.
+    P422, P420: a command to type is one word here, and so is a path that holds a space: neither is ever broken."""
+    out, text = [], _held(str(text))
+    for part in text.split("\n"):
         lead = part[: len(part) - len(part.lstrip(" "))]     # the spaces a line begins with are its own
         line = ""
         for n, word in enumerate(part.lstrip(" ").split(" ")):
@@ -69,14 +95,14 @@ def wrap(text, width, indent=""):
             if n:
                 out.append(((indent if out else "") + line).rstrip(" "))
             room = width - (cols(indent) if out else 0)
-            while cols(word) > room:
+            while cols(word) > room and HELD not in word:
                 piece = wrap_whole(word, room)[0]
                 out.append((indent if out else "") + piece)
                 word = word[len(piece):]
                 room = width - cols(indent)
             line = word
         out.append(((indent if out else "") + line).rstrip(" "))
-    return out
+    return [ln.replace(HELD, " ") for ln in out]
 
 
 TITLE_ROOM = 30      # P155: a cut ask keeps this many columns of its own words, or the way goes under the line
@@ -118,10 +144,16 @@ def width_of(flag_value=None, environ=None):
     return DEFAULT_WIDTH
 
 
-def plain_wanted(plain_flag=False, environ=None):
-    """G5.3: NO_COLOR (any value) or --plain."""
+def plain_wanted(plain_flag=False, environ=None, out=None):
+    """G5.3: NO_COLOR (any value) or --plain. P301: and an `out` that is no terminal (a pipe, a file, an agent's
+    captured output). `status` gives none: Claude Code reads it through a pipe and draws its colour (G10.2)."""
     env = os.environ if environ is None else environ
-    return bool(plain_flag) or "NO_COLOR" in env
+    if plain_flag or "NO_COLOR" in env:
+        return True
+    try:
+        return out is not None and not out.isatty()
+    except (OSError, ValueError, AttributeError):          # a stream that is closed, or cannot say: no terminal
+        return True
 
 
 class _Row:
@@ -133,7 +165,8 @@ class _Row:
         self.words = keep if words is None else words                                   # P155: where its own words start
 
     def out(self, width, plain):
-        t = cut_show(self.text, width, self.way, self.keep, self.words) if self.way else cut(self.text, width)
+        t = (cut_show(self.text, width, self.way, self.keep, self.words) if self.way else
+             self.text if _hands(self.text) else cut(self.text, width))           # P422: a command is never cut
         if self.label and not plain and self.label in t:
             t = t.replace(self.label, flags.paint(self.label, self.f), 1)
         return t
@@ -151,6 +184,8 @@ def _title(a, tz, now, lists=False):
     t = _label(a, lists) + (a.get("title") or "")
     if yours_said(a):                                        # P93: why it is the person's, on the ask's own line
         t += " · " + yours_said(a)
+    if a.get("held_for"):                                    # P85: whose ask it is, where the lane holds it for another
+        t += " · held for " + a["held_for"]
     if a.get("deadline"):
         t += " · due " + timefmt.show(a["deadline"], tz, now)
     return t
@@ -169,12 +204,24 @@ def _label(a, lists=False):
     return t
 
 
-def _second_line(a):
+SOMETHING_ELSE = "something else: type it in your own words"
+
+
+def options_said(a, other=SOMETHING_ELSE):
+    """P91: an ask's options as every view lists them, by their numbers, the first marked as the lane's own
+    recommendation, and after them that the person's own words are an answer too. [] for an ask with none."""
+    said = [f"{i}. {'(recommended) ' if i == 1 else ''}{o}" for i, o in enumerate(a.get("options") or [], 1)]
+    return said + [other] if said else []
+
+
+def _under(a, lead):
+    """The lines under an ask's title on the open board: `lead` columns in; its options near the edge, each on a line
+    of its own, so that a choice can be read (P91)."""
+    if a.get("options"):
+        return [" " * (len(a["ask"]) + 1) + o for o in options_said(a)]
     if a.get("kind") == "hand" and a.get("steps"):
-        return "  ".join(f"{i}. {s}" for i, s in enumerate(a["steps"], 1))
-    if a.get("suggested"):
-        return "→ " + a["suggested"]
-    return None
+        return [" " * lead + "  ".join(f"{i}. {s}" for i, s in enumerate(a["steps"], 1))]
+    return [" " * lead + "→ " + a["suggested"]] if a.get("suggested") else []
 
 
 def yours_said(a):
@@ -200,16 +247,31 @@ def two_lists(asks):
     return [a for a in asks if a.get("kind") != "hand"], [a for a in asks if a.get("kind") == "hand"]
 
 
-def shared_line(asks, show="pitboard show {}"):
+_LANES = re.compile(r"pitboard (?:show (?:A\d+|<ID>)|list|board) --lane [a-z0-9-]+")
+
+
+def _rows(text, width):
+    """P422: the rows of a line that ends with a command: one row, as it was; where the command names its copy by the
+    full path, the line is wrapped and the command stays whole. P425: so it is where a command names a lane, which is
+    then on one line wherever the width has room for it: its first half alone would be another command."""
+    ways = _LANES.findall(text)
+    for way in ways:
+        text = text.replace(way, way.replace(" ", HELD)) if cols(way) <= width else text
+    return [_Row(ln) for ln in (wrap(text, width) if ways or _hands(text) else [text])]
+
+
+def shared_line(asks, show=None, lane=None):
     """P76: one line for the rows above it when two of them share an ID (only an older copy of Pit Board can have
-    given a number out twice): the ID, and the command that tells the asks apart. None when no ID is shared."""
+    given a number out twice): the ID, and the command that tells the asks apart. None when no ID is shared. `lane`: the
+    key of a lane that is not the reader's own (P425)."""
     ids = contract.doubled_ids(asks)
     if not ids:
         return None
+    show = show or (lambda i: _typed("show", i, lane=asks[0].get("lane"), other=lane))
     if len(ids) > 1:
-        return f"{', '.join(ids)} each name more than one ask: {show.format('<ID>')} tells them apart"
+        return f"{', '.join(ids)} each name more than one ask: {show('<ID>')} tells them apart"
     n = sum(a["ask"] == ids[0] for a in asks)
-    return f"{ids[0]} names {n} asks (an older copy gave the number twice): {show.format(ids[0])} tells them apart"
+    return f"{ids[0]} names {n} asks (an older copy gave the number twice): {show(ids[0])} tells them apart"
 
 
 def _answer_hint(asks):
@@ -218,47 +280,82 @@ def _answer_hint(asks):
     parts = []
     if with_suggested:
         parts.append("ok " + " ".join(with_suggested))
+        parts += [f"{a['ask']} 2 = option 2" for a in asks if a.get("options") and a["ask"] not in shared][-1:]    # P91
         parts.append("no " + with_suggested[-1])
     parts.append("or just reply" if parts else "just reply")
     parts.append("pb all = history")
     return "Answer: " + " · ".join(parts)
 
 
-EVERY_LANE_WAY = ("Every lane's open asks: pitboard list --all-lanes",
-                  "As a page in a browser: pitboard page")    # each command last on a line of its own
+EVERY_LANE_WAY = (("Every lane's open asks:", "list", "--all-lanes"),
+                  ("As a page in a browser:", "page"))        # each command last on a line of its own
 
 
 def every_lane_way(width=DEFAULT_WIDTH):
     """P88: one step from the count, for a terminal that passes no link: the two commands that show every lane's
-    open asks, whole within the width (on the open board, above the line that says how to answer)."""
-    return "\n".join(ln for part in EVERY_LANE_WAY for ln in wrap(part, width))
+    open asks (on the open board, above the line that says how to answer). P422: they are for another terminal, so they
+    always name the home's own copy, as that terminal runs it, and each command is whole on its line."""
+    from . import leave
+    out = []
+    for words, *command in EVERY_LANE_WAY:
+        step = str(leave.own_line(*command))
+        out += wrap(words + ("\n" + leave.indented(step, "  ") if "\n" in step else " " + step), width)
+    return "\n".join(out)
 
 
-def session_lines(also, shared, width):
+def names_line(names):
+    """P358: that other names give this lane too, in one line; "" where none does."""
+    if not names:
+        return ""
+    more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    said = contract.shown(", ".join(f'"{n}"' for n in names[:3]) + more)
+    return (f"{'Another name gives' if len(names) == 1 else 'Other names give'} this lane too: {said}. A lane is made "
+            "from the start of a name, 64 characters at most, so their asks and this session's stand in one list. For a "
+            "lane of its own, rename a session before its first ask, so that its name starts with other words.")
+
+
+def session_lines(also, shared, width, names=()):
     """P299: what a session's own board says of its name: the other lane its name now gives, with that lane's open
-    count and its board's command; and, once, that other running sessions share this lane."""
+    count and its board's command; and, once, that other running sessions share this lane. P358: names_line."""
     out = []
     if also:
         other, n = also
         held = "its open asks could not be read" if n is None else f"{n} open"
         out += wrap(contract.shown(f"This session recorded in this lane and keeps it. Its name now gives another lane, "
-                                   f"{other}: {held}."), width) + wrap(f"Its board: pitboard board --lane {other}",
+                                   f"{other}: {held}."), width) + wrap("Its board: " + _typed("board", "--lane", other),
                                                                        width)
     if shared:
         out += wrap(f"This session took its name's lane, and shares it with {shared} other running "
                     f"session{'' if shared == 1 else 's'}: one name, one lane.", width)
-    return out
+    return out + (wrap(names_line(names), width) if names else [])
+
+
+NAME_ROOM = 12       # P386: the least a cut lane name keeps on the board's one-line header
+
+
+def _header(lane_name, rest, width):
+    """P386: the board's header as lines: the lane's name, then `rest`, what it says of the lane and the time. Too long
+    for the width, the name is cut, never the rest. Where the name would keep fewer than NAME_ROOM columns, nothing of
+    the rest is cut either: the header goes over as many lines as it needs, the name as in the list of every lane."""
+    name = contract.shown(lane_name)
+    room = width - cols(f"PIT BOARD ·  · {rest}")
+    if cols(name) > room >= NAME_ROOM:
+        name = cut(name, room)
+    elif cols(name) > room:
+        return wrap(f"PIT BOARD · {cut(name, LANE_COLUMN)} · {rest}", width)
+    return [f"PIT BOARD · {name} · {rest}"]
 
 
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
-               lane=None, elsewhere=None, also=None, shared=0, whole=True):
+               lane=None, elsewhere=None, also=None, shared=0, whole=True, names=(), named=None):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
-    lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
-    that a cut line's way and the line for the asks not shown name it too. `also`, `shared`: session_lines. `whole` (P354): false for a lane whose log
-    could not be read whole: then never "nothing waits"."""
+    lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane that is not the
+    reader's own, so that every command about its asks names it (P89, P425). `named` (P426): the key of the lane that
+    --lane named, the reader's own or not: its board offers no answer to type. `also`, `shared`, `names`:
+    session_lines. `whole` (P354): false for a lane whose log could not be read whole: then never "nothing waits"."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    own = session_lines(also, shared, width)
+    own = session_lines(also, shared, width, names)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks and elsewhere:                           # P297: never "nothing waits" for a lane its name is not
@@ -266,11 +363,11 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         held = "its open asks could not be read" if n is None else f"{n} open"
         return "\n".join(wrap(contract.shown(
             f"PIT BOARD · {lane_name} · not this name's lane: this session's lane holds nothing, and the lane its "
-            f"name gives, {other}, has {held} · {clock}"), width) + wrap(f"Its board: pitboard board --lane {other}",
-                                                                         width) + own)
+            f"name gives, {other}, has {held} · {clock}"), width) + wrap(
+                "Its board: " + _typed("board", "--lane", other), width) + own)
     if not open_asks:                                         # P88: the way to every lane's asks, here too
         nothing = "nothing waits on you" if whole else "no open ask in what could be read"
-        return cut(contract.shown(f"PIT BOARD · {lane_name} · {nothing} · {clock}"), width) + (
+        return "\n".join(_header(lane_name, f"{nothing} · {clock}", width)) + (
             "\n" + every_lane_way(width) if every_lane else "") + "".join("\n" + ln for ln in own)
     ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
@@ -284,7 +381,7 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     whens = {a["uid"]: timefmt.asked(a["asked_at"], tz) for a in shown}          # P155: the day and time asked,
     waits = {a["uid"]: timefmt.waited(a["asked_at"], now_dt) for a in shown}     # and how long it has waited
     when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
-    rows = [_Row(f"PIT BOARD · {lane_name} · {len(open_asks)} open · {clock}")]
+    rows = [_Row(ln) for ln in _header(lane_name, f"{len(open_asks)} open · {clock}", width)]
     for heading, every, part in ((f"{YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word,
                                   word[:n_word]),
                                  (f"{YOUR_HANDS} · {len(hands)} · only you can do these", hands, hands[:n_hands])):
@@ -294,30 +391,41 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             lab = flags.label(f)
             head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {flags.word(f):<{word_w}}  {whens[a['uid']]:<{when_w}}  "
                     f"{waits[a['uid']]:<{wait_w}}  ")
-            way = f"pitboard show {a['ask']}" + (f" --lane {lane}" if lane else "")   # P89: a cut line ends with it
+            way = _typed("show", a["ask"], lane=a.get("lane"), other=lane)
+            # P89: a cut line ends with `way`
             rows.append(_Row(head + _title(a, tz, now_dt, lists=True), lab, f, way, keep=len(head),
                              words=len(head) + len(_label(a, lists=True))))
-            second = _second_line(a)
-            if second:
-                rows.append(_Row(" " * cols(head) + second, way=way))
+            rows += [_Row(ln, way=way) for ln in _under(a, cols(head))]
         if len(every) > len(part):
-            rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list" + (f" --lane {lane})" if lane else ")")))
-    if every_lane:                                            # P88: whole within the width, above the answer line
-        rows += [_Row(ln) for part in EVERY_LANE_WAY for ln in wrap(part, width)]
+            more = _typed("list", lane=every[0].get("lane"), other=lane)
+            rows += _rows(f"(+{len(every) - len(part)} more: {more})", width)
+    if every_lane:                                            # P88: above the answer line
+        rows += [_Row(ln) for ln in every_lane_way(width).split("\n")]
     rows += [_Row(ln) for ln in own]                          # P299
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
-        rows.append(_Row(shared_line(open_asks)))
-    if lane:                                                  # P426: `ok A1` counts for the session it is typed in
-        rows += [_Row(ln) for ln in wrap(f"Answer in lane {lane}'s own session, not in another one.", width)]
+        rows += _rows(shared_line(open_asks, lane=lane), width)
+    if named:                                                 # P426: `ok A1` counts for the session it is typed in
+        rows += [_Row(ln) for ln in wrap(f"Answer in lane {named}'s own session, not in another one.", width)]
     else:
         rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
     return "\n".join(r.out(width, plain) for r in rows)
+
+
+NOTES_HEAD = "This lane's newest notes of what it did:"
+
+
+def note_lines(notes, tz, width=DEFAULT_WIDTH):
+    """P156: each note with its time in the board's own form (P155), whole within the width, further lines set in."""
+    return [ln for n in notes for ln in wrap(
+        contract.shown(f"  {timefmt.asked(n['ts'], tz)}  {n['data']['text']}"), width, "      ")]
 
 
 def _closed_tail(a):
     if a.get("status") == "withdrawn":
         reason = a.get("withdrawn_reason")
         return f" → withdrawn: {reason}" if reason else " → withdrawn"
+    if a.get("option"):                                       # P91
+        return f" → {a['answer']} (option {a['option']})"
     if a.get("answer"):
         return f" → {a['answer']} ({a.get('answered_via')})" if a.get("answered_via") else f" → {a['answer']}"
     return ""
@@ -335,8 +443,9 @@ def _waited(a, now_dt):
 def history_rows(asks, tz, now_dt, cfg, lane=False):
     """One line per ask (G11.3): ID, flag, status word, when it was asked, how long it waited, title, answer. P89: a
     line that is cut ends with the command that shows its ask whole, with the ask's lane in it when `lane` (a list of
-    more than one lane). P155: the date and time it was asked (01DEC26 7:04 PM ET) and how long it has waited (6 days
-    4 h); a closed ask, how long it waited until it closed. The title is cut before either."""
+    more than one lane, or of one that is not the reader's own, P425). P155: the date and time it was asked (01DEC26
+    7:04 PM ET) and how long it has waited (6 days 4 h); a closed ask, how long it waited until it closed. The title is
+    cut before either."""
     if not asks:
         return []
     fl = {a["uid"]: _flag(a, now_dt, cfg) for a in asks}
@@ -347,19 +456,20 @@ def history_rows(asks, tz, now_dt, cfg, lane=False):
     when_w, wait_w = max(len(x) for x in whens.values()), max(len(x) for x in waits.values())
     rows = []
     for a in asks:
-        f = fl[a["uid"]]
+        f, own = fl[a["uid"]], a.get("lane")
+        way = _typed("show", a["ask"], lane=own, other=str(own) if lane else None)
         lab = flags.label(f, a.get("status"))
         word = flags.word(f, a.get("status"))
         head = (f"{a['ask']:<{id_w}} {flags.SYMBOL[f]} {word:<{word_w}}  {whens[a['uid']]:<{when_w}}  "
                 f"{waits[a['uid']]:<{wait_w}}  ")
         rows.append(_Row(head + f"{_title(a, tz, now_dt)}{_closed_tail(a)}", lab, f,
-                         f"pitboard show {a['ask']}" + (f" --lane {a.get('lane')}" if lane else ""), keep=len(head),
-                         words=len(head) + len(_label(a))))
+                         way, keep=len(head), words=len(head) + len(_label(a))))
     return rows
 
 
-def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, limit=HISTORY_LIMIT, cfg=None):
-    """G11.3, G11.4: every ask, oldest first, the newest `limit` (0 = all); one line each."""
+def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, limit=HISTORY_LIMIT, cfg=None,
+                  lane=None):
+    """G11.3, G11.4: every ask, oldest first, the newest `limit` (0 = all); one line each. `lane`: as board_open's."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
@@ -367,24 +477,122 @@ def board_history(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=Fals
     total = len(ordered)
     if limit and total > limit:
         ordered = ordered[-limit:]
-    head = f"PIT BOARD · {lane_name} · history · {total} asks"
+    head = f"history · {total} asks"
     if len(ordered) < total:
         head += f" (newest {len(ordered)})"
-    rows = [_Row(f"{head} · {clock}")] + history_rows(ordered, tz, now_dt, cfg)
+    rows = [_Row(ln) for ln in _header(lane_name, f"{head} · {clock}", width)]
+    rows += history_rows(ordered, tz, now_dt, cfg, bool(lane))
     if shared_line(ordered):                                  # P76
-        rows.append(_Row(shared_line(ordered)))
-    rows.append(_Row("pb = open asks · pitboard show A1 = one ask in full"))
+        rows += _rows(shared_line(ordered, lane=lane), width)
+    show = _typed("show", "A1", lane=ordered[0].get("lane") if ordered else None, other=lane)
+    board = _typed("board", other=lane) if lane else "pb"     # P425: `pb` is the board of the session it is typed in
+    rows += _rows(f"{board} = open asks · {show} = one ask in full", width)
     return "\n".join(r.out(width, plain) for r in rows)
 
 
-def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stopped", cfg=None):
-    """pitboard list: one line per ask in the chosen G5.4 order (no header, no hint)."""
+def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stopped", cfg=None,
+               lane=None):
+    """pitboard list: one line per ask in the chosen G5.4 order (no header, no hint). `lane`: as board_open's."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     ordered = flags.sort_asks(asks, order, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
-    rows = history_rows(ordered, tz, now_dt, cfg)
-    return "\n".join(r.out(width, plain) for r in rows + ([_Row(shared_line(ordered))] if shared_line(ordered) else []))
+    rows, shared = history_rows(ordered, tz, now_dt, cfg, bool(lane)), shared_line(ordered, lane=lane)
+    return "\n".join(r.out(width, plain) for r in rows + (_rows(shared, width) if shared else []))
+
+
+FIRST_MOST, FIRST_DUE_DAYS, FIRST_OLD_DAYS = 10, 2, 14
+FIRST_ANSWER = "To answer, in that session: ok A1, no A1, or your own words. Did it yourself: done A1."
+_HAND = re.compile(r"\s*your hands?\s*:\s*", re.I)            # a title that says again what "Do:" says
+_FEW = frozenset("this that with from your have will once into what which when then than them they does need".split())
+
+
+def first_ones(asks, now_dt):
+    """What a person must do first: the open asks that are due within two days, or that stop work now (urgent or
+    blocking). The ones that say what they stop come first, whatever the dates; then the nearest date; then the longest
+    wait. An ask past its date, or two weeks old with no date within two days, is not among them: whether it is still
+    needed is its own lane's question. An ask that is nearly the same as one before it stands right under that one."""
+    got = []
+    for a in asks:
+        if a.get("status") != "open":
+            continue
+        due = (contract.parse_ts(a["deadline"]) - now_dt).total_seconds() / 86400 if a.get("deadline") else None
+        old = (now_dt - contract.parse_ts(a["asked_at"])).total_seconds() / 86400
+        soon = due is not None and 0 <= due <= FIRST_DUE_DAYS
+        if soon or ((due is None or due > 0) and old < FIRST_OLD_DAYS and a.get("severity") in ("urgent", "blocking")):
+            stops = bool((a.get("stops") or "").strip())
+            got.append(((not stops, due is None, due or 0, a["severity"] != "urgent", a["asked_at"]), a))
+    out = []
+    for _, a in sorted(got, key=lambda x: x[0]):
+        at = next((i for i, b in enumerate(out) if _near_same(a, b)), None)
+        out.insert(len(out) if at is None else at + 1, a)
+    return out
+
+
+def _near_same(a, b):
+    """Two asks whose titles share at least three words of four letters or more, and most of the shorter one's."""
+    x, y = ({w for w in re.findall(r"[^\W\d_]{4,}", (t.get("title") or "").lower()) if w not in _FEW} for t in (a, b))
+    return len(x & y) >= max(3, 0.6 * min(len(x), len(y)))
+
+
+def first_when(stored, tz, now_dt):
+    """A date to act on: 'today 9:00 PM ET, in 13 h'; 'Sat 12:00 PM ET, in 2 days'."""
+    left = timefmt.age(contract.ts_of(now_dt), contract.parse_ts(stored))
+    same = contract.parse_ts(stored).astimezone(tz).date() == now_dt.astimezone(tz).date()
+    return f"{'today ' if same else ''}{timefmt.show(stored, tz, now_dt)}, in {left}"
+
+
+def _one(text):
+    """A person's words on one line; a control character is a mark (P123) before str.split takes some for spaces."""
+    return " ".join(contract.shown(text or "").split())
+
+
+def first_list(asks, names, tz, way, now=None, width=DEFAULT_WIDTH, closed=()):
+    """The first screen of every lane's asks: at most ten, each beginning with what is wanted (a word, or a person's
+    hands) and the ask itself in full words, then its date, what it stops, the suggested answer, and which session
+    asked; then one line that counts the rest. `way`: a command as the reader types it. `closed`: the lanes that no
+    session runs any more: such an ask names the command that shows it, since no session is there to answer in."""
+    now_dt = now or datetime.now(timezone.utc)
+    top = first_ones(asks, now_dt)[:FIRST_MOST]
+    rest, pad = len(asks) - len(top), "    "
+    many = f"{len(asks)} ask{'' if len(asks) == 1 else 's'} open"
+    here = now_dt.astimezone(tz)
+    out = wrap(f"{many}. Now {timefmt._clock(here)} {timefmt.label(here)} {here.strftime('%a')}.", width)
+    if not top:
+        out += ["Nothing stops work now, and nothing is due within two days."]
+    else:
+        out += wrap(FIRST_ANSWER, width) + [""]
+    for i, a in enumerate(top, 1):
+        want = {"hand": "Do: ", "question": "Answer: "}.get(a.get("kind"), "Yes or no: ")
+        title = _one(a.get("title"))
+        if a.get("kind") == "hand":
+            title = _HAND.sub("", title, count=1) if _HAND.match(title) else title
+        lines = [f"{i}.".ljust(4) + want + title]
+        if a.get("deadline"):
+            lines.append(pad + "Due: " + first_when(a["deadline"], tz, now_dt))
+        for word, text in (("Stops: ", a.get("stops")),
+                           ("Suggested: ", "" if a.get("options") else a.get("suggested"))):
+            if (text or "").strip():
+                lines.append(pad + word + _one(text))
+        if a.get("options"):                                                  # P91
+            lines += [pad + "  " + o for o in options_said(a, "or your own words")]
+            lines.append(f"{pad}Type the number after its ID: {a['ask']} 2")
+        name = names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or ""
+        gone = a.get("lane") in closed and bool(a.get("session_id"))         # one put there from a terminal had none
+        if gone:
+            folder = os.path.basename(str((a.get("where") or {}).get("cwd") or "").rstrip("/\\"))
+            name = "a session that is closed" + (f" (folder {folder})" if folder else "")
+        held = _one(a.get("held_for"))                 # P85: whose ask it is, where another holds it
+        lines.append(f"{pad}Asked by: {name}, {a['ask']}" + (f", held for {held}" if held else ""))
+        if gone:
+            lines.append(f"{pad}See it: " + way("show", a["ask"], "--lane", a["lane"]))
+        for n, ln in enumerate(lines):
+            out += wrap(contract.shown(ln), width, pad if n == 0 else pad + "  ")
+        out.append("")
+    if rest:
+        out += wrap(f"{rest} more can wait. All of them in a browser: {way('page')}", width)
+        out += wrap(f"One line for each, here: {way('list', '--all-lanes', '--sort', 'stopped')}", width)
+    return top, "\n".join(out).rstrip("\n")
 
 
 LANE_COLUMN = 24   # P84: a lane's name is cut to this in the list of every lane
@@ -463,10 +671,11 @@ def _in_lane(other, own, now_dt, plain, cfg):
                        worst, plain)
 
 
-def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", its=""):
+def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", its="", way=""):
     """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
     with the worst flag (a blinking-red ask makes the whole segment blink). `other` (P299): _in_lane, after it.
-    `hurt`, `its` (P354): the words for this lane's damaged log and for the other lane's, each after its count."""
+    `hurt`, `its` (P354): the words for this lane's damaged log and for the other lane's, each after its count.
+    `way` (P88): how to see the asks, right beside the count, where it is not known that a click opens them."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     open_asks = _open(state)
@@ -481,7 +690,7 @@ def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", 
     oldest = min(a["asked_at"] for a in open_asks)
     word = f"{flags.word(worst)} " if plain else ""
     text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
-            f"{timefmt.age(oldest, now_dt)}")
+            f"{timefmt.age(oldest, now_dt)}{' · ' if way else ''}{way}")
     return " · ".join(x for x in (flags.paint(text, worst, plain), hurt, there, its) if x)
 
 
@@ -524,15 +733,26 @@ def segment_until(state, now=None, cfg=None, other=None, hurt=False):
 REMINDER_MAX_CHARS = 3000
 
 
+def _ended(title):
+    """P85 (a): a title with other words after it, as a sentence: a full stop where it has no end mark of its own."""
+    title = (title or "").rstrip()
+    return title + ("" if title.rstrip("\"')]}\u00bb\u2019\u201d").endswith(tuple(".!?:\u2026\u3002\uff0e\uff01\uff1f"))
+                    else ".")
+
+
 def _reminder_item(a, now_dt, tz, cfg):
     f = _flag(a, now_dt, cfg)
     head = (f"- {a['ask']} [{flags.word(f)}, asked {timefmt.asked(a['asked_at'], tz)}, "     # P155
             f"waiting {timefmt.waited(a['asked_at'], now_dt)}, {contract.stops_said(a)}] ")
+    held = f" Held for {a['held_for']}." if a.get("held_for") else ""        # P85
     if a.get("kind") == "hand":                              # P92: its heading says whose hands
-        text = f"{a.get('title')}."
+        text = _ended(a.get("title")) + held
     else:
-        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (a.get("title") or "")
-        if a.get("suggested"):
+        text = ("PERMISSION: " if a.get("kind") == "permission" else "") + (
+            _ended(a.get("title")) if held or a.get("suggested") or a.get("deadline") else a.get("title") or "") + held
+        if a.get("options"):                                 # P91
+            text += " Options: " + " ".join(_ended(o) for o in options_said(a, "Or something else, in their own words"))
+        elif a.get("suggested"):
             text += f" Suggested: {a['suggested'].rstrip('.')}."
     if a.get("deadline"):
         text += f" Due {timefmt.show(a['deadline'], tz, now_dt)}."
@@ -554,21 +774,22 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     first = f'Pit Board: you are lane "{lane_name}" (key {key}) on {machine}.'
     rules_add = ("Rules: record every new ask with `pitboard add` before you ask it, and start the question with its ID."
                  " Put the ask's words in single quotes, with no backtick and no dollar sign in them. "
+                 "Two or three answers to choose from: `--option` for each, the recommended one first. "     # P91
                  f"That includes an ask only {op} can answer that you send to another agent (a coordinator, a reviewer) "
                  "or a shared board instead of the chat. "                              # plan 1.24, P13
                  f"If `pitboard add` itself is refused or fails, ask in the chat as usual and say nothing to {op} "
                  "about the tool.")                                                     # P32
-    if win_line:                                    # P295: PowerShell hands the sh launcher to Windows, which runs nothing
-        rules_add += ("\nOn Windows `pitboard` runs only in Git Bash (your Bash tool). In PowerShell it records "
-                      f"nothing: there, in place of `pitboard`, type {win_line}")
+    if win_line:                                    # P295: a line that runs in any PowerShell window
+        rules_add += ("\nOn Windows `pitboard` runs in Git Bash (your Bash tool). In PowerShell, in place of "
+                      f"`pitboard`, type {win_line}")
         if win_words:                               # P295 (c): there an ask's words go on standard input
             rules_add += "\n" + win_words
     if no_log:                                                                         # P81
         rules_add += (f"\nThis lane has recorded nothing yet. If something already waits on {op} from before now (a "
                       "question, a decision, an approval, or a step only they can take, asked and not yet answered), "
                       "record each with `pitboard add` too: the rule is not only for new asks.")
-    rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'`. "
-                  "If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
+    rules_more = (f"If {op} has answered one, run `pitboard answer <ID> --by operator --answer '...'` "
+                  "(or `--option 2`). If it no longer matters, `pitboard withdraw <ID> --reason '...'`. "
                   "Do not ask again in chat unless it still blocks your next step.")
     open_asks = flags.sort_asks([a for a in asks if a.get("status") == "open"], "stopped", now_dt,
                                 escalate_after_hours=cfg.get("escalate_after_hours", 24),
@@ -581,7 +802,7 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
     n = len(open_asks)
     head = f"{first} {n} ask{'s' if n != 1 else ''} wait{'s' if n == 1 else ''} on {op}:" if n else first
     page_lines = [f'Answered on the master list, not done yet: {a["ask"]} → "{a.get("answer")}"' for a in page]
-    shared = shared_line(open_asks, "`pitboard show {}`")     # P76: under the asks, whatever the count shown
+    shared = shared_line(open_asks, "`pitboard show {}`".format)     # P76: under the asks, whatever the count shown
     if shared:
         page_lines.insert(0, shared + "; in a command, give the ask's uid in place of the ID.")
     shown = min(limit, n)
@@ -613,3 +834,4 @@ def reminder_text(key, lane_name, machine, asks, tz, now=None, cfg=None, home_no
         way = " (cut here: `pitboard list` shows every ask, `pitboard show <ID>` one ask whole)"
         text = text[: REMINDER_MAX_CHARS - 2 - len(way)] + CUT + way
     return text
+# P417: the last line of render.py.

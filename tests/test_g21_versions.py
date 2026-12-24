@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 
 import pytest
 
@@ -151,20 +152,26 @@ def tag_problems(root, tag):
     return out
 
 
+RELEASE_ZONE = "UTC, the time zone of a release's day"        # P350: the one the plan names (G21.1)
+
+
 def tag_day(root, tag):
-    """P190: the day git records on the tag, in the offset it carries: the tagger's date of an annotated tag; for a tag
-    with no tagger, its commit's. None where git cannot say."""
+    """P190, P350: the day of the moment git records on the tag, read in UTC (RELEASE_ZONE), so the offset the tag
+    carries never moves it: the tagger's moment of an annotated tag; for a tag with no tagger, its commit's. None where
+    git cannot say."""
     git = shutil.which("git")
     if not git:
         return None
-    fmt = "%(taggerdate:short) %(*committerdate:short) %(committerdate:short)"   # the dates in their own offset
+    fmt = "%(taggerdate:unix) %(*committerdate:unix) %(committerdate:unix)"      # seconds: the moment, with no offset
     try:
         p = subprocess.run([git, "-C", root, "for-each-ref", "--format=" + fmt, "refs/tags/" + tag],
                            capture_output=True, text=True, encoding="utf-8", timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    days = DATE.findall(p.stdout) if p.returncode == 0 else []
-    return days[0] if days else None
+    moments = p.stdout.split() if p.returncode == 0 else []
+    if not moments or not moments[0].isdigit():
+        return None
+    return datetime.fromtimestamp(int(moments[0]), timezone.utc).strftime("%Y-%m-%d")
 
 
 def tag_day_problems(root, tag):
@@ -176,7 +183,8 @@ def tag_day_problems(root, tag):
     heads = headings(root)
     top = _top_dated(heads)
     if top is not None and heads[top][1] != day:
-        return [f"CHANGELOG.md's top dated heading {heads[top][0]} names {heads[top][1]}; tag {tag} was made {day}"]
+        return [f"CHANGELOG.md's top dated heading {heads[top][0]} names {heads[top][1]}; tag {tag} was made {day} in "
+                + RELEASE_ZONE]
     return []
 
 
@@ -588,22 +596,23 @@ def test_G21_1_P100_each_planted_tag_in_its_clone_the_headings_left_alone_and_mo
 @pytest.mark.skipif(not shutil.which("git"), reason="no git here")
 def test_G21_1_P190_a_tag_is_refused_when_its_changelog_names_another_day_or_says_not_released_yet(tmp_path,
                                                                                                     monkeypatch):
-    """P190: at a tag, the top dated CHANGELOG.md heading names the day git records on the tag, in the offset it
-    carries (the tagger's date; for a tag with no tagger, its commit's), and the branch's line "Not released yet" is
-    gone. Seen 2026-12-04 in the gate's own code: it read that the top heading had a date, never which day, so a tag
-    made on another day, or a tree still saying the release is not out, passed. Each tree is read in a fresh clone of
+    """P190: at a tag, the top dated CHANGELOG.md heading names the day git records on the tag (the tagger's date; for
+    a tag with no tagger, its commit's), and the branch's line "Not released yet" is gone. The day is read in UTC since
+    P350, whose own test holds the hours around midnight; each time here is the same day in its own offset and in UTC.
+    Seen 2026-12-04 in the gate's own code: it read that the top heading had a date, never which day, so a tag made on
+    another day, or a tree still saying the release is not out, passed. Each tree is read in a fresh clone of
     its tag, the way the release step reads it, and each refusal names what it read."""
     monkeypatch.setenv("HOME", str(tmp_path / "home"))                       # P51: git runs with the test's home
     aimed = "Not released yet: 2026-11-24 is the day aimed at."
     cases = [  # (name, top heading, when the tag is made, annotated, what the release step says)
-        ("late in its own offset", "## 0.1.2 (2026-11-24)", "2026-11-24T23:30:00-05:00", True, []),
+        ("late in the day", "## 0.1.2 (2026-11-24)", "2026-11-24T23:30:00+00:00", True, []),
         ("another day", "## 0.1.2 (2026-11-24)", "2026-11-25T10:00:00-05:00", True,
-         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-25"]),
+         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-25 in " + RELEASE_ZONE]),
         ("the line left in", "## 0.1.2 (2026-11-24)\n" + aimed, "2026-11-24T12:00:00+00:00", True,
          [f"CHANGELOG.md holds the line '{aimed}': a tagged tree would tell the person its release is not out"]),
         ("no tagger, its commit's day", "## 0.1.2 (2026-11-24)", "2026-11-24T12:00:00+00:00", False, []),
-        ("no tagger, another day", "## 0.1.2 (2026-11-24)", "2026-11-23T20:00:00-05:00", False,
-         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-23"])]
+        ("no tagger, another day", "## 0.1.2 (2026-11-24)", "2026-11-23T10:00:00-05:00", False,
+         ["CHANGELOG.md's top dated heading 0.1.2 names 2026-11-24; tag v0.1.2 was made 2026-11-23 in " + RELEASE_ZONE])]
     faults = []
     for n, (name, top, when, annotated, want) in enumerate(cases):
         src = _tree(tmp_path / f"src{n}", changelog=(top, "## 0.1.1 (2026-11-22)"))

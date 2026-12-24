@@ -46,6 +46,16 @@ def world(tmp_path, monkeypatch):
     return home, lane, bindir
 
 
+def shown(bindir):
+    """The program the plan names, by its path, as the plan writes it: on Windows the file `claude` leads to there
+    (claude.cmd, its ending as PATHEXT has it), in quotes."""
+    if os.name != "nt":
+        return str(bindir / "claude")
+    found = shutil.which("claude", path=str(bindir))
+    assert found and os.path.normcase(found) == os.path.normcase(str(bindir / "claude.cmd")), found
+    return f"'{found}'"
+
+
 class Run:
     """A stand-in for subprocess.run: records each call; `lists` says what Claude Code's plugin list holds after."""
 
@@ -97,7 +107,7 @@ def test_G21_4_P56_the_plan_names_the_claude_it_will_run(world):
     home, lane, bindir = world
     fresh()
     text = "\n".join(F.plan(str(lane)))
-    assert f"{bindir / 'claude'} plugin install --scope local" in text
+    assert f"{shown(bindir)} plugin install --scope local" in text
 
 
 def test_G21_4_P56_the_plan_says_when_there_is_no_claude_to_run(world, monkeypatch):
@@ -120,7 +130,8 @@ def test_G21_4_P56_another_config_folder_stops_setup_for_a_folder_before_anythin
         F.plan(str(lane)) if step == "plan" else F.apply(str(lane), run=run)
     said = str(e.value)
     assert "CLAUDE_CONFIG_DIR" in said and "other-claude" in said and said.endswith("Nothing changed.")
-    assert "Pit Board does not work there in this version" in said and not getattr(e.value, "tell", None)   # no step
+    assert "Pit Board does not work there in this version" in said, said
+    assert [t.endswith("There is no step for Pit Board to name.") for t in e.value.tell] == [True], e.value.tell
     assert max(len(ln) for ln in said.replace(str(home), "~").splitlines()) <= 100, said   # G6.8: no line is cut
     assert run.calls == [] and not (lane / ".claude").exists() and not (home / ".pitboard").exists()
 
@@ -177,7 +188,8 @@ def test_G21_4_P56_setup_for_a_folder_whose_install_is_not_read_back_says_it_and
     assert not (lane / ".claude" / "settings.local.json").exists() and not (lane / ".claude" / F.RECORD).exists()
     if lists == "unreadable":
         assert "Setup cannot tell whether the plugin is installed for this folder." in text
-        assert "tell the person" not in text, text                      # P106's stop names no step
+        assert "could not be read after it. Put right what stops that, then run setup for that folder once more." in (
+            " ".join(text.split())), text                               # P391: its step
     else:
         assert text.rstrip().splitlines()[-1] == "    claude plugin list", text
         block = text[text.index("tell the person 1 of 1"):]
@@ -229,7 +241,7 @@ def test_G21_4_P56_uninstalls_plan_names_the_claude_it_will_run(world):
     _, _, bindir = world
     census = leave.Census(False)
     leave.folder_undo(str(lane), run=Run(home), census=census, apply=False)
-    assert any(f"{bindir / 'claude'} plugin uninstall {PLUGIN} --scope local there" in r for r in rows(census)), \
+    assert any(f"{shown(bindir)} plugin uninstall {PLUGIN} --scope local there" in r for r in rows(census)), \
         rows(census)
 
 
@@ -254,7 +266,7 @@ def test_G21_4_P56_the_whole_uninstalls_plan_names_the_claude_it_will_run(world)
         {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
     fresh()
     _, _, census, _ = leave.uninstall(apply=False, run=Run(home))
-    assert f"would go: plugin {PLUGIN} (user scope) ({bindir / 'claude'} plugin uninstall {PLUGIN} --scope user)" \
+    assert f"would go: plugin {PLUGIN} (user scope) ({shown(bindir)} plugin uninstall {PLUGIN} --scope user)" \
         in rows(census), rows(census)
 
 
@@ -284,15 +296,23 @@ def test_G21_4_P56_an_uninstall_not_read_back_as_gone_is_never_said_gone_and_nam
     if road == "the folder":
         leave.folder_undo(str(lane), run=run, census=census, apply=True)
         what, step = f"plugin {PLUGIN} in {lane}", f"cd {lane} && claude plugin uninstall {PLUGIN} --scope local"
+        cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]]
     else:
         _, _, census, _ = leave.uninstall(apply=True, run=run)
         what, step = f"plugin {PLUGIN} (user scope)", f"claude plugin uninstall {PLUGIN} --scope user"
+        cmds = [["claude", "plugin", "uninstall", PLUGIN, "--scope", "user"]]
+    if os.name == "nt":                                 # P184, P216: the step in each shell's form, pushd for a folder
+        step = W.said(cmds)
     got = rows(census)
-    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]], calls
+    assert calls == [[shutil.which("claude", path=str(bindir))] + step.split(" && ")[-1].split()[1:]
+                     ] * (2 if (road, lists) == ("the folder", "not as set") else 1), calls    # P166: once more
     kept = [r for r in got if r.startswith(f"kept: {what} (")]
     assert len(kept) == 1 and not any(r.startswith(f"gone: {what}") for r in got), got
     if lists == "unreadable":
         assert "could not be read" in kept[0] and "Pit Board cannot say that it is gone" in kept[0], kept
     else:
-        assert kept[0].endswith(f"its plugin list still names it; run it yourself:\n{step})"), kept
+        # P251: the block says the step once; the row keeps it for a run whose block does not hold it
+        why = "its plugin list still names it; "
+        assert kept[0].endswith(f"{why}{leave.BLOCK_HOLDS})"), kept
+        assert [w for w, _, full, _ in census.points if w == what and full.endswith(f"{why}run it yourself:\n{step}")]
     assert census.code == leave.INCOMPLETE

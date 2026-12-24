@@ -22,8 +22,8 @@ import pytest
 
 from conftest import OWED_SAID, SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
-from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_outcomes,  # noqa: F401
-                       owed_block, replaced_by, systems_problems)
+from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_cases,  # noqa: F401
+                       junit_outcomes, owed_block, replaced_by, systems_problems)
 from test_g21_versions import RELEASE_WORD, release_tags_at_head, tags_unread
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,6 +104,155 @@ def always_skipped(tests_dir):
                     if always or any(_skips_always(x) for x in d.decorator_list) or _skips_in_body(d.body):
                         out.add(d.name)
     return out
+
+
+# P170: a skip is on the machine when its condition reads one of these: the system, its account, programs or Python.
+MACHINE = re.compile(r"(os\.(name|gete?uid|environ)|sys\.(platform|version_info)|platform\.\w+|shutil\.which)$"
+                     r"|(has|get)attr\(os, ")
+# The other conditions on the machine, each with what it reads of it. A condition not seen here is one on the data.
+ON_THE_MACHINE = {
+    ("conftest.py", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
+    ("conftest.py", "getattr(e, 'winerror', None) == 448"): "Windows follows no link this account made here",
+    ("conftest.py", "not ZONE_LIST"): "this machine's Python has no list of time zones",
+    ("test_g10_2_p88", "except (TypeError, OSError)"): "this system gives a file no such name",
+    ("test_g10_5_p191", "' ' in py"): "where this machine's Python stands",
+    ("test_g10_5_p217_on", "not leave._WIN_PY.fullmatch(os.path.dirname(py).replace('\\\\', '/'))"):
+        "where this machine's Python stands",
+    ("test_g10_5_p371", "'~' not in line"): "this disk makes no short names",
+    ("test_g10_5_p371", "ntpath.basename(line).lower() != 'statusline.cmd' or '~' not in line"):
+        "this disk makes no short names",
+    ("test_g18_1_p389", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
+    ("test_g18_1_p402", "r.returncode != 0"): "this account may not give a file to another owner",
+    ("test_g18_3_p383", "L.claude_place()[0] is None"): "a stand-in is no program this system starts by its place",
+    ("test_g18_3_uninstall", "fcntl is None"): "this system's Python has no fcntl",
+    ("test_g21_4_p181", "not _git()"): "git is not found, or this is no checkout",
+    ("test_g21_9_p348", 'any(os.path.isdir(d) for d in ("/etc/claude-code", "/Library/Application Support/ClaudeCode", '
+                        'r"C:\\Program Files\\ClaudeCode"))'): "Claude Code is managed on this machine",
+    ("test_g21_promises", "try passed"): "this account reads a folder closed to it",
+    ("test_g2_1_p267", "except OSError"): "this account may not change the list",
+    ("test_g2_1_p268", "owner in winacl.MACHINE"): "this account is an administrator",
+    ("test_g4_5_p185", "except ZoneInfoNotFoundError"): "this machine has no list of time zones",
+    ("test_g4_5_p230", "except ZoneInfoNotFoundError"): "this machine has no list of time zones",
+    ("test_g4_5_p380", "timefmt._zoneinfo('America/New_York') is None"): "this machine has no list of time zones",
+    ("test_g7_7_p305", "not (ON_WINDOWS and os.path.isfile(PS51))"): "Windows' own PowerShell is not found",
+    ("test_g7_p201", "argv and not PROC_ARGS"): "this system shows no process's arguments as a file",
+}
+
+
+def _values(name, tests_dir, read):
+    """{name: [the expressions given to it]} at the top of a test file, with what it takes from another file there."""
+    if name in read:
+        return read[name][1]
+    with open(os.path.join(tests_dir, name), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    out, todo = {}, list(tree.body)
+    read[name] = (tree, out)
+    while todo:
+        st = todo.pop()
+        if isinstance(st, ast.ImportFrom) and os.path.isfile(os.path.join(tests_dir, f"{st.module}.py")):
+            theirs = _values(f"{st.module}.py", tests_dir, read)
+            for a in st.names:
+                out.setdefault(a.asname or a.name, []).extend(theirs.get(a.name, []))
+        elif not isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _given(st, out)
+            todo += [x for x in ast.iter_child_nodes(st) if isinstance(x, (ast.stmt, ast.ExceptHandler))]
+    return out
+
+
+def _given(st, out):
+    for t in st.targets if isinstance(st, ast.Assign) else ():
+        if isinstance(t, ast.Name):
+            out.setdefault(t.id, []).append(st.value)
+
+
+def _on_machine(e, names, seen=()):
+    """The condition holds by something of the machine: of an `or` every part, of an `and` one. A name is read where
+    the test or its file gives it its value."""
+    if isinstance(e, ast.BoolOp):
+        return (any if isinstance(e.op, ast.And) else all)(_on_machine(v, names, seen) for v in e.values)
+    if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not) and isinstance(e.operand, ast.BoolOp):
+        parts = [ast.UnaryOp(ast.Not(), v) for v in e.operand.values]              # not (a or b): not a and not b
+        return _on_machine(ast.BoolOp(ast.Or() if isinstance(e.operand.op, ast.And) else ast.And(), parts), names, seen)
+    return any(MACHINE.match(ast.unparse(n)) for n in ast.walk(e) if isinstance(n, (ast.Attribute, ast.Call))) or any(
+        _on_machine(v, names, seen + (n.id,)) for n in ast.walk(e) if isinstance(n, ast.Name) and n.id not in seen
+        for v in names.get(n.id, ()))
+
+
+def _words(e, names):
+    """What a reason written as `e` reads as: a pattern, each part that is not known here any words."""
+    if isinstance(e, ast.Constant):
+        return re.escape(str(e.value))
+    if isinstance(e, ast.JoinedStr):
+        return "".join(_words(v, names) for v in e.values)
+    if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add):
+        return _words(e.left, names) + _words(e.right, names)
+    given = names.get(e.id, []) if isinstance(e, ast.Name) else []
+    return _words(given[0], {}) if len(given) == 1 else ".*"
+
+
+def skips(tests_dir):
+    """P170: [(file, first line, last line, the reason's pattern, the condition, on the machine)] of every skip under a
+    condition in the test files: a skipif mark, and a pytest.skip() by the ifs and excepts it stands under."""
+    out, read = [], {}
+    known = [(f, c if c.startswith(("except ", "try ")) else ast.unparse(ast.parse(c, mode="eval").body))
+             for f, c in ON_THE_MACHINE]                               # written as this Python writes a condition
+    for name in sorted(x for x in os.listdir(tests_dir) if x.endswith(".py")):
+        with open(os.path.join(tests_dir, name), encoding="utf-8") as f:
+            if "skip" not in f.read():
+                continue
+        top, tree = _values(name, tests_dir, read), read[name][0]
+        above = {k: n for n in ast.walk(tree) for k in ast.iter_child_nodes(n)}
+        for n in ast.walk(tree):
+            its = n.func.attr if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) else None
+            mark = its == "skipif" and n.args
+            if not mark and not (its == "skip" and ast.unparse(n.func) == "pytest.skip"):
+                continue
+            names, under, at = dict(top), [n.args[0]] if mark else [], n
+            while not mark and at in above:
+                child, at = at, above[at]
+                if isinstance(at, ast.If):
+                    under.append(at.test if child in at.body else ast.UnaryOp(ast.Not(), at.test))
+                elif isinstance(at, ast.ExceptHandler):
+                    under.append(f"except {ast.unparse(at.type) if at.type else ''}")
+                elif isinstance(at, ast.Try) and child in at.orelse:
+                    under.append("try passed")
+                elif isinstance(at, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    own = {}
+                    for st in ast.walk(at):
+                        _given(st, own)
+                    names.update(own)
+                    break
+            why = next((k.value for k in n.keywords if k.arg == "reason"), None if mark or not n.args else n.args[0])
+            said = [u if isinstance(u, str) else ast.unparse(u) for u in under]
+            out.append((name, n.lineno, n.end_lineno, _words(why, names) if why else "", " and ".join(said),
+                        any(not isinstance(u, str) and _on_machine(u, names) for u in under)
+                        or any(name.startswith(f) and c in said for f, c in known)))
+    return out
+
+
+class Outcomes(dict):
+    """P170: what runner_outcomes gives, and in `cases` each test's cases: [(case, its outcome, on the machine)]."""
+    cases = {}
+
+
+def _judged(cases, tests_dir):
+    """Each case with whether its skip is on the machine: by the line that skipped it, else by the marks of its reason.
+    One that no condition in the test files explains (a list of cases that came out empty) is not."""
+    found = skips(tests_dir)
+
+    def machine(got, where):
+        here = [s[5] for s in found if s[0] == where[0] and s[1] <= where[1] <= s[2]]
+        here = here or [s[5] for s in found if s[3].replace(".*", "") and re.fullmatch(s[3], got[1], re.S)]
+        return bool(here) and all(here)
+    return {t: [(c, got, got[0] == "skipped" and machine(got, where)) for c, got, where in its]
+            for t, its in cases.items()}
+
+
+def on_data(t, w):
+    """P170: ["[case] (reason)"] of each case of test t that was skipped here on something other than the machine."""
+    its = getattr(w["runner"], "cases", {}).get(t, ())
+    return [f"[{c}] ({got[1]})" if c else f"({got[1]})" for c, got, machine in its
+            if got[0] == "skipped" and not machine]
 
 
 _SYSTEM_NAMES = {("os", "name"), ("sys", "platform")}
@@ -249,6 +398,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     only in this inner run says its own cause, never the bare word "fails".
     P240: a test run as several cases is failed if any case failed, passed if none failed and one passed, and skipped
     only when every case was skipped (with the first case's reason).
+    P170: the answer's `cases` has every case by itself, each skipped one with whether that was on the machine.
     Runs only those tests (never the gate), in its own process group with a time limit, and leaves
     nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
     if not names:
@@ -270,7 +420,8 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
                 _stop(p)
         if not os.path.exists(report):
             raise AssertionError("the test runner wrote no report:\n" + text[-2000:])
-        out = junit_outcomes(report, names)                   # P242: the join reads each leg with the same rules
+        out = Outcomes(junit_outcomes(report, names))         # P242: the join reads each leg with the same rules
+        out.cases = _judged(junit_cases(report, names), os.path.join(root, "tests"))
     return out
 
 
@@ -287,7 +438,7 @@ def _world():
         "doc": json.loads(_read("PROMISES.json")),
         "version": gate_version(ROOT),
         "plan": _read("DNA-STRAND-MASTER-PLAN.md"),
-        "runner": dict(_real_runner()),
+        "runner": copy.deepcopy(_real_runner()),
         "platform": sys.platform,
         "twice": twice_defined(os.path.join(ROOT, "tests")),
         "always_skipped": always_skipped(os.path.join(ROOT, "tests")),
@@ -421,7 +572,8 @@ def gate_lines(w):
     this leg, so a release head needs it passed, by name, on a leg where it runs. P333: a row whose systems field does
     not name this leg's system, its test skipped here for a written reason, is not this leg's to build and is no
     problem here (not_run_here lists it); the join needs it passed on a leg of each system it names. P320: a test that
-    fails as its xfail mark says is owed while its row is due later, and a fault from the row's own version on."""
+    fails as its xfail mark says is owed while its row is due later, and a fault from the row's own version on. P170: a
+    test with no passed case here, a case of which was skipped on something other than the machine, is a fault."""
     out, red = [], red_first_problems(w)
 
     def say(line, kind=FAULT):
@@ -463,6 +615,9 @@ def gate_lines(w):
             say(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
             say(f"{r['id']}: its test {t} is skipped unconditionally ({got[1]}), so it runs on no machine")
+        elif got[0] == "skipped" and on_data(t, w):                   # P170: no other machine would run it either
+            say(f"{r['id']}: its test {t} has no passed case here, and was skipped on a condition of its data, not of "
+                f"this machine: {', '.join(on_data(t, w))}", OWED if _due_after(r, w["version"]) else FAULT)
         elif got[0] == "skipped" and held_elsewhere(r, w):
             say(f"{r['id']}: its test {t} was not run here ({got[1]})", HELD)     # P333: not this system's to build
         elif got[0] == "skipped":                       # P240: every case skipped here, by a mark or in its body
@@ -551,6 +706,20 @@ def not_run_here(w):
             for r, t in ((r, asked(r, w)[0]) for r in w["doc"]["rows"])
             if t and w["runner"].get(t, ("",))[0] == "skipped"
             and w["runner"][t][1] not in NO_REASON and t not in w["always_skipped"]]
+
+
+def some_skipped(w):
+    """P170: a row's test that passed here with some of its cases skipped, told case by case: how many passed, and each
+    skipped one with its reason. It stands, and is never told as not run."""
+    out = []
+    for r in w["doc"]["rows"]:
+        t = asked(r, w)[0]
+        its = getattr(w["runner"], "cases", {}).get(t, ()) if w["runner"].get(t, ("",))[0] == "passed" else ()
+        held = [f"[{c}] ({got[1]})" for c, got, _ in its if got[0] == "skipped"]
+        if held:
+            out.append(f"{r['id']}: its test {t}: {len(its) - len(held)} of {len(its)} cases passed here, skipped: "
+                       + ", ".join(held))
+    return out
 
 
 def unproven_problems(w):
@@ -680,8 +849,8 @@ def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
         warnings.warn(line)                                                      # which name was asked here, and why
     warnings.warn(f"P266: {len(w['by_hand'])} tests set the system's name by hand, so a pass of theirs says nothing "
                   "of another system; none of them may be a row's test_on name")          # the count, at each run
-    for line in not_run_here(w):
-        warnings.warn(line)                                                      # listed, and not a pass
+    for line in not_run_here(w) + some_skipped(w):
+        warnings.warn(line)                                 # listed, and not a pass; or passed, and which cases did not
     assert len(unbuilt(_planted(w, test=""))) == 1                                # due now, no test
     assert len(unbuilt(_planted(w, test="test_G10_5_does_not_exist"))) == 1
     assert len(unbuilt(_planted(w, test="test_INV2_cache_can_be_deleted_without_loss"))) == 1            # wrong codon
@@ -989,13 +1158,14 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             return True
         return False
 
-    pid = None
+    pid = held = None
     try:
         end = time.monotonic() + 60
         while not (pids.exists() and pids.read_text().strip()) and time.monotonic() < end and suite.poll() is None:
             time.sleep(0.2)
         assert pids.exists() and pids.read_text().strip(), "the nested run never reached its test"
         pid = int(pids.read_text().split()[0])
+        held = os.pidfd_open(pid) if hasattr(os, "pidfd_open") else None     # it cannot come to mean another process
         suite.kill()
         suite.wait()
         end = time.monotonic() + 20
@@ -1012,8 +1182,12 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             if os.name == "nt":
                 subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(pid)], stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=60)
-            elif os.getpgid(pid) == pid:                                   # only the group the nested run leads
+            elif held is not None:                                         # the nested run itself, by the hold on it
+                signal.pidfd_send_signal(held, signal.SIGKILL)
+            elif os.getpgid(pid) == pid:                                   # no such hold here: only a group it leads
                 os.killpg(pid, signal.SIGKILL)
+        if held is not None:
+            os.close(held)
     ok = subprocess.run(_nested_cmd(str(root), str(tmp_path / "ok.xml"), str(tmp_path / "base2"), {"test_G1_1_real"}),
                         cwd=str(root), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     assert ok.returncode == 0, ok.stdout.decode("utf-8", "replace")[-2000:]

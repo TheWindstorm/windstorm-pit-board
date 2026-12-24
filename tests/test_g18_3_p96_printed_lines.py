@@ -13,7 +13,6 @@ import io
 import json
 import os
 import re
-import shlex
 import subprocess
 
 import pytest
@@ -36,6 +35,8 @@ with open(os.environ["STAND_IN_LOG"], "a", encoding="utf-8") as f:
 """
 # what a shell would do with each of these if it read them: make the file MARK in the folder it runs in
 SHELL = ["$(touch MARK)", "`touch MARK`", "; touch MARK", "x' ; touch MARK ; '", "| touch MARK", "a b", "&touch MARK"]
+if os.name == "nt":                                          # no name there holds a |
+    SHELL.remove("| touch MARK")
 
 
 @pytest.fixture
@@ -184,6 +185,12 @@ def words(text, home):
     return r.stdout.splitlines()
 
 
+PRINTED_COMMAND_IS_P184S_ON_WINDOWS = (
+    "on Windows the step that names Pit Board's own command is a python line by full path, said for each shell, "
+    "not one sh word: P184's Windows tests hold it there (test_g21_p184_windows_lines_name_python.py)")
+
+
+@pytest.mark.skipif(os.name == "nt", reason=PRINTED_COMMAND_IS_P184S_ON_WINDOWS)
 def test_G18_3_P96_the_printed_path_of_pit_boards_own_command_is_one_shell_word(world, monkeypatch):
     """The two places that print the launcher copy's path as a command: the leave's line when `claude` is not on
     the PATH, and the launcher's own "run ..." hint. Whatever the home's path holds, a shell reads each as the one

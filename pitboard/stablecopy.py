@@ -28,6 +28,7 @@ LAUNCHER = ((os.path.join("bin", "pitboard"), 0o755), (os.path.join("pitboard", 
 # without those words (an older launcher reads a newer leave.py as it did its own).
 FILES = LAUNCHER[:1] + ((os.path.join("pitboard", "leave.py"), 0o644),) + LAUNCHER[1:]
 MARKER = os.path.join("pitboard", "copied-from")
+NO_VERSION = "no version in it"
 CHECK_SECONDS = 3
 VERSION_LINE = re.compile(r"^\d+\.\d+\.\d+(?:-dev)? \(installed ")                  # P341: -dev, not the release
 LEFTOVER_SECONDS = 600
@@ -55,16 +56,21 @@ def _read(path):
 
 
 def marker(home):
-    """Three answers (P23) for the version the home's copy came from: (version, None); (None, None) when there is no
-    file (a copy from before 0.1.2); (None, why) when the file is there and names no version that could be read."""
-    raw, why = _read3(os.path.join(home, MARKER))
+    """version_in for the version the home's copy came from; no file: a copy from before 0.1.2."""
+    return version_in(home, MARKER)
+
+
+def version_in(home, rel):
+    """Three answers (P23) for a file of the home that holds a version: (version, None); (None, None) when there is no
+    file; (None, why) when the file is there and names no version that could be read."""
+    raw, why = _read3(os.path.join(home, rel))
     if why or raw is None:
         return None, why
     try:
         v = raw.decode("utf-8").strip()
     except UnicodeDecodeError as e:
         return None, type(e).__name__
-    return (v, None) if launch._vkey(v) else (None, "no version in it")
+    return (v, None) if launch._vkey(v) else (None, NO_VERSION)
 
 
 def _rel(rel):
@@ -73,12 +79,13 @@ def _rel(rel):
 
 def _write_whole(path, data, mode):
     """Write under a temporary name beside the file, then rename (never a half-written file)."""
+    from . import leave
     fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        leave._move(tmp, path)                               # P288
     except BaseException:
         try:
             os.unlink(tmp)
@@ -87,8 +94,9 @@ def _write_whole(path, data, mode):
         raise
 
 
-def _once(home, name, data=b""):
-    """P317: True for the one hook that notes `name` first; where the note cannot be kept, said again rather than never.
+def _once(home, name, data=b"", unkept=True):
+    """P317: True for the one hook that notes `name` first; where the note cannot be kept, said again rather than never
+    (`unkept`; P409 asks for the other way).
     The folder is one whose names every release takes as Pit Board's own (leave.OWN_NAMES), so no uninstall minds it."""
     from . import store
     try:
@@ -98,7 +106,7 @@ def _once(home, name, data=b""):
     except FileExistsError:
         return False
     except OSError:
-        return True
+        return unkept
     return True
 
 
@@ -145,7 +153,7 @@ def _refused(home, version, was_text, rel, e, whole, tell):
             why = "stays" if time.time() - os.stat(os.path.join(home, *NOTES, name + ".first")).st_mtime > LEFTOVER_SECONDS else None
         except OSError:
             pass
-    if why and _once(home, name, b"whole" if whole else b"part"):
+    if why and tell is not None and _once(home, name, b"whole" if whole else b"part"):       # P256: with nobody there
         tell.append(_words(os.path.join(home, rel), version, was_text, why, type(e).__name__, whole))
     return ("no session start tries again until it can be replaced" if whole and held(home, version)
             else "the next session start tries again")
@@ -154,15 +162,16 @@ def _refused(home, version, was_text, rel, e, whole, tell):
 def _words(path, version, was_text, why, error, whole):
     """P317: the person's one line, with the one step that ends it."""
     from . import leave
-    folder = os.path.dirname(path)
+    folder, clear = os.path.dirname(path), leave.clear_it(path)
+    held = leave.or_held("Restart the computer, or give your account permission to replace that file")        # P288
     said, step = {
-        "mark": ("Windows marks it read-only", "clear that mark with the line below"),
+        "mark": (f"Windows marks it {leave.marks(path)}", clear[0].lower() + clear[1:]),            # P376 (d)
         "folder": ("this account cannot write in its folder", "run the line below"),
-        "stays": (f"the system still refuses it ({error})", "close the program that has it open, or restart the computer"),
+        "stays": (f"the system still refuses it ({error})", held[0].lower() + held[1:]),
     }[why]
     line = ""
     if why == "mark":
-        line = "\n" + leave._win_steps([["attrib", "-r", path]])
+        line = f"\n{leave.clear_line(path)}"
     elif why == "folder":
         try:
             own = os.stat(folder).st_uid == os.geteuid()
@@ -183,6 +192,7 @@ def _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell):
     """P314: a refresh refused one file of the copy. The files it already replaced get their old forms back (a file
     that was not there before goes again), last first; the line says what is really left, and nothing is raised.
     P280: a file that could not be put back keeps its old form beside it (.prev), and the line names both kinds."""
+    from . import leave
     cut = f"{_rel(rel)} could not be replaced ({type(e).__name__})"
     left, kept, lost = [], [], []
     for r in reversed(done):
@@ -191,7 +201,7 @@ def _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell):
             if olds[r] is None:
                 os.unlink(dst)
             else:
-                os.replace(os.path.join(tmp, r + ".old"), dst)
+                leave._move(os.path.join(tmp, r + ".old"), dst)               # P288
         except OSError as e2:
             if olds[r] == new[r]:                            # replaced by the same bytes: as before all the same
                 continue
@@ -229,10 +239,14 @@ def write_marker(home, version=__version__):
     _write_whole(os.path.join(home, MARKER), f"{version}\n".encode("utf-8"), 0o644)
 
 
-def _from_installed_version(root, claude_dir, version):
+def misplaced(root, claude_dir, version):
+    """Why no start of `version` from the folder `root` refreshes a copy (P390), or None: only a version Claude Code
+    installed does, from the folder of its name in the plugin cache."""
     cache = os.path.realpath(os.path.join(claude_dir, "plugins", "cache"))
     r = os.path.realpath(root)
-    return r.startswith(cache + os.sep) and os.path.basename(r) == version
+    if not r.startswith(cache + os.sep):
+        return "not in the plugin cache"
+    return None if os.path.basename(r) == version else f"not named {version}"
 
 
 def _writable(path):
@@ -328,42 +342,60 @@ def _answers(folder, home):
     return True, ""
 
 
-def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=None):
-    """Refresh the stable copy if plan 1.16 says so. Returns one log text, or None when nothing was done. P317: `tell`,
-    a list, gets the line for the person, if there is one. P327: a folder of a refresh that could not be removed is in
-    the log text."""
-    kept = []
-    said = _refresh(home, cfg, root, claude_dir, version, [] if tell is None else tell, kept)
-    return "; ".join([said or "stable launcher: " + kept.pop(0)] + kept) if said or kept else None
-
-
-def _refresh(home, cfg, root, claude_dir, version, tell, kept):
-    claude_dir = claude_dir or launch._claude_dir()
-    if cfg.get("self_update") is False or not _from_installed_version(root, claude_dir, version):
-        return None
+def looked(home, root, version):
+    """P390: every read a refresh to `version` makes before it writes, in its order, for the refresh and for `pitboard
+    version`: ((new, cur, was), None); (None, None) where there is nothing to do (a bad version, no copy); (None, (file,
+    why, own)) at the file that stops it: `why` it could not be read, or None where the version's folder does not have
+    it; `own` is True for a file of that folder."""
     raw, why = _read3(os.path.join(home, "update", "bad-versions"))
     try:
         bad = [ln.strip() for ln in (raw or b"").decode("utf-8").splitlines()]
     except UnicodeDecodeError as e:
         why = type(e).__name__
     if why:                                                  # P23: could not be read is not an empty list
-        return LEFT.format("update/bad-versions", why)
+        return None, ("update/bad-versions", why, False)
     if version in bad:
-        return None
+        return None, None
     new, cur = {}, {}
     for rel, _ in FILES:
         new[rel], why = _read3(os.path.join(root, rel))
         if why:
-            return LEFT.format("this version's " + rel.replace(os.sep, "/"), why)
+            return None, (_rel(rel), why, True)
     for rel, _ in FILES:
         cur[rel], why = _read3(os.path.join(home, rel))
         if why:                                              # P23: never replaced unseen, never "new here"
-            return LEFT.format(rel.replace(os.sep, "/"), why)
-    if any(v is None for v in new.values()) or any(cur[rel] is None for rel, _ in LAUNCHER):
-        return None                                          # never makes a copy; setup does (leave.py may be new)
+            return None, (_rel(rel), why, False)
+    for rel, _ in FILES if launch._vkey(version) >= (0, 1, 3) else LAUNCHER:          # leave.py came with 0.1.3
+        if new[rel] is None:
+            return None, (_rel(rel), None, True)
+    if any(cur[rel] is None for rel, _ in LAUNCHER):
+        return None, None                                    # never makes a copy; setup does (leave.py may be new)
     was, why = marker(home)
     if why:                                                  # P23: never "before 0.1.2": no older over a newer copy
-        return LEFT.format(MARKER.replace(os.sep, "/"), why)
+        return None, (_rel(MARKER), why, False)
+    return (new, cur, was), None
+
+
+def refresh(home, cfg, root=ROOT, claude_dir=None, version=__version__, tell=None):
+    """Refresh the stable copy if plan 1.16 says so. Returns one log text, or None when nothing was done. P317: `tell`,
+    a list, gets the line for the person, if there is one; P256: None where no person is there to be told. P327: a
+    folder of a refresh that could not be removed is in the log text."""
+    kept = []
+    said = _refresh(home, cfg, root, claude_dir, version, tell, kept)
+    return "; ".join([said or "stable launcher: " + kept.pop(0)] + kept) if said or kept else None
+
+
+def _refresh(home, cfg, root, claude_dir, version, tell, kept):
+    from . import leave
+    claude_dir = claude_dir or launch._claude_dir()
+    if cfg.get("self_update") is False or misplaced(root, claude_dir, version):
+        return None
+    found, stop = looked(home, root, version)
+    if stop and stop[1]:
+        return LEFT.format("this version's " * stop[2] + stop[0], stop[1])
+    if not found:
+        return None
+    new, cur, was = found
     if was is not None and launch._vkey(was) > launch._vkey(version):
         return None                                          # never older over newer
     same = cur == new
@@ -378,6 +410,10 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         return None
     if held(home, version):                                  # P317: told; not tried again until it can be replaced
         return None
+    closed = next((_rel(rel) for rel, _ in FILES if _shut(home, rel)), None) if tell is None else None
+    if closed:                                               # P256: not tried at each such start, and still to be told
+        return (f"stable launcher: this hook left the copy as it was (it read {was_text} when it started): {closed} "
+                "cannot be replaced; the next session start with a person in it tells them")
     tmp = _staging_folder(home)
     try:
         for rel, mode in FILES:
@@ -400,7 +436,7 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         done = []
         for rel, _ in FILES:
             try:
-                os.replace(os.path.join(tmp, rel), os.path.join(home, rel))
+                leave._move(os.path.join(tmp, rel), os.path.join(home, rel))                             # P288
             except OSError as e:                             # P314: refused (on Windows a read-only file): the copy is
                 return _put_back(home, tmp, olds, new, done, rel, e, was_text, version, tell)   # never left half
             done.append(rel)
@@ -417,3 +453,4 @@ def _refresh(home, cfg, root, claude_dir, version, tell, kept):
         return f"stable launcher {was_text} -> {version}, backup kept"
     finally:
         kept += [w for w in [_remove(home, os.path.basename(tmp))] if w]
+# P417: the last line of stablecopy.py.

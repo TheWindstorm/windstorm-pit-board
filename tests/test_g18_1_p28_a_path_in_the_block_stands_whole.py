@@ -10,15 +10,17 @@ import io
 import json
 import os
 import re
+import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, stand_in_claude, native
+from conftest import C0_IN_A_NAME, NO_CLAUDE_PATH, stand_in_claude, native
 from claude_list import LIST, listed_for_the_account
+from told import PASTE
 from pitboard import cli, folder as F, leave as L
+import winform as W
 
 MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
-PASTE = re.compile(r"Give the person the (?:\d+ )?numbered lines? below whole, word for word, numbers included:")
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -172,6 +174,7 @@ def every_string(v):
             yield from every_string(x)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason=C0_IN_A_NAME)
 def test_G18_1_P28_a_folder_named_with_the_marks_own_character_comes_out_by_the_rule_whole(world):
     """A person's value can never carry the mark: the character in a folder's name is shown by the one rule (P123)
     before the path is marked, so the name comes out whole, the mark in its place, nothing split, nothing lost."""
@@ -205,9 +208,11 @@ def roads(home, lane):
         "answer": [["answer", "A1", "--answer", "yes"]],
         "ok": [["ok", "A1"]], "no": [["no", "A1"]], "done": [["done", "A1"]],
         "withdraw": [["withdraw", "A1", "--reason", "r"]], "reopen": [["reopen", "A1", "--reason", "r"]],
+        "note": [["note", "the tests of the import pass"]], "notes": [["notes"]],
         "list": [["list", "--all"], ["list", "--all-lanes"]], "board": [["board", "--plain"], ["board", "--all"]],
         "status": [["status", "--plain"]], "show": [["show", "A1"]], "lane": [["lane"]], "lanes": [["lanes"]],
         "export": [["export"]], "version": [["version"]], "self-update": [["self-update", "--check"]],
+        "shortcut": [["shortcut"]],
     }
 
 
@@ -285,7 +290,11 @@ def test_G18_1_P28_the_json_tell_puts_a_path_alone_by_its_space_only_and_keeps_c
     first = tell[0].split("\n")
     assert first[1] == "  " + short and first[2].startswith("  ") and not first[2].startswith("   "), first
     last = tell[-1].split("\n")
-    assert last[-1].startswith(L._shell(os.path.join(str(home), ".pitboard", "bin", "pitboard"))), last   # no indent
+    if os.name == "nt":                                      # P216: each window's own line, none of them set in
+        assert last[1:] == W.said([W.own_argv(home / ".pitboard", "uninstall", "--folder", spaced, "--apply")]).split(
+            "\n"), last
+    else:
+        assert last[-1].startswith(L._shell(os.path.join(str(home), ".pitboard", "bin", "pitboard"))), last
     long = lane_at(tmp, "h" * 110, "lane")                   # no space: the width never decides in JSON
     code, text = run("setup", "--folder", long, "--apply", "--json")
     assert code == 0, text
@@ -320,7 +329,7 @@ def test_G18_1_P28_uninstalls_next_from_a_sentence_holds_its_path_inside_it_and_
     shutil.rmtree(w.other / "bin")
     shutil.rmtree(w.other / "pitboard")
     monkeypatch.delenv("PITBOARD_HOME")
-    short = "~/other pb"
+    short = native("~/other pb")
     for argv in (["uninstall", "--apply", "--json"], ["uninstall", "--json"]):     # its stop, and its plan
         code, text = run(*argv)
         obj = json.loads(text)

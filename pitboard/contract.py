@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 
 V = 1
-TYPES = ("asked", "updated", "answered", "done", "withdrawn", "reopened")
+TYPES = ("asked", "updated", "answered", "done", "withdrawn", "reopened", "note")   # note: P156, of no ask (G1.14)
 KINDS = ("question", "decision", "permission", "hand")
 SEVERITIES = ("urgent", "blocking", "can-wait")
 SOURCES = ("agent", "question-box", "permission", "stop-catch", "operator")
@@ -56,14 +56,18 @@ ENVELOPE_KEYS = ("v", "event_id", "type", "uid", "ask", "lane", "lane_name", "ma
 # (field, min chars, max chars) for each text field, by event type (G1.3 to G1.8)
 TEXT_LIMITS = {
     "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500), "stops": (0, 60),
-    "answer": (1, 2000), "note": (0, 500), "reason": (1, 500),
+    "answer": (1, 2000), "note": (0, 500), "reason": (1, 500), "held_for": (0, 120),
+    "text": (1, 160),                                        # P156: a note's own words
 }
+OPTION_MAX, OPTIONS_MIN, OPTIONS_MAX = 500, 2, 3      # P91: an ask's options, each as long as a suggested answer may be
 STEP_MAX = 200
 STEPS_MAX_ITEMS = 10
 LANE_NAME_MAX = 120
 WHERE_TEXT_MAX = 500
-MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours")
+MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours",
+           "held_for", "options")
 MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
+ONE_LINE = ("title", "stops", "held_for", "text")   # held_for (P85): the name of the lane an ask is held for, or ""
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
 YOURS = ("card", "signature", "login", "device", "account")
 YOURS_OTHER = re.compile(r"other: \S.{1,58}\S")
@@ -197,6 +201,37 @@ def cut(text, limit):
     return text[: max(0, limit - 1)] + CUT_MARK
 
 
+_NAME_CUT = re.compile(CUT_MARK + r"#[0-9a-f]{8}\Z")
+
+
+def kept_name(name):
+    """P358: a lane's name as Pit Board keeps and compares it, everywhere by this one rule. One of at most LANE_NAME_MAX
+    characters is left as it is. A longer one is its start and a mark made from the whole of it, so that two names
+    that part only after the cut are still two (letter case and spacing apart). The mark is made from the masked name,
+    and the cut never leaves the start of a secret that the mask knows only whole (G1.9: mask, then cut)."""
+    if not isinstance(name, str):
+        return name
+    name = name.strip()
+    if len(name) <= LANE_NAME_MAX:
+        return name
+    import hashlib                                       # P86: only for such a name
+    whole, n = mask(name), LANE_NAME_MAX - 10
+    while not whole.startswith(mask(name[:n])):
+        n -= 1
+    same = " ".join(whole.lower().split()).encode("utf-8", "surrogatepass")
+    return name[:n] + CUT_MARK + "#" + hashlib.sha256(same).hexdigest()[:8]
+
+
+def name_start(name):
+    """P358: a kept name without the mark of its cut: what the lane's key is made from (G3.1)."""
+    return _NAME_CUT.sub("", kept_name(name))
+
+
+def logged_name(name):
+    """P358: the kept name as an event holds it: masked, and within the limit after that too."""
+    return kept_name(mask(kept_name(name)))
+
+
 def clean_where(where):
     """G1.3: keep only known keys; drop (never refuse) values that fail their pattern."""
     if not isinstance(where, dict):
@@ -219,7 +254,7 @@ def _mask_data(data):
     for k, v in data.items():
         if isinstance(v, str) and k in TEXT_LIMITS:
             out[k] = mask(v)
-        elif k == "steps" and isinstance(v, list):
+        elif k in ("steps", "options") and isinstance(v, list):
             out[k] = [mask(s) if isinstance(s, str) else s for s in v]
         elif k == "yours" and isinstance(v, str) and v not in YOURS:      # P93: "other: ..." is the lane's own words
             out[k] = mask(v)
@@ -235,10 +270,13 @@ def _cut_data(data):
     out = dict(data)
     for k, (_, hi) in TEXT_LIMITS.items():
         if isinstance(out.get(k), str):
-            v = out[k].replace("\n", " ") if k in ("title", "stops") else out[k]
+            v = out[k].replace("\n", " ") if k in ONE_LINE else out[k]
             out[k] = cut(v, hi)
     if isinstance(out.get("steps"), list):
         out["steps"] = [cut(s, STEP_MAX) if isinstance(s, str) else s for s in out["steps"][:STEPS_MAX_ITEMS]]
+    if isinstance(out.get("options"), list):                                             # P91
+        out["options"] = [cut(s.replace("\n", " "), OPTION_MAX) if isinstance(s, str) else s
+                          for s in out["options"][:OPTIONS_MAX]]
     return out
 
 
@@ -273,7 +311,7 @@ def _text(data, key, errors, required):
         errors.append(f"{key} must be text")
     elif len(v) < lo or len(v) > hi:
         errors.append(f"{key} must be {lo} to {hi} characters (it is {len(v)})")
-    elif key in ("title", "stops") and "\n" in v:
+    elif key in ONE_LINE and "\n" in v:
         errors.append(f"{key} must be one line")
 
 
@@ -305,6 +343,22 @@ def _steps(data, errors, required):
             errors.append(f"step {i} must be 1 to {STEP_MAX} characters")
 
 
+def _options(data, errors):
+    """P91: two or three answers to choose from, each one line of 1 to 500 characters; the first is `suggested` too."""
+    o = data.get("options")
+    if o is None:
+        return
+    if not isinstance(o, list) or not OPTIONS_MIN <= len(o) <= OPTIONS_MAX:
+        errors.append("options must be two or three" + (f" (it is {len(o)})" if isinstance(o, list) else ""))
+        return
+    for i, item in enumerate(o, 1):
+        if not isinstance(item, str) or not 1 <= len(item) <= OPTION_MAX:
+            errors.append(f"option {i} must be 1 to {OPTION_MAX} characters"
+                          + (f" (it is {len(item)})" if isinstance(item, str) else ""))
+        elif "\n" in item:
+            errors.append(f"option {i} must be one line")
+
+
 def errors_of(ev):
     """Every rule G1.2 to G1.8 the event breaks; an empty list means valid."""
     errors = []
@@ -322,7 +376,10 @@ def errors_of(ev):
             errors.append(f"{k} must be 32 lowercase hex characters")
     if ev["type"] not in TYPES:
         errors.append("type is not one of " + ", ".join(TYPES))
-    if not (isinstance(ev["ask"], str) and ASK_ID.match(ev["ask"])):
+    if ev["type"] == "note":
+        if ev["ask"] is not None:
+            errors.append("ask must be null for a note")
+    elif not (isinstance(ev["ask"], str) and ASK_ID.match(ev["ask"])):
         errors.append("ask must look like A12")
     if not (isinstance(ev["lane"], str) and LANE_KEY.match(ev["lane"])):
         errors.append("lane must be a lane key (a-z, 0-9, -)")
@@ -359,8 +416,12 @@ def errors_of(ev):
         if needs_suggested and data.get("suggested") == "":
             errors.append("suggested is required")
         _steps(data, errors, kind == "hand")
+        _options(data, errors)
+        if kind == "hand" and data.get("options") is not None:                         # P91
+            errors.append("options are not for a hand item")
         _deadline(data, errors)
         _stopped(data, errors)
+        _text(data, "held_for", errors, False)
         if data.get("yours") is not None:                  # P93: a hand ask of an older version has none: still read
             if kind != "hand":
                 errors.append("yours is for a hand item")
@@ -379,18 +440,30 @@ def errors_of(ev):
                 _text(data, k, errors, k == "title")
         if "steps" in data:
             _steps(data, errors, True)
+        _options(data, errors)
         _deadline(data, errors)
         if "yours" in data and not yours_ok(data["yours"]):        # P93: said later, by update, for a hand ask
             errors.append("yours must be one of " + YOURS_SAID)
         _stopped(data, errors)
+        _text(data, "held_for", errors, False)
     elif t == "answered":
         _text(data, "answer", errors, True)
         if data.get("via") not in VIAS:
             errors.append("via must be one of " + ", ".join(VIAS))
+        n = data.get("option")                             # P91: which option the answer is, by its number
+        if n is not None and (type(n) is not int or not 1 <= n <= OPTIONS_MAX):
+            errors.append(f"option must be a number from 1 to {OPTIONS_MAX}")
     elif t == "done":
         _text(data, "note", errors, False)
     elif t in ("withdrawn", "reopened"):
         _text(data, "reason", errors, True)
+    elif t == "note":                                        # P156 (G1.14)
+        v, (lo, hi) = data.get("text"), TEXT_LIMITS["text"]
+        n = len(v) if isinstance(v, str) and v.strip() else 0
+        if not lo <= n <= hi:
+            errors.append(f"a note must be {lo} to {hi} characters (it is {n})")
+        elif v.splitlines() != [v]:
+            errors.append("a note must be one line")
     return errors
 
 
@@ -468,6 +541,19 @@ def read_events(raw):
 
 # ---------------------------------------------------------------- fold (G1.11)
 
+def _first_asked(d, ts):
+    """P442: when an ask that came from another lane was first asked; never later than its own event."""
+    first = d.get("first_asked")
+    return first if isinstance(first, str) and TS.match(first) and first < ts else ts
+
+
+def _choice(options, suggested):
+    """P91: an ask's options as every view shows them: none where the first is not the suggested answer. So an update
+    that gives another `suggested` alone (an older copy's, or of a lane that wants one answer now) ends the choice."""
+    options = list(options or [])
+    return options if options and options[0] == suggested else []
+
+
 def _new_state(ev):
     d = ev["data"]
     return {
@@ -478,15 +564,18 @@ def _new_state(ev):
         "deadline": d.get("deadline"), "detail": d.get("detail") or "", "why": d.get("why") or "",
         "yours": d.get("yours") or "",                                                   # P93
         "stopped": d.get("stopped") or "", "stops": d.get("stops") or "",                # P94
-        "asked_at": ev["ts"], "answered_at": None, "answer": None, "answered_by": None,
-        "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
+        "held_for": d.get("held_for") or "",                                             # P85
+        "options": _choice(d.get("options"), d.get("suggested")),                        # P91
+        "asked_at": _first_asked(d, ev["ts"]), "was": d.get("was") if ASK_ID.match(str(d.get("was"))) else "",       # P442
+        "answered_at": None, "answer": None, "answered_by": None,
+        "answered_via": None, "option": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),
         "where": clean_where(d.get("where")), "session_id": ev["session_id"], "events": 1,
     }
 
 
 def _clear_round(st):
-    for k in ("answered_at", "answer", "answered_by", "answered_via", "done_at", "done_note",
+    for k in ("answered_at", "answer", "answered_by", "answered_via", "option", "done_at", "done_note",
               "withdrawn_at", "withdrawn_reason"):
         st[k] = None
 
@@ -507,12 +596,13 @@ def apply_event(asks, ev):
     if t == "updated" and status in ("open", "answered"):
         for k in MUTABLE:
             if k in d:
-                st[k] = list(d[k]) if k == "steps" else d[k]
+                st[k] = list(d[k] or []) if k in ("steps", "options") else d[k]
+        st["options"] = _choice(st["options"], st["suggested"])                          # P91
         applied = True
     elif t == "answered":
         if status == "open" or (status == "answered" and ev["by"] == "operator" and st["answered_by"] == "agent"):
             st.update(status="answered", answered_at=ev["ts"], answer=d["answer"],
-                      answered_by=ev["by"], answered_via=d["via"])
+                      answered_by=ev["by"], answered_via=d["via"], option=d.get("option"))
             applied = True
     elif t == "done" and status in ("open", "answered"):
         st.update(status="done", done_at=ev["ts"], done_note=d.get("note", ""))
@@ -592,6 +682,7 @@ def make_event(etype, *, uid, ask, lane, lane_name, machine, session_id, by, dat
     """Build an envelope (not yet prepared or validated)."""
     return {
         "v": V, "event_id": event_id or new_id(), "type": etype, "uid": uid, "ask": ask,
-        "lane": lane, "lane_name": lane_name, "machine": machine, "session_id": session_id,
+        "lane": lane, "lane_name": logged_name(lane_name), "machine": machine, "session_id": session_id,
         "ts": ts or now_ts(), "origin": origin, "by": by, "data": data,
     }
+# P417: the last line of contract.py.

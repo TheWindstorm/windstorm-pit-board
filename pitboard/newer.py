@@ -21,7 +21,7 @@ def catalog_of(folder):
 
 
 def _json(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:                       # P302: a byte order mark is no part of the JSON
         d = json.load(f)
     if not isinstance(d, dict):
         raise ValueError("not a JSON object")
@@ -74,10 +74,12 @@ def _line(got):
     del launch.UNREAD[n:]
     if new in (bad or []):                                   # never run in this home: no step moves to it
         return None
+    from . import leave
     if pin:
-        return f"Pit Board {new} is out, {__version__} is pinned here:", "pitboard self-update --unpin"
+        return f"Pit Board {new} is out, {__version__} is pinned here:", leave.typed("self-update", "--unpin")
     if any((launch._vkey(r[1]) or (-1,)) >= launch._vkey(new) for r in got["rows"]):
-        return f"Pit Board {new} is installed, {__version__} runs here:", "pitboard version shows what is picked"
+        return (f"Pit Board {new} is installed, {__version__} runs here:",
+                leave.typed("version") + " shows what is picked")
     move = f"claude plugin update {launch.PLUGIN}@{got['cat']}"
     row = got["rows"][0] if got["rows"] else (None, None, "user", None)
     if row[2] in ("local", "project") and isinstance(row[3], str):
@@ -144,3 +146,4 @@ def version_lines(cfg):
         return [f"{lead} names {got['names'] or 'no release of Pit Board'}; " + (when if got["copy"] else "a folder, read as it is")]
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
+# P417: the last line of newer.py.

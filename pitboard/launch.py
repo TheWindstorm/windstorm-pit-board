@@ -98,7 +98,7 @@ REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed f
 def _read(path):
     """Three answers (P19): the lines (yes), [] when the file is missing (no), None when it could not be read."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:        # P302: a byte order mark a person's editor put first
             return [ln.strip() for ln in f if ln.strip()]
     except FileNotFoundError:
         return []
@@ -152,7 +152,7 @@ def _registry(claude_dir, full=False):
     when it cannot be opened, decoded, is not an object of plugins, or (P64) its key names no folder."""
     path = os.path.join(claude_dir, "plugins", "installed_plugins.json")
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
     except FileNotFoundError:
         return []
@@ -339,7 +339,7 @@ def _nowhere(argv, unread, is_hook):
         ns = {"__name__": "pitboard_leave", "__file__": path}
         exec(code, ns)
         words = ns["nowhere"]                          # KeyError: an older leave.py, without the words
-    except (OSError, ValueError, SyntaxError, KeyError) as e:
+    except Exception as e:  # noqa: BLE001 - P417: damaged in whatever way
         folder = os.path.dirname(os.path.dirname(path))
         try:
             own = os.path.realpath(folder) == os.path.realpath(_home())
@@ -366,14 +366,18 @@ def _nowhere(argv, unread, is_hook):
         said = "Pit Board's {} {} is not whole ({} could not be loaded: {}); nothing run · to put it back, {}run: claude " \
                "plugin list{}".format("copy in" if own else "folder", folder, path, type(e).__name__, first, (
                    ", then start a new Claude Code session: its hooks write the copy again") if own else "")
-        if is_hook:                                    # a hook ends 0; its log line, best effort (never nothing)
+        if is_hook:                                    # its log line, best effort (never nothing)
             try:
                 with open(os.path.join(_home(), "logs", "pitboard.log"), "a", encoding="utf-8") as f:
                     f.write("{} {} - {}\n".format(time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
                                                    argv[1] if len(argv) > 1 else "hook", said))
             except OSError:
                 pass
-            return 0
+            if own or argv[1:2] not in (["session-start"], ["user-prompt-submit"]):
+                return 0
+            sys.stderr.write("Pit Board recorded nothing: its pitboard/leave.py could not be loaded ({}). Next step: uninstall "
+                             "the plugin and install it again. The folder: {}\n".format(type(e).__name__, folder))
+            return 1                                   # P396: on the person's screen, as leave.py's own line
         if argv[:1] == ["status"]:
             sys.stdout.write(said)
             return 0
@@ -643,9 +647,9 @@ def end_with(code):
     return code
 
 
-def load(root):
+def load(root, hook=False):
     """P234, P252: the code of the folder choose() picked, imported as the launcher runs it: its cli module, or None
-    (noted in UNREAD) when a file of that folder could not be read at its import. Any other fault goes up."""
+    (noted in UNREAD) when a file of it could not be read at its import. Other faults go up, a hook's all (P417)."""
     sys.path.insert(0, root)
     for name in [n for n in sys.modules if n == "pitboard" or n.startswith("pitboard.")]:
         del sys.modules[name]
@@ -653,7 +657,7 @@ def load(root):
         from pitboard import cli
         return cli
     except OSError as e:
-        if not os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, ''))):
+        if hook or not os.path.normcase(str(e.filename)).startswith(os.path.normcase(os.path.join(root, ''))):
             raise
         UNREAD.append(("Pit Board {} in Claude Code's plugin cache".format(os.path.basename(root)), type(e).__name__))
 
@@ -675,20 +679,13 @@ def main(argv=None):
         if code is not None:
             return code
     is_hook = bool(argv) and argv[0] == "hook"
+    root = ""
     try:
         root, step = choose(own_root=own, skip_pin=argv[:1] == ["self-update"])
-    except Exception:  # noqa: BLE001 - a hook never breaks the session (INV6)
-        if is_hook:
-            return 0
-        raise
-    if root is not None:                               # its code imported before anything is said of it
-        try:
-            cli = load(root)                           # P252: version's last line asks this same function
-        except Exception:  # noqa: BLE001
-            if is_hook:
-                return 0
-            raise                                      # P234: its code could not be read at its import: P19's words
-        root = root if cli else None
+        cli = load(root, is_hook) if root is not None else None  # before anything is said of it; P252: version asks too
+    except Exception as e:  # noqa: BLE001 - P253, P145: said in words, never a traceback; a hook's in the log, and it
+        return _nowhere(argv, (root, e), is_hook)       # never breaks the session (INV6)
+    root = root if cli else None
     unread = "; ".join(dict.fromkeys("{} ({})".format(p, e) for p, e in UNREAD))    # each said once (P108)
     if root is None:                                   # P232: its words load only now, from nowhere.py
         return _nowhere(argv, unread, is_hook)
@@ -701,5 +698,7 @@ def main(argv=None):
 if __name__ == "__main__":
     keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
     quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
-    sys.exit(end_with(main()))
+    code = end_with(main())
+    ENDED = True            # P417: each hook's line looks for this: without it nothing of Pit Board did the work
+    sys.exit(code)
 # P129: the last line of launch.py. The home's launcher runs this file only when it ends with this line and compiles.

@@ -20,7 +20,7 @@ import subprocess
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude
+from conftest import IS_ROOT, NO_CLAUDE_PATH, claude_code_shell, shut, stand_in_claude, typed_in_the_shell
 from pitboard import folder as F, leave as L
 from test_g21_4_p23_the_uninstalls_reads import KEY, STAND_IN, calls, ls_of, rec_of, run
 from told import step_line
@@ -46,7 +46,7 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     (home / ".claude").mkdir(parents=True)
     listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     (top / "bin").mkdir()
-    stand_in_claude(top / "bin", STAND_IN)
+    claude = stand_in_claude(top / "bin", STAND_IN)        # claude.cmd on Windows
     monkeypatch.setenv("HOME", str(home))
     path = f"{top / 'bin'}{os.pathsep}{NO_CLAUDE_PATH}"
     monkeypatch.setenv("PATH", path)
@@ -67,7 +67,7 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     lp = home / ".claude" / "plugins" / "installed_plugins.json"
     for f in off:
         if how == OWN:
-            r = subprocess.run([str(top / "bin" / "claude"), "plugin", "uninstall", KEY, "--scope", "local"], cwd=f,
+            r = subprocess.run([claude, "plugin", "uninstall", KEY, "--scope", "local"], cwd=f,
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
             assert r.returncode == 0, (r.returncode, r.stderr[-300:])
         else:
@@ -82,12 +82,17 @@ def made(tmp_path, monkeypatch, name, how=OWN, default_too=False, third=False):
     return home, a, b, other, path
 
 
+def names(text, other):
+    """Whether a text names that home: Windows takes "/" and "\\" alike, and setup writes a setting with "/" (P217)."""
+    return str(other) in str(text).replace("/", os.sep)
+
+
 def left(folder, other):
     """What a folder still holds of its setup for that home."""
     out = ["Pit Board's record"] if rec_of(folder).exists() else []
     if ls_of(folder).exists():
         s = json.loads(ls_of(folder).read_text())
-        if str(other) in json.dumps(s.get("statusLine", "")):
+        if names((s.get("statusLine") or {}).get("command"), other):
             out.append("a status line setting that names the home")
         if (s.get("env") or {}).get("PITBOARD_HOME") == str(other):
             out.append("a PITBOARD_HOME entry that names the home")
@@ -119,7 +124,7 @@ def walk(label, home, folders, other):
             faults.append(f"{label}: after uninstall --apply, folder {d.name} still holds {what}")
     if other.exists():
         faults.append(f"{label}: the second home is still there: {text!r}")
-    elif any(str(other) in ls_of(d).read_text() for d in folders if ls_of(d).exists()):
+    elif any(names(ls_of(d).read_text().replace("\\\\", "\\"), other) for d in folders if ls_of(d).exists()):  # as JSON
         faults.append(f"{label}: the home is gone and a folder's settings still name it")
 
     code, text = run("uninstall", "--apply")
@@ -148,14 +153,22 @@ def test_G18_3_P131_the_folders_in_the_record_of_a_home_found_through_a_folder_a
         got = walk(label + ", uninstall with the variable", home, folders, other)
         assert not got, "\n".join(got)
 
-    # controls: a second folder that is no longer there is passed over, and one that was never in the record stays
+    # controls: a second folder that is no longer there is named, and the home stays for it (P403) until an empty one is
+    # in its place; and one that was never in the record stays
     home, a, b, other, _ = made(tmp_path, monkeypatch, "gone")
     stranger = home / "work" / "c"
     (stranger / ".claude").mkdir(parents=True)
     ls_of(stranger).write_text('{"statusLine": {"type": "command", "command": "their-own"}}\n')
     shutil.rmtree(b)
     code, text = run("uninstall", "--apply")
-    assert code == 0 and f"Pit Board is off in {a}." in text.splitlines() and str(b) not in text, (code, text)
+    assert code == L.INCOMPLETE and f"Pit Board is off in {a}." in text.splitlines() and other.exists(), (code, text)
+    assert "is not there" in text and str(stranger) not in text, text
+    assert other.name in text.split("tell the person 2 of 2: ")[1], text     # the line to type names that home
+    b.mkdir()
+    with monkeypatch.context() as m:
+        m.setenv("PITBOARD_HOME", str(other))
+        code, text = run("uninstall", "--apply")
+    assert code == 0, (code, text)
     assert not other.exists() and not left(a, other) and str(stranger) not in text
     assert ls_of(stranger).read_text() == '{"statusLine": {"type": "command", "command": "their-own"}}\n'
     code, text = run("uninstall", "--apply")
@@ -175,7 +188,7 @@ def test_G18_3_P131_a_folder_in_such_a_record_that_cannot_be_looked_at_keeps_the
         home, a, b, other, path = made(tmp_path, monkeypatch, f"closed{int(with_var)}")
         if with_var:
             monkeypatch.setenv("PITBOARD_HOME", str(other))
-        os.chmod(b / ".claude", 0)
+        opened = shut(b / ".claude")
         try:
             got = []
             for more in ((), ("--apply",)):
@@ -189,14 +202,15 @@ def test_G18_3_P131_a_folder_in_such_a_record_that_cannot_be_looked_at_keeps_the
                 if not other.exists() or not (other / L.SETUP_RECORD).exists():
                     got.append(f"{said}: the home, or its record, is gone")
         finally:
-            os.chmod(b / ".claude", 0o755)
+            opened()
         if left(b, other) != whole:
             got.append(f"{label}: something in the closed folder was changed: {left(b, other)}")
         line = step_line(text)                                  # the folder is open now: the step, as printed (P20:
         if line is None:                                        # in the numbered block printed last)
             got.append(f"{label}: the block printed last is not the one next step: {text[-400:]!r}")
         else:
-            r = subprocess.run(["sh", "-c", line], env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
+            r = subprocess.run([claude_code_shell("sh"), "-c", typed_in_the_shell(line)],
+                               env={"HOME": str(home), "PATH": path, "LANG": "C.UTF-8"},
                                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, cwd=str(home))
             if r.returncode != 0 or other.exists() or left(a, other) or left(b, other):
                 got.append(f"{label}: the step, taken as printed ({line!r}), ended exit {r.returncode}; the "

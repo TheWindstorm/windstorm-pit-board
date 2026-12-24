@@ -11,6 +11,7 @@ import subprocess
 
 import pytest
 
+from conftest import junction
 from pitboard import cli, setup as S
 from test_g18_1_p188_setup_minimal_on_windows import FALSE_ON_WINDOWS, run, windows  # noqa: F401
 
@@ -138,10 +139,7 @@ def test_G2_1_P267_nothing_behind_a_link_in_the_home_is_read(lists, tmp_path):
     away = tmp_path / "away"
     away.mkdir()
     (away / "theirs").write_text("x")
-    try:
-        os.symlink(away, pb / "views", target_is_directory=True)
-    except OSError:
-        pytest.skip("this account may make no link")
+    junction(away, pb / "views")                                # on Windows every account may make one
     paths, unread = W.under(str(pb))
     assert not unread and str(pb / "lanes" / "a.jsonl") in paths
     assert not [p for p in paths if "views" in p or "theirs" in p], paths
@@ -154,7 +152,7 @@ def test_G2_1_P267_the_readme_says_what_is_read_on_windows():
     assert text.count("which Pit Board reads and never sets: setup's plan and `pitboard version` name who else may "
                       "write there") == 1
     flat = " ".join(S.NOT_READ_ON_WINDOWS.split())
-    assert "installed copy" in flat and "reads none and sets none" in flat
+    assert "installed copy" in flat and "reads and sets none of their lists" in flat
 
 
 # ------------------------------------------------------------------------------------- Windows itself

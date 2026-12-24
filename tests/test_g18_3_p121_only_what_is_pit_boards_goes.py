@@ -108,7 +108,7 @@ def census_rows(out):
     rows = {}
     for ln in out.splitlines():
         for lead, state in (("  would go: ", "goes"), ("  gone: ", "goes"), ("  kept: ", "kept")):
-            if ln.startswith(lead) and "~/.pitboard" in ln:
+            if ln.startswith(lead) and native("~/.pitboard") in ln:
                 rows[ln[len(lead):].split(" (")[0]] = state
     return rows
 
@@ -143,13 +143,13 @@ def test_G18_3_P121_a_folder_or_a_link_that_is_not_pit_boards_is_never_removed_a
             faults.append(f"{where}: the plan is not what --apply did: "
                           f"{sorted(set(said_plan.items()) ^ set(said.items()))}")
         for what_said, state in said.items():
-            p = os.path.expanduser(what_said) if what_said.startswith("~/") else None
+            p = os.path.expanduser(what_said) if what_said.startswith(native("~/")) else None
             if p and state == "goes" and os.path.lexists(p):
                 faults.append(f"{where}: the census says {what_said} is gone, and it is there")
             if p and state == "kept" and not os.path.lexists(p):
                 faults.append(f"{where}: the census says {what_said} was kept, and it is not there")
-        top = "~/.pitboard/" + folder.split("/")[0]
-        named = [ln for ln in done.splitlines() if ln.startswith(f"  kept: {top} ") and f"{folder}/persons-own" in ln]
+        top = native("~/.pitboard/" + folder.split("/")[0])
+        named = [ln for ln in done.splitlines() if ln.startswith(f"  kept: {top} ") and f"{folder}/persons-own".replace("/", os.sep) in ln]
         if not named:
             faults.append(f"{where}: no kept line names it as the reason {top} stayed")
         if code != 0 or code_plan != 0:
@@ -192,7 +192,7 @@ def test_G18_3_P121_the_persons_entries_in_every_one_of_pit_boards_folders_at_on
     if census_rows(plan) != census_rows(done):
         faults.append(f"the plan and --apply name different outcomes: {census_rows(plan)} / {census_rows(done)}")
     for top in ("state", "update", "bin", "pitboard"):
-        if census_rows(done).get(f"~/.pitboard/{top}") != "kept":
+        if census_rows(done).get(native(f"~/.pitboard/{top}")) != "kept":
             faults.append(f"{top}/ holds the person's entries and is not named as kept: {census_rows(done)}")
     if tree(outside) != before_outside:
         faults.append("something behind a link was changed")

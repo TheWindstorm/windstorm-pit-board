@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from conftest import before_windows_lines
+from conftest import as_agent, before_windows_lines
 from pitboard import cli, contract as c, lane as L, store as s, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -48,9 +48,10 @@ def add(*extra, title="Merge #651 now?", lane="api"):
 # ---------------------------------------------------------------- G6.1
 
 def test_G6_1_bin_pitboard_runs_the_launcher(tmp_home):
-    env = dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home"))
-    r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
-                        "--suggested", "yes"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    argv, env = as_agent([os.path.join(ROOT, "bin", "pitboard"), "add", "--lane", "api", "--title", "Go?",
+                          "--suggested", "yes"],                                              # on Windows by Git Bash
+                         dict(os.environ, PITBOARD_HOME=str(tmp_home), HOME=str(tmp_home.parent / "home")))
+    r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
     assert r.returncode == 0 and r.stdout.startswith("A1 recorded"), r.stderr
     with open(os.path.join(ROOT, "bin", "pitboard"), encoding="utf-8") as f:
         src = f.read()
@@ -94,7 +95,7 @@ def test_G6_2_update_answer_no_done_withdraw_reopen_texts():
     add(title="Second?")
     assert run("update", "A1", "--lane", "api", "--severity", "can-wait")[1] == "A1 updated.\n"
     assert run("answer", "A1", "--lane", "api", "--answer", "Yes, merge it")[1] == "A1 answered.\n"
-    assert run("no", "A2", "--lane", "api")[1] == "Declined in lane api: A2.\n"
+    assert run("no", "A2", "--lane", "api")[1] == "Declined in lane api: A2.\n  A2: Second?\n"
     assert run("done", "A1", "--lane", "api", "--note", "merged")[1] == "A1 done.\n"
     assert run("reopen", "A1", "--lane", "api", "--reason", "reverted")[1] == "A1 reopened.\n"
     assert run("withdraw", "A1", "--lane", "api", "--reason", "moot")[1] == "A1 withdrawn.\n"
@@ -116,9 +117,9 @@ def test_G6_2_ok_list_and_all_with_skips():
     run("add", "--lane", "api", "--kind", "hand", "--title", "Plug in the phone", "--step", "Plug it in", "--yours", "device")
     add(title="Third?")
     code, out, _ = run("ok", "a1", "A2", "--lane", "api")      # lower case accepted
-    assert code == 0 and out == "Approved in lane api: A1. Skipped (no suggested answer): A2.\n"
+    assert code == 0 and out == "Approved in lane api: A1. Skipped (no suggested answer): A2.\n  A1: Merge #651 now?\n"
     code, out, _ = run("ok", "all", "--lane", "api")
-    assert out == "Approved in lane api: A3. Skipped (no suggested answer): A2.\n"
+    assert out == "Approved in lane api: A3. Skipped (no suggested answer): A2.\n  A3: Third?\n"
     a = {x["ask"]: x for x in s.read_state("api")["asks"]}
     assert a["A1"]["answer"] == "Yes" and a["A1"]["answered_via"] == "ok" and a["A2"]["status"] == "open"
 
@@ -166,7 +167,9 @@ def test_G6_2_no_unlisted_commands_or_flags():
             "status", "badge", "lane", "sync", "inbox", "hook", "hub", "setup", "doctor", "export", "mcp",
             "version", "self-update",                                             # plan 1.15 names the updater
             "lanes",                                                              # P24: the one that names the lanes
-            "page"}                                                               # P88: every lane's open asks as a page
+            "note", "notes",                                                      # P156: what the lane did, in one line
+            "page",                                                              # P88: every lane's open asks as a page
+            "shortcut"}                                                           # P95: a key that opens the asks
     assert names <= plan
     p = cli.parser()
     sub = next(a for a in p._actions if isinstance(a, cli.argparse._SubParsersAction))
@@ -284,6 +287,29 @@ case "$u:$fmt" in
   *) printf 't_st_w_n\n' ;;
 esac
 """
+# The same stand-in as a .cmd: Windows finds a program on the PATH by its extension and starts no sh script. `type`
+# hands on the file's bytes as they are.
+TMUX_STAND_IN_CMD = """@echo off
+set u=0
+if "%~1"=="-u" set u=1
+if "%~1"=="-u" shift /1
+set f=both
+if "%~5"=="#{session_name}" set f=session
+if "%~5"=="#{window_name}" set f=window
+type "%~dp0%u%-%f%"
+"""
+TMUX_SAYS = {"1-session": "t\u00e9st\n", "0-session": "t_st\n", "1-window": "a_b\n", "0-window": "a_b\n",
+             "1-both": "t\u00e9st\tw\u00efn\n", "0-both": "t_st_w_n\n"}
+
+
+def stand_in_tmux(folder):
+    if os.name == "nt":
+        for name, says in TMUX_SAYS.items():
+            (folder / name).write_bytes(says.encode("utf-8"))
+        (folder / "tmux.cmd").write_bytes(TMUX_STAND_IN_CMD.replace("\n", "\r\n").encode("ascii"))
+        return
+    (folder / "tmux").write_text(TMUX_STAND_IN)
+    os.chmod(folder / "tmux", 0o755)
 
 
 def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_never_kept(tmp_path):
@@ -301,8 +327,7 @@ def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_
     faults += [f"a tmux call without -u: {c}" for c in calls if not re.match(r'\[\s*"tmux",\s*"-u",', c[1])]
     bin_ = tmp_path / "bin"
     bin_.mkdir()
-    (bin_ / "tmux").write_text(TMUX_STAND_IN)
-    os.chmod(bin_ / "tmux", 0o755)
+    stand_in_tmux(bin_)
     env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "LANG", "LC_CTYPE")}
     env.update(LC_ALL="C", TMUX_PANE="%7", PATH=str(bin_) + os.pathsep + os.environ["PATH"], PYTHONPATH=root)
     code = ("import json; from pitboard import cli; "

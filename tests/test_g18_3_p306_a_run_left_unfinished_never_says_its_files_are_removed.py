@@ -111,8 +111,8 @@ FAILED_READS = [("a folder at mode 000", "mode"), ("a listing refused", "refused
 
 @pytest.mark.parametrize("how,kind", FAILED_READS, ids=[h for h, _ in FAILED_READS])
 def test_G18_3_P306_a_plan_whose_read_failed_keeps_its_own_in_use_sentence(world, tmp_path, monkeypatch, how, kind):
-    """The swap of (c) is for a run left unfinished: a plan (no --apply) whose read of the home failed keeps the
-    plan's own in-use sentence word for word (what it says of --apply after a failed read is P286's, due later).
+    """The swap of (c) is for a run left unfinished: a plan (no --apply) whose read of the home failed keeps a
+    sentence of the plan's own (P328's: --apply stops there; and the install Claude Code still lists).
     Caught by hand 2026-12-18: the in-use sentence of a run is inside the plan's own, so a swap made in a plan too
     printed "With --apply, Pit Board is not yet off this computer: ...". A folder at mode 000 is the read as Linux and
     macOS fail it; a listing refused at the home's walk is the same failure on every system (Windows has no mode 000)."""
@@ -144,6 +144,7 @@ def test_G18_3_P306_a_plan_whose_read_failed_keeps_its_own_in_use_sentence(world
     flat = " ".join(out.split())
     assert code == L.INCOMPLETE, (code, out, err)
     assert f"{shut} could not be read (PermissionError); nothing in this home was changed" in flat, out   # named
-    assert L.IN_USE_PLAN in flat, f"the plan's own in-use sentence is not there word for word:\n{out}"
+    said = L.UNREAD_PLAN.format(L._short(str(pb))) + L.UNREAD_STEP + " " + L.IN_USE_TAIL.strip()
+    assert said in flat and L.IN_USE_PLAN not in flat, f"the plan's own sentence is not there word for word:\n{out}"
     assert "With --apply, Pit Board is not yet off" not in flat, out
     assert (shut / "x").exists() and (pb / "bin" / "pitboard").exists(), out          # a plan changes nothing

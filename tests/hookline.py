@@ -5,25 +5,61 @@ NO_PYTHON = ('{"systemMessage":"Pit Board needs Python 3.9 or newer and found no
              'Next step: install Python (on Windows from python.org, with the box Add python.exe to PATH ticked), then '
              'start Claude Code again."}')
 
+# P416: Python opens and runs launch.py from this text, not by its name: for a file it cannot open Python ends 2,
+# Claude Code's blocking code. Here that and a damaged file end 1 with one line for the person, and a 2 of the
+# program's own ends 1 too. No double quote (Windows PowerShell loses it), no slash (Git Bash may take it for a path),
+# no percent sign (a .cmd reads it). Claude Code shows about 160 characters of the line at a start and a prompt (seen
+# with 2.1.356), so the file's path stands last. P417: a launch.py that is empty or cut can run to its end and do
+# nothing, so its last act leaves ENDED in the program's names, and without that nothing did the work.
+RUN = "exec('''" + r"\n".join([
+    "import sys", "del sys.argv[0]", "p=sys.argv[0]", "m=type(sys)('__main__')", "m.__file__=p",
+    "sys.modules['__main__']=m",
+    "def no(why):",
+    " sys.stderr.buffer.write(('Pit Board '+why+'). Next step: '+"
+    "'close any program that has it open, or '*(sys.platform=='win32')+'let your account read it, or uninstall the "
+    "plugin and install it again. The file: '+p+chr(10)).encode('utf-8','replace'))",
+    " sys.exit(1)",
+    "try:", " with open(p,'rb') as f: c=compile(f.read(),p,'exec')",
+    "except Exception as e: no('cannot read its own file ('+type(e).__name__)",
+    "w='nothing in it ran'",
+    "try: exec(c,m.__dict__)",
+    "except SystemExit as e:", " if hasattr(m,'ENDED'): sys.exit(1 if e.code==2 else e.code)",
+    "except Exception as e: w=type(e).__name__",
+    "no('did not run its own file to the end ('+w)"]) + "''')"
+
+
+# P396: the look before Python is for the version's folder: one that an uninstall or an update took away is silent, in a
+# session that is still open (G7.0); one that is there without launch.py gets RUN's line.
+
 
 def sh_part(event):
-    none = (f"IFS= read -r L; case \"$L\" in *'\"source\"'*'\"compact\"'*) ;; *) printf '%s\\n' '{NO_PYTHON}' ;; esac; "
-            if event == "session-start" else "")
+    # P353 (c): the input is read beside the line, and stopped after 3 s; the read ends 1 on a compaction alone
+    none = ("exec 3<&0; { IFS= read -r L; case \"$L\" in *'\"source\"'*'\"compact\"'*) exit 1 ;; "
+            "esac; exit 0; } <&3 3<&- & r=\"$!\"; "
+            "{ PATH=\"$PATH:/usr/bin:/bin\"; sleep 3; kill \"$r\"; } </dev/null >/dev/null 2>&1 3<&- & "
+            "k=\"$!\"; { wait \"$r\"; c=\"$?\"; kill \"$k\"; } 2>/dev/null; "
+            f"[ \"$c\" -eq 1 ] || printf '%s\\n' '{NO_PYTHON}'; " if event == "session-start" else "")
     return ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '
-            '[ -f "$R/pitboard/launch.py" ] || exit 0; for P in python3 python py; do set --; '
+            '[ -d "$R" ] || exit 0; for P in python3 python py; do set --; '
             '[ "$P" != py ] || set -- -3; "$P" "$@" -I -c pass </dev/null >/dev/null 2>&1 && '
-            f'exec "$P" "$@" -I "$R/pitboard/launch.py" hook {event}; done; {none}exit 0')
+            f'exec "$P" "$@" -I -c "{RUN}" "$R/pitboard/launch.py" hook {event}; done; {none}exit 0')
 
 
 def powershell_part(event):
-    none = (f"if ([Console]::In.ReadToEnd() -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
+    # P416: PowerShell 5.1 finds a program by its bare name only by the endings in PATHEXT. Started without it, it holds
+    # ".CPL" alone (seen on a laptop, 2026-12-23), so the look is for .EXE, not for an empty name.
+    none = ("$s=''; try { $t=(New-Object IO.StreamReader ([Console]::OpenStandardInput())).ReadToEndAsync(); "
+            "if ($t.Wait(3000)) { $s=$t.Result } } catch {}; "
+            f"if ($s -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
             if event == "session-start" else "")
     return ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; $R=$env:CLAUDE_PLUGIN_ROOT; "
-            "if (-not $R -or -not (Test-Path -LiteralPath \"$R/pitboard/launch.py\")) { exit 0 }; "
+            "if (-not $R -or -not (Test-Path -LiteralPath \"$R\")) { exit 0 }; "
+            "if ($env:PATHEXT -notmatch '\\.EXE') { $env:PATHEXT+=';.COM;.EXE;.BAT;.CMD' }; "
             "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
             "foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; "
             "try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; "
-            f"if ($ok) {{ & $c[0] $c[1..9] -I \"$R/pitboard/launch.py\" hook {event}; exit $LASTEXITCODE }} }}; "
+            f"if ($ok) {{ & $c[0] $c[1..9] -I -c \"{RUN}\" \"$R/pitboard/launch.py\" hook {event}; "
+            "exit $LASTEXITCODE } }; "
             f"{none}exit 0")
 
 

@@ -36,10 +36,28 @@ def map_lock_path():
 
 # ---------------------------------------------------------------- G3.1
 
+KEY_MAX = 64
+
+
+def _slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def _from_name(name):
+    """The key a name gives, "" where it gives none: G3.1's form, from the start of the kept name (P358), so that a long
+    name gives one key whole and as it is kept. A long name with no letter a to z and no digit in that start gives
+    `name-` and the eight characters of the cut's mark, which is made from the whole name. A name that fits has no such
+    mark of its own: one that only ends like it is shorter than a cut name, and keeps the key it had."""
+    kept = contract.kept_name(name or "")
+    start = contract.name_start(kept)
+    return _slug(start)[:KEY_MAX].rstrip("-") or (
+        "name-" + kept[-8:] if start != kept and len(kept) == contract.LANE_NAME_MAX else "")
+
+
 def key_of(name, session_id):
     """G3.1: lower-case, every run of other characters becomes '-', trim '-', cut to 64.
     Empty → 'session-' + the first 8 characters of the session ID."""
-    k = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:64].rstrip("-")
+    k = _from_name(name)
     if k:
         return k
     short = re.sub(r"[^a-z0-9]+", "", (session_id or "").lower())[:8] or "unknown"
@@ -47,8 +65,45 @@ def key_of(name, session_id):
 
 
 def name_key(name):
-    """The key a lane's name gives, or None where it gives none (no name, or no letter or digit in it)."""
-    return key_of(name, "") if re.search(r"[a-z0-9]", (name or "").lower()) else None
+    """The key a lane's name gives, or None where it gives none (no name, or a short one with no letter or digit)."""
+    return _from_name(name) or None
+
+
+def _twin(key, name, other):
+    """P358: `other` as an event holds it, where it is another name than `name` and both give `key` only because a key
+    holds the start of a name; else None. A name kept before the cut had a mark cannot be told from one that starts as
+    it does: not another."""
+    if len(key) < KEY_MAX - 1 or not isinstance(other, str) or name_key(other) != key:
+        return None
+    a, b = contract.logged_name(name or ""), contract.logged_name(other)
+    sa, sb = contract.name_start(a), contract.name_start(b)
+    if sa == a and sb == b:
+        same = _slug(a) == _slug(b)
+    elif sa != a and sb != b:
+        same = a[len(sa):] == b[len(sb):]
+    else:
+        same = a.startswith(sb) if sb != b else b.startswith(sa)
+    return None if same else b
+
+
+def other_names(key, name, session_id, asks):
+    """P358: the other names that give this lane too, by the start they share with `name`: those of the lane's asks that
+    wait, asked by another session, and those of the other sessions the map gives it. Said, since their asks and this
+    session's stand in one list."""
+    if len(key) < KEY_MAX - 1:
+        return []
+    names = [a.get("lane_name") for a in asks if a.get("status") in OPEN and a.get("session_id") != session_id]
+    try:
+        names += [r.get("lane_name") for s, r in read_map().items()
+                  if s != session_id and isinstance(r, dict) and r.get("lane") == key and not r.get("ended")]
+    except MapUnread:                                      # said by whoever needs the map; the asks' names stand
+        pass
+    out = []
+    for n in names:
+        n = _twin(key, name, n)
+        if n and not any(_twin(key, o, n) is None for o in out):
+            out.append(n)
+    return out
 
 
 def recorded(key, session_id):
@@ -230,22 +285,34 @@ def _move(m, session_id, row, name):
     if had is None:
         return
     if had:
-        row["stays"] = {"key": want, "why": "recorded"}
+        row["stays"] = {"key": want, "why": "recorded", "name": name}      # P442: follow.py takes it there
         return
     row["lane"] = want
     row["reminded"] = False
     row.pop("stays", None)
-    n = _sharing(m, session_id, want)
+    n = _sharing(m, session_id, want, name)
     if n:
         row["shared"] = n
 
 
-def _sharing(m, session_id, key):
-    """How many other running sessions recorded under the key. Running by Claude Code's own list where it can be read
+def moved(session_id, old, new, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P442: the session's row goes to its name's lane, once its asks are there. A row changed meanwhile stays."""
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if isinstance(row, dict) and row.get("lane") == old:
+            row["lane"], row["reminded"] = new, False
+            row.pop("stays", None)
+            store.write_json_atomic(map_path(), m)
+
+
+def _sharing(m, session_id, key, name):
+    """How many other running sessions of this name recorded under the key (P358: other_names says those of another
+    name). Running by Claude Code's own list where it can be read
     (Linux); elsewhere a session whose end was not seen and that was seen in the last hour."""
     others = {s: r for s, r in m.items() if s != session_id and isinstance(r, dict) and r.get("lane") == key
               and not r.get("ended")}
-    others = {s: r for s, r in others.items() if recorded(key, s)}
+    others = {s: r for s, r in others.items() if not _twin(key, name, r.get("lane_name")) and recorded(key, s)}
     if not others:
         return 0
     try:
@@ -258,6 +325,19 @@ def _sharing(m, session_id, key):
             except ValueError:
                 pass
         return n
+
+
+def mended(session_id, row, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P358: the session's row with its name as it is kept. An older version kept a long name whole, which no event
+    takes: the first hook that meets it writes the row anew. Where the map cannot be written now, this hook goes on
+    with the kept name all the same, and the next one writes it."""
+    kept = contract.kept_name(row.get("lane_name"))
+    if kept == row.get("lane_name"):
+        return row
+    try:
+        return resolve(session_id, None, lock_timeout=lock_timeout)
+    except (OSError, store.LaneBusy, MapUnread):
+        return dict(row, lane_name=kept)
 
 
 def shared_once(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
@@ -276,6 +356,23 @@ def shared_once(session_id, lock_timeout=store.LOCK_WAIT_HOOK):
     except (OSError, store.LaneBusy, MapUnread):
         pass
     return n
+
+
+def first_told(session_id, what, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P279: whether the session was not told `what` yet; its row holds from now on that it was. Where the map cannot
+    be read or written it counts as not told: twice may happen, never may not."""
+    try:
+        with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+            m = read_map()
+            row = m.get(session_id)
+            if isinstance(row, dict):
+                if row.get(what):
+                    return False
+                row[what] = True
+                store.write_json_atomic(map_path(), m)
+    except (OSError, store.LaneBusy, MapUnread):
+        pass
+    return True
 
 
 def settle_unnamed(session_id, name, lock_timeout=store.LOCK_WAIT_HOOK):
@@ -357,9 +454,10 @@ def _seen(m, session_id, name, reminded, now, mark, given=True):
     """(the session's row as resolve writes it, whether this is its first sight). The map's own row is changed in
     place; a first sight's row is new."""
     row, key = lane_of(m, session_id, name)
-    first = row is None
+    first, name = row is None, contract.kept_name(name)
     if not first:
         row["last_seen"] = now
+        row["lane_name"] = contract.kept_name(row.get("lane_name"))          # P358: one from before is mended here
         if name:
             row["lane_name"] = name
             if given:
@@ -651,10 +749,12 @@ def which():
                 f"  {_short(e.path)}\n"
                 'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
                 "and the session start set it as PITBOARD_LANE.")
+    from . import leave
     has = f"{n} lane{'' if n == 1 else 's'}" if n else "no lane yet"
     return (f"pitboard: which lane? Pass --lane KEY. This computer has {has}.\n"
             'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
-            "and the session start set it as PITBOARD_LANE. `pitboard lanes` names them all: the person's to ask.")
+            f"and the session start set it as PITBOARD_LANE. `{leave.typed('lanes')}` names them all: the "
+            "person's to ask.")
 
 
 def known(key):
@@ -688,3 +788,4 @@ def _a_key(value):
     if not contract.LANE_KEY.match(value):
         raise NoLane(f"pitboard: not a lane key: {value}")
     return value
+# P417: the last line of lane.py.

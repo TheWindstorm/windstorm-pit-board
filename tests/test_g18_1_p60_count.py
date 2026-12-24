@@ -18,6 +18,7 @@ import pytest
 from pitboard import cli, folder as F
 
 SAID = "could not be counted"
+WINDOWS_WHY = "why: on Windows this version of Pit Board does not count them (Windows has no ps)"
 
 
 @pytest.fixture
@@ -67,6 +68,7 @@ def stopped(lane):
     return None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no ps: setup counts no sessions there (P60)")
 def test_G18_1_P60_a_ps_or_lsof_that_did_not_answer_stops_setup_folder(world, live, monkeypatch):
     home, lane = world
     pid, ended = live
@@ -130,7 +132,8 @@ def test_G18_1_P60_a_ps_or_lsof_that_did_not_answer_stops_setup_folder(world, li
 @pytest.mark.parametrize("kind", ("exit 1", "not there"))
 def test_G18_1_P60_the_command_stops_and_says_so_with_a_real_ps_that_does_not_answer(world, monkeypatch, tmp_path, kind):
     """The whole command, plan and --apply, with the `ps` on the PATH one that ends with exit 1, and with no `ps` on
-    the PATH at all: exit 2, the reason in short lines, and nothing made in the folder or in Pit Board's home."""
+    the PATH at all: exit 2, the reason in short lines, and nothing made in the folder or in Pit Board's home. Windows
+    has no ps, and none is asked for there: whatever stands on the PATH, the reason is that one."""
     home, lane = world
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -144,7 +147,8 @@ def test_G18_1_P60_the_command_stops_and_says_so_with_a_real_ps_that_does_not_an
         said = err.getvalue()
         assert code == 2 and out.getvalue() == "", (argv, code, out.getvalue(), said)
         assert "the Claude Code sessions in this folder could not be counted" in said and "Nothing changed." in said, said
-        assert ("why: ps ended with exit 1" if kind == "exit 1" else "why: ps could not be started") in said, said
+        why = "why: ps ended with exit 1" if kind == "exit 1" else "why: ps could not be started"
+        assert (WINDOWS_WHY if sys.platform == "win32" else why) in said, said
         assert max(len(ln) for ln in said.splitlines()) <= 100, said
         assert "again" not in said
         assert not (lane / ".claude").exists() and not (home / ".pitboard").exists()

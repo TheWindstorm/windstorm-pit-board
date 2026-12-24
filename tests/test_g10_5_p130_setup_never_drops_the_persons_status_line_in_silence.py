@@ -8,19 +8,22 @@ command of the person's, and neither the plan nor the apply said so; setup's rec
 it was before setup, with the person's command in it.
 
 The homes are P128's: set up over the person's own status line ("echo mine"), then the wrapper damaged each way. A
-wrapper that cannot be opened is P129's (setup names a file of its own that it cannot read)."""
+wrapper that cannot be opened is P129's (setup names a file of its own that it cannot read). On Windows the wrapper is
+statusline.py (leave.wrapper_name)."""
 import io
 import json
 
 import pytest
 
-from pitboard import cli
-from test_g18_1_p128_status_line_not_put_back import COMMAND_LINE, damage, reopen, world  # noqa: F401 - the fixture
+from conftest import native
+from pitboard import cli, leave
+from test_g18_1_p128_status_line_not_put_back import COMMAND_LINE, damage, text_of, world
 
 WAYS = ["not there", "empty", "Pit Board's own, without the line for the command", "the person's own file",
         "the line for the command cut", "written anew, the command not known"]
 NOT_SHOWN = "your own status line, if you had one before Pit Board, is not shown after this"
-BACK = "put your command back as statusLine.command in ~/.claude/settings.json, then run setup again"
+BACK = ("put your command back as statusLine.command in {}, then run setup again"
+        .format(native("~/.claude/settings.json")))
 
 
 def setup(*argv):
@@ -31,7 +34,7 @@ def setup(*argv):
 
 def recorded(pb):
     """The person's command as the new wrapper holds it: the text, "" for none, None for not known."""
-    for ln in (pb / "statusline.sh").read_text().splitlines():
+    for ln in text_of(pb / leave.wrapper_name()).splitlines():
         if ln.startswith(COMMAND_LINE):
             return json.loads(ln[len(COMMAND_LINE):])
     return "the line is not there"

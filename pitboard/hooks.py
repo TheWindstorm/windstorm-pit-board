@@ -5,7 +5,7 @@ Each handler appends one line to logs/pitboard.log: time, hook name, lane key, w
 did (never ask text). An `add` that is refused writes one line there too (P124, in cli.py: `add`, the lane
 key, `refused=` and a short code). Milestone 1 handles session-start (G7.1 steps 1 to 3, and from 0.1.2 step 5),
 user-prompt-submit (G7.2), stop (only the idle mark, G16.4) and cwd-changed (G7.8). In a session with no person in
-it (P201) every handler only logs its line.
+it (P201) every handler only logs its line, and session-start refreshes the home's launcher copy (P256).
 Standard library only.
 """
 import errno
@@ -19,8 +19,8 @@ from . import __version__, contract, lane, render, stablecopy, store, timefmt
 BOARD_PROMPTS = {"pb": False, "pb all": True, "/board": False, "/board all": True}
 APPROVE = re.compile(r"^\s*(ok|yes|approve|approved)\s+(all|(A\d+)([\s,]+A\d+)*)\s*[.!]?\s*$", re.I)
 DECLINE = re.compile(r"^\s*(no|decline|declined)\s+(A\d+)([\s,]+A\d+)*\s*[.!]?\s*$", re.I)
-ASK_IDS = re.compile(r"\bA([1-9][0-9]*)\b", re.I)
-MENTION = re.compile(r"\bA[1-9][0-9]*\b")
+ASK_IDS = re.compile(r"\bA\d+\b", re.I)                        # P282: A0 and A01 too: refused as no ask ID, and said
+MENTION = re.compile(r"\bA[1-9][0-9]*\b", re.I)                    # P361: a3 as A3, as an ok alone reads it
 STALE_SOURCES = ("permission", "question-box")
 PB_LINE = re.compile(r"^\s*pb\s+(\S.*?)\s*$", re.I | re.S)     # P98: pb, and more in the same message
 WRAPPER = re.compile(r"^\s*<([A-Za-z][\w-]*)[\s/>]")           # P83: a prompt that opens with a tag is not typed text
@@ -31,7 +31,8 @@ NOT_SCHEDULED = ("Pit Board refused this {tool} call: its prompt reads as the op
                  "answer is the operator's only when the operator typed it. Nothing was scheduled. To come back to an "
                  "open ask later, schedule a prompt that says to run: pitboard board --plain")
 PB_FORMS = ('After "pb", Pit Board records only a whole answer: ok or no, each followed by IDs of this lane\'s open '
-            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all).')
+            'asks, or "ok all" (pb ok A3 A4; pb no A4; pb ok A3 no A4; pb ok all); or, before any ok or no, an ID and '
+            "the number of its option (pb A3 2).")
 PB_PLAIN = ('If the operator\'s meaning is plain, record it: pitboard answer <ID> --by operator --answer '
             '"<their words>". If it is not, ask them.')
 
@@ -71,6 +72,7 @@ def no_person_in_it(env=None, proc="/proc"):
 # ---------------------------------------------------------------- plumbing
 
 LOG_MAX = 1024 * 1024      # P33: logs/pitboard.log is rotated when a writer finds it at this size or over
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))
 LOG_KEPT = 3               # and this many files before it are kept: pitboard.log.1 (the newest) to .3
 
 
@@ -124,7 +126,9 @@ def _shift(path):
     another), and the shift fills the lowest free number first: only with .1 to .LOG_KEPT all there does the oldest
     go (with any past it). So a rotation that a failed move ended partway (on Windows a reader that does not share
     delete refuses the move; the OSError ends the rotation) leaves a gap the next one fills, never deleting a kept
-    file early."""
+    file early. P288: a move Windows refuses is tried again for less than half a second in all; the next writer waits
+    as long for the lock, then leaves the turn to a later one."""
+    from . import leave
     try:
         if os.stat(path).st_size < LOG_MAX:
             return
@@ -138,8 +142,8 @@ def _shift(path):
             os.remove(f"{path}.{n}")
         free = LOG_KEPT
     for n in range(free - 1, 0, -1):
-        os.rename(f"{path}.{n}", f"{path}.{n + 1}")
-    os.rename(path, f"{path}.1")
+        leave._move(f"{path}.{n}", f"{path}.{n + 1}", how=os.rename)
+    leave._move(path, f"{path}.1", how=os.rename)
 
 
 def _kernel32():
@@ -177,6 +181,9 @@ def _open_log(path):
         raise
 
 
+_LOST = []                 # P279: the first error that kept a line of this hook's out of the log
+
+
 def log(hook, key, what):
     """One line per handler run in logs/pitboard.log (no ask text). It ends with the version of the code that ran
     and the G21.4 step that picked its folder (P15, plan 1.25); `?` when a launcher before 0.1.3 picked it."""
@@ -198,8 +205,34 @@ def log(hook, key, what):
             os.write(fd, f"{contract.now_ts()} {hook} {key or '-'} {what} v={__version__} step={step}{tail}\n".encode("utf-8"))
         finally:
             os.close(fd)
-    except OSError:
+    except OSError as e:
+        _LOST[:] = _LOST or [e]
+
+
+def _with_log_lost(out, sid):
+    """P279: the session start's answer with one line above it that says the log could not be written; once per session,
+    where the lane map can hold that it was said."""
+    e = _LOST[0]
+    if sid and not lane.first_told(sid, "log_unwritten"):
+        return out
+    step = ("make room on that disk" if e.errno in FULL else "give your user write on that file and its folder"
+            if isinstance(e, PermissionError) else "")
+    why = type(e).__name__ + (f", {e.strerror}" if type(e) is OSError and e.strerror else "")
+    line = (f"Pit Board's log could not be written ({why}: "
+            f"{lane._short(os.path.join(store.home(), 'logs', 'pitboard.log'))}), so what its hooks did, or could not "
+            "do, is not kept there. Tell the operator this once, in your next message"
+            + (f", with the step: {step}." if step else "."))
+    try:                                                    # P389: where a link on the way is not followed, that is why
+        from . import leave
+        told = leave.not_followed("The log is behind a link", "then start a new session.",
+                                  leave.ways([store.home()])[0])
+        line += " " + " ".join(leave.tell_lines(told, in_sentence=True)) if told else ""
+    except Exception:  # noqa: BLE001 - INV6: the line above stands
         pass
+    out = out or {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": ""}}
+    said = out["hookSpecificOutput"]
+    said["additionalContext"] = "\n".join(filter(None, (line, said["additionalContext"])))
+    return out
 
 
 def _row(inp, refresh=False, reminded=None):
@@ -217,7 +250,7 @@ def _row(inp, refresh=False, reminded=None):
             row = lane.resolve(sid, name, lock_timeout=store.LOCK_WAIT_HOOK)
         else:
             lane.settle_unnamed(sid, row.get("lane_name"))
-    return row
+    return lane.mended(sid, row, lock_timeout=store.LOCK_WAIT_HOOK)
 
 
 def _lane(inp, refresh=False, reminded=None):
@@ -253,16 +286,18 @@ def _log_unread(key, width):
     return cli._log_unread_line(key, width)               # None too where the lane has no log yet (P81 says that)
 
 
-def _reminder(key, name, cfg):
+def _reminder(key, name, cfg, sid=None):
     """(G7.7's reminder for the model, the count of open asks in it); with the lane busy, the rules alone."""
     try:
         asks = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)["asks"]
     except store.LaneBusy:
         asks = []
     notes = [ln for ln in (store.home_note(), _log_unread(key, 10 ** 4)) if ln]                    # P39, P126
+    names = render.names_line(lane.other_names(key, name, sid, asks))     # P358
     return (render.reminder_text(key, name, cfg["machine"], asks, timefmt.zone(cfg["display_tz"]), cfg=cfg,
                                  home_note="\n".join(notes), win_line=_win_line(), win_words=_win_words(key),
-                                 no_log=not os.path.lexists(store.log_path(key))),     # P81: no log of its own yet
+                                 no_log=not os.path.lexists(store.log_path(key)))      # P81: no log of its own yet
+            + ("\n" + names if names else ""),
             sum(a["status"] == "open" for a in asks))
 
 
@@ -484,7 +519,7 @@ def _unwritten(e):
     """P287: why an answer was not recorded when the lane's own files could not be written (a home that cannot be
     written, a full disk), and its next step."""
     path = getattr(e, "filename", None)
-    if getattr(e, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):    # P126 (a)
+    if getattr(e, "errno", None) in FULL:                 # P126 (a)
         return (f"Pit Board could not write this lane's files: the disk that holds them is full"
                 + (f" ({lane._short(path)})" if path else "") + ". Tell the operator so, and that it can be typed "
                 "again once there is room: make room on that disk first.")
@@ -499,6 +534,26 @@ def _not_known(e):
     return (f"Pit Board could not tell whether it was recorded: a write to this lane's log failed and the log could "
             f"not be cut back ({e}: {lane._short(e.path)}). Tell the operator so: `pitboard board` shows whether "
             "it still waits, and if it does it can be typed again once Pit Board's home can be written.")
+
+
+def _refresh_copy(key, cfg, tell):
+    """G7.1 step 5: the home's launcher copy brought to this version. It never stops the reminder (INV6). Returns P409's
+    line for the operator or None: made first, for the refresh writes the version it reads."""
+    line = None
+    try:
+        from . import updated
+        line, what = updated.at_start(store.home(), tell is not None)
+    except Exception as e:  # noqa: BLE001
+        what = f"the version that ran here before was not read ({type(e).__name__})"
+    if what:
+        log("session-start", key, what)
+    try:
+        what = stablecopy.refresh(store.home(), cfg, tell=tell)
+    except Exception as e:  # noqa: BLE001
+        what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
+    if what:
+        log("session-start", key, what)
+    return line
 
 
 def session_start(inp, cfg):
@@ -522,29 +577,33 @@ def session_start(inp, cfg):
     if key is None:
         log("session-start", None, "no session id")
         return None
+    came = _follow("session-start", inp.get("session_id"), cfg) if unsaved is None else None       # P442
+    if came:
+        key, name = came[0], (lane.read_map().get(inp.get("session_id")) or {}).get("lane_name") or came[0]
     env = add_env_line(key)
-    text, n_open = _reminder(key, name, cfg)
+    text, n_open = _reminder(key, name, cfg, inp.get("session_id"))
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
     nosave = "" if unsaved is None else f" map-not-saved {type(unsaved.cause).__name__}" + (
         " (row kept, last seen not)" if unsaved.had_row else "")
     log("session-start", key, f"source={inp.get('source')} {env} reminder={n_open} open sid={sid8}{nosave}")
     told = []
-    try:                                                     # G7.1 step 5: never stops the reminder (INV6)
-        what = stablecopy.refresh(store.home(), cfg, tell=told)              # P317: told gets the person's line
-    except Exception as e:  # noqa: BLE001
-        what = f"stable launcher: this hook left the copy as it was ({type(e).__name__})"
-    if what:
-        log("session-start", key, what)
+    moved = _refresh_copy(key, cfg, told)                                    # P317: told gets the person's line
     out = _with_outside("session-start", key, inp.get("session_id"), cfg,
-                        [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
+                        [text] + (came[1] if came else []) + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
                         + told + _alarm_line(key))
-    try:                                                     # P276: the operator's own line, never the model's
+    if moved:                                                # P409: the operator's own line, never the model's
+        out["systemMessage"] = moved
+    try:                                                     # P276: so is this one, under it
         from . import leave, newer
         line = newer.at_start(inp.get("session_id"), cfg)
         if line:
-            out["systemMessage"] = leave.ps_beside(line, store.home())
+            out["systemMessage"] = "\n".join(filter(None, (moved, leave.ps_beside(line, store.home()))))
     except Exception as e:  # noqa: BLE001 - INV6
         log("session-start", key, f"catalog not read ({type(e).__name__})")
+    from . import cli, leave                                 # P396: a file this start did its work without
+    bad = [f"pitboard/{n}.py" for n in cli.CODE if not cli._file_whole(n)]
+    if bad:
+        out["systemMessage"] = "\n".join(filter(None, (out.get("systemMessage"), leave.file_gone(cli.ROOT, bad))))
     return out
 
 
@@ -581,10 +640,23 @@ def _board(key, name, every, cfg, sid=None):
         from . import cli
         said = cli._log_said_lines(key, render.DEFAULT_WIDTH, damage)
         note = "\n" + said + note
+    note = _notes(key, tz) + note
     return above + render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
                                      elsewhere=lane.elsewhere(key, name, cfg),                             # P297
                                      also=lane.also(key, name, sid, cfg) if sid else None, whole=not damage,    # P299
+                                     names=lane.other_names(key, name, sid, st["asks"]) if sid else (),         # P358
                                      shared=lane.shared_once(sid) if sid else 0) + note
+
+
+def _notes(key, tz):
+    """P156: what a typed pb shows under the list: the lane's newest notes, each with its time; "" where there are
+    none. They never cost the person the board: a log that could not be read is said there by P126's line."""
+    try:
+        found = store.notes(key)[-store.NOTES_SHOWN:]
+        return "".join("\n" + ln for ln in [render.NOTES_HEAD] + render.note_lines(found, tz)) if found else ""
+    except Exception as e:  # noqa: BLE001 - INV6
+        log("user-prompt-submit", key, f"notes not read ({type(e).__name__})")
+        return ""
 
 
 def _close_stale(ctx, sid):
@@ -595,6 +667,12 @@ def _close_stale(ctx, sid):
                 if a["status"] == "open" and a.get("source") in STALE_SOURCES and a.get("session_id") == sid]
     written, _ = store.append(ctx.key, build, mode="cut", cfg=ctx.cfg, lock_timeout=store.LOCK_WAIT_HOOK)
     return [e["ask"] for e in written]
+
+
+def _typed_ids(text):
+    """The IDs of a typed ok or no, each once, as typed but for their case: which of them is none is the command's to
+    say (P282: A01 is refused, never passed over)."""
+    return list(dict.fromkeys(i.upper() for i in ASK_IDS.findall(text)))
 
 
 def _elsewhere(ask_id, key, cfg):
@@ -642,6 +720,30 @@ def _not_here(prompt, ids, key, name, cfg):
     return ["\n".join(text)], missing
 
 
+def _was(ids, key, cfg):
+    """P442: a typed number that an ask had in the lane it came from never counts for that ask by itself: it is named,
+    with the command that records the answer, should the operator have meant it."""
+    st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+    return [f'Pit Board: {a["was"]} was the number of "{a["title"]}" before it moved to this lane. It is {a["ask"]} now, '
+            "and nothing was recorded for it. If the operator meant that one (ask when it is not plain), run: "
+            f'pitboard answer {a["ask"]} --by operator --answer "<the operator\'s words>"'
+            for a in st["asks"] if a["status"] == "open" and a.get("was") and a["was"] in ids]
+
+
+TELL = "Tell the operator that the board does not hold that message."
+SAY_WHICH = "Say in your reply which question was answered."      # P427: a number read on another lane's list answers here
+
+
+def _why_not(a):
+    """P119: why an ask takes no answer of the operator's, as (the words after its ID, the log's word); None when
+    what the ask holds is no reason."""
+    if a["status"] in ("done", "withdrawn"):
+        return f"is {a['status']}", a["status"]
+    if a["status"] == "answered" and a.get("answered_by") == "operator":
+        return f'already holds the operator\'s answer, "{a.get("answer")}", and the board still holds it', "answered"
+    return None
+
+
 def _cannot(prompt, ids, key, where):
     """P119: an ok or a no for an ask of this lane that cannot take it is never silent. Returns (the lines for the
     agent, the log's words, one for each such ID); ([], []) when no ID is of that kind (an ID the lane does not hold
@@ -650,39 +752,105 @@ def _cannot(prompt, ids, key, where):
     for a in store.all_asks(key).values():
         by_id.setdefault(a["ask"], []).append(a)
     ids = list(dict.fromkeys(ids))
-    why, logged, change = [], {}, []
-    for i in ids:
-        a = by_id[i][0] if len(by_id.get(i) or []) == 1 else None
-        if a and a["status"] in ("done", "withdrawn"):
-            why.append(f"{i} is {a['status']}")
-            logged[i] = a["status"]
-        elif a and a["status"] == "answered" and a.get("answered_by") == "operator":
-            why.append(f'{i} already holds the operator\'s answer, "{a.get("answer")}", and the board still holds it')
-            logged[i] = "answered"
-            change.append(i)
+    why = {i: _why_not(by_id[i][0]) for i in ids if len(by_id.get(i) or []) == 1}
+    why = {i: w for i, w in why.items() if w}
     if not why:
         return [], []
-    fine = [i for i in ids if i not in logged]
-    text = (f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": ' + "; ".join(why) + "."
-            + (f" Nothing was written, for {', '.join(fine)} neither." if fine else "")
-            + " Tell the operator that the board does not hold that message.")
-    for i in change:
-        text += (f' To change it: pitboard reopen {i}, then pitboard answer {i} --by operator --answer '
-                 '"<the operator\'s words>".')
-    return [text], [f"{i}:{w}" for i, w in logged.items()]
+    fine = [i for i in ids if i not in why]
+    text = (f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": '
+            + "; ".join(f"{i} {words}" for i, (words, _) in why.items()) + "."
+            + (f" Nothing was written, for {', '.join(fine)} neither." if fine else "") + " " + TELL)
+    for i, (_, word) in why.items():
+        if word == "answered":
+            text += (f' To change it: pitboard reopen {i}, then pitboard answer {i} --by operator --answer '
+                     '"<the operator\'s words>".')
+    return [text], [f"{i}:{word}" for i, (_, word) in why.items()]
+
+
+def _cause(e):
+    """P282: a refusal's own words, on one line, for a sentence of a hook's."""
+    return str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".:")
+
+
+def _on(ids):
+    """P126: what a typed ok or no was for, so that the line for the agent names the ask."""
+    return " on every open ask" if ids == ["all"] else " on " + ", ".join(ids)
+
+
+def _not_recorded(e, word, prompt, ids, key, name, where, cfg):
+    """P282: a typed ok or no (`word`) that was not recorded, whatever stopped it. Returns (the lines for the agent,
+    the log's words, whether step 4 may still name the asks the message mentions). A refusal says that nothing was
+    recorded, its cause and to tell the operator; an error that leaves it open says that it is not known. Never
+    ([], ...), and nothing is written by this."""
+    from . import cli
+    if isinstance(e, cli.Doubled):                         # P75: which of two asks is meant is asked, with their uids
+        return [_doubled_line(e)], "doubled", True
+    if isinstance(e, cli.Fail):
+        try:
+            if e.code == 4 and word != "choice":           # P82: an ID this lane does not hold. P91: said in one
+                lines, missing = _not_here(prompt, ids, key, name, cfg)      # sentence of an ID and a number, which may
+                if lines:                                                    # be no answer: the agent is not held back
+                    return lines, "not-found " + ",".join(missing), False
+            elif e.code == 5:                              # P119: one that cannot take the answer
+                lines, logged = _cannot(prompt, ids, key, where)
+                if lines:
+                    return lines, "refused " + ",".join(logged), False
+        except Exception:  # noqa: BLE001 - the longer words could not be made: the refusal's own are said
+            pass
+        more = (" Nothing was written for any ask." if ids == ["all"] else
+                f" Nothing was written for any of {', '.join(ids)}." if len(ids) > 1 else "")
+        return ([f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": {_cause(e)}.{more} {TELL}'],
+                f"refused {','.join(ids)}:{e.refusal or 'exit-%d' % e.code}", isinstance(e, cli.NoOption))
+    if isinstance(e, store.NotKnown):                      # P289: it may be in the log: never "not recorded"
+        return ([f"{where}: it is not known whether the operator's {word}{_on(ids)} was recorded: {_not_known(e)}"],
+                f"not-known {word}", False)
+    if isinstance(e, OSError) and e.filename:              # P287: the lane's files could not be written (P417: one
+                                                           # that names no file may have come after the write)
+        return ([f"{where}: the operator's {word}{_on(ids)} was not recorded: {_unwritten(e)}"],
+                f"not-recorded {word} {type(e).__name__}", False)
+    return [_unforeseen(e, prompt, where)], f"not-known {word} {type(e).__name__}", False
+
+
+def _unforeseen(e, prompt, where):
+    """P282: an error no part of Pit Board foresaw: where it stopped is not known, so no more than that is said."""
+    return (f'{where}: it is not known whether the operator\'s "{prompt.strip()}" was recorded: Pit Board met an error '
+            f"of its own ({type(e).__name__}). Tell the operator so: `pitboard board` shows what still waits, and an "
+            "answer that is not there can be typed again.")
+
+
+def _left_out(prompt, ids, asks, where):
+    """P282: the IDs an ok named and passed over, an ask with no suggested answer to approve: (the line for the agent,
+    the log's words). The ask's own reason (P119) comes first."""
+    why = {}
+    for i in ids:
+        a = next((a for a in asks if a["ask"] == i), None)
+        why[i] = a and _why_not(a) or ("has no suggested answer to approve", "no-suggested-answer")
+    named = ", ".join(ids)
+    return (f'{where}: nothing was recorded for {named} from the operator\'s "{prompt.strip()}": '
+            + "; ".join(f"{i} {words}" for i, (words, _) in why.items())
+            + f". Tell the operator that the board holds nothing for {named} from that message."
+            + "".join(f" {i} is for the operator's own hands, and they may mean that it is done: look, or ask them. Where "
+                      f'it is, run: pitboard answer {i} --by operator --answer "<the operator\'s words>"'
+                      for i in ids if any(a["ask"] == i and a["kind"] == "hand" and a["status"] == "open" for a in asks)),
+            "refused " + ",".join(f"{i}:{word}" for i, (_, word) in why.items()))
 
 
 def _pb_groups(rest):
     """P98: what follows pb, read as a whole answer: ("all", None), or ([(verb, [IDs])], None), or (None, why it is
-    not one). One word that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
+    not one). P91: an ID and a number before any ok or no takes that option: its verb is the number. One word
+    that is no verb and no ID where it stands, and nothing of the line is read: never a guess."""
     words = [w for w in re.split(r"[\s,]+", rest) if w]
     if [w.lower() for w in words] == ["ok", "all"]:
         return "all", None
-    groups, seen = [], []
-    for w in words:
+    groups, seen, picks = [], [], 0
+    while re.fullmatch("[0-9]{1,2}", (words[picks + 1:] or [""])[0]) and PB_ID.match(words[picks]):          # P91
+        seen.append("A" + words[picks][1:])
+        groups.append((int(words[picks + 1]), seen[-1:]))
+        picks += 2
+    for w in words[picks:]:
         if w.lower() in ("ok", "no"):
             groups.append((w.lower(), []))
-        elif PB_ID.match(w) and groups:
+        elif PB_ID.match(w) and len(groups) > picks // 2:
             i = "A" + w[1:]
             if i in seen:
                 return None, f"{i} stands twice"
@@ -696,6 +864,14 @@ def _pb_groups(rest):
         if not ids:
             return None, f'"{verb}" is followed by no ID'
     return groups, None
+
+
+def _chose(where, asks, state):
+    """P91: the line for the agent: the option the operator took for each ask, by its number and its own words."""
+    from . import cli
+    return (f"{where}: the operator chose "
+            + "; ".join(f'{cli._label(a, state)}: option {a["option"]}, "{a["answer"]}"' for a in asks)
+            + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
 
 
 def _pb_answer(prompt, rest, key, name, sid, cfg, where):
@@ -729,26 +905,36 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
             lines, logged = _cannot(prompt, ids, key, where)
             if lines:
                 return lines + [PB_FORMS], "pb refused " + ",".join(logged)
-        text = str(e).split("\n")[0].replace("pitboard: ", "", 1).rstrip(".")
-        return [f"{said}{text}. {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
+        if e.code == 6:                                                     # P282: the answer was whole; the lane's
+            lines, logged, _ = _not_recorded(e, "answer", prompt, ids or ["all"], key, name, where, cfg)  # log refused
+            return lines, "pb " + logged                                    # it, and would refuse the command too
+        return [f"{said}{_cause(e)}. {TELL} {PB_FORMS} {PB_PLAIN}"], f"pb refused exit-{e.code}"
     except store.NotKnown as e:                                             # P289: never "nothing was recorded"
         return [f'{where}: it is not known whether the operator\'s "{typed}" was recorded: {_not_known(e)}'], \
             "pb not-known"
-    except OSError as e:                                                    # P287: said, never dropped
-        return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
+    except Exception as e:  # noqa: BLE001 - P282: an error nobody foresaw: said, never dropped
+        if isinstance(e, OSError) and e.filename:                           # P287: said, never dropped
+            return [said + _unwritten(e)], f"pb not-recorded {type(e).__name__}"
+        return [_unforeseen(e, prompt, where)], f"pb not-known {type(e).__name__}"
 
+    _AT["recorded"] = bool(done)
     ok = [a for verb, a in done if verb == "ok"]
     no = [a for verb, a in done if verb == "no"]
+    chose = [a for verb, a in done if isinstance(verb, int)]
     tell, under, did = [], [], []
+    if chose:                                                               # P91
+        tell.append(_chose(where, chose, state))
+        under.append(", ".join(f"{cli._label(a, state)} option {a['option']}" for a in chose))
+        did.append("chose " + ",".join(a["ask"] for a in chose))
     if ok:
         tell.append(f"{where}: the operator approved "
-                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in ok)
-                    + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
+                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}" {cli.asked(a)}' for a in ok)
+                    + f". Carry them out now. When each is finished, run: pitboard done <ID>. {SAY_WHICH}")
         under.append(", ".join(cli._label(a, state) for a in ok) + " approved")
         did.append("approved " + ",".join(a["ask"] for a in ok))
     if no:
-        tell.append(f"{where}: the operator declined " + ", ".join(cli._label(a, state) for a in no)
-                    + ". Do not do them. Ask what to do instead only if you are blocked.")
+        tell.append(f"{where}: the operator declined " + ", ".join(f"{cli._label(a, state)} {cli.asked(a)}" for a in no)
+                    + f". Do not do them. Ask what to do instead only if you are blocked. {SAY_WHICH}")
         under.append(", ".join(cli._label(a, state) for a in no) + " declined")
         did.append("declined " + ",".join(a["ask"] for a in no))
     left = ""
@@ -761,7 +947,8 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
         foot = ["Nothing was recorded: " + (left or "no ask is open.")]
         did.append("none")
     else:
-        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".", left,
+        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".",
+                *(f"{cli._label(a, state)}: {cli.question(a)}" for a in ok + no), left,      # P427: which question
                 "No turn ran for this message: the agent is told with your next one in this session."]
     try:
         board = _board(key, name, False, cfg, sid)
@@ -778,11 +965,13 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
 
 
 def reads_as_an_answer(prompt):
-    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, or
-    a whole pb answer. The same readers the prompt hook uses, so the two cannot come apart."""
+    """P136: whether the prompt hook would record this text as the operator's own answer: an approval, a decline, an
+    option taken by its number (P91), or a whole pb answer. The same readers the prompt hook uses, so the two cannot
+    come apart."""
     if not isinstance(prompt, str):
         return False
-    if APPROVE.match(prompt) or DECLINE.match(prompt):
+    from . import leave
+    if APPROVE.match(prompt) or DECLINE.match(prompt) or leave.picks(prompt):
         return True
     pb = PB_LINE.match(prompt)
     return bool(pb) and _pb_groups(pb.group(1))[0] is not None
@@ -818,12 +1007,18 @@ def _not_typed(tag, ids):
             f"{'an ask' if one else 'asks'} of another lane. Record no answer by the operator from it.")
 
 
+def _is_typed(prompt):
+    """An answer or a board word typed for Pit Board."""
+    from . import leave
+    return bool(APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt) or leave.picks(prompt)
+                or prompt.strip().lower() in BOARD_PROMPTS)
+
+
 def user_prompt_submit(inp, cfg):
-    from . import cli
+    from . import cli, leave
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     unsaved = None
-    typed = (APPROVE.match(prompt) or DECLINE.match(prompt) or PB_LINE.match(prompt)
-             or prompt.strip().lower() in BOARD_PROMPTS)
+    typed = _is_typed(prompt)
     try:
         row = _row(inp)
     except lane.MapNotSaved as e:                         # P287: the lane is known: an answer is recorded all the same
@@ -844,6 +1039,13 @@ def user_prompt_submit(inp, cfg):
             raise
         return _map_busy("user-prompt-submit", "So the operator's message was not recorded by Pit Board, and no "
                          "board was shown. Tell the operator so, and ask them to type it again.")
+    except Exception as e:  # noqa: BLE001 - P282: so is any other cause that leaves the lane unknown
+        if not typed:
+            raise
+        log("user-prompt-submit", None, f"lane-not-known {type(e).__name__}")
+        return _context("UserPromptSubmit", [
+            f"Pit Board: this session's lane could not be worked out ({type(e).__name__}). So the operator's message was "
+            "not recorded by Pit Board, and no board was shown. Tell the operator so, and take the message as it reads."])
     key, name = (None, None) if row is None else (row["lane"], row.get("lane_name") or row["lane"])
     if key is None:
         log("user-prompt-submit", None, "no session id")
@@ -859,26 +1061,34 @@ def user_prompt_submit(inp, cfg):
     where = f'Pit Board (lane "{name}", key {key})'      # P82: an approval or a decline names the lane it was acted in
     pb = PB_LINE.match(prompt)
     pb_lines, pb_did = [], ""
+    _AT["begun"] = bool(pb)
     if pb:                                                                  # P98: pb, then an answer
         out = _pb_answer(prompt, pb.group(1), key, name, sid, cfg, where)
         if isinstance(out, dict):
             return out
         pb_lines, pb_did = out
+        _AT["said"] = True
 
     ctx = _ctx(key, name, sid, cfg)
-    lines, did, by_prompt, not_here, refused, skipped = [], [], "", [], [], []
+    lines, did, by_prompt = [], [], ""
     if unsaved is not None:                 # P287: the map had no row for this session and could not be given one
         lines.append(_not_saved_line(unsaved, key))
         did.append(f"map-not-saved {type(unsaved.cause).__name__}")
     if row.get("reminded") is False:        # P35: session-start never ran here (a reload loads too): its reminder, once
-        text, n_open = _reminder(key, name, cfg)
-        lines.append(text)                  # said in this prompt's one log line
-        by_prompt = f"reminder={n_open} open by the prompt hook (the start hook never ran in this session)"
-        did.append(by_prompt)
         try:
-            lane.resolve(sid, None, lock_timeout=store.LOCK_WAIT_HOOK, reminded=True)
-        except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
-            pass
+            text, n_open = _reminder(key, name, cfg, sid)
+        except Exception as e:  # noqa: BLE001 - P282: it never stops a typed answer; not marked, so still owed
+            if not typed:
+                raise
+            did.append(f"reminder not made {type(e).__name__}")
+        else:
+            lines.append(text)              # said in this prompt's one log line
+            by_prompt = f"reminder={n_open} open by the prompt hook (the start hook never ran in this session)"
+            did.append(by_prompt)
+            try:
+                lane.resolve(sid, None, lock_timeout=store.LOCK_WAIT_HOOK, reminded=True)
+            except Exception:  # noqa: BLE001 - not marked: the next prompt gives it once more, never none
+                pass
     told = [x for x in row.get("untold") or [] if isinstance(x, str)] if isinstance(row.get("untold"), list) else []
     if told:                                # P98: what a pb line recorded with no turn is told now, once; it is taken
         lines += told                       # out of the map last (_hand), once this turn's lines are made
@@ -887,41 +1097,38 @@ def user_prompt_submit(inp, cfg):
         lines += pb_lines
         did.append(pb_did)
     unrecorded = of = ""                    # a typed ok or no that met a busy lane: said, never dropped
-    unwritten = False                       # P287: one whose lane could not be written: said, and no command offered
+    not_again = []                          # P282: the IDs that line was said for: step 4 does not name them again
+    hint = not pb                           # step 4 names the open asks the message mentions; not after a pb line,
+                                            # whose own note says what to do (P98), nor after a refusal (P282)
+    m = d = p = None
     try:
         m = APPROVE.match(prompt)
         d = DECLINE.match(prompt) if not m else None
+        p = leave.picks(prompt)
         if m:                                                               # step 2
-            ids = ["all"] if m.group(2).lower() == "all" else ["A" + n for n in ASK_IDS.findall(m.group(2))]
-            of = " on every open ask" if ids == ["all"] else " on " + ", ".join(ids)      # P126: the line names the ask
+            ids = ["all"] if m.group(2).lower() == "all" else _typed_ids(m.group(2))
+            of = _on(ids)
+            _AT["begun"] = True
             try:
                 picked, skipped, state, asks = cli.approve(ctx, ids)
-            except cli.Doubled as e:                                        # P75: said, never dropped
-                lines.append(_doubled_line(e))
-                picked, state = [], None
-            except cli.Fail as e:
-                if e.code == 7:
+                _AT["recorded"] = bool(picked)
+            except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
+                if isinstance(e, cli.Fail) and e.code == 7:
                     unrecorded = "ok"
                     raise store.LaneBusy(str(e))
-                picked, state = [], None
-                if e.code == 4 and ids != ["all"]:         # P82: an ID this lane does not hold is said, never dropped
-                    more, not_here = _not_here(prompt, ids, key, name, cfg)
-                    lines += more
-                elif e.code == 5 and ids != ["all"]:       # P119: so is one that cannot take the answer
-                    more, refused = _cannot(prompt, ids, key, where)
-                    lines += more
-            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
-                lines.append(f"{where}: it is not known whether the operator's ok{of} was recorded: {_not_known(e)}")
-                did.append("not-known ok")
-                picked, state, unwritten = [], None, True
-            except OSError as e:                           # P287: the lane's files could not be written: said
-                lines.append(f"{where}: the operator's ok{of} was not recorded: {_unwritten(e)}")
-                did.append(f"not-recorded ok {type(e).__name__}")
-                picked, state, unwritten = [], None, True
+                picked, skipped, state = [], [], None
+                more, word, hint = _not_recorded(e, "ok", prompt, ids, key, name, where, cfg)
+                lines += more
+                did.append(word)
+            else:
+                if ids == ["all"] and not picked and not skipped:            # P282: nothing there to approve
+                    lines.append(f'{where}: nothing was recorded for the operator\'s "{prompt.strip()}": Pit Board '
+                                 "found no open ask in this lane. Tell the operator so, and take the message as it reads.")
+                    did.append("refused all:none-open")
             if picked:                                     # P75: each approved ask by its uid, with its own answer
-                said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
+                said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}" {cli.asked(a)}' for a in asks)
                 lines.append(f"{where}: the operator approved {said}. Carry them out now. "
-                             f"When each is finished, run: pitboard done <ID>.")
+                             f"When each is finished, run: pitboard done <ID>. {SAY_WHICH}")
                 did.append("approved " + ",".join(picked))
             if ids == ["all"] and skipped:                 # P119: what "ok all" left open is named
                 one = len(skipped) == 1
@@ -929,59 +1136,70 @@ def user_prompt_submit(inp, cfg):
                              f"{'it has' if one else 'they have'} no suggested answer to approve. "
                              f"Tell the operator {'it still waits' if one else 'they still wait'}.")
                 did.append("left " + ",".join(skipped))
+            elif skipped:                                  # P282: so is each ID an ok named and could not approve
+                line, word = _left_out(prompt, skipped, state["asks"], where)
+                not_again = skipped
+                lines.append(line)
+                did.append(word)
         elif d:                                                             # step 3
-            ids = ["A" + n for n in ASK_IDS.findall(prompt)]
-            of = " on " + ", ".join(ids)
+            ids = _typed_ids(prompt)
+            of = _on(ids)
+            _AT["begun"] = True
             try:
                 done_ids, state, asks = cli.decline(ctx, ids)
-            except cli.Doubled as e:                                        # P75: said, never dropped
-                lines.append(_doubled_line(e))
-                done_ids = []
-            except cli.Fail as e:
-                if e.code == 7:
+                _AT["recorded"] = bool(done_ids)
+            except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
+                if isinstance(e, cli.Fail) and e.code == 7:
                     unrecorded = "no"
                     raise store.LaneBusy(str(e))
                 done_ids = []
-                if e.code == 4:                            # P82
-                    more, not_here = _not_here(prompt, ids, key, name, cfg)
-                    lines += more
-                elif e.code == 5:                          # P119
-                    more, refused = _cannot(prompt, ids, key, where)
-                    lines += more
-            except store.NotKnown as e:                    # P289: it may be in the log: never "not recorded"
-                lines.append(f"{where}: it is not known whether the operator's no{of} was recorded: {_not_known(e)}")
-                did.append("not-known no")
-                done_ids, unwritten = [], True
-            except OSError as e:                           # P287: the lane's files could not be written: said
-                lines.append(f"{where}: the operator's no{of} was not recorded: {_unwritten(e)}")
-                did.append(f"not-recorded no {type(e).__name__}")
-                done_ids, unwritten = [], True
+                more, word, hint = _not_recorded(e, "no", prompt, ids, key, name, where, cfg)
+                lines += more
+                did.append(word)
             if done_ids:
-                said = ", ".join(cli._label(a, state) for a in asks)
+                said = ", ".join(f"{cli._label(a, state)} {cli.asked(a)}" for a in asks)
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
-                             "Ask what to do instead only if you are blocked.")
+                             f"Ask what to do instead only if you are blocked. {SAY_WHICH}")
                 did.append("declined " + ",".join(done_ids))
+        elif p:                                                             # P91: options taken by their numbers
+            ids = list(dict.fromkeys(i for i, _ in p))
+            of = _on(ids)
+            _AT["begun"] = True
+            try:
+                state, done = cli.answer_line(ctx, [(n, [i]) for i, n in p])
+                _AT["recorded"] = True
+            except Exception as e:  # noqa: BLE001 - P282: whatever the cause, it is said
+                if isinstance(e, cli.Fail) and e.code == 7:
+                    unrecorded = "choice"
+                    raise store.LaneBusy(str(e))
+                more, word, hint = _not_recorded(e, "choice", prompt, ids, key, name, where, cfg)
+                lines += more
+                did.append(word)
+            else:
+                lines.append(_chose(where, [a for _, a in done], state))
+                did.append("chose " + ",".join(ids))
+        if m or d or p:
+            lines += _was(ids, key, cfg)                                    # P442
+        _AT["said"] = True
 
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
-        open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"}
+        open_ids = {a["ask"] for a in st["asks"] if a["status"] == "open"} if hint else set()
         mentioned = []
-        if not_here or refused:                           # P82, P119: the whole message was refused and said so;
-            did.append("not-found " + ",".join(not_here) if not_here else "refused " + ",".join(refused))
-            open_ids = set()                              # no hint leads to recording a part of it
-        if pb or unwritten:                               # P98: the pb line's own note says what to do with it;
-            open_ids = set()                              # P287: a command would meet the same unwritable lane
-        for i in MENTION.findall(prompt):
-            if i in open_ids and i not in mentioned:
+        for i in map(str.upper, MENTION.findall(prompt)):
+            if i in open_ids and i not in mentioned and i not in not_again:
                 mentioned.append(i)
         wrap = WRAPPER.match(prompt)                      # P83: whose message, from what the hook is handed
         if mentioned and wrap:
             lines.append(_not_typed(wrap.group(1), mentioned))
             did.append("not-operator mentions " + ",".join(mentioned))
         elif mentioned:
+            choice = [a["ask"] for a in st["asks"] if a["ask"] in mentioned and a.get("options")]      # P91
             lines.append(f"Pit Board: this message answers or mentions {', '.join(mentioned)}. If it answers one, "
                          "record it as the operator's answer only if the operator typed this message themselves; if "
                          "they did not, record nothing. To record it, run:\n"
-                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\"")
+                         "pitboard answer <ID> --by operator --answer \"<the operator's answer in a few words>\""
+                         + (f"\nWhere it names an option of {', '.join(choice)}: pitboard answer {choice[0]} "
+                            "--by operator --option <its number>" if choice else ""))
             did.append("mentions " + ",".join(mentioned))
 
         closed = _close_stale(ctx, sid)                                     # step 5
@@ -996,12 +1214,26 @@ def user_prompt_submit(inp, cfg):
             .rstrip())
         return _hand(key, sid, told, lines, cfg)
     except Exception as e:  # noqa: BLE001 - lines this turn already holds are handed on; with none, as before
-        if not lines:
+        if not lines or (m or d or p) and not _AT.get("said"):       # P417: the answer's own line is not among them
             raise
         log("user-prompt-submit", key, f"error {type(e).__name__} after: " + (" ".join(did) or "nothing"))
         return _hand(key, sid, told, lines, cfg)
     log("user-prompt-submit", key, " ".join(did) or "nothing")                 # step 6 in _hand
     return _hand(key, sid, told, lines, cfg)
+
+
+def _follow(event, sid, cfg):
+    """P442: the session goes to the lane of the name a person gave it, with its asks. What stops it is logged, and
+    the next hook tries again: until then the asks stay where they are."""
+    try:
+        from . import follow
+        came = follow.follow(sid, cfg)
+        if came:
+            log(event, came[0], "followed its name here")
+        return came
+    except Exception as e:  # noqa: BLE001 - INV6
+        log(event, None, f"did not follow its name ({type(e).__name__})")
+        return None
 
 
 def _hand(key, sid, told, lines, cfg):
@@ -1016,6 +1248,9 @@ def _hand(key, sid, told, lines, cfg):
             lane.untold(sid, told=told)
         except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
             pass
+    came = _follow("user-prompt-submit", sid, cfg)             # P442: last, so an answer counts for the number as read
+    if came:
+        key, lines = came[0], lines + came[1]
     return _with_outside("user-prompt-submit", key, sid, cfg, lines)
 
 
@@ -1067,24 +1302,128 @@ HANDLERS = {"session-start": session_start, "user-prompt-submit": user_prompt_su
             "cwd-changed": cwd_changed, "session-end": session_end, "pre-tool-use": pre_tool_use}
 
 
+# P302 (b): the hooks with a line to the agent, and what each did not do for want of its input
+UNREAD = {"session-start": ("SessionStart", "it does not know this session's lane and shows no reminder"),
+          "user-prompt-submit": ("UserPromptSubmit", "it did not look at the message that came in: an ok or a no in it "
+                                 "for an ask was not recorded")}
+
+
+def not_read(name, logged, why):
+    """P302 (b): a hook that could not read its input says so to the agent, with why and what to do until it can, never
+    nothing; the session goes on. A hook with no line to the agent (stop, cwd-changed, session-end, pre-tool-use)
+    writes the log line alone. Never the input's own words."""
+    try:
+        log(name, None, logged)
+    except Exception:  # noqa: BLE001 - a log that cannot be written takes no word away
+        pass
+    if name not in UNREAD or no_person_in_it() is not None:                                             # P201
+        return None
+    event, so = UNREAD[name]
+    return _context(event, [f"Pit Board could not read what Claude Code handed it ({why}), so {so}. Until it can, ask "
+                            "in the chat as usual. If you have not told the operator this yet, do so in your next "
+                            "message."])
+
+
+def _away(name, raw):
+    """P411: Pit Board's home is a link to a folder that is not there: as _part_home, in one line. None: go on."""
+    from . import leave
+    if name not in UNREAD or not leave.away(store.home(), "", "") or no_person_in_it() is not None:
+        return None
+    if name == "session-start":
+        did, more = ("Pit Board could not read its asks, and can record none in this session",
+                     "start a new session. Tell the operator this once, in your next message; until then, ask in the "
+                     "chat as usual.")
+    else:
+        did, more = ("The operator's message was not recorded by Pit Board, and no board was shown",
+                     "the operator types it once more. Tell the operator so, and take the message as it reads.")
+        if not _is_typed(_prompt(raw)):
+            return None
+    told = leave.away(store.home(), did, f"{leave.OR_WITHOUT} {more}")
+    return _context(UNREAD[name][0], [" ".join(leave.tell_lines(told, in_sentence=True))])
+
+
+def _prompt(raw):
+    got = json.loads(raw)
+    return got.get("prompt") if isinstance(got.get("prompt"), str) else ""
+
+
+def _part_home(name, raw):
+    """P397: PITBOARD_HOME is not a full path: a hook does nothing and makes nothing. The start of a session, and a
+    typed answer or board word, get the reason and the one step; the others say nothing."""
+    from . import leave
+    if name not in UNREAD or no_person_in_it() is not None:
+        return None
+    if name == "session-start":
+        head = ("Pit Board can record no ask in this session. Tell the operator the words below once, in your next "
+                "message, with the line as it is. Until that is done, ask in the chat as usual.")
+    else:
+        if not _is_typed(_prompt(raw)):
+            return None
+        head = ("The operator's message was not recorded by Pit Board, and no board was shown. Tell the operator so, "
+                "with the words and the line below as they are, and take the message as it reads.")
+    told = leave.part_told("Pit Board records nothing in this session")
+    return _context(UNREAD[name][0], [head] + leave.tell_lines(told))
+
+
+_AT = {}                                                    # P417: how far this prompt's typed answer came
+
+
+def to_say(e, name, raw):
+    """P396, P417: whether cli.main is to say this error on the person's screen: a file of the code that is not there or
+    damaged, or a typed answer that would be lost, or not told, without a word. How far it came goes with the error."""
+    from . import cli, leave
+    if name == "user-prompt-submit":
+        e.raw = raw
+        e.at = ("recorded" if _AT.get("recorded") else
+                "not known" if _AT.get("begun") and not _AT.get("said") else "nothing")
+    return bool(cli._lost(e)) or name == "user-prompt-submit" and leave.is_answer(raw)
+
+
 def handle(name, raw):
-    """Run one hook. Returns the JSON object to print, or None. Never raises (INV6)."""
+    """Run one hook. Returns the JSON object to print, or None. Raises only where a file of the code is not
+    there or damaged, and where a typed answer would be lost without a word."""
+    del _LOST[:]
+    _AT.clear()
+    out, inp = None, {}
     try:
         fn = HANDLERS.get(name)
         if fn is None:
             return None
+        from . import leave
+        if leave.part_home():
+            return _part_home(name, raw)
+        out = _away(name, raw)
+        if out:
+            return out
         why = no_person_in_it()
         if why is not None:                     # P201: nothing into the context, nothing kept; the log line stays
             log(name, None, f"no person in this session ({why}): nothing said, nothing kept")
+            if name == "session-start":         # P256: but the home's launcher copy is refreshed as at a person's start
+                _refresh_copy(None, store.config(), None)
             return None
-        inp = json.loads(raw or "{}")
-        if not isinstance(inp, dict):
-            return None
-        out = fn(inp, store.config())
-        return out if isinstance(out, dict) else None
+        bad = None
+        try:
+            got = json.loads(raw if raw or name in UNREAD else "{}")
+            if not isinstance(got, dict):
+                bad = "error not a JSON object", "it is not a JSON object"
+        except (ValueError, RecursionError) as e:
+            bad = f"error {type(e).__name__}", "it is not JSON" if raw else "it is empty"
+        if bad:
+            out = not_read(name, *bad)
+        else:
+            inp = got
+            out = fn(inp, store.config())
     except Exception as e:  # noqa: BLE001 - INV6
         try:
             log(name, None, f"error {type(e).__name__}")
         except Exception:  # noqa: BLE001
             pass
-        return None
+        if to_say(e, name, raw):                          # P396: cli.main says which file is not there
+            raise
+    if name == "session-start" and _LOST:                 # P279
+        try:
+            out = _with_log_lost(out, inp.get("session_id"))
+        except Exception:  # noqa: BLE001 - INV6: what the hook gives goes on without the line
+            pass
+    return out if isinstance(out, dict) else None
+# P417: the last line of hooks.py.

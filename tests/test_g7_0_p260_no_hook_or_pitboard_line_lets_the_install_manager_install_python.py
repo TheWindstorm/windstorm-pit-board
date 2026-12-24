@@ -54,7 +54,7 @@ def test_G7_0_P260_the_variable_reaches_the_python_each_hook_and_the_launcher_st
     fake = tmp_path / "bin"
     fake.mkdir()
     seen = tmp_path / "seen.txt"
-    (fake / "python3").write_text(f'#!/bin/sh\necho "${{{VAR}-unset}} $*" >> "{seen}"\nexit 0\n')
+    (fake / "python3").write_text(f'#!/bin/sh\necho "${{{VAR}-unset}} $1 $2" >> "{seen}"\nexit 0\n')
     (fake / "python3").chmod(0o755)
     root = tmp_path / "plugin"
     (root / "pitboard").mkdir(parents=True)

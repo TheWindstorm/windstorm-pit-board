@@ -27,7 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ON_WINDOWS = sys.platform == "win32"
 PS = "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 NO_ID = "`pitboard add` prints the ask's ID. No ID printed means nothing was recorded: ask in the chat as usual."
-WIN_SKILL = ("On Windows, `pitboard` runs only in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's "
+WIN_SKILL = ("On Windows, `pitboard` runs in Git Bash (your Bash tool). In PowerShell, use the line Pit Board's "
              "note at the session's start gives in its place.")
 LINE = "& 'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
 
@@ -49,8 +49,7 @@ def test_G7_7_P295_the_skill_says_what_no_id_means_and_where_pitboard_runs_on_wi
 
 def test_G7_7_P295_on_windows_the_reminder_hands_powershells_line_in_place_of_pitboard():
     told = reminder(win_line=LINE)
-    assert ("On Windows `pitboard` runs only in Git Bash (your Bash tool). In PowerShell it records nothing: there, "
-            "in place of `pitboard`, type " + LINE) in told.splitlines()
+    assert ("On Windows `pitboard` runs in Git Bash (your Bash tool). In PowerShell, in place of `pitboard`, type " + LINE) in told.splitlines()
     assert "Windows" not in reminder() and "Windows" not in reminder(win_line=None)
 
 

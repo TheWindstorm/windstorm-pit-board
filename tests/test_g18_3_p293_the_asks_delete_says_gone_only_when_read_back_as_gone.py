@@ -35,6 +35,7 @@ def home_with(tmp_path):
 
 def run_delete(home):
     census = leave.Census(True)
+    census.home_stays[str(home)] = ""                               # P415: as home_off notes of a home setup made
     leave.delete_kept(str(home), leave.count_asks(str(home))[0], census)
     return census, [f"{st}: {w} ({y})" for st, w, y in census.rows]
 

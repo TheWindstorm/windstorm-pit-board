@@ -13,7 +13,7 @@ import stat
 import sys
 import time
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import contract, flags
 
@@ -27,8 +27,9 @@ LOCK_WAIT_COMMAND = 3.0
 LOCK_WAIT_HOOK = 1.0
 BIG_LOG_BYTES = 20 * 1024 * 1024
 LIVE = ("open", "answered")
-READER = 3   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
-             # P127: 3 keeps max_given, lost and the count of lines that are not events
+READER = 5   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
+             # P127: 3 keeps max_given, lost and the count of lines that are not events; P85: 4 keeps held_for;
+             # P442: 5 keeps was, the number an ask had in the lane it came from; P91: and the options
 
 DEFAULTS = {
     "machine": None,              # filled from the host name
@@ -127,10 +128,10 @@ def home_note():
     h = home()
     if os.path.abspath(h) == os.path.abspath(os.path.join(os.path.expanduser("~"), ".pitboard")):
         return None
+    from . import leave
     if IS_WINDOWS or sys.platform == "win32":             # P189: in one form there, from ~ (Git Bash exports the
-        from . import leave                                # variable with forward slashes)
-        h = leave._short(h)
-    return f"Pit Board's home here: {h} (set by PITBOARD_HOME)"
+        h = leave._short(h)                                # variable with forward slashes)
+    return f"Pit Board's home here: {leave.told(h)} (set by PITBOARD_HOME)"
 
 
 def _mkdir(path):
@@ -141,6 +142,10 @@ def _mkdir(path):
     while not os.path.isdir(p) and (p == top or p.startswith(top + os.sep)):
         todo.append(p)
         p = os.path.dirname(p)
+    if todo:
+        from . import leave
+        if leave.part_home():                            # P397: never made in whichever folder this runs in
+            raise OSError(errno.EINVAL, "PITBOARD_HOME is not a full path", path)
     if not os.path.isdir(p):
         os.makedirs(p, exist_ok=True)                    # above the home: not Pit Board's to choose a mode for
     for d in reversed(todo):
@@ -236,7 +241,7 @@ def clean_machine(name):
 
 def read_json(path, default=None):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:          # P302: a byte order mark a person's editor put first
             return json.load(f)
     except (OSError, ValueError):
         return default
@@ -284,7 +289,7 @@ def config_fault(path=None):
     """P107: why a config file that is there cannot be used, in a word or two; None when it is read, or not there.
     config() goes on with the defaults either way (an ask is never lost to a config fault); this is what says so."""
     try:
-        with open(path or os.path.join(home(), "config.json"), encoding="utf-8") as f:
+        with open(path or os.path.join(home(), "config.json"), encoding="utf-8-sig") as f:    # P302
             d = json.load(f)
     except FileNotFoundError:
         return None
@@ -739,6 +744,32 @@ def peek_state(key, cfg=None):
     return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
+NOTE_DAYS, NOTES_SHOWN = 14, 3               # P156: how long a note is shown, and how many under a typed pb
+
+
+def notes(key, now=None):
+    """P156 (G1.14): the lane's notes of the last NOTE_DAYS days, the newest last, read from its log alone: only the
+    lines that can be a note are parsed. An older one stays in the log and is not shown. A note whose time is no time
+    is passed over. No log, no notes; Unread for a log that is there and could not be read."""
+    path = log_path(key)
+    try:
+        raw = twice(lambda: _open_log(path, 0))
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
+    since = (now or datetime.now(timezone.utc)) - timedelta(days=NOTE_DAYS)
+    lines = [ln for ln in raw[:raw.rfind(b"\n") + 1].split(b"\n") if b'"note"' in ln]
+    found = {}
+    for ev in contract.read_events(b"\n".join(lines + [b""]))[0]:
+        try:
+            if ev.get("type") == "note" and contract.is_valid(ev) and contract.parse_ts(ev["ts"]) >= since:
+                found.setdefault(ev["event_id"], ev)
+        except ValueError:
+            continue
+    return sorted(found.values(), key=_key)
+
+
 def all_asks(key):
     """Every ask of a lane, closed ones too (history, show, export fold the log)."""
     events, _ = read_log(key)
@@ -865,7 +896,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             known = set(asks)
             last = stats.get("last_applied")
             incremental = not closed and all(
-                (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
+                (last is None or list(_key(ev)) > last) and (ev["type"] in ("asked", "note") or ev["uid"] in known)
                 for ev in prepared)
             if incremental:
                 for ev in sorted(prepared, key=_key):
@@ -891,3 +922,4 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             raise Recorded(prepared, state, "writing the lane's state file" if state is not None
                            else "working out the lane's state", e) from e
     return prepared, state                               # cannot be written never fails the write
+# P417: the last line of store.py.

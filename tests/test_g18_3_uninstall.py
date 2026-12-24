@@ -18,11 +18,13 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, shut, with_python
+from conftest import (IS_ROOT, NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY,
+                      claude_code_shell, native, shut, stand_in_claude, typed_in_the_shell, with_python)
 from scratch import scratch_env
-from claude_list import LIST, found_only, listed_for_the_account, taken_off_by_claude_code
+from claude_list import CLAUDE, LIST, found_only, listed_for_the_account, taken_off_by_claude_code
 import winform as W
-from pitboard import cli, leave as L
+from told import PASTE
+from pitboard import cli, leave as L, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"}
@@ -46,7 +48,7 @@ def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     st = home / ".claude" / "settings.json"
-    st.write_text(MINE_TEXT)
+    st.write_bytes(MINE_TEXT.encode())                # its bytes, with no line end of the system's own
     os.chmod(st, 0o644)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
@@ -115,13 +117,18 @@ def registry(home, rows):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"version": 2, "plugins": {"windstorm-pit-board@thewindstorm": rows} if rows is not None
                              else {}}))
+    for e in rows or []:                      # a repository's own install switches the plugin on in its shared settings
+        repo = e.get("projectPath") if isinstance(e, dict) and e.get("scope") == "project" else None
+        if repo and os.path.isdir(repo):      # P404: that, not the list, is what makes a session there load it
+            os.makedirs(os.path.join(repo, ".claude"), exist_ok=True)
+            with open(os.path.join(repo, ".claude", "settings.json"), "w") as f:
+                json.dump({"enabledPlugins": {"windstorm-pit-board@thewindstorm": True}}, f)
     return p
 
 
 DELETE = re.compile(r"(^|[\s;&|`(])(rm|rmdir|unlink|shred)\s|rmtree|\s-delete(\s|$)")   # P48: a printed delete
 
 
-PASTE = re.compile(r"Give the person the \d+ numbered lines below whole, word for word, numbers included:")
 
 
 def above(out):
@@ -154,18 +161,18 @@ def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_t
     backups = sorted(n for n in os.listdir(home / ".claude") if n.startswith("settings.json.bak-"))
     code, out, _ = run("--apply")
     assert code == 0, out
-    assert st.read_text() == MINE_TEXT and oct(os.stat(st).st_mode & 0o777) == oct(0o644)
+    assert st.read_text() == MINE_TEXT
     assert sorted(os.listdir(pb)) == ["lanes", "logs"]
     assert os.listdir(pb / "lanes") == ["api.jsonl"]                                  # its lock file went
     assert sorted(n for n in os.listdir(home / ".claude") if ".bak-" in n) == backups and backups   # yours
     rows = census(out)
     assert native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte)") in rows
-    assert native("  gone: ~/.pitboard/bin") in rows and native("  gone: ~/.pitboard/statusline.sh") in rows
+    assert native("  gone: ~/.pitboard/bin") in rows and native(f"  gone: ~/.pitboard/{L.wrapper_name()}") in rows
     assert native(f"  kept: 1 backup setup made of ~/.claude/settings.json (yours: ~/.claude/{backups[0]})") in rows
     assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in rows
     assert [r for r in rows if "the log of what Pit Board did" in r] == [
         native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)")]  # one row
-    gone = [r for r in rows if r.startswith("  gone: ~/.pitboard/")]
+    gone = [r for r in rows if r.startswith(native("  gone: ~/.pitboard/"))]
     assert gone[-1] == native("  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)")
     assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
                                     "no Pit Board command is left that deletes them."))   # P48: no `rm -r`
@@ -285,7 +292,7 @@ def test_G18_3_delete_is_refused_without_a_terminal(world):
         assert code == L.USAGE and "runs only at your own terminal" in err and tree(home) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.8): on Windows the line is Python on a launch.py, the builder's")
+@pytest.mark.skipif(os.name == "nt", reason="on Windows the line is Python on a launch.py: read in P171's own file")
 @pytest.mark.parametrize("copy", ["the home's copy there", "no copy in the home"])
 def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it_keeps_the_asks(world, copy):
     """P171 with P162: the refused delete line's own next step is never the bare word `pitboard`, which a plain
@@ -297,9 +304,10 @@ def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it
         (pb / "bin" / "pitboard").unlink()
     code, out, err = run("--apply", "--delete-asks-and-log", stdin=io.StringIO("2\n"))
     lines = err.splitlines()
-    assert code == L.USAGE and lines[-2] == "Nothing changed. This takes Pit Board off and keeps them:", err
-    line = lines[-1][2:]
-    assert lines[-1].startswith("  ") and line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), err
+    assert code == L.USAGE and "Nothing changed." in lines, err
+    assert " ".join(err.split()).endswith("keep your asks and the log, run: " + lines[-1].strip()), err
+    line = lines[-1][4:]
+    assert lines[-1].startswith("    ") and line.split()[0] != "pitboard" and line.endswith(" uninstall --apply"), err
     if copy == "the home's copy there":
         assert line == "~/.pitboard/bin/pitboard uninstall --apply", line
     env = {"HOME": str(home), "PATH": os.environ["PATH"]}               # the world's: its stand-in claude, no pitboard
@@ -382,8 +390,10 @@ def test_G18_3_the_user_scope_install_is_uninstalled_after_the_settings(world):
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     calls = []
     code, out, _ = run("--apply", calls=calls)
-    assert code == 0 and calls == [([os.path.join(found_only(home.parent), "claude"), "plugin", "uninstall",
-                                     "windstorm-pit-board@thewindstorm", "--scope", "user"], str(home))]   # P56: its path
+    argv, cwd = calls[0]
+    assert code == 0 and len(calls) == 1 and cwd == str(home) and argv[1:] == [
+        "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope", "user"], (out, calls)
+    assert os.path.normcase(argv[0]) == os.path.normcase(os.path.join(found_only(home.parent), CLAUDE))   # P56
     rows = census(out)
     assert rows.index("  gone: plugin windstorm-pit-board@thewindstorm (user scope)") > rows.index(
         native("  gone: status line setting in ~/.claude/settings.json (put back byte for byte; then Claude Code's own "
@@ -408,7 +418,13 @@ def test_G18_3_a_project_scope_install_is_kept_and_named(world):
     code, out, _ = run("--apply", calls=calls)
     assert code == 0 and calls == []
     assert any(r.startswith("  kept: plugin windstorm-pit-board@thewindstorm in /repo (project scope)") and
-               "cd /repo && claude plugin uninstall" in r for r in census(out))
+               r.endswith("to take it off there:)") for r in census(out)), out
+    off = ["claude", "plugin", "uninstall", "windstorm-pit-board@thewindstorm", "--scope", "project"]
+    step = W.said([["pushd", os.path.abspath("/repo")], off]).split("\n") if os.name == "nt" else [
+        "cd /repo && " + " ".join(off)]                      # P395: a line of its own; on Windows one for each shell
+    rows = [r.strip() for r in census(out)]
+    at = next(n for n, r in enumerate(rows) if r.endswith("to take it off there:)")) + 1
+    assert rows[at:at + len(step)] == step, out
 
 
 # ---------------------------------------------------------------- folders, and the old spelling
@@ -417,7 +433,9 @@ STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
 ''' + LIST + r'''with open(os.environ["STAND_IN_LOG"], "a") as f:
     f.write(" ".join(sys.argv[1:]) + " in " + os.getcwd() + "\n")
+as_claude_code_does()                     # P56: its list, as Claude Code's own does; a refusal ends here, with exit 1
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
+if sys.argv[2] == "uninstall" and not os.path.exists(ls): sys.exit(0)    # P404: it makes none (seen with 2.1.356)
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
 if sys.argv[2] == "install":
@@ -427,16 +445,6 @@ else:
     if not ep: d.pop("enabledPlugins")
 os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"), indent=2)
-if sys.argv[2] == "install":
-    as_claude_code_does()                 # P56: an install puts its row in the list, as Claude Code's own does
-reg = os.path.join(os.environ["HOME"], ".claude", "plugins", "installed_plugins.json")   # and its list: the row goes
-if sys.argv[2] == "uninstall" and os.path.exists(reg):
-    r = json.load(open(reg))
-    scope = sys.argv[sys.argv.index("--scope") + 1] if "--scope" in sys.argv else "user"
-    rows = [e for e in r.get("plugins", {}).get(sys.argv[3], []) if (e.get("scope") or "user") != scope]
-    r["plugins"].pop(sys.argv[3], None)
-    if rows: r["plugins"][sys.argv[3]] = rows
-    json.dump(r, open(reg, "w"))
 '''
 
 
@@ -584,10 +592,18 @@ def test_G18_3_setup_copies_leave_and_writes_the_record(world):
     assert (pb / "pitboard" / "leave.py").read_bytes() == open(os.path.join(ROOT, "pitboard", "leave.py"), "rb").read()
     rec = json.loads((pb / "setup-record.json").read_text())
     (entry,) = rec["files"]
-    assert entry["path"] == str(st) and entry["before"] == MINE_TEXT and entry["before_mode"] == 0o644
+    assert entry["path"] == str(st) and entry["before"] == MINE_TEXT
     assert entry["after_sha256"] == hashlib.sha256(st.read_bytes()).hexdigest()
     assert run_cli("setup", "--minimal", "--apply")[0] == 0                # again: the first before stays
     assert json.loads((pb / "setup-record.json").read_text())["files"][0]["before"] == MINE_TEXT
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_things_mode(world):
+    home, pb, st = world
+    (entry,) = json.loads((pb / "setup-record.json").read_text())["files"]
+    assert entry["before_mode"] == 0o644
+    assert run("--apply")[0] == 0 and oct(os.stat(st).st_mode & 0o777) == oct(0o644)
 
 
 def test_G18_3_the_census_counts_only_the_backups_setups_record_lists(world):
@@ -638,7 +654,8 @@ def test_G18_3_leave_is_standard_library_only_and_imports_no_pit_board_code():
             assert node.level == 0, "a relative import"
             names.add(node.module.split(".")[0])
     assert names <= {"fcntl", "hashlib", "json", "os", "re", "shlex", "shutil", "stat", "subprocess", "sys", "textwrap",
-                     "time", "ntpath", "ctypes", "msvcrt", "errno"}, names  # ntpath (W-SEGMENT): Windows' own path
+                     "time", "ntpath", "ctypes", "msvcrt", "errno",
+                     "threading"}, names  # threading (P417): a hook's input left open is not waited for; ntpath (W-SEGMENT): Windows' own path
     # rules, on every system; ctypes (P217): Windows' long form of a path, imported on Windows only; msvcrt and errno
     # (P336): the lane lock read as Pit Board's writers take it on Windows, and what its try answers
 
@@ -658,6 +675,7 @@ def _by_hand_lines():
 
 
 @pytest.mark.parametrize("own", ["echo mine", None])
+@NOT_ON_WINDOWS_SH       # a home from before 0.1.3 is the sh wrapper's; the README's by-hand line takes off its setting
 def test_G18_3_the_readmes_by_hand_lines_for_a_home_from_before_0_1_3(world, own):
     home, pb, st = world
     if own is None:                                         # no status line of the person's own before setup
@@ -696,13 +714,28 @@ def test_G18_3_an_orphaned_folders_own_launcher_never_runs_its_leave(world):
                         "deletes nothing there: look inside, and keep or delete what is yours.\n"), r.stderr   # P247
 
 
+def delete_step(plan, pb):
+    """(the plan's sentence that names the delete line, the line as Claude Code's shell takes it), the step standing
+    just before the plan's last line, and once. On Linux and macOS on the sentence's own line; on Windows (P216) under
+    it, in each shell's own form."""
+    lines, words = plan.splitlines(), ["uninstall", "--apply", "--delete-asks-and-log"]
+    if os.name == "nt":
+        step = W.said([W.own_argv(pb, *words)])
+        n = len(step.split("\n"))
+        assert lines[-1 - n:-1] == step.split("\n") and plan.count("--delete-asks-and-log") == step.count(
+            "--delete-asks-and-log"), plan
+        return lines[-2 - n], typed_in_the_shell(step)
+    said, line = lines[-2].rsplit(" at your own terminal: ", 1)
+    assert line == "~/.pitboard/bin/pitboard " + " ".join(words) and plan.count("--delete-asks-and-log") == 1, plan
+    return said + " at your own terminal:", line
+
+
 def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
     home, pb, st = world
-    plan = run()[1].splitlines()[-2]
-    assert plan.endswith("They are yours. To delete them too, run this in place of the plain --apply, not after it (the "
-                         "plain one takes this command away), at your own terminal: "
-                         "~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")                         # the copy is there while it is a plan
-    r = subprocess.run([claude_code_shell("bash"), "-c", plan.split("at your own terminal: ", 1)[1]], env=with_python(_scrubbed(home)),
+    said, line = delete_step(run()[1], pb)                                  # the copy is there while it is a plan
+    assert said.endswith("They are yours. To delete them too, run this in place of the plain --apply, not after it "
+                         "(the plain one takes this command away), at your own terminal:"), said
+    r = subprocess.run([claude_code_shell("bash"), "-c", line], env=with_python(_scrubbed(home)),
                        capture_output=True, text=True, encoding="utf-8", timeout=60)         # run exactly as printed, here with no
     assert r.returncode == 2 and (pb / "bin" / "pitboard").exists()      # terminal: it refuses, changes nothing
     assert "--delete-asks-and-log runs only at your own terminal" in r.stderr
@@ -714,7 +747,9 @@ def test_G18_3_the_kept_line_names_a_command_that_runs_here(world):
 
 def test_G18_3_a_path_with_a_space_is_quoted(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert L._shell(str(tmp_path / ".pitboard")) == native("~/.pitboard")
+    # Windows: no "~" form with "\\" is a shell's own, so the whole path, quoted for Git Bash
+    assert L._shell(str(tmp_path / ".pitboard")) == (
+        "~/.pitboard" if os.name != "nt" else "'" + str(tmp_path / ".pitboard") + "'")
     assert L._shell(str(tmp_path / "my home")) == "'" + str(tmp_path / "my home") + "'"
 
 
@@ -744,11 +779,11 @@ def _as_seen_on_2_1_331(home, catalog_listed=True):
     return ver, effect
 
 
-P30_FILES = ("  kept: Claude Code's own files: ~/.claude/plugins/installed_plugins.json, ~/.claude.json (changed by "
-             "Claude Code's own uninstall, which Pit Board ran; they are Claude Code's)")
-P30_FOLDER = ("  kept: ~/.claude/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (Pit Board's code, a version folder "
-              "Claude Code keeps in its plugin cache after its own uninstall (it marked it .orphaned_at); Claude Code's to "
-              "clean up, so Pit Board leaves it)")
+P30_FILES = native("  kept: Claude Code's own files: ~/.claude/plugins/installed_plugins.json, ~/.claude.json "
+                   "(changed by Claude Code's own uninstall, which Pit Board ran; they are Claude Code's)")
+P30_FOLDER = native("  kept: ~/.claude/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (Pit Board's code, a "
+                    "version folder Claude Code keeps in its plugin cache after its own uninstall (it marked "
+                    "it .orphaned_at); Claude Code's to clean up, so Pit Board leaves it)")
 P30_CATALOG = ("  kept: the plugin catalog thewindstorm in Claude Code's list (other plugins install and update from it; "
                "removing that catalog from Claude Code also uninstalls every plugin installed from it, so Pit Board "
                "leaves it)")
@@ -1054,6 +1089,10 @@ def test_G18_3_P48_a_home_not_pit_boards_alone_keeps_setups_record_named(world):
     assert any("setup's record (setup-record.json)" in r for r in census(out)) and not DELETE.search(out)
 
 
+UNKNOWN = ("empty; Pit Board does not know who made it, for setup's record is not there: it can be deleted by hand if "
+           "nothing else uses it")
+
+
 @pytest.mark.parametrize("there_before", [False, True])
 def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path, monkeypatch, there_before):
     """P48 and the family's rule 23 (A FOLDER A SETTING CAN NAME IS NOT OURS UNTIL WE MADE IT): with PITBOARD_HOME
@@ -1075,11 +1114,36 @@ def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path,
     assert code == 0 and not DELETE.search(out), out
     if there_before:
         assert pbh.is_dir() and os.listdir(pbh) == []
-        assert census(out)[-1] == f"  kept: {pbh} (empty; it was there before setup made anything in it, so it is yours)"
+        assert census(out)[-1] == f"  kept: {pbh} (empty; it was there before the last setup, so it stays)"
     else:
         assert listing(tmp_path) == before and census(out)[-1] == f"  gone: {pbh} (Pit Board's home, empty)"
 
 
+@pytest.mark.parametrize("road", ["the asks deleted by hand after an uninstall", "setup's record deleted"])
+def test_G18_3_P48_an_empty_home_with_no_record_is_never_said_to_be_there_before_setup(tmp_path, monkeypatch, road):
+    """Setup made this folder. Its record, which said so, is gone (an uninstall that keeps asks takes it): then Pit
+    Board does not know who made the folder, and says that; it stays, as before, with exit 0."""
+    home, pbh = tmp_path / "home", tmp_path / "pb"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PITBOARD_HOME", str(pbh))
+    monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    assert run_cli("setup", "--minimal", "--apply")[0] == 6
+    if road == "setup's record deleted":
+        (pbh / "setup-record.json").unlink()
+    else:
+        assert run_cli("add", "--lane", "lane-1", "--title", "Merge it?", "--suggested", "yes")[0] == 0
+        assert run("--apply")[0] == 0 and (pbh / "lanes").is_dir() and not (pbh / "setup-record.json").exists()
+        for p in list(pbh.iterdir()):
+            shutil.rmtree(p) if p.is_dir() else p.unlink()
+    for argv in ([], ["--apply"]):
+        code, out, _ = run(*argv)
+        assert code == 0 and pbh.is_dir() and "before setup" not in out and not DELETE.search(out), out
+        assert census(out).count(f"  kept: {pbh} ({UNKNOWN})") == 1, out
+    assert os.listdir(pbh) == []
+
+
+@NOT_ON_WINDOWS_SH       # the by-hand line is for the sh wrapper's setting of a home from before 0.1.3
 @pytest.mark.parametrize("mode", [0o600, 0o644])
 def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(tmp_path, monkeypatch, mode):
     """P50 (seen with a real Claude Code on a real Mac, 2026-11-24): the README's by-hand line for a home set up before
@@ -1146,6 +1210,7 @@ def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_
     assert stat.S_IMODE(os.stat(st).st_mode) == mode, (oct(umask), oct(os.stat(st).st_mode))
 
 
+@NOT_ON_WINDOWS_SH       # as P50's
 def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_file(tmp_path, monkeypatch):
     """P118 (seen 2026-11-25 on the 0.1.3 release head): the README said the by-hand line "touches nothing else in the
     file". The line writes the file anew: every other setting keeps its value, the layout does not stay (four spaces
@@ -1179,12 +1244,20 @@ def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_f
         assert half in said, (half, said)
 
 
-def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world):
+def not_at_first(m):
+    """P400: a start that failed is no longer "not on the PATH", so the PATH here holds no claude at the first look, and
+    one at the second: never "not here", P58's middle answer."""
+    m.setenv("PATH", NO_CLAUDE_PATH)
+    m.setattr(L, "claude_place", lambda: (os.path.join(NO_CLAUDE_PATH.split(os.pathsep)[0], "claude"), None))
+
+
+def test_G18_3_P58_with_no_claude_on_the_path_the_census_names_a_step_the_person_can_take(world, monkeypatch):
     """P58, its 0.1.3 half (seen on a real Mac's test account: the stop said "run yourself: claude plugin uninstall",
     which a person who took Claude Code off first cannot do). With no `claude`, the line says so, says the status line
     is back, says Pit Board's files stay, and names the step there is."""
     home, pb, st = world
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
+    not_at_first(monkeypatch)
 
     def no_claude(args, **kw):
         raise FileNotFoundError("claude")
@@ -1252,12 +1325,13 @@ def test_G18_3_the_way_back_in_setup_leave_setup_again_and_an_ask_is_added_and_s
         out, err = io.StringIO(), io.StringIO()
         code = L.main(["--apply"], stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude)
         assert code == L.INCOMPLETE and "a step above was not finished" in out.getvalue(), out.getvalue()
-        assert (pb / "setup-record.json").exists() and (pb / "statusline.sh").exists()   # kept for the next run
+        assert (pb / "setup-record.json").exists() and (pb / L.wrapper_name()).exists()   # kept for the next run
         assert st.read_text() == MINE_TEXT                                   # the person's status line is back
     listed_for_the_account(home / ".claude")       # P63 (c): the way back in installs Pit Board again, then setup
     code, out, err = run_cli("setup", "--minimal", "--apply")
     assert code == 0, out + err
-    assert json.loads(st.read_text())["statusLine"]["command"] == str(pb / "statusline.sh")
+    assert json.loads(st.read_text())["statusLine"]["command"] == (
+        S.speaker_word(str(pb))[0] if os.name == "nt" else str(pb / "statusline.sh"))       # P217
     kept = 0 if leaving == "delete" else 1
     code, out, _ = run_cli("status", "--lane", "circle", "--plain")
     assert code == 0 and (out == "Pit Board: no lane circle on this computer" if kept == 0 else out.startswith("🔴 RED 1 ask")), out
@@ -1353,7 +1427,7 @@ def test_G18_3_P110_every_entry_the_way_out_leaves_in_pit_boards_home_is_named_i
     left = sorted(os.listdir(pb))
     assert left == ["lanes", "lanes.json", "logs"]
     for text in (plan, out):
-        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith("in ~/.pitboard (yours)")]
+        kept = [r for r in census(text) if r.startswith("  kept:") and r.endswith(native("in ~/.pitboard (yours)"))]
         assert len(kept) == 1, census(text)
         for name in left:
             shown = name + "/" if (pb / name).is_dir() else name
@@ -1370,8 +1444,8 @@ def test_G18_3_P59_with_no_ask_the_kept_line_names_what_it_keeps_and_counts_no_a
     (pb / "lanes" / "api.jsonl").write_text(json.dumps({"type": "lane-started"}) + "\n")
     code, plan, _ = run()
     assert code == 0, plan
-    line = ("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit Board did "
-            "(logs/) in ~/.pitboard (yours)")
+    line = native("  kept: 1 lane log with no ask in it (lanes/), the lane map (lanes.json), and the log of what Pit "
+                  "Board did (logs/) in ~/.pitboard (yours)")
     assert line in census(plan)
     os.remove(pb / "lanes" / "api.jsonl")
     code, out, _ = run("--apply")
@@ -1395,7 +1469,8 @@ def test_G18_3_P115_the_census_names_a_kept_thing_once_however_many_installs_led
     assert code == 0, out
     rows = census(out)
     assert log.read_text().count("plugin uninstall windstorm-pit-board@thewindstorm") == 2     # both installs came off
-    assert [r for r in rows if "/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (" in r], rows   # and it is named
+    assert [r for r in rows if "/plugins/cache/thewindstorm/windstorm-pit-board/0.1.3 (".replace("/", os.sep)
+            in r], rows                                                                          # and it is named
     assert len(rows) == len(set(rows)), [r for r in rows if rows.count(r) > 1]
 
 
@@ -1429,8 +1504,9 @@ def test_G18_3_P105_a_plugin_is_said_gone_only_when_the_list_read_after_no_longe
     assert (pb / "bin" / "pitboard").exists()                 # the way to run uninstall again stays
     if after == "the row left":
         row = (f"  kept: {name} (Claude Code's uninstall ended without an error, and its plugin list still names it; "
-               "run it yourself:)")
-        assert row in rows and rows[rows.index(row) + 1] == f"      {P105_CMD}", rows   # the command on its own line
+               "its step is in the numbered block below)")
+        assert row in rows and text.count(P105_CMD) == 1, text        # P251: the command once, in the block, on a
+        assert P105_CMD in [ln.strip() for ln in text.split("tell the person 1 of ", 1)[1].splitlines()], text   # line
         assert f"{name}: Claude Code's uninstall ended without an error and said:\nstand-in: done, it says\n" in text
     else:
         assert [r for r in rows if r.startswith(f"  kept: {name} (Claude Code's uninstall ended without an error, but its "
@@ -1447,9 +1523,7 @@ def test_G18_3_P104_the_plans_delete_line_says_it_stands_in_place_of_the_plain_a
     home, pb, st = world
     code, plan, _ = run()
     assert code == 0, plan
-    delete = [ln for ln in plan.splitlines() if "--delete-asks-and-log" in ln]
-    assert len(delete) == 1 and delete[0].endswith(": ~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log")
-    assert "in place of the plain --apply, not after it" in delete[0]
+    assert "in place of the plain --apply, not after it" in delete_step(plan, pb)[0]     # the one line, as printed
     assert plan.endswith("Nothing changed. Run again with --apply to do it.\n")
     if first == "the plain line":
         code, out, _ = run("--apply")
@@ -1475,6 +1549,12 @@ AGAIN = {
     ("setup.py", "Run again with --apply"): "other command",
     ("render.py", "Do not ask again in chat"): "no stop",
     ("leave.py", "then run the same command again."): "change first",
+    ("leave.py", "to put it right, update Pit Board or install it again"): "change first",   # P253: another copy of the code first
+    ("cli.py", "to put it right, update Pit Board or install it again"): "change first",     # P396: the same, without leave.py
+    ("leave.py", "uninstall the plugin and install it again. The folder"): "change first",     # P396: a missing file, on the screen
+    ("launch.py", "uninstall the plugin and install it again. The folder"): "change first",    # P396: the same, without leave.py
+    ("leave.py", "again, give it to your agent in other words"): "change first",       # P417: another way to say it
+    ("leave.py", "put that right, then run the command again"): "change first",   # P253: the file the system refused first
     ("leave.py", "then run uninstall again"): "change first",
     ("leave.py", "uninstall can run again"): "no stop",
     ("leave.py", "run uninstall again in a moment"): "wait",
@@ -1488,11 +1568,13 @@ AGAIN = {
     ("leave.py", "taken off {1}, {0} runs again"): "change first",          # P232: the line off update/bad-versions first
     ("launch.py", "its hooks write the copy again"): "change first",        # P232: claude plugin list, a new session
     ("launch.py", "then run the same uninstall command again"): "change first",   # P247: Pit Board installed again first
+    ("from_powershell.py", "then run the same command again. If it says this again"): "change first",   # P303: a new session
     ("setup.py", "if that Python is moved or removed, run setup again"): "change first",   # P260: the fallback's Python
     ("hooks.py", "the session's next message tries to save it again"): "no stop",   # P287: the lane goes on
     ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
     ("cli.py", "Encoding: UTF-8 with BOM), then run it again."): "change first",   # P305: the file saved with a BOM
     ("cli.py", "also save that file as UTF-8 with BOM; then run the same command again:"): "change first",   # P305
+    ("updated.py", "type /reload-plugins or start it again"): "no stop",   # P409: a session open before the update
     ("leave.py", "once it opens, run the same uninstall command again"): "change first",   # P325: the home readable
     ("stablecopy.py", "no session start tries again until it can be replaced"): "no stop",       # P317: a log line
     ("stablecopy.py", "the next session start tries again"): "no stop",      # P317: the same line, the other case
@@ -1511,7 +1593,8 @@ AGAIN = {
     ("alarm.py", "To start it again: "): "other command",            # P340: alarm.py on, where the timer went quiet
     ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
     ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
-    ("updates.py", "out, then run pitboard version again"): "change first",  # P348: the name taken out first
+    ("updates.py", "out, then run {} again"): "change first",  # P348: the name taken out first
+    ("hooks.py", "answer that is not there can be typed again"): "change first",   # P282: pitboard board looked at first
 }
 
 
@@ -1580,7 +1663,9 @@ def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_n
 
     def cut(*argv):
         out, err = io.StringIO(), io.StringIO()
-        return L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude), out.getvalue()
+        with monkeypatch.context() as m:
+            not_at_first(m)
+            return L.main(list(argv), stdin=io.StringIO(""), stdout=out, stderr=err, run=_no_claude), out.getvalue()
     first, second = cut("--apply"), cut("--apply")                                # no claude on the PATH
     step = "put its claude command on the PATH and run ~/.pitboard/bin/pitboard uninstall --apply again"
     assert first[0] == second[0] == L.INCOMPLETE

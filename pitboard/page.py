@@ -46,11 +46,12 @@ def path():
 
 class NotOurs(OSError):
     """The page's place holds something Pit Board cannot show to be its own: nothing is written there. `what` says
-    it, `where` is its path, and the one step is the same for each: move it somewhere else, then `pitboard page`."""
+    it, `where` is its path, and `step` the one step before `pitboard page` once more: move it somewhere else, or,
+    where it could not be read (P375), what lets it be read."""
 
-    def __init__(self, what, where):
+    def __init__(self, what, where, step="Move it somewhere else"):
         super().__init__(what)
-        self.what, self.where = what, where
+        self.what, self.where, self.step = what, where, step
 
 
 def ours():
@@ -141,10 +142,11 @@ def _nameless(folder, raw, name):
     return True
 
 
-def _write(p, text_):
+def _write(p, text_, left=None):
     """The page at `p`: whole or not at all, mode 600. Each write has a name of its own beside the page (this
     process's id and the clock's nanoseconds), never a fixed one; a name that is taken is left as it is and another
-    is tried. The page is renamed into place from it. Only the name this write made is ever removed here."""
+    is tried. The page is renamed into place from it. Only the name this write made is ever removed here.
+    P288: `left`, as leave._move takes it."""
     raw = text_.encode("utf-8")
     for _ in range(NAMES):
         tmp = f"{p}.{os.getpid()}.{time.time_ns()}.tmp"
@@ -157,7 +159,7 @@ def _write(p, text_):
     else:
         raise FileExistsError(f"{NAMES} names for a write of the page were all taken")
     try:
-        os.replace(tmp, p)
+        leave._move(tmp, p, left)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -255,15 +257,19 @@ def collect(cfg):
     return names, asks, unread, damaged
 
 
+def _step(*words):
+    """P422: a command on the page is typed in a terminal of the reader's own, so it is always the home's own copy; on
+    Windows its whole step (P200)."""
+    return str(leave.home_steps(store.home(), *words) if os.name == "nt" else leave.own_line(*words))
+
+
 def _log_said(key, damage):
     """P354: the page's words for a lane whose log could not be read whole: the count, the lane, the file; and, until
     the person has seen it, the step that says so."""
     said = f"{render.log_said(key, damage)}: {leave._short(store.log_path(key))}"
     if damage["seen"]:
         return said
-    step = ("list", "--lane", key, "--seen")                  # P200: on Windows the home's own step, whole
-    return f"{said}\n{render.SEEN_ASK}\n" + (leave.home_steps(store.home(), *step) if os.name == "nt" else
-                                            " ".join(("pitboard",) + step))
+    return f"{said}\n{render.SEEN_ASK}\n" + _step("list", "--lane", key, "--seen")
 
 
 def says(words):
@@ -279,13 +285,13 @@ def says(words):
 def _to_answer(a, shared):
     ref = a["ask"]
     if ref in shared:
-        if os.name == "nt":                                   # P200: the home's own step, whole, after the sentence
-            return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
-                    "this tells them apart:\n" + leave.home_steps(store.home(), "show", ref, "--lane", str(a.get("lane"))))
         return (f"{ref} names more than one ask in this lane (an older copy gave the number twice). In a terminal, "
-                f"pitboard show {ref} --lane {a.get('lane')} tells them apart.")
+                "this tells them apart:\n" + _step("show", ref, "--lane", str(a.get("lane"))))
     if a.get("kind") == "hand":
         return f"Do it, then say so in this lane's own session, naming {ref}."
+    if a.get("options"):                                      # P91
+        return (f"In this lane's own session, pb ok {ref} takes option 1, pb {ref} 2 takes option 2 and pb no {ref} "
+                f"declines; or reply there in your own words, naming {ref}.")
     if a.get("suggested"):
         return (f"In this lane's own session, pb ok {ref} takes the suggested answer and pb no {ref} declines it; "
                 f"or reply there in your own words, naming {ref}.")
@@ -302,13 +308,19 @@ def _ask(a, names, tz, now, cfg, shared):
         rows.append(("needs", text(render.YOURS_SAID.get(a["yours"], a["yours"][len("other: "):]))))
     elif render.yours_said(a):                                # P93: an open hand ask that does not say why says so
         rows.append(tuple(text(part) for part in render.YOURS_NOT_SAID.split(": ")))
+    if a.get("held_for"):
+        rows.append(("held for", text(a["held_for"])))        # P85
     if a.get("deadline"):
         rows.append(("due", text(timefmt.whole(a["deadline"], tz))))
     if a.get("why"):
         rows.append(("why", text(a["why"])))
     if a.get("steps"):
         rows.append(("steps", "<ol>" + "".join(f"<li>{text(s)}</li>" for s in a["steps"]) + "</ol>"))
-    if a.get("suggested"):
+    if a.get("options"):                                      # P91: numbered by the list itself
+        said = [o.split(" ", 1)[1] for o in render.options_said(a)[:-1]]
+        rows.append(("options", "<ol>" + "".join(f"<li>{text(o)}</li>" for o in said) + "</ol>"
+                     + text(render.SOMETHING_ELSE)))
+    elif a.get("suggested"):
         rows.append(("suggested answer", text(a["suggested"])))
     if a.get("detail"):
         rows.append(("detail", text(a["detail"])))
@@ -419,20 +431,25 @@ def _lanes_now():
     return seen
 
 
-def rebuild(wait=LOCK_WAIT, seen=None):
+def rebuild(wait=LOCK_WAIT, seen=None, left=None):
     """Write the page anew: whole or not at all, mode 600, one writer at a time. The lanes are read once more after
     the page is written, and it is written once more when a lane changed meanwhile: so a writer that finds another
     one at it leaves the page to that one (None is returned), and its own change is still on the page. Returns the
     page's path. Whatever stops the write is raised: the caller decides who hears of it. Nothing is written through
     a link named views, nor over a file there that is not a page Pit Board wrote (NotOurs). `seen`: as build's, from
-    the read of the page that was written last."""
+    the read of the page that was written last. `left`: as _write's."""
     p = path()
     folder = os.path.dirname(p)
     if os.path.lexists(folder) and (leave._linked(folder) or not os.path.isdir(folder)):     # P326
         raise NotOurs(f"{leave.VIEWS} in Pit Board's home is {leave.entry_word(folder)}, not a folder Pit Board made",
                       folder)
     store.own_dir(folder)
-    if os.path.lexists(p) and not leave.page_file(p):
+    known, why = leave.page_read(p) if os.path.lexists(p) else (True, None)
+    if why:                                               # P375: not read is never "not known"
+        raise NotOurs(f"{'/'.join(PLACE)} in Pit Board's home could not be read ({type(why).__name__}), so it is not "
+                      "known whether Pit Board wrote it", p, leave.or_held("Give yourself read permission on that file")
+                      if isinstance(why, PermissionError) else "Put right what stops that file being read")
+    if not known:
         raise NotOurs(f"{'/'.join(PLACE)} in Pit Board's home is {leave.entry_word(p)} that is not known as a page "
                       "Pit Board wrote", p)
     try:
@@ -440,7 +457,7 @@ def rebuild(wait=LOCK_WAIT, seen=None):
             _clear_cut_writes(folder)
             for _ in range(ROUNDS):
                 before = _lanes_now()
-                _write(p, build(seen=seen))
+                _write(p, build(seen=seen), left)
                 if _lanes_now() == before:
                     break
     except store.LaneBusy:
@@ -493,6 +510,26 @@ def age_text(now=None):
     return timefmt.age(_stamp(datetime.fromtimestamp(at, timezone.utc)), now)
 
 
+def not_anew():
+    """P281: for the board, one sentence where the page is behind the lanes and cannot be written anew now, else None;
+    and whether that is because what is in the page's place is not Pit Board's: `pitboard page` has a step for it.
+    A page that is behind is written anew here first; where no lane has a log, no page is made."""
+    now = _lanes_now()
+    if (now is not None and not any(name for name, _, _ in now)) or not behind():
+        return None, False
+    try:
+        rebuild()
+        return None, False
+    except Exception as e:  # noqa: BLE001 - whatever stopped the write is named; the old page stays
+        theirs = isinstance(e, NotOurs)
+        why = e.what if theirs else f"{type(e).__name__}: {getattr(e, 'strerror', None) or e}"
+    old, unseen = age_text(), seen()[1]                    # P23: could not be looked at is not "no page"
+    return (f"The page of every lane's open asks could not be written anew ({why}): "
+            + (f"the page there is {old} old." if old else
+               f"whether a page is there could not be seen ({unseen})." if unseen else
+               "there is no page Pit Board wrote.")), theirs
+
+
 def door(write=True):
     """For the status line: (the page's address, or None when there is no page; a few words when the page is behind
     the lanes and could not be written anew, else None). A page that is behind is written anew here first; with
@@ -516,11 +553,27 @@ def _page_step(head):
     line where it fits, else the pointer; a Windows terminal has no bare `pitboard`)."""
     if os.name == "nt":
         return leave.launcher_step(head, "page", store.home())
-    return head + ": pitboard page"
+    return f"{head}: {leave.typed('page')}"
 
 
 TMUX_LINE = 'set -as terminal-features ",*:hyperlinks"'
 _NAMED_YES = {"iTerm.app": "iTerm2", "WezTerm": "WezTerm"}
+
+
+TYPE_PB = "type pb"      # P88 (b): it runs in every session, on every system, and takes no turn of the agent
+
+
+def named_yes(env=None):
+    """The name of a terminal Claude Code's documentation names as one that passes links, or None."""
+    env = os.environ if env is None else env
+    return "Kitty" if env.get("KITTY_WINDOW_ID") else _NAMED_YES.get(env.get("TERM_PROGRAM") or "")
+
+
+def click_known(env=None):
+    """P88 (b): whether a click on the count is known to open the page: in a terminal named so, outside tmux. Read
+    from the environment alone: a status line asks tmux nothing at each redraw."""
+    env = os.environ if env is None else env
+    return bool(named_yes(env)) and not env.get("TMUX_PANE")
 
 
 def passing(env=None, tmux=None):
@@ -555,7 +608,7 @@ def passing(env=None, tmux=None):
         lines.append("not seen by Pit Board: Claude Code's status line inside tmux, and the terminal outside tmux")
     else:
         prog = env.get("TERM_PROGRAM") or ""
-        named = "Kitty" if env.get("KITTY_WINDOW_ID") else _NAMED_YES.get(prog)
+        named = named_yes(env)
         if named:
             lines.append(f"here: {named}, which Claude Code's documentation names as a terminal that passes links")
         elif prog == "Apple_Terminal":
@@ -564,9 +617,26 @@ def passing(env=None, tmux=None):
             lines += ["here: a terminal Claude Code's documentation names neither way; for one it does not detect,",
                       "that documentation gives a setting of Claude Code's own (not tried by Pit Board):",
                       "  FORCE_HYPERLINK=1"]
-    # P200: on Windows the home's own step, whole
-    return lines + ["without a link, the page's address for a browser is printed by:"] + leave.indented(
-        leave.own_step("pitboard page", store.home(), "page"), "  ").split("\n")
+    if not click_known(env):
+        lines.append(f"so the count says {TYPE_PB} beside it: pb, typed in a session, shows its asks")
+    return lines + printed_by("without a link, the page's address for a browser is printed by", "page")
+
+
+def printed_by(words, sub):
+    """In setup's plan: `words`, then the line of the home's own copy with `sub`. P200: on Windows that home's own
+    step, whole; P378: also where setup is still to make that copy, never the copy this plan runs from (for an
+    installed Pit Board the version folder Claude Code takes away after an update)."""
+    step, when = leave.own_step("pitboard " + sub, store.home(), sub), ""
+    if os.name == "nt":
+        copy = os.path.join(store.home(), "pitboard", "launch.py")
+        if not os.path.isfile(copy):
+            step, when = leave._python_on(copy, sub), " (it works once setup has run with --apply)"
+    return [words + when + ":"] + leave.indented(step, "  ").split("\n")
+
+
+def shortcut_named():
+    """P95: setup's plan names the command that gives a key."""
+    return printed_by("a key that opens the asks, and what a click opens in each view", "shortcut")
 
 
 def text_plain(value):
@@ -578,3 +648,4 @@ def text_plain(value):
 def link(shown, address):
     """`shown` as an OSC 8 link to `address`: a terminal that passes links makes it one, another shows `shown`."""
     return f"\x1b]8;;{address}\x07{shown}\x1b]8;;\x07"
+# P417: the last line of page.py.

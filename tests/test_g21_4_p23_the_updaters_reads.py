@@ -22,7 +22,7 @@ import shutil
 
 import pytest
 
-from conftest import A_FOLDER_OPENED, IS_ROOT, shut
+from conftest import A_FOLDER_OPENED, IS_ROOT, before_windows_lines, shut
 
 from pitboard import __version__, cli, launch as L
 
@@ -30,7 +30,7 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD, NEW = "0.1.2", "0.1.9"                     # two installed versions; a copy from 0.1.2 on is refreshed
 NONE_INSTALLED = "status line runs nothing: the launcher copy finds no installed version"
-NO_COPY = "status line runs: no launcher copy in this home"
+NO_COPY = "status line runs: no launcher copy (not set up or deleted): pitboard setup --minimal or --folder DIR"
 BEFORE = "launcher copy from before-0.1.2; the next session start refreshes it"
 
 
@@ -45,6 +45,10 @@ class World:
             (f / "pitboard").mkdir(parents=True)
             (f / "pitboard" / "__init__.py").write_text(f'__version__ = "{v}"\n')
             (f / "pitboard" / "cli.py").write_text("def main():\n    print('ran %s')\n    return 0\n" % v)
+            (f / "bin").mkdir()                                  # P390: the files a refresh takes from the folder
+            shutil.copy(os.path.join(ROOT, "bin", "pitboard"), f / "bin" / "pitboard")
+            for name in ("launch.py", "leave.py"):
+                shutil.copy(os.path.join(ROOT, "pitboard", name), f / "pitboard" / name)
             self.folders[v] = str(f)
         self.plugin_list = self.claude / "plugins" / "installed_plugins.json"
         self.plugin_list.write_text(json.dumps({"version": 2, "plugins": {f"{L.PLUGIN}@mk": [
@@ -327,7 +331,7 @@ def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_
         if code != 0:
             faults.append(f"{label}: version ended {code!r}: {err.strip()!r}")
         if rows[-1] == NO_COPY:
-            faults.append(f"{label}: said 'no launcher copy in this home'; it is there")
+            faults.append(f"{label}: said that there is no launcher copy; it is there")
         elif rows[-1] != "status line runs: not known: the launcher copy could not be looked at (PermissionError)":
             faults.append(f"{label}: the last row is {rows[-1]!r}")
     w.reopen()
@@ -335,7 +339,8 @@ def test_G21_4_P23_version_never_says_no_launcher_copy_of_one_it_could_not_look_
     assert version_row(w)[3][-1] == "status line runs: unknown (PermissionError)"
     w.reopen()
     (w.pb / "pitboard" / "launch.py").unlink()                          # the control: no copy
-    assert version_row(w)[3][-1] == NO_COPY
+    out = before_windows_lines(version_row(w)[1])                       # P298: it names a line to type, so on Windows
+    assert out.rstrip("\n").split("\n")[-1] == NO_COPY                  # PowerShell's lines stand after it
     assert not faults, "\n".join(faults)
 
 

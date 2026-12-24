@@ -76,7 +76,7 @@ def test_G10_1_finds_the_lane_from_session_id_no_newline():
     add()
     code, out, err = status({"session_id": SID})
     shown = re.sub("\x1b\\]8;;[^\x07]*\x07", "", out)            # P88: the count is a link; what it shows is the segment
-    assert code == 0 and err == "" and shown.endswith("ask (word) · oldest under 1 min" + flags.RESET) and not out.endswith("\n")
+    assert code == 0 and err == "" and shown.endswith("ask (word) · oldest under 1 min · type pb" + flags.RESET) and not out.endswith("\n")
 
 
 def test_G10_1_flag_or_env_without_stdin(monkeypatch):

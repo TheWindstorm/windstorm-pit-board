@@ -12,7 +12,7 @@ import json
 import os
 
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "kept"}
@@ -74,7 +74,7 @@ def test_G18_1_P135_a_record_0_1_3_wrote_keeps_its_names_and_uninstall_keeps_eve
         if len(kept) != 1:
             faults.append(f"`pitboard {' '.join(argv)}`: {len(kept)} kept line(s) naming the backups:\n{out}")
         else:
-            missing = [b for b in beside if f"~/.claude/{b}" not in kept[0]]
+            missing = [b for b in beside if native(f"~/.claude/{b}") not in kept[0]]
             if missing:
                 faults.append(f"`pitboard {' '.join(argv)}`: the kept line names none of {missing}: {kept[0]}")
         now = sorted(n for n in os.listdir(settings.parent) if n.startswith("settings.json.bak-"))

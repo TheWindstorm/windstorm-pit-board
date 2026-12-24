@@ -25,7 +25,7 @@ import sys
 import pytest
 
 import winform as W
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, PWSH
 from pitboard import leave as L
 
 NAME = "windstorm-pit-board@thewindstorm"
@@ -224,7 +224,7 @@ MARKS = {"cmd": "echo P235-back-^in-shell", "bash": 'echo "P235-back-""in-shell"
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the versions entry with no .exe is Windows' own; every system "
                     "reads the words and the line above")
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 @pytest.mark.parametrize("world", ["claude.exe and the versions entry", "the versions entry alone"])
 def test_G18_3_P235_on_windows_the_uninstalls_step_runs_as_printed_in_each_shell(tmp_path, monkeypatch, world, shell):
     """P247 (ruled 2026-12-09): the step is one command, Pit Board's own, told which claude, in each shell's own form,

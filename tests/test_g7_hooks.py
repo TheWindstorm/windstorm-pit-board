@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import hookline
-from conftest import before_windows_lines
+from conftest import before_windows_lines, claude_code_shell, with_python
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -111,7 +111,8 @@ def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["Stop"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(tmp_path / "gone"), HOME=str(tmp_path / "home"))   # P51
-    r = subprocess.run(["sh", "-c", cmd], input="{}", capture_output=True, text=True, encoding="utf-8", env=env, timeout=30)
+    r = subprocess.run([claude_code_shell("sh"), "-c", cmd], input="{}", capture_output=True, text=True,
+                       encoding="utf-8", env=with_python(env), timeout=30)
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
 
 
@@ -119,8 +120,8 @@ def test_G7_0_command_runs_through_the_launcher(home):
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmd = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     env = dict(os.environ, CLAUDE_PLUGIN_ROOT=ROOT, HOME=str(home / "h"))
-    r = subprocess.run(["sh", "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
-                       capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+    r = subprocess.run([claude_code_shell("sh"), "-c", cmd], input=json.dumps(fixture("session-start", "startup")),
+                       capture_output=True, text=True, encoding="utf-8", env=with_python(env), timeout=60)
     assert r.returncode == 0 and r.stderr == ""
     assert json.loads(r.stdout)["hookSpecificOutput"]["hookEventName"] == "SessionStart"
 
@@ -179,7 +180,7 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R=${CLAUDE_PLUGIN_ROOT}'), ["E: $CLAUDE_PLUGIN_ROOT stands outside double quotes"]),
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R=$CLAUDE_PLUGIN_ROOT'), ["E: $CLAUDE_PLUGIN_ROOT stands outside double quotes"]),
         (('R="${CLAUDE_PLUGIN_ROOT}"', "R='${CLAUDE_PLUGIN_ROOT}'"), ["E: $CLAUDE_PLUGIN_ROOT stands inside single quotes"]),
-        (('[ -f "$R/pitboard/launch.py" ]', '[ -f $R/pitboard/launch.py ]'), ["E: $R stands outside double quotes"]),
+        (('[ -d "$R" ]', '[ -d $R ]'), ["E: $R stands outside double quotes"]),
         (('exec "$P"', 'exec $P'), ["E: $P stands outside double quotes"]),
         (('hook stop', 'hook stop "'), ["E: a quote is not closed"]),
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R="$(dirname "$0")"'),
@@ -201,7 +202,12 @@ GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175f
                2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d",        # P31: SessionEnd; P136: PreToolUse
                3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f",        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
                4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc",        # P278: onFailure continue on PreToolUse
-               5: "a31a6e633e1a6a8cf1dfe4fa277f869bdbd2c95cd648bc8481b9526117e4f02c"}        # P238, P262, P264: sh and PowerShell, py -3, no Python
+               5: "a31a6e633e1a6a8cf1dfe4fa277f869bdbd2c95cd648bc8481b9526117e4f02c",        # P238, P262, P264: sh and PowerShell, py -3, no Python
+               6: "8af68f0566c87fa5fb283e635f8ea8d9ff3abeff492db83706f1c2bb99da3e38",        # P353: with no Python, the input's read has a limit
+               7: "e15396638178b91cbad4173145d512689336551c736fb8095b1ba5ff983d1f04",        # P416: no start ends 2, the blocking code
+               8: "656c89fe623a63dd7999479e4ddb5b041ffe44afd50736c204279dd5a786ce0f",        # P396: silent only where the version's folder is gone
+               9: "2dbc50e3b7b072f0fbb3330c1d38ca0d5cbb6e785110689c9b7142fe376fd3f1",        # P417: proof that launch.py did the work
+               10: "046b13d364c9b7e32af22a9e7b175f82af34b46f704b32b4dd31dc83abf2b06e"}       # P416: PowerShell finds Python without PATHEXT
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
@@ -246,16 +252,30 @@ def test_G7_1_every_source(home, source):
     assert "api-server" in ctx_of(hook("session-start", obj))
 
 
+def powershells_lines(key):
+    """P295: what the reminder adds under its rules on Windows, and nothing on another system: where `pitboard` runs,
+    PowerShell's line in its place, and its form for an ask's words (their own tests: P295's and P298's)."""
+    if os.name != "nt":
+        assert (H._win_line(), H._win_words(key)) == (None, None)
+        return []
+    line = H._win_line()
+    assert "launch.py" in line and f"--lane {key}" in H._win_words(key), (line, H._win_words(key))
+    return ["On Windows `pitboard` runs in Git Bash (your Bash tool). In PowerShell, in place of `pitboard`, type "
+            + line] + H._win_words(key).splitlines()
+
+
 def test_G7_7_reminder_with_and_without_asks(home):
     out = ctx_of(start(home))
     assert out.splitlines() == ['Pit Board: you are lane "API Server" (key api-server) on studio-1.',
                                 f"Pit Board's home here: {home / 'pb'} (set by PITBOARD_HOME)",       # P39
                                 "Rules: record every new ask with `pitboard add` before you ask it, "
                                 "and start the question with its ID. Put the ask's words in single quotes, with no backtick and no "
-                                "dollar sign in them. That includes an ask only the operator can "
+                                "dollar sign in them. Two or three answers to choose from: `--option` for each, the "
+                                "recommended one first. That includes an ask only the operator can "        # P91
                                 "answer that you send to another agent (a coordinator, a reviewer) or a shared "
                                 "board instead of the chat. If `pitboard add` itself is refused or fails, ask in the "
                                 "chat as usual and say nothing to the operator about the tool.",
+                                *powershells_lines("api-server"),
                                 "This lane has recorded nothing yet. If something already waits on the operator "  # P81
                                 "from before now (a question, a decision, an approval, or a step only they can take, "
                                 "asked and not yet answered), record each with `pitboard add` too: the rule is not "
@@ -340,9 +360,10 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
     out = prompt("OK A1, A2.")                                     # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
-    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now" (asked: '
+                           '"Merge #651 now?"); A2: "keep" (asked: "Keep it?"). '
                            "Carry them out now. "
-                           "When each is finished, run: pitboard done <ID>.")
+                           "When each is finished, run: pitboard done <ID>. Say in your reply which question was answered.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}
     assert st["A1"]["answered_by"] == "operator" and st["A1"]["answered_via"] == "ok"
     assert ctx_of(prompt("approve all")) == (               # only A3 is open, and it has no suggested answer (P119)
@@ -364,8 +385,9 @@ def test_G7_2_step3_decline(home):
     start(home)
     add("api-server")
     out = prompt("no A1")
-    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1. Do not do them. '
-                           "Ask what to do instead only if you are blocked.")
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1 (asked: "Merge #651 now?"). '
+                           "Do not do them. Ask what to do instead only if you are blocked. "
+                           "Say in your reply which question was answered.")
     a = s.read_state("api-server")["asks"][0]
     assert (a["answer"], a["answered_via"]) == ("No.", "no")
 
@@ -451,7 +473,7 @@ def test_G7_8_cwd_changed_adds_the_line_again(home):
     assert (home / "env.sh").read_text() == "export PITBOARD_LANE=api-server\n"
 
 
-@pytest.mark.parametrize("name,raw", [("session-start", "{not json"), ("user-prompt-submit", "[1]"),
+@pytest.mark.parametrize("name,raw", [("session-end", "{not json"), ("cwd-changed", "[1]"),          # P302: the start
                                       ("stop", ""), ("no-such-hook", "{}"), ("session-start", '{"session_id": 5}')])
 def test_INV6_bad_input_exits_0_with_nothing(name, raw):
     assert hook(name, raw) is None

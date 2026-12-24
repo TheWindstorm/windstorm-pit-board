@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -25,9 +26,9 @@ from urllib.request import url2pathname
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import IS_ROOT, make_link
+from conftest import IS_ROOT, NOT_ON_WINDOWS_MODE, make_link, shut
 
-from pitboard import cli, lane, leave, page as page_module
+from pitboard import cli, lane, leave, page as page_module, timefmt
 from told import told
 import winform as W
 
@@ -163,10 +164,16 @@ def page_faults(path, where):
         faults.append(f"{where}: the page's style names an address")
     if r.other:
         faults.append(f"{where}: the page holds a comment or a declaration: {r.other[:2]}")
+    return faults, text
+
+
+def page_mode_faults(path, where):
+    """The page is 600 in a folder of 700 (P88). Checked in the tests named ..._mode, which do not run on Windows
+    (P267)."""
     mode = stat.S_IMODE(os.stat(path).st_mode)
     if mode != 0o600 or stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode) != 0o700:
-        faults.append(f"{where}: the page's mode is {mode:o}, or its folder's is not 700")
-    return faults, text
+        return [f"{where}: the page's mode is {mode:o}, or its folder's is not 700"]
+    return []
 
 
 def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text(home, monkeypatch):
@@ -204,7 +211,8 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     if js.get("page") != want or js.get("link") != url:
         faults.append(f"status --json does not name the page and the link: {js}")
 
-    # (2) the page, opened from the link: one file, mode 600, no script, no outside address, every lane's open asks
+    # (2) the page, opened from the link: one file, no script, no outside address, every lane's open asks (its mode
+    # 600: the sibling test below)
     if not os.path.isfile(target):
         raise AssertionError("\n".join(faults + [f"the link's target is not a file: {target!r}"]))
     more, text = page_faults(target, "the page")
@@ -223,8 +231,13 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     if not re.search(r"YOUR WORD · 3\b", text) or not re.search(r"YOUR HANDS · 2\b", text) \
             or text.find("YOUR WORD") > text.find("YOUR HANDS") or text.count("YOUR WORD ·") != 1:
         faults.append("the page does not show the two lists, each once, each with its count")
-    if not re.search(r"Written \w{3} \w{3} \d{1,2} \d{4} \d{1,2}:\d{2} [AP]M E[SD]?T", text):
-        faults.append("the page does not say when it was written, with its day")
+    # The page's times are in the zone asked for (PITBOARD_TZ, New York) where this Python reads it; where it cannot
+    # (Windows with no zone list), in the machine's own zone, named by its offset where it has no short name (P185).
+    asked = timefmt._zoneinfo("America/New_York") is not None
+    here = datetime.now(timezone.utc).astimezone(timefmt.zone())
+    zone_label = r"E[SD]?T" if asked else re.escape(timefmt.label(here))
+    if not re.search(r"Written \w{3} \w{3} \d{1,2} \d{4} \d{1,2}:\d{2} [AP]M " + zone_label + r"(?!\w)", text):
+        faults.append(f"the page does not say when it was written, with its day and its zone ({zone_label})")
 
     odd = page_module.text("a\x1b[31mred\x07\x9b b")           # a control character is a mark, never itself
     if odd != "a\ufffd[31mred\ufffd\ufffd b":
@@ -263,22 +276,51 @@ def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_plante
     assert not faults, "\n".join(faults)
 
 
-def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
-    if IS_ROOT:
-        pytest.skip("root reads every file")
+@NOT_ON_WINDOWS_MODE
+def test_G10_2_P88_the_count_links_to_a_page_of_every_lanes_open_asks_and_planted_markup_is_shown_as_text_mode(home):
+    """The page the count links to is 600 in a folder of 700, when first written and when written anew."""
+    a, b = lane_of(A), lane_of(B)
+    run("add", "--lane", a, "--kind", "question", "--title", "Which region first?", "--suggested", "eu")
+    run("add", "--lane", b, "--kind", "decision", "--title", EVIL_TITLE, "--why", EVIL_WHY,
+        "--suggested", EVIL_SUGGESTED)
+    target = os.path.join(str(home), "views", "asks.html")
+    faults = page_mode_faults(target, "the page")
+    run("add", "--lane", a, "--kind", "question", "--title", "A fourth ask, just recorded", "--suggested", "ok")
+    run("answer", "--lane", a, "A1", "--answer", "eu")
+    faults += page_mode_faults(target, "the page after two more writes")
+    assert not faults, "\n".join(faults)
+
+
+def written_with_a_lane_unread(home):
+    """Two lanes; the second's state goes and its lines are made unreadable while the first writes. Gives
+    the page's path."""
     a, b = lane_of(A), lane_of(B)
     run("add", "--lane", a, "--title", "Readable ask?", "--suggested", "yes")
     run("add", "--lane", b, "--title", "Hidden ask?", "--suggested", "yes")
     os.remove(os.path.join(str(home), "state", b + ".json"))
-    os.chmod(os.path.join(str(home), "lanes", b + ".jsonl"), 0)
+    opened = shut(os.path.join(str(home), "lanes", b + ".jsonl"))
     try:
         run("add", "--lane", a, "--title", "Second readable ask?", "--suggested", "yes")
-        faults, text = page_faults(os.path.join(str(home), "views", "asks.html"), "the page")
     finally:
-        os.chmod(os.path.join(str(home), "lanes", b + ".jsonl"), 0o600)
+        opened()
+    return os.path.join(str(home), "views", "asks.html")
+
+
+def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence(home):
+    if IS_ROOT:
+        pytest.skip("root reads every file")
+    faults, text = page_faults(written_with_a_lane_unread(home), "the page")
     assert not faults, faults
     assert "Second readable ask?" in text and "Hidden ask?" not in text
     assert re.search(r"1 lane could not be read: .*Web.*Its asks are not shown here", text), text
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G10_2_P88_a_lane_that_cannot_be_read_is_named_on_the_page_never_left_out_in_silence_mode(home):
+    if IS_ROOT:
+        pytest.skip("root reads every file")
+    faults = page_mode_faults(written_with_a_lane_unread(home), "the page")
+    assert not faults, faults
 
 
 def test_G10_2_P88_a_page_that_cannot_be_written_never_fails_a_write_and_the_doors_say_how_old_it_is(home, monkeypatch):
@@ -327,7 +369,7 @@ def test_G10_2_P88_the_page_is_pit_boards_own_and_goes_with_the_home(home):
     run("add", "--lane", a, "--title", "First ask?", "--suggested", "yes")
     views = os.path.join(str(home), "views")
     left = os.path.join(views, "asks.html.4242.1764100000000000000.tmp")    # what a write cut before its rename leaves:
-    with open(left, "w", encoding="utf-8") as f:                            # a whole page under a write's own name
+    with open(left, "w", encoding="utf-8", newline="\n") as f:              # a whole page under a write's own name
         f.write(leave.PAGE_MARK + "\n<title>cut</title>\n")
     assert os.path.isfile(os.path.join(views, "asks.html"))
     assert leave.foreign(str(home)) == []
@@ -435,7 +477,7 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
             faults.append(f"{which}: `pitboard page` does not say what the entries are, or gives no step: {said!r}")
     found = leave.foreign(str(home))
     for w, p in mine.items():
-        rel = os.path.relpath(p, str(home))
+        rel = os.path.relpath(p, str(home)).replace(os.sep, "/")    # P204: the home's read names each with "/"
         if not any(f.rstrip("/") == rel for f in found):
             faults.append(f"{which}: the home's own read does not name {w} as not Pit Board's: {found}")
 
@@ -457,8 +499,9 @@ def test_G10_2_P88_in_views_only_a_plain_file_with_the_pages_first_line_is_pit_b
     assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("what", PLANTS)
-def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written(home, tmp_path, what):
+def the_step_taken(home, tmp_path, what):
+    """What the door says is planted where the page goes; the step is taken: it is moved somewhere else, then
+    `pitboard page`. Gives the lane, what `pitboard page` said and the page's path."""
     outside = outside_of(tmp_path)
     a = lane_of(A)
     run("add", "--lane", a, "--title", "First ask?", "--suggested", "yes")
@@ -468,13 +511,25 @@ def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written
     aside.mkdir()
     os.rename(mine, str(aside / os.path.basename(mine)))                 # the step: move it somewhere else,
     said = run("page")                                                    # then: pitboard page
-    target = os.path.join(str(home), "views", "asks.html")
+    return a, said, os.path.join(str(home), "views", "asks.html")
+
+
+@pytest.mark.parametrize("what", PLANTS)
+def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written(home, tmp_path, what):
+    a, said, target = the_step_taken(home, tmp_path, what)
     faults, text = page_faults(target, "the page after the step")
     assert not faults, faults
     assert "Second ask?" in text and "not known as Pit Board's own" not in said, said
     seg = run("status", "--lane", a, stdin="{}")
     assert LINK.search(seg) and "pitboard page" not in seg, repr(seg)
     assert leave.foreign(str(home)) == []
+
+
+@NOT_ON_WINDOWS_MODE
+@pytest.mark.parametrize("what", PLANTS)
+def test_G10_2_P88_the_one_step_each_door_gives_is_taken_and_the_page_is_written_mode(home, tmp_path, what):
+    faults = page_mode_faults(the_step_taken(home, tmp_path, what)[2], "the page after the step")
+    assert not faults, faults
 
 
 CUT = r"""
@@ -579,6 +634,11 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
         return ask
 
     line = "  " + page.TMUX_LINE
+    way = ["without a link, the page's address for a browser is printed by:", "  pitboard page"]
+    if os.name == "nt":       # P378: the home's own copy, that setup is still to make, in each shell's form
+        way = ["without a link, the page's address for a browser is printed by (it works once setup has run "
+               "with --apply):"]
+        way += ["  " + ln for ln in own_line(os.path.join(str(home), "pitboard", "launch.py"), "").split("\n")]
     if page.TMUX_LINE != 'set -as terminal-features ",*:hyperlinks"':                # as tried on that tmux
         faults.append(f"the one line is not the one that was seen to turn it on: {page.TMUX_LINE!r}")
     for version, feats, want, with_line in (
@@ -597,12 +657,13 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
             faults.append(f"{case}: the plan does not say {want!r}: {said}")
         if (line in said) != with_line:
             faults.append(f"{case}: the one line is {'not ' if with_line else ''}there on a line of its own: {said}")
-        if said[-2:] != ["without a link, the page's address for a browser is printed by:", "  pitboard page"]:
-            faults.append(f"{case}: the last two lines are not the way without a link: {said[-2:]}")
+        if said[-len(way):] != way:
+            faults.append(f"{case}: the last lines are not the way without a link: {said[-len(way):]}")
         if not any(ln.startswith("not seen by Pit Board:") for ln in said):
             faults.append(f"{case}: what was not seen is not said")
         for ln in said:
-            if len(ln) > 96 or "`" in ln or "$(" in ln or re.search("[\x00-\x1f\x7f-\x9f\u2028\u2029]", ln):
+            long = len(ln) > 96 and (os.name != "nt" or ln not in way)       # a Windows line to type is never cut
+            if long or "`" in ln or "$(" in ln or re.search("[\x00-\x1f\x7f-\x9f\u2028\u2029]", ln):
                 faults.append(f"{case}: a line is too long for the plan, or carries what a line of ours never does: {ln!r}")
     if {f for _, f in asked} != {"#{version}", "#{client_termfeatures}"} or {p for p, _ in asked} != {"%7"}:
         faults.append(f"tmux was asked something else than its version and the attached terminal's features: {set(asked)}")
@@ -613,7 +674,7 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
                       ({"TERM_PROGRAM": "WezTerm"}, "WezTerm"), ({"TERM_PROGRAM": "Apple_Terminal"}, "passes none"),
                       ({}, "FORCE_HYPERLINK=1")):
         said = page.passing(env, never)
-        if not any(want in ln for ln in said) or line in said or said[-1] != "  pitboard page":
+        if not any(want in ln for ln in said) or line in said or said[-len(way):] != way:
             faults.append(f"outside tmux with {env}: {said}")
 
     # through the command: the plan holds the item, and nothing is made for it, with --apply too
@@ -622,8 +683,10 @@ def test_G10_2_P88_setups_plan_says_whether_a_link_passes_here_and_names_the_one
     monkeypatch.setenv("TMUX_PANE", "%7")
     monkeypatch.setattr(cli, "_tmux", tmux_of("3.4", "bpaste,title"))
     plan = run("setup", "--minimal").splitlines()
-    head = [i for i, ln in enumerate(plan) if re.match(r"\d+\. the count as a link: /", ln)]
-    if len(head) != 1 or "     " + page.TMUX_LINE not in plan or "     pitboard page" not in plan:
+    shown = os.path.join(str(home), "views", "asks.html")
+    head = [i for i, ln in enumerate(plan) if re.fullmatch(r"\d+\. the count as a link: " + re.escape(shown), ln)]
+    typed = ["   " + ln for ln in way[1:] if ln.strip() != leave.NO_CMD_LINE]     # that sentence is wrapped
+    if len(head) != 1 or "     " + page.TMUX_LINE not in plan or not set(typed) <= set(plan):
         faults.append(f"`setup --minimal` does not show the item with the one line and the command on lines of their own: {plan}")
     if os.path.lexists(str(home)):
         faults.append("the plan made something")

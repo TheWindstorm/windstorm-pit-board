@@ -41,7 +41,8 @@ def test_G10_4_P231_statusline_sh_shows_the_mark_when_the_code_raises_at_its_imp
     assert run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0] == 0
     code, out, err = again_while_cut(lambda: sh_redraw(world, shell), lambda got: b"1 ask" in got[1])
     assert code == 0 and b"1 ask" in out and MARK.encode("ascii") not in out, (out, err)      # the control
-    segfile(world).unlink()                                 # the control's kept segment: P54's, not this test's
+    segfile(world).unlink()                                 # the control's kept segment: P54's, not this test's,
+    segfile(world).with_name(f"{segfile(world).stem}-last.seg").unlink()     # and its last count: P351's, for a slow run
     plant_import_error(world["home"])
     for n in (1, 2):                                        # never kept: the second redraw runs Pit Board again
         code, out, err = sh_redraw(world, shell)

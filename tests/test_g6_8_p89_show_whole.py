@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from conftest import as_agent
 from pitboard import cli, contract, render, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,9 +111,10 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
     whole(run("show", "A1", "--lane", KEY), 100, "show with no width given", faults)
     env = {k: v for k, v in os.environ.items() if k != "COLUMNS"}
     for width in (None, 40):
-        r = subprocess.run([os.path.join(ROOT, "bin", "pitboard"), "show", "A1", "--lane", KEY],
-                           env=env if width is None else dict(env, COLUMNS=str(width)),
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        argv, e = as_agent([os.path.join(ROOT, "bin", "pitboard"), "show", "A1", "--lane", KEY],   # Git Bash on Windows
+                           env if width is None else dict(env, COLUMNS=str(width)))
+        r = subprocess.run(argv, env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                           timeout=60)
         if r.returncode != 0 or r.stderr:
             faults.append(f"show through a pipe: exit {r.returncode}: {r.stderr!r}")
         whole(r.stdout, width or 100, f"show through a pipe (COLUMNS {width})", faults)
@@ -132,13 +134,15 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
     hook("session-start")
     for width in (100, 40, 20):
         monkeypatch.setenv("COLUMNS", str(width))
-        views = {"board": (run("board", "--lane", KEY), " --lane " + KEY),   # the lane the flag named, named
-                 "board --all": (run("board", "--lane", KEY, "--all"), ""),
-                 "list": (run("list", "--lane", KEY), ""),
-                 "list --all-lanes": (run("list", "--all-lanes"), " --lane " + KEY),
+        views = {"board": (run("board", "--lane", KEY), " --lane " + KEY),   # P425: no lane of the reader's own
+                 "board --all": (run("board", "--lane", KEY, "--all"), " --lane " + KEY),
+                 "list": (run("list", "--lane", KEY), " --lane " + KEY),
+                 "list --all-lanes --sort stopped": (run("list", "--all-lanes", "--sort", "stopped"), " --lane " + KEY),
                  "the board a prompt shows": (hook("user-prompt-submit", prompt="pb")["reason"], "")}
         if width != 100:
             del views["the board a prompt shows"]              # it is drawn at 100 columns, whatever the terminal
+        if "…" in run("list", "--all-lanes"):                  # P441: its asks stand in full words
+            faults.append(f"list --all-lanes at {width}: a line is cut")
         for name, (text, lane) in views.items():
             lines = text.splitlines()
             if max(render.cols(ln) for ln in lines) > width:
