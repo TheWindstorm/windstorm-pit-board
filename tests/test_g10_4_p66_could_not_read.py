@@ -37,7 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "00000000-0000-4000-8000-000000000201"
 KEY = "api-server"
 LINE_IN = {"session_id": SID, "session_name": "API Server"}
-ASKS = "🔴 RED 2 asks (word) · oldest under 1 min"
+ASKS = "🔴 RED 2 asks (word) · oldest under 1 min · type pb"
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file of mode 000")
 
 

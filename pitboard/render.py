@@ -555,10 +555,11 @@ def _in_lane(other, own, now_dt, plain, cfg):
                        worst, plain)
 
 
-def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", its=""):
+def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", its="", way=""):
     """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
     with the worst flag (a blinking-red ask makes the whole segment blink). `other` (P299): _in_lane, after it.
-    `hurt`, `its` (P354): the words for this lane's damaged log and for the other lane's, each after its count."""
+    `hurt`, `its` (P354): the words for this lane's damaged log and for the other lane's, each after its count.
+    `way` (P88): how to see the asks, right beside the count, where it is not known that a click opens them."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
     open_asks = _open(state)
@@ -573,7 +574,7 @@ def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", 
     oldest = min(a["asked_at"] for a in open_asks)
     word = f"{flags.word(worst)} " if plain else ""
     text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
-            f"{timefmt.age(oldest, now_dt)}")
+            f"{timefmt.age(oldest, now_dt)}{' · ' if way else ''}{way}")
     return " · ".join(x for x in (flags.paint(text, worst, plain), hurt, there, its) if x)
 
 

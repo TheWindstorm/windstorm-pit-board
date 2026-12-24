@@ -19,7 +19,7 @@ from pitboard import cli, lane as L, store as s
 
 SID = "00000000-0000-4000-8000-000000000211"
 KEY = "api-server"
-ASKS = "🔴 RED 2 asks (word) · oldest under 1 min"
+ASKS = "🔴 RED 2 asks (word) · oldest under 1 min · type pb"
 NUMBER, WHOLE, YESNO, TEXT = "a number", "a whole number", "true or false", "text"
 KINDS = {"machine": TEXT, "operator_name": TEXT, "display_tz": TEXT, "hub_url": TEXT, "wake": TEXT,
          "escalate_after_hours": NUMBER, "urgent_deadline_hours": NUMBER, "update_check_hours": NUMBER,

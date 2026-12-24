@@ -1805,8 +1805,13 @@ def cmd_status(args, stdin=None):
         other = lane.of_its_name(key, name, cfg)          # P299: what waits in the lane its name now gives
         hurt = {k: store.damage(k, s) for k, s in [(key, st)] + ([other] if other else [])}              # P354: said
         says = {k: _segment_words(k, d) for k, d in hurt.items() if d and not d["seen"]}                 # until seen
-        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other, hurt=says.get(key, ""),
-                                            its=says.get(other[0], "") if other else "")
+        from . import page
+
+        def segment(way):
+            return render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other, hurt=says.get(key, ""),
+                                         its=says.get(other[0], "") if other else "", way=way)
+        known = bool(args.plain) or page.click_known() and not plain            # P88 (b): else `pb` is named beside it
+        out.message = segment("" if known else page.TYPE_PB)
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
         there = other[1] and other[1]["asks"] if other else []           # None: that lane could not be read
@@ -1817,13 +1822,15 @@ def cmd_status(args, stdin=None):
         told, told_until, told_files = alarm.staying(now.timestamp())
         note = None
         if (out.asks or there or says) and not plain:     # P88: the count is a door: a link to the page of every
-            from . import page                            # lane's open asks, where the terminal passes links
+            #                                               lane's open asks, where the terminal passes links
             try:
                 if not new and not all(page.says(render.log_said(k, hurt[k])) for k in says):
                     page.rebuild_quietly()
                 address, note = page.door(write=not new)
             except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
                 address, note = None, None
+            if known and not address:                     # no page to open: the way that is left
+                out.message = segment(page.TYPE_PB)
             if address:
                 out.data = dict(out.data, page=page.path(), link=address)
                 out.message = page.link(out.message, address)

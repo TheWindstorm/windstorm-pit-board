@@ -34,7 +34,7 @@ FIRST = {"branched": "Branched session (Branch)",
 TEMP = {"branched": "branched-session-branch",
         "automated": "automated-board-asks-not-a-person-1-new-board-line-s-name-web-sh"}
 WAS = "2026-12-14T11:21:48Z"
-OWN = "🔴 RED {} (word) · oldest under 1 min"
+OWN = "🔴 RED {} (word) · oldest under 1 min · type pb"
 NOW = datetime(2026, 12, 22, 7, 0, 0, tzinfo=timezone.utc)
 both = pytest.mark.parametrize("first", list(FIRST))
 
@@ -157,7 +157,7 @@ def test_G10_2_P299_the_words_have_the_colour_of_the_worst_ask_in_that_lane(home
     monkeypatch.setattr("pitboard.page.door", lambda write=True: (None, None))
     blue, urgent = flags.ANSI[flags.BLUE], flags.ANSI[flags.BLINK_RED]
     if mine:
-        assert line() == (f"{blue}🔵 2 asks (hands) · oldest under 1 min{flags.RESET} · "
+        assert line() == (f"{blue}🔵 2 asks (hands) · oldest under 1 min · type pb{flags.RESET} · "
                           f"{urgent}2 more in lane web-shop{flags.RESET}")
         assert line("--plain") == "🔵 BLUE 2 asks (hands) · oldest under 1 min · BLINK-RED 2 more in lane web-shop"
     else:

@@ -76,7 +76,7 @@ os.environ.update(HOME=os.path.join(_SESSION_TMP, "home"), TMUX_TMPDIR=os.path.j
                   GIT_CONFIG_NOSYSTEM="1")
 for _k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE", "PITBOARD_HOME", "PITBOARD_LANE",
            "PITBOARD_MACHINE", "PITBOARD_TZ", "PITBOARD_SELF_UPDATE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PLUGIN_ROOT",
-           "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL"):
+           "CLAUDE_CONFIG_DIR", "GIT_CONFIG_GLOBAL", "TERM_PROGRAM", "KITTY_WINDOW_ID"):   # P88: the suite's own terminal
     os.environ.pop(_k, None)
 if os.name == "nt":      # Windows reads the home from USERPROFILE, not HOME (os.path.expanduser and its own programs)
     os.environ["USERPROFILE"] = os.environ["HOME"]

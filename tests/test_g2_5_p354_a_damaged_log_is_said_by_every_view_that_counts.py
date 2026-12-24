@@ -166,7 +166,7 @@ def test_G2_5_P354_a_damaged_lane_with_asks_open_says_both(home, monkeypatch):  
     put(ln[0] + b"[1, 2]\nword\n" + ln[1])
     row(KEY)
     two = "2 lines of lane web-shop's log could not be read"
-    assert line() == f"🔴 RED 2 asks (word) · oldest under 1 min · {two}{SHOW}"
+    assert line() == f"🔴 RED 2 asks (word) · oldest under 1 min · type pb · {two}{SHOW}"
     out = run("list", "--all-lanes").splitlines()
     out = [ln for ln in out if not (ON_WINDOWS and ln.startswith("On Windows `pitboard` runs in Git Bash."))]  # P298
     assert "Go 0?" in out[0] and "Go 1?" in out[1] and flat(" ".join(out[2:])) == told(two), out
@@ -191,7 +191,7 @@ def test_G2_5_P354_the_lane_of_the_sessions_name_too(home, mine):  # noqa: F811
     damaged(HOW[0])
     add(TEMP["branched"], mine, SID)
     row()
-    assert line() == ("🔴 RED 1 ask (word) · oldest under 1 min · " if mine else "") + ONE + SHOW
+    assert line() == ("🔴 RED 1 ask (word) · oldest under 1 min · type pb · " if mine else "") + ONE + SHOW
     assert data(status=True)["damaged"] == [{"lane": KEY, "not_events": 1, "lost": [], "seen": False}]
 
 
@@ -200,7 +200,7 @@ def test_G2_5_P354_a_sound_log_changes_nothing(home):  # noqa: F811
     row(KEY)
     one = run("list", "--all-lanes")
     assert one.count("\n") == 1 and "log" not in one and "damaged" not in data("list", "--all-lanes")
-    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min" and data(status=True) == {}
+    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min · type pb" and data(status=True) == {}
     raw, body = the_page()
     assert "<title>Pit Board · 1 open ask</title>" in raw and "whole" not in body and "damaged" not in data("page")
     run("answer", "A1", "--lane", KEY, "--by", "operator", "--answer", "yes")
@@ -217,7 +217,7 @@ def test_G2_5_P354_a_line_of_a_newer_version_is_no_damage(home):  # noqa: F811
         + json.dumps(dict(one, type="moved", event_id="1" * 32)).encode() + b"\n")
     row(KEY)
     assert store.read_state(KEY)["stats"]["skipped"] == 2
-    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min" and "log" not in run("list", "--all-lanes")
+    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min · type pb" and "log" not in run("list", "--all-lanes")
     assert cli.alarm_waits()["once"] == []
 
 
@@ -269,7 +269,7 @@ def test_G2_5_P354_a_repair_that_leaves_the_size_is_seen(home):  # noqa: F811
     time.sleep(0.02)
     put(whole, state=True)
     assert "log" not in run("list", "--all-lanes")       # a read that writes nothing, before any that does
-    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min"
+    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min · type pb"
 
 
 def test_G2_5_P354_an_add_right_after_such_a_repair_does_not_carry_the_words_on(home):  # noqa: F811
@@ -281,7 +281,7 @@ def test_G2_5_P354_an_add_right_after_such_a_repair_does_not_carry_the_words_on(
     time.sleep(0.02)
     put(whole, state=True)
     add(KEY, 1)
-    assert line() == "🔴 RED 2 asks (word) · oldest under 1 min"
+    assert line() == "🔴 RED 2 asks (word) · oldest under 1 min · type pb"
 
 
 @pytest.mark.parametrize("asks", [0, 1])
@@ -342,16 +342,16 @@ def test_G2_5_P354_a_line_being_written_is_no_damage_and_one_cut_for_good_is(hom
     late = log()[len(whole):]
     put(whole + late[:-20], state=True)
     the_page()
-    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min" and "log" not in every_lane()
+    assert line() == "🔴 RED 1 ask (word) · oldest under 1 min · type pb" and "log" not in every_lane()
     assert cli.alarm_waits()["once"] == [] and not store.damage(KEY, store.read_state(KEY))
     old = time.time() - store.TORN_SECONDS - 1
     os.utime(store.log_path(KEY), (old, old))
-    assert line() == f"🔴 RED 1 ask (word) · oldest under 1 min · {ONE}{SHOW}" and told(ONE) in every_lane()
+    assert line() == f"🔴 RED 1 ask (word) · oldest under 1 min · type pb · {ONE}{SHOW}" and told(ONE) in every_lane()
     with open(page.path(), encoding="utf-8") as f:
         assert "Nothing" not in f.read()
     assert QUIET in run("list", "--lane", KEY, "--seen") and "log" not in line()
     add(KEY, 1)                                             # the next write closes the half line: the same line, seen
-    assert line() == "🔴 RED 2 asks (word) · oldest under 1 min" and told(ONE, seen=True) in every_lane()
+    assert line() == "🔴 RED 2 asks (word) · oldest under 1 min · type pb" and told(ONE, seen=True) in every_lane()
     put(whole + late + log().splitlines(True)[-1], state=True)              # the half line made whole by hand
     run("answer", "A2", "--lane", KEY, "--by", "operator", "--answer", "yes")
     assert line() == "" and "log" not in every_lane()
@@ -398,7 +398,7 @@ def test_G2_5_P354_new_damage_after_seen_is_said_again(home, further):  # noqa: 
     first = cli.alarm_waits()["once"][0]["id"]
     run("list", "--lane", KEY, "--seen")
     add(KEY, 1)                                               # a sound line after it is no new damage
-    assert line() == "🔴 RED 3 asks (word) · oldest under 1 min"
+    assert line() == "🔴 RED 3 asks (word) · oldest under 1 min · type pb"
     if further == "an ask lost":
         put(ln[0] + b"not json at all\n" + log().splitlines(True)[3], state=True)
         want = f"{ONE} and 1 ask is gone from it"

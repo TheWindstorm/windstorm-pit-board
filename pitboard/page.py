@@ -553,6 +553,22 @@ TMUX_LINE = 'set -as terminal-features ",*:hyperlinks"'
 _NAMED_YES = {"iTerm.app": "iTerm2", "WezTerm": "WezTerm"}
 
 
+TYPE_PB = "type pb"      # P88 (b): it runs in every session, on every system, and takes no turn of the agent
+
+
+def named_yes(env=None):
+    """The name of a terminal Claude Code's documentation names as one that passes links, or None."""
+    env = os.environ if env is None else env
+    return "Kitty" if env.get("KITTY_WINDOW_ID") else _NAMED_YES.get(env.get("TERM_PROGRAM") or "")
+
+
+def click_known(env=None):
+    """P88 (b): whether a click on the count is known to open the page: in a terminal named so, outside tmux. Read
+    from the environment alone: a status line asks tmux nothing at each redraw."""
+    env = os.environ if env is None else env
+    return bool(named_yes(env)) and not env.get("TMUX_PANE")
+
+
 def passing(env=None, tmux=None):
     """P88 (c): for setup's plan, what was read here about a link's way from the status line to a click, as lines.
     Read only: tmux is asked, by its own formats, for its version and for the features of the terminal attached to
@@ -585,7 +601,7 @@ def passing(env=None, tmux=None):
         lines.append("not seen by Pit Board: Claude Code's status line inside tmux, and the terminal outside tmux")
     else:
         prog = env.get("TERM_PROGRAM") or ""
-        named = "Kitty" if env.get("KITTY_WINDOW_ID") else _NAMED_YES.get(prog)
+        named = named_yes(env)
         if named:
             lines.append(f"here: {named}, which Claude Code's documentation names as a terminal that passes links")
         elif prog == "Apple_Terminal":
@@ -601,6 +617,8 @@ def passing(env=None, tmux=None):
         copy = os.path.join(store.home(), "pitboard", "launch.py")
         if not os.path.isfile(copy):
             step, when = leave._python_on(copy, "page"), " (it works once setup has run with --apply)"
+    if not click_known(env):
+        lines.append(f"so the count says `{TYPE_PB}` beside it: typed in a session, pb shows its asks")
     return lines + ["without a link, the page's address for a browser is printed by" + when + ":"] + leave.indented(
         step, "  ").split("\n")
 
