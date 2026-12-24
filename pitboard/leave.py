@@ -2880,7 +2880,7 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
                     INCOMPLETE)
         return False
     except OSError as e:
-        if not read_only_row(census, f"status line setting in {_short(path)}", path, e):
+        if not refused_row(census, f"status line setting in {_short(path)}", path, e):
             census.kept(f"status line setting in {_short(path)}", f"could not be written ({type(e).__name__})", INCOMPLETE)
         return False
 
@@ -3024,7 +3024,7 @@ class Switch:
             census.kept(self.name, f"{e.said() if isinstance(e, LinkStop) else e}; not put back", INCOMPLETE)
             return False
         except OSError as e:
-            if not read_only_row(census, self.name, self.path, e):
+            if not refused_row(census, self.name, self.path, e):
                 census.kept(self.name, f"could not be written ({type(e).__name__})", INCOMPLETE)
             return False
         census.gone(self.name, "put back to false, as before setup" if self.was is False else
@@ -3121,10 +3121,63 @@ class ReadOnly(OSError):
     """P370: a plan's answer where the run would be refused: the file's read-only mark is set. Nothing was tried."""
 
 
+def may_write(path):
+    """P374: may this process add files and folders in this folder, or write this file? Asked of the system, never read
+    from the mode; os.access reads no access list on Windows, so there the path is opened for that right alone and
+    closed again: nothing is made and no date moves. True, False (access denied, or a disk that is write protected), or
+    None where Windows gave another answer: that is not asked, never a yes."""
+    if os.name != "nt":
+        return os.access(path, os.W_OK | (os.X_OK if os.path.isdir(path) else 0),
+                         effective_ids=os.access in os.supports_effective_ids)
+    try:
+        import ctypes
+        from ctypes import wintypes as w
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+        k.CreateFileW.restype = w.HANDLE
+        k.CloseHandle.argtypes = [w.HANDLE]
+        folder = os.path.isdir(path)
+        # add a file | add a folder, or write; every sharing; it must be there; a folder may be opened
+        h = k.CreateFileW(os.path.abspath(path), 0x2 | (0x4 if folder else 0), 1 | 2 | 4, None, 3, 0x02000000, None)
+        if h not in (None, w.HANDLE(-1).value):
+            k.CloseHandle(h)
+            return True
+        return False if ctypes.get_last_error() in (5, 19) else None
+    except (OSError, AttributeError, ImportError, ValueError):
+        return None
+
+
+class Closed(OSError):
+    """P424: a plan's answer where the run would be refused: nothing can be made in the settings file's folder."""
+
+
+def _folder_of(path):
+    return os.path.dirname(os.path.abspath(link_target(path) or path))
+
+
 def can_go(path):
-    """P370: asked by a plan before it says a settings file would be written: a file with the read-only mark is not."""
+    """P370, P424: asked by a plan before it says a settings file would be written: one with the read-only mark is not,
+    nor one in a folder that is closed to this account (the new file is made there)."""
     if read_only_mark(path):
         raise ReadOnly(path)
+    if may_write(_folder_of(path)) is False:
+        raise Closed(path)
+
+
+def refused_row(census, what, path, e):
+    """The row of a settings file that could not be written, or in a plan could not be, with its cause where that is
+    read: its folder is closed to this account (P424), whose step then stands first of all, or its read-only mark
+    (P370). False, and nothing said, for every other cause."""
+    d = _folder_of(path)
+    if not isinstance(e, (PermissionError, Closed, ReadOnly)) or may_write(d) is not False:
+        return read_only_row(census, what, path, e)
+    step = f"Your account cannot write in the folder {path_in(d)}. Give yourself write permission there."
+    if (step, None) not in census.clear:
+        census.clear.append((step, None))
+    if not read_only_row(census, what, path, e):
+        said = "cannot be written" if isinstance(e, Closed) else f"could not be written ({type(e).__name__})"
+        census.pointed(what, f"{said}: no write permission in {_short(d)}", f"{said}. {step}", step)
+    return True
 
 
 def read_only_row(census, what, path, e):
@@ -4405,7 +4458,7 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 why = "could not be run" if missing else f"ended with an error:\n{tail}"
                 out.append(f"plugin {name} ({scope or 'user'} scope): " + (tail if tail.startswith(CMD_NOT_RUN)
                            else f"{_shell(_NAMED[0])} {why}"))        # P290: never started, never "ended"
-                census.kept(f"plugin {name} ({scope or 'user'} scope)", named_left(cmd, where), INCOMPLETE)
+                census.kept(f"plugin {name} ({scope or 'user'} scope)", named_left(cmd, where, bool(census.held)), INCOMPLETE)
             elif missing:                                         # P58's first half (0.1.3): a step the person can take
                 out.append(f"plugin {name} ({scope or 'user'} scope): the claude command is not on the PATH")
                 census.kept(f"plugin {name} ({scope or 'user'} scope)",
@@ -4497,17 +4550,18 @@ def _pass(apply, folder, run):
         return [], [], census, homes
 
 
-def named_left(cmd, where=None):
+def named_left(cmd, where=None, held=False):
     """P247: the named claude did not take the plugin off, after Pit Board's own files went. Said as that, never as
     removed, with the one step that finishes: that claude's own line, by its full path (on Windows, in each shell;
-    for an installer's versions entry, Command Prompt's line, as P235 has it)."""
+    for an installer's versions entry, Command Prompt's line, as P235 has it). P424: `held`: they did not go."""
     place = _NAMED[0]
-    head = ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the plugin is "
-            "still listed. This takes it off")
+    still = ("Claude Code's own entry for the plugin is still listed" if held else
+             "Pit Board's own files are gone from this account's home, and Claude Code's own entry for the plugin is "
+             "still listed")
+    head = f"{still}. This takes it off"
     if os.name == "nt" and os.path.splitext(place)[1].lower() not in STARTED:
         rest = _cmd_only(place, _path_steps(cmd, where, place)).split("; ", 1)[1]   # "it is at X, a file with no .exe"
-        return ("Pit Board's own files are gone from this account's home, and Claude Code's own entry for the "
-                "plugin is still listed. Claude Code's program " + rest[len("it "):])
+        return f"{still}. Claude Code's program " + rest[len("it "):]
     return f"{head}:\n{by_path(cmd, where, place)}"
 
 

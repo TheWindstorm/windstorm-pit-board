@@ -5669,6 +5669,22 @@
    "issue": 581
   },
   {
+   "id": "P424",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "linux",
+    "darwin",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux in made homes, with a stand-in for claude, in the code of 0.1.7 (b3cbeb5) and of 0.1.8: with ~/.claude closed to the person's own account after a good setup, `uninstall --apply` kept the status line setting, \"could not be written (PermissionError)\", and no step for the person named the folder. The plan said that the setting \"would go\" and ended 0. With claude in a usual place but not on the PATH the one step was \"This one line takes both off\", which that line cannot do there. With claude's own uninstall failing for the same folder the two steps were claude's line and Pit Board's uninstall again; typed, they ended the same way each time. With --claude the list said \"Pit Board's own files are gone from this account's home\" while they stayed in ~/.pitboard. Nothing was lost: settings.json was byte for byte as it was, the wrapper it starts stayed, the person's own status line still showed, and with the folder open again the same command finished. Kind: FALSE.",
+   "promise": "Where uninstall cannot write the settings because their folder is closed to the account, the first step for the person names that folder and the write permission, before every line to type, whether claude is on the PATH, named by its place, not on the PATH, or fails in its own uninstall. The plan says the same and never that the setting would go. No line says that Pit Board's files are gone while they stay. With the folder open again the same uninstall finishes and the settings are as before setup. Another cause of a refused write names no folder. A test does each road, the plan and the apply; on Windows an access list closes the folder; seen red first.",
+   "test": "test_G18_3_P424_the_closed_folder_is_the_first_step_and_with_it_open_the_leave_finishes",
+   "proven": ""
+  },
+  {
    "id": "P425",
    "codon": "G6.8",
    "owner": "maintainer",
