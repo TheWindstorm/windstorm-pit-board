@@ -68,4 +68,8 @@ def test_G21_14_the_readme_links_the_document_at_this_versions_tag_and_counts_wh
     part = part[:part.index("\n## ")]
     said = re.findall(r"(\d+) more are in \[docs/KNOWN\.md\]\(https://github\.com/TheWindstorm/windstorm-pit-board/blob/v([^/]+)/docs/", part)
     points = len(re.findall(r"(?m)^- ", known)) - len(re.findall(r"(?m)^- ", part))
-    assert said == [(str(points), pitboard.__version__.replace("-dev", ""))], (said, points)
+    # between two releases the document is still the released version's, and so is its tag: the newest dated heading
+    version = pitboard.__version__
+    if version.endswith("-dev"):
+        version = re.search(r"(?m)^## (\S+) \(\d{4}-\d\d-\d\d\)$", text("CHANGELOG.md")).group(1)
+    assert said == [(str(points), version)], (said, points)
