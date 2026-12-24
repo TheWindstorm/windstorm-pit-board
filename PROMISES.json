@@ -5007,7 +5007,8 @@
    "seen": "Seen 2026-12-23 on Linux by the hooks themselves, in made homes, with 0.1.6, with the code of 0.1.7 before this row and with 0.1.8's: two lanes hold an open A1 each. In the session of lane one `pitboard board --lane two` showed lane two's ask and ended \"Answer: ok A1 · no A1 · or just reply\". Typed there, `ok A1` approved lane ONE's A1, another question, and its agent was told to carry it out; `no A1` declined it, and `pb ok A1` approved it. In 0.1.6 a person came to that board only by asking for it. The code of 0.1.7 also sent a person there while their own lane had asks open: the board of a session that was renamed names the other lane's board (P299). Kind: LOSES.",
    "promise": "The board of a lane named by --lane says that the answer belongs in that lane's own session, and offers no `ok` and no `no` to type, also where it holds only asks for your hands or one ID that two asks share; the line is whole at 40 columns. The board of one's own session, `pb` and `pitboard board` alike, ends as before. The test goes the person's way by the hooks: a renamed session's `pb`, the board it names, and then all that board offers to type; both lanes' asks stay open. Seen red first.",
    "test": "test_G11_4_P426_what_another_lanes_board_offers_never_answers_this_sessions_ask",
-   "proven": ""
+   "proven": "",
+   "issue": 584
   },
   {
    "id": "P385",
@@ -5682,7 +5683,8 @@
    "seen": "Seen 2026-12-23 on Linux with the code of 0.1.8 before its release, by typing the lines: with two Pit Board homes on one computer, each with asks, `pitboard uninstall` gives each home a paragraph of its own, \"They are yours. To delete them too, run this ...\", with that home's own copy in the line. Either line deletes the asks of both homes. The question before it named each home by its place with its count, and any answer but the count of both changed nothing; the words before the line spoke of one home. Read in the code of 0.1.6 and 0.1.7: the same words. Windows and macOS: the same code, not seen. Kind: FALSE.",
    "promise": "Where uninstall's plan offers the line that deletes the asks and the log, and more than one home of Pit Board on this computer holds any, the words before the line say how many homes, that the line can delete those of all of them, each named with its count before anything is typed, and how to keep one home's: the plain --apply, which keeps them all, then the other home's folder deleted by the person. With one home the words are as before. Tests: two homes, both lines of the plan, from either home's copy; each line typed at a terminal, where a wrong count, each home's own count too, changes nothing in either home, and the count of both deletes both; the plain --apply keeps both. Seen red first.",
    "test": "test_G18_3_P429_the_plan_says_before_each_delete_line_that_it_deletes_in_every_home",
-   "proven": ""
+   "proven": "",
+   "issue": 586
   },
   {
    "id": "P427",
@@ -5698,7 +5700,8 @@
    "seen": "Seen 2026-12-23 on Linux by the hooks and commands themselves, in made homes, with 0.1.6, with 0.1.7's code and with the code of 0.1.8 before this row: two lanes hold an open A1 each. A person reads lane two's list in the session of lane one and types `ok A1`. It approves lane ONE's A1, as P82 has it, and the agent was told only `the operator approved A1: \"yes\". Carry them out now`; `pb ok A1` showed \"A1 approved\", and `pitboard ok A1` printed \"Approved in lane one: A1.\". So neither the agent nor the person saw that another question had been answered. And `pitboard add --lane two`, run in the session of lane one, said \"Ask it in chat as\", where the answer would count for lane one. This is the rest of P426, which took the offer to type `ok` off the board of a lane named by --lane. Kind: LOSES.",
    "promise": "Wherever an answer is recorded by a typed `ok` or `no`, by `pb` with one, or by `pitboard ok` or `pitboard no`, what is said of it names the question that was answered, each ask with its own: the agent's line carries the title beside the ID and asks the agent to say which question was answered; what `pb` shows the person, and what the two commands print, holds a line with the ID and its title. The title is one line, with control characters marked. Where the session's own lane holds no such ask, or one already answered, nothing is recorded and the agent is told so, as before. An ask recorded with --lane for another lane than the session's own is said to be asked in that lane's own session. Tests go by the hooks after every list of the other lane was read. Seen red first.",
    "test": "test_G7_2_P427_a_typed_answer_names_the_question_it_answered",
-   "proven": ""
+   "proven": "",
+   "issue": 585
   },
   {
    "id": "P424",
@@ -5714,7 +5717,8 @@
    "seen": "Seen 2026-12-23 on Linux in made homes, with a stand-in for claude, in the code of 0.1.7 (b3cbeb5) and of 0.1.8: with ~/.claude closed to the person's own account after a good setup, `uninstall --apply` kept the status line setting, \"could not be written (PermissionError)\", and no step for the person named the folder. The plan said that the setting \"would go\" and ended 0. With claude in a usual place but not on the PATH the one step was \"This one line takes both off\", which that line cannot do there. With claude's own uninstall failing for the same folder the two steps were claude's line and Pit Board's uninstall again; typed, they ended the same way each time. With --claude the list said \"Pit Board's own files are gone from this account's home\" while they stayed in ~/.pitboard. Nothing was lost: settings.json was byte for byte as it was, the wrapper it starts stayed, the person's own status line still showed, and with the folder open again the same command finished. Kind: FALSE.",
    "promise": "Where uninstall cannot write the settings because their folder is closed to the account, the first step for the person names that folder and the write permission, before every line to type, whether claude is on the PATH, named by its place, not on the PATH, or fails in its own uninstall. The plan says the same and never that the setting would go. No line says that Pit Board's files are gone while they stay. With the folder open again the same uninstall finishes and the settings are as before setup. Another cause of a refused write names no folder. A test does each road, the plan and the apply; on Windows an access list closes the folder; seen red first.",
    "test": "test_G18_3_P424_the_closed_folder_is_the_first_step_and_with_it_open_the_leave_finishes",
-   "proven": ""
+   "proven": "",
+   "issue": 582
   },
   {
    "id": "P425",
@@ -5730,7 +5734,8 @@
    "seen": "Seen 2026-12-23 on Linux, on 0.1.6, 0.1.7 and the build for 0.1.8: two lanes, each with an A1. In a session of lane one, `pitboard list --lane two` and `pitboard board --all --lane two` end a line that is cut with `pitboard show A1`, and that command, run in the same session, shows lane one's A1: another ask than the line it stands on. Read in the code and then seen the same day: the line for two asks of one ID, the last line of the history, and the step after a write that may not have been recorded (`pitboard list`) name no lane either. In a terminal, which has no lane, the short command ends 3. P89 cured the cut line of `board --lane` alone. Kind: FALSE.",
    "promise": "Every command that Pit Board prints about an ask of a lane that is not the reader's own names that lane: the way at the end of a line that is cut, the line for two asks of one ID, the line for the asks not shown, the history's last line, and the step after a write that may not have been recorded, in the text and in the message of `--json` alike. The reader's own lane is the one a command with no `--lane` acts in; where there is none, or it cannot be read, the lane is named. Where the lane is the reader's own, the short line stays. Such a command stands whole on one line wherever the width has room for it. Tests: two lanes that each have an A1, one of them with two asks of one ID, and one with more than a board shows: in a session of lane one, each command printed by the views of lane two is run, and the ask that comes is lane two's; seen red first.",
    "test": "test_G6_8_P425_every_command_about_another_lanes_ask_brings_that_lanes",
-   "proven": ""
+   "proven": "",
+   "issue": 583
   }
  ],
  "declined": [
