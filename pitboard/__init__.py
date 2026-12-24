@@ -1,7 +1,7 @@
 """Windstorm Pit Board."""
 import sys
 
-__version__ = "0.1.7-dev"
+__version__ = "0.1.7"
 
 _program = sys.modules.get("__main__")
 if getattr(_program, "HANDED", None) is not None and all(hasattr(_program, n) for n in ("keep_named", "_home", "_link")):
