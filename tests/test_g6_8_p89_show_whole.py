@@ -137,10 +137,12 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
         views = {"board": (run("board", "--lane", KEY), " --lane " + KEY),   # P425: no lane of the reader's own
                  "board --all": (run("board", "--lane", KEY, "--all"), " --lane " + KEY),
                  "list": (run("list", "--lane", KEY), " --lane " + KEY),
-                 "list --all-lanes": (run("list", "--all-lanes"), " --lane " + KEY),
+                 "list --all-lanes --sort stopped": (run("list", "--all-lanes", "--sort", "stopped"), " --lane " + KEY),
                  "the board a prompt shows": (hook("user-prompt-submit", prompt="pb")["reason"], "")}
         if width != 100:
             del views["the board a prompt shows"]              # it is drawn at 100 columns, whatever the terminal
+        if "…" in run("list", "--all-lanes"):                  # P441: its asks stand in full words
+            faults.append(f"list --all-lanes at {width}: a line is cut")
         for name, (text, lane) in views.items():
             lines = text.splitlines()
             if max(render.cols(ln) for ln in lines) > width:
