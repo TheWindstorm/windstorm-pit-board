@@ -95,4 +95,4 @@ def test_G10_2_P88_with_no_ask_open_nothing_is_said_and_a_plain_line_asked_for_i
 def test_G10_2_P88_setups_plan_says_so_where_the_count_will(ask, terminal):
     env = dict(OTHERS, **NAMED)[terminal]
     told = "\n".join(page.passing(env, tmux=lambda pane, what: "tmux 3.4" if "version" in what else "hyperlinks"))
-    assert ("`type pb`" in told) == (terminal in OTHERS)
+    assert ("so the count says type pb beside it" in told) == (terminal in OTHERS)

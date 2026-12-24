@@ -618,7 +618,7 @@ def passing(env=None, tmux=None):
         if not os.path.isfile(copy):
             step, when = leave._python_on(copy, "page"), " (it works once setup has run with --apply)"
     if not click_known(env):
-        lines.append(f"so the count says `{TYPE_PB}` beside it: typed in a session, pb shows its asks")
+        lines.append(f"so the count says {TYPE_PB} beside it: pb, typed in a session, shows its asks")
     return lines + ["without a link, the page's address for a browser is printed by" + when + ":"] + leave.indented(
         step, "  ").split("\n")
 
