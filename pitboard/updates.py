@@ -180,6 +180,7 @@ def off_by(by):
 
 def version_lines():
     """`pitboard version`: (the answer, or None where Pit Board came from no catalog; its lines)."""
+    from . import leave
     from .render import wrap
     answer, cat, by, why = state()
     if answer is None:
@@ -188,7 +189,8 @@ def version_lines():
         said = [f"updates on for catalog {cat}: Claude Code brings a newer Pit Board by itself"]
     elif by:                                                 # the menu does not show the switch then: never its step
         said = [f"updates off for every plugin: {off_by(by)}",
-                f"  to have updates, take {'it' if len(by) == 1 else 'them'} out, then run pitboard version again"]
+                "  to have updates, take {} out, then run {} again".format("it" if len(by) == 1 else "them",
+                                                                           leave.typed("version"))]
     elif answer == OFF:
         said = [f"updates off for catalog {cat}: no newer Pit Board comes by itself. To switch them on:",
                 f'  {place(cat)}, choose "Turn on auto-update"']

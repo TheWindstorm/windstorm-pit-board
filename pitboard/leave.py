@@ -4891,6 +4891,7 @@ def launcher_step(head, sub, home, said=None):
     return whole if len(whole) <= status_width() else head + POINTER.format(sub)
 
 
+IN_PLACE = "In this terminal, in place of `pitboard`, type:"       # P422: it has no `pitboard`, Git Bash or not
 PS_IN_PLACE = "On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type:"
 TYPED = re.compile(r"(?<![\w./\\-])pitboard (?:add|update|answer|done|withdraw|reopen|list|board|status|show|"
                    r"lane|lanes|page|export|version|setup|uninstall|self-update|hook)\b")
@@ -4915,7 +4916,12 @@ def ps_beside(text, home, width=WRAP):
         return text
     line = ps_pitboard(home)
     import textwrap
-    add = [] if line in text else textwrap.wrap(PS_IN_PLACE, width, break_on_hyphens=False) + [kept(line)]
+    # P422: at a terminal with no `pitboard`, every shell's line for the home's copy; the board's own two lines are
+    # no such line
+    here = bare_terminal() and os.path.isfile(os.path.join(home, "pitboard", "launch.py"))
+    said = re.search(re.escape(line) + r"(?! (?:list --all-lanes|page)$)", text, re.M)
+    add = [] if said else textwrap.wrap(IN_PLACE if here else PS_IN_PLACE, width, break_on_hyphens=False) + [
+        str(home_steps(home)) if here else kept(line)]
     if WORDS_SAY not in text:                       # P295 (c): a line with an ask's words gets its standard input form
         forms = []
         for m in WORDS_TYPED.finditer(text):
@@ -4991,9 +4997,67 @@ def _words_form(line, command, rest):
 
 
 def own_step(posix, home, *words):
-    """P200: where a line names Pit Board's command: on Linux and macOS the line as it was (posix); on Windows the
-    home's own copy with these words, by the builder (a Windows terminal has no bare `pitboard`)."""
-    return home_steps(home, *words) if os.name == "nt" else kept(posix)     # P254: whole
+    """P200: where a line names Pit Board's command: on Linux and macOS the line as it was (posix; P422: a bare
+    `pitboard` as typed() says it); on Windows the home's own copy with these words, by the builder (a Windows terminal
+    has no bare `pitboard`)."""
+    if os.name == "nt":
+        return home_steps(home, *words)
+    return kept(typed(*words) if posix.startswith("pitboard ") else posix)     # P254: whole
+
+
+def own_word(home):
+    """P422: off Windows, the home's own copy as a person types it, or the bare `pitboard` where the home holds none."""
+    copy = os.path.join(home, "bin", "pitboard")
+    return _shell(copy) if os.path.isfile(copy) else "pitboard"
+
+
+def own_line(*words):
+    """P422: the command a person types in a terminal of their own: the copy in Pit Board's home by its full path, in
+    this system's form (P200); the bare `pitboard` where the home holds no copy."""
+    home = os.environ.get("PITBOARD_HOME") or default_home()
+    if os.name == "nt" and os.path.isfile(os.path.join(home, "pitboard", "launch.py")):
+        return home_steps(home, *words)
+    word = "pitboard" if os.name == "nt" else own_word(home)
+    line = " ".join((word,) + words)
+    return line if word == "pitboard" else kept(line)
+
+
+def bare_terminal():
+    """P422: the one place that decides whether a bare `pitboard` runs for the reader. True: this command's standard
+    output is a terminal, outside a Claude Code session, with no `pitboard` on its PATH."""
+    out = getattr(sys.modules.get((__package__ or "") + ".cli"), "_RUN", {}).get("out")
+    try:
+        if out is None or not out.isatty() or in_session():
+            return False
+    except (OSError, ValueError, AttributeError):             # a stream that is closed, or cannot say: no terminal
+        return False
+    name = "pitboard.ps1" if os.name == "nt" else "pitboard"
+    return not any(os.path.isfile(os.path.join(d, name)) for d in path_folders(person_env()))
+
+
+def typed(*words, lane=None):
+    """P422: a `pitboard` command inside a line of Pit Board's, as its reader types it: the bare word in a session, to a
+    program and where it is on the PATH, else own_line. On Windows the bare word: ps_beside says what to type for it.
+    `lane`: the key the command needs at such a terminal, which has no lane of its own."""
+    bare = bare_terminal()
+    if bare and lane and "--lane" not in words:
+        words += ("--lane", lane)
+    return " ".join(("pitboard",) + words) if _windows() or not bare else str(own_line(*words))
+
+
+SPACE = "\ufdd0"     # a held space while a text is wrapped, never printed (Unicode sets it aside for such a use)
+
+
+def hold(text):
+    """P422: `text` with the spaces of each command in it that is handed to type (KEPT) held, so that a printer which
+    wraps at spaces keeps the command whole; unheld gives them back."""
+    for piece in sorted((p for p in KEPT if " " in p and p in text), key=len, reverse=True):
+        text = text.replace(piece, piece.replace(" ", SPACE))
+    return text
+
+
+def unheld(text):
+    return text.replace(SPACE, " ")
 
 
 def copy_line(home, *words):

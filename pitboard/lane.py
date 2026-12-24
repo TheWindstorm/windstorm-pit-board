@@ -738,10 +738,12 @@ def which():
                 f"  {_short(e.path)}\n"
                 'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
                 "and the session start set it as PITBOARD_LANE.")
+    from . import leave
     has = f"{n} lane{'' if n == 1 else 's'}" if n else "no lane yet"
     return (f"pitboard: which lane? Pass --lane KEY. This computer has {has}.\n"
             'Your own key: this session\'s first Pit Board line says it (you are lane "..." (key ...)),\n'
-            "and the session start set it as PITBOARD_LANE. `pitboard lanes` names them all: the person's to ask.")
+            f"and the session start set it as PITBOARD_LANE. `{leave.typed('lanes')}` names them all: the "
+            "person's to ask.")
 
 
 def known(key):

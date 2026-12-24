@@ -74,10 +74,12 @@ def _line(got):
     del launch.UNREAD[n:]
     if new in (bad or []):                                   # never run in this home: no step moves to it
         return None
+    from . import leave
     if pin:
-        return f"Pit Board {new} is out, {__version__} is pinned here:", "pitboard self-update --unpin"
+        return f"Pit Board {new} is out, {__version__} is pinned here:", leave.typed("self-update", "--unpin")
     if any((launch._vkey(r[1]) or (-1,)) >= launch._vkey(new) for r in got["rows"]):
-        return f"Pit Board {new} is installed, {__version__} runs here:", "pitboard version shows what is picked"
+        return (f"Pit Board {new} is installed, {__version__} runs here:",
+                leave.typed("version") + " shows what is picked")
     move = f"claude plugin update {launch.PLUGIN}@{got['cat']}"
     row = got["rows"][0] if got["rows"] else (None, None, "user", None)
     if row[2] in ("local", "project") and isinstance(row[3], str):

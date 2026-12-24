@@ -545,7 +545,7 @@ def _page_step(head):
     line where it fits, else the pointer; a Windows terminal has no bare `pitboard`)."""
     if os.name == "nt":
         return leave.launcher_step(head, "page", store.home())
-    return head + ": pitboard page"
+    return f"{head}: {leave.typed('page')}"
 
 
 TMUX_LINE = 'set -as terminal-features ",*:hyperlinks"'

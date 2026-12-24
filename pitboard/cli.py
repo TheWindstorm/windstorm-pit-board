@@ -51,10 +51,11 @@ class Out:
 
 def fit(text, width=WIDTH):
     """G6.8: every line fits in `width` columns; longer lines end with '…'. P254: never a line handed to type (one
-    the step builders kept in leave.KEPT, set in or not): it is printed whole, and the terminal wraps it."""
+    the step builders kept in leave.KEPT, set in or not), nor (P422) one that holds such a command: it is printed whole,
+    and the terminal wraps it."""
     kept = getattr(sys.modules.get(__package__ + ".leave"), "KEPT", ())
-    return "\n".join(ln if len(ln) <= width or ln.strip() in kept else ln[: width - 1] + contract.CUT_MARK
-                     for ln in text.split("\n"))
+    return "\n".join(ln if len(ln) <= width or ln.strip() in kept or any(" " in k and k in ln for k in kept)
+                     else ln[: width - 1] + contract.CUT_MARK for ln in text.split("\n"))
 
 
 # ---------------------------------------------------------------- argument parsing (G6.2)
@@ -117,7 +118,9 @@ def _stdin_bytes():
 
 def _wrapped(text, width=WIDTH):
     import textwrap
-    return "\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
+    lv = leave_mod()                                          # P422: a command in it is one word here
+    return lv.unheld("\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False)
+                               for p in lv.hold(text).split("\n")))
 
 
 def by_words(text, width=WIDTH):
@@ -134,7 +137,7 @@ def by_words(text, width=WIDTH):
             out.append(ln)
             continue
         pad = ln[: len(ln) - len(ln.lstrip(" "))]
-        words = ln[len(pad):].split(" ")
+        words = leave_mod().hold(ln[len(pad):]).split(" ")    # P422: a command in it is one word here
         line = pad + words[0]
         for w in words[1:]:
             if (len(line) + 1 + len(w) <= width or len(pad) + len(w) > width or "/" in w or "\\" in w
@@ -144,7 +147,7 @@ def by_words(text, width=WIDTH):
                 out.append(line)
                 line = pad + w
         out.append(line)
-    return "\n".join(out)
+    return leave_mod().unheld("\n".join(out))
 
 
 def _pipe_changed(why):
@@ -596,7 +599,7 @@ def _known(key):
         raise Fail(3, f"pitboard: no asks are on record here for the lane {key},\n"
                       "and no session in this computer's lane map has it.\n"
                       "A lane begins with its first `pitboard add`.\n"
-                      "To see the lanes this computer has: `pitboard lanes`", refusal="no-lane")
+                      f"To see the lanes this computer has: `{leave_mod().typed('lanes')}`", refusal="no-lane")
 
 
 class _Ctx:
@@ -699,10 +702,10 @@ def _log_failed(e, writes=True):
     or could not be opened or read at all, nothing was recorded. Where the cutting back failed too (NotKnown), a cut
     line may stand at the end of the log: said as not known, never as nothing."""
     if isinstance(e, store.NotKnown):
-        where = lane._short(e.path)
+        where, there = lane._short(e.path), leave_mod().typed("list", lane=os.path.basename(e.path)[: -len(".jsonl")])
         return (f"pitboard: a write to the lane's log failed and the log could not be cut back ({e}: {where}), so "
                 f"it is not known whether it was recorded: a cut line may stand at the end of {where}. Run "
-                "`pitboard list` to see whether it is there before you run the same command again.")
+                f"`{there}` to see whether it is there before you run the same command again.")
     where = lane._short(e.filename)
     if not writes:                    # a view: it writes nothing, so its line is of the read alone
         return (f"pitboard: the lane's log could not be read ({type(e).__name__}: {where}): give your user read and "
@@ -759,7 +762,7 @@ def _damage_lines(key, damage, width):
 
 
 def _seen_step(key, width):
-    return render.wrap(render.SEEN_ASK, width) + [f"pitboard list --lane {key} --seen"]
+    return render.wrap(render.SEEN_ASK, width) + [leave_mod().typed("list", "--lane", key, "--seen")]
 
 
 def _segment_words(key, damage):
@@ -769,7 +772,7 @@ def _segment_words(key, damage):
     if os.name == "nt":
         from . import page
         return page._page_step(head)
-    return f"{head}: pitboard list --lane {key}"
+    return f"{head}: {leave_mod().typed('list', '--lane', key)}"
 
 
 def _damaged(found):
@@ -944,9 +947,11 @@ def _unsaid_lines(ctx, a):
     """P94, P93: what add and update say after the ask is on the list, when what it stops or (a hand ask) why it is a
     person's is not said, or when what it stops does not agree with its severity: what is missing, and the ONE line
     that says it, the ask's ID and lane in it."""
-    line = f"  pitboard update {a['ask']} --lane {ctx.key} "
-    level = contract.stopped(a)
+    lv, level = leave_mod(), contract.stopped(a)
     out, options = [], []
+
+    def step(*said):                                          # P157: a step to type is never cut
+        return lv.kept("  " + lv.typed("update", a["ask"], "--lane", ctx.key, *said))
     if render.yours_said(a) == render.YOURS_NOT_SAID:
         out += [f'{a["ask"]} does not say why only a person can do it: every list shows "{render.YOURS_NOT_SAID}". To say it',
                 "(" + contract.YOURS_SAID + "):"]
@@ -956,10 +961,10 @@ def _unsaid_lines(ctx, a):
                 f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):']
         options.append(f'--stops "{STOPS_PLACE}"')
     if options:
-        out.append(leave_mod().kept(line + " ".join(options)))            # P157: a step to type is never cut
+        out.append(step(*options))
     if a.get("severity") == "can-wait" and level in ("all", "one"):
         out += [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
-                "If nothing is stopped yet:", leave_mod().kept(line + "--stops-nothing")]
+                "If nothing is stopped yet:", step("--stops-nothing")]
     return out
 
 
@@ -1274,7 +1279,7 @@ def _mark_seen(key):
 def cmd_list(args):
     if args.all_lanes:
         if args.seen:
-            raise Fail(2, "pitboard: --seen is for one lane: pitboard list --lane KEY --seen")
+            raise Fail(2, "pitboard: --seen is for one lane: " + leave_mod().typed("list", "--lane", "KEY", "--seen"))
         return _list_every_lane(args)
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
@@ -1307,7 +1312,7 @@ def _own_session(ctx, args, asks):
             "names": lane.other_names(ctx.key, ctx.name, sid, asks)}
 
 
-NO_ALARM = "Pit Board can tell you what waits, on your desktop and with no session open: pitboard setup --minimal shows how"
+NO_ALARM = "Pit Board can tell you what waits, on your desktop and with no session open: {} shows how"
 
 
 def _no_alarm(asks):
@@ -1342,7 +1347,7 @@ def cmd_board(args):
     if late:
         text += "\n" + contract.shown("\n".join(late))
     if not args.all and _no_alarm(asks):  # P340 (b)
-        text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
+        text += "\n" + "\n".join(render.wrap(NO_ALARM.format(leave_mod().typed("setup", "--minimal")), width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
     from . import newer, oldwrapper       # P276: a newer release, above everything; P362: setup is still to be run
@@ -1970,7 +1975,7 @@ def cmd_setup(args):
                              f"{leave.path_in(setup_mod.claude_settings_path())}{how}. "
                              + (f"{leave._again_said([store.home()])} uninstall shows how to take them back."
                                 if os.name == "nt" else              # P200 (P184): the home's own copy, in words
-                                "`pitboard uninstall` shows how to take them back.")])
+                                f"`{leave.typed('uninstall')}` shows how to take them back.")])
         _commands_run(setup_mod, setup_mod.describe(items, applied).rsplit("\n", 1)[0])    # P63 (c): the last act
     out = Out(("" if args.apply else unasked) + setup_mod.describe(items, applied),
               data={"items": [i.as_dict() for i in items], "applied": args.apply})
@@ -2174,8 +2179,7 @@ def _own_word():
     """The word a person's line starts with: the home's own copy where it is there, since a terminal of the person's has
     no bare `pitboard` (the plugin's is on the PATH of a Claude Code session only)."""
     from . import leave
-    copy = os.path.join(store.home(), "bin", "pitboard")
-    return leave._shell(copy) if os.path.exists(copy) else "pitboard"
+    return leave.own_word(store.home())
 
 
 def _own_line(*words):
@@ -2508,11 +2512,12 @@ def _unread_lines(home):
         bad = sum(1 for k in keys if store.can_read(store.log_path(k)) and _not_events(k))
         if bad:                                                                     # P127
             whose = "1 lane's log holds" if bad == 1 else f"{bad} lanes' logs hold"
-            lines.append(f"{whose} lines that are not events: pitboard board in {'that lane' if bad == 1 else 'each'} "
-                         "names the file")
+            way = (leave.typed("list", "--all-lanes") if leave.bare_terminal() else      # P422: a terminal has no lane
+                   f"pitboard board in {'that lane' if bad == 1 else 'each'}")
+            lines.append(f"{whose} lines that are not events: {way} names the file")
         if n:
             lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
-                         f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
+                         f"{leave.typed('list', '--all-lanes')} names {'it' if n == 1 else 'them'}")
         st = os.path.join(home, "state")
         made, left = store.try_state(st) if os.path.isdir(st) else (True, None)      # P274: tried, never os.access
         if not made:
@@ -3040,7 +3045,7 @@ def _named(run):
 @_named
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
-    _RUN.update(lane=None, recorded=[], after=[])
+    _RUN.update(lane=None, recorded=[], after=[], out=stdout or sys.stdout)                 # out: leave.bare_terminal
     getattr(sys.modules.get(__package__ + ".leave"), "KEPT", set()).clear()   # P254: this command's steps only
     real = argv is None                                # P295 (c): the words came from this process's command line
     marked = take_mark(real)                           # P295 (c): and the sh launcher marked them as typed

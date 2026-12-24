@@ -1593,7 +1593,7 @@ AGAIN = {
     ("alarm.py", "To start it again: "): "other command",            # P340: alarm.py on, where the timer went quiet
     ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
     ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
-    ("updates.py", "out, then run pitboard version again"): "change first",  # P348: the name taken out first
+    ("updates.py", "out, then run {} again"): "change first",  # P348: the name taken out first
     ("hooks.py", "answer that is not there can be typed again"): "change first",   # P282: pitboard board looked at first
 }
 
