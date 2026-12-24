@@ -154,7 +154,7 @@ def test_G12_4_P95_the_tmux_line_is_for_a_key_read_as_free_and_a_read_not_made_i
         stand_in_tmux(world, **how)
         return part(run("shortcut"), "tmux")
     line = ('bind-key {} display-popup -E -w 90% -h 90% sh -c "' + shlex.quote(own)
-            + ' list --all-lanes 2>&1 | env LESS= TERM=screen less"')
+            + ' list --all-lanes 2>&1 | env LESS= LESSCHARSET=utf-8 TERM=screen less"')
     got = said()
     assert line.format("B") in rows(got) and "B is free" in got and "tmux unbind-key B" in rows(got), got
     assert asked(world) == ["-u display-message -p #{version}", "-u list-keys -T prefix"]
@@ -167,7 +167,7 @@ def test_G12_4_P95_the_tmux_line_is_for_a_key_read_as_free_and_a_read_not_made_i
         got = said(**how)
         assert line.format("B") in rows(got) and "could not be read" in got and "is free" not in got, (how, got)
         assert ("-u list-keys -T prefix" in asked(world)) == how.get("running", True), (how, asked(world))
-    printed = shlex.quote(own) + " list --all-lanes 2>&1 | env LESS= TERM=screen less"
+    printed = shlex.quote(own) + " list --all-lanes 2>&1 | env LESS= LESSCHARSET=utf-8 TERM=screen less"
     got = said(keys=bound("B")
                + f'bind-key    -T prefix J       display-popup -E -h "90%" -w "90%" sh -c "{printed}"\n')
     assert "It is in place: J opens the asks" in got and "tmux unbind-key J" in rows(got) and "Put th" not in got, got
@@ -210,7 +210,7 @@ def test_G12_4_P95_the_block_for_the_tab_app_takes_a_key_its_file_does_not_name(
     got = said()
     own = str(world / "home" / ".pitboard" / "bin" / "pitboard")
     want = ["[[keys.command]]", 'key = "prefix+shift+b"', 'type = "popup"',
-            f'command = "{shlex.quote(own)} list --all-lanes 2>&1 | env LESS= less"', 'width = "90%"', 'height = "90%"',
+            f'command = "{shlex.quote(own)} list --all-lanes 2>&1 | env LESS= LESSCHARSET=utf-8 less"', 'width = "90%"', 'height = "90%"',
             'description = "Pit Board: the asks of every lane"']
     at_ = rows(got).index(want[0])
     assert rows(got)[at_:at_ + 7] == want and "Click: not tried" in got, got
@@ -333,9 +333,12 @@ class Seat:
 
 @POSIX
 @pytest.mark.skipif(not REAL_TMUX, reason="no tmux on this computer: the key is seen in a real one where there is one")
-@pytest.mark.parametrize("name, pager, terminal", [("pb", True, ""), (AWFUL, True, ""), ("pb", False, ""), ("pb", True, "p95-none")],
-                         ids=["a plain home", "a home with every sign", "without less", "a terminal's name the computer does not know"])
-def test_G12_4_P95_in_a_real_tmux_the_printed_line_opens_the_list_and_types_nothing(world, monkeypatch, name, pager, terminal):
+@pytest.mark.parametrize("name, pager, terminal, language", [
+    ("pb", True, "", ""), (AWFUL, True, "", ""), ("pb", False, "", ""), ("pb", True, "p95-none", ""), ("pb", True, "", "p95-none")],
+                         ids=["a plain home", "a home with every sign", "without less", "a terminal's name the computer does not know",
+                              "a language the computer does not know"])
+def test_G12_4_P95_in_a_real_tmux_the_printed_line_opens_the_list_and_types_nothing(
+        world, monkeypatch, name, pager, terminal, language):
     if pager and not LESS:
         pytest.skip("no less on this computer")
     home, ran = str(world / name), world / "home" / "ran"
@@ -345,6 +348,9 @@ def test_G12_4_P95_in_a_real_tmux_the_printed_line_opens_the_list_and_types_noth
     if terminal:       # as tmux-256color, tmux's own name for it, on macOS 13: less stopped at "terminal is not fully functional"
         with open(seat.conf, "a", encoding="utf-8") as f:
             f.write(f'set -g default-terminal "{terminal}"\n')
+    if language:       # as C.UTF-8 on macOS 13, or none at all over ssh: less showed every letter past ASCII as <EF><BF>
+        with open(seat.conf, "a", encoding="utf-8") as f:
+            f.write(f"set-environment -g LC_ALL {language}\n")
     listed_for_the_account(world / "home" / ".claude")
     run("setup", "--minimal", "--apply")
     run("hook", "session-start", stdin=json.dumps({

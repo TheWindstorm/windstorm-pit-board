@@ -40,11 +40,12 @@ FREE, TAKEN, OURS, UNREAD = "free", "taken", "in place", "could not be read"
 def opened_by(own, pager=True, term=""):
     """What the key runs, for sh. LESS is emptied, since a person's own -F would close a short list at once. No -R: the
     list has no colour in a pipe, and without it less shows an escape byte as text. TERM in tmux is `screen`: tmux's own
-    default, tmux-256color, is a name macOS 13 does not hold, and there less stops at a warning until RETURN."""
+    default, tmux-256color, is a name macOS 13 does not hold, and there less stops at a warning until RETURN. LESSCHARSET,
+    since less in a session with no language set shows each letter past ASCII as its bytes: <C3><A9>."""
     run = " ".join((shlex.quote(own),) + LIST) + " 2>&1"
     if not pager:
         return run + "; echo; echo Enter closes this.; read -r _"
-    return run + " | env LESS= " + (f"TERM={term} " if term else "") + "less"
+    return run + " | env LESS= LESSCHARSET=utf-8 " + (f"TERM={term} " if term else "") + "less"
 
 
 def tmux_line(key, run, popup=True):
