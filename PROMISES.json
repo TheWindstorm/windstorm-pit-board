@@ -5487,7 +5487,7 @@
    "ship_in": "0.1.8",
    "seen": "Seen 2026-12-23 on Windows 11 (build 26300, code page 437), over a remote shell, with a small program named claude.cmd in a folder that held one sign at a time, started as Python starts it (a path with no space is not quoted). It ran with an en dash, an em dash, a right single quote, the control characters 007F and 009B, an emoji, a fullwidth ampersand, and + # @ [ { $ ! and a backtick. It did not run with an ampersand, a caret, a semicolon, a comma, an equals sign, an opening round bracket, a space, a no-break space, an ideographic space and the control character 0085; inside quotes it ran with every one of them, the ampersand too. Pit Board refuses to start a claude.cmd whose path holds any of these but the space (P290) and says that the path holds the sign, \"which Command Prompt reads as part of a command\". For the signs of the first list that reason is untrue. The refusal itself loses nothing: the step is counted as not done and handed over in PowerShell's form. Read in the code of 0.1.7 (b3cbeb5) and of 0.1.8. Kind: FALSE.",
    "promise": "Where Pit Board does not start Claude Code's .cmd or .bat because of a sign in its path (P290), the reason it gives is true for that sign: that Pit Board starts such a file only from a path made of signs it knows to be safe there, and which sign it met. It says that Command Prompt reads a sign as part of a command only for a sign that was seen to do so.",
-   "test": "",
+   "test": "test_G18_3_P421_the_reason_is_true_for_the_sign_and_names_it",
    "proven": "",
    "issue": 579
   },

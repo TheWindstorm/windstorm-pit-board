@@ -1221,22 +1221,40 @@ def cmd_reads(exe, args=(), windows=None):
     return signs + ("%" if sum(str(w).count("%") for w in [exe, *args]) > 1 else "")
 
 
+# P421: the signs with which a claude.cmd was seen not to run (Windows 11, 2026-12-23, a path that is not quoted). Any
+# other refused sign was seen to run, or was not looked at: of those Pit Board says no more than its own rule.
+_CMD_READS = frozenset("&^;,=(\u00a0\u3000\u0085")
+_UNSEEN = {"\u00a0": " (a no-break space)", "\u3000": " (an ideographic space)"}
+
+
 def _signs(signs):
-    return " ".join(signs)
+    """Each sign as a reader can tell it: itself, or its number where nothing would be seen (P421)."""
+    return " ".join(c if c.isprintable() else f"U+{ord(c):04X}{_UNSEEN.get(c, '')}" for c in signs)
 
 
 def _why(signs):
-    """P290: what Command Prompt does with these signs, in words: those in the path, and a pair of %."""
-    other = signs.replace("%", "")
-    return " and ".join(([f"its path holds {_signs(other)}, which Command Prompt reads as part of a command"] if other
-                         else []) + (["its line holds two or more %, and Command Prompt may read the text between two % "
-                                      "as a variable's name"] if "%" in signs else []))
+    """P290: why the program is not started, in words that are true for each sign (P421): those in the path that Command
+    Prompt was seen to act on, the others in it, and a pair of %."""
+    read = "".join(c for c in signs if c in _CMD_READS)
+    other = "".join(c for c in signs if c not in _CMD_READS and c != "%")
+    said = []
+    if read:
+        said.append(f"its path holds {_signs(read)}, which Command Prompt reads as part of a command or as the "
+                    "path's end")
+    if other:
+        said.append(f"its path holds {_signs(other)}, which is not among the signs Pit Board knows to be safe there")
+    if "%" in signs:
+        said.append("its line holds two or more %, and Command Prompt may read the text between two % as a "
+                    "variable's name")
+    return " and ".join(said)
 
 
 def not_run_text(exe, signs):
     """P290: the sentence where Claude Code's program is not started for the signs in its path or line."""
     return (f"{CMD_NOT_RUN} Claude Code's program here is a {os.path.splitext(str(exe))[1].lower()} file, {exe}, and "
-            f"{_why(signs)}. Command Prompt runs that file, so Pit Board does not start it")
+            f"{_why(signs)}. Command Prompt runs that file, " + (
+                "so Pit Board does not start it" if signs == "%" else                                  # P421
+                "and Pit Board starts such a file only from a path made of signs it knows to be safe there"))
 
 
 def start_claude(exe, args, run, **how):
