@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from conftest import native
+from conftest import NOT_CLOSED, native
 from test_g18_3_p306_the_step_for_the_home_pitboard_home_names_names_it import _stopped, _two_homes
 from test_g18_3_p311_a_kept_folder_names_the_step_only_where_the_step_runs_it import LEFT, NEEDS
 
@@ -28,9 +28,28 @@ def _kept_line(text, folder):
     return said[0]
 
 
+def _deny(folder):
+    subprocess.run(["icacls", str(folder), "/deny", EVERYONE + ":(OI)(CI)(DE,DC)"], check=True, capture_output=True)
+
+
+def _deny_holds_or_skip(folder):
+    """The same deny on a folder of the test's own: where a file in it can be deleted all the same (CI's elevated
+    account goes past an access list), nothing would stop the uninstall, and the test is skipped by name."""
+    folder.mkdir()
+    (folder / "probe").write_text("x")
+    _deny(folder)
+    try:
+        os.remove(folder / "probe")
+    except PermissionError:
+        return
+    finally:
+        subprocess.run(["icacls", str(folder), "/remove:d", EVERYONE], check=True, capture_output=True)
+    pytest.skip(f"{NOT_CLOSED}: a file under it is deleted")
+
+
 def _stopped_by_a_deny(monkeypatch, home):
     """The real uninstall, with deleting denied to everyone in the home and all under it, given back after."""
-    subprocess.run(["icacls", str(home), "/deny", EVERYONE + ":(OI)(CI)(DE,DC)"], check=True, capture_output=True)
+    _deny(home)
     try:
         return _stopped(monkeypatch, home, [])
     finally:
@@ -40,6 +59,7 @@ def _stopped_by_a_deny(monkeypatch, home):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' own access list and Windows' own step")
 @pytest.mark.parametrize("whole", [True, False], ids=["home-whole", "launch-py-gone"])
 def test_G18_3_P319_on_windows_a_stopped_run_never_says_the_step_needs_bin(tmp_path, monkeypatch, whole):
+    _deny_holds_or_skip(tmp_path / "deny-probe")
     user, default, a = _two_homes(tmp_path, monkeypatch)
     if not whole:
         (default / "pitboard" / "launch.py").unlink()

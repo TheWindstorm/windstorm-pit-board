@@ -75,7 +75,8 @@ def path_with(tmp_path, pythons):
                     f"@echo a stand-in: no Python 1>&2\n@exit /b {kind}\n")
     if WINDOWS:
         root = os.environ["SystemRoot"]
-        return os.pathsep.join([str(folder), root + "\\System32", root, root + "\\System32\\WindowsPowerShell\\v1.0"])
+        # Not the Windows folder itself: python.org's launcher for all accounts puts a real py.exe there (CI's runner).
+        return os.pathsep.join([str(folder), root + "\\System32", root + "\\System32\\WindowsPowerShell\\v1.0"])
     os.symlink(SH, folder / "sh")
     return str(folder)
 

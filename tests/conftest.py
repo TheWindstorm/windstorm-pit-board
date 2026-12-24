@@ -286,6 +286,8 @@ def _zone_list():
 # P380). A test of how a named zone is shown is not run where this Python has no list, by name; P185's own tests are the
 # Windows road. A test that does not read times names its zone only where it is read (display_zone).
 ZONE_LIST = _zone_list()
+# A clock time as the board writes it, in whatever zone the machine shows: "8:28 PM ET", on CI's Windows "8:28 PM UTC+0".
+A_TIME = r"\d{1,2}:\d\d [AP]M (?:[A-Z]{2,5}|UTC[+-]\d{1,2}(?::\d\d)?)"
 NO_ZONE_LIST = "this Python has no time zone list (no tzdata): a zone named here is not read (P185's tests)"
 NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
 
