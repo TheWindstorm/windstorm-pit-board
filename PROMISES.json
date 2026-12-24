@@ -5670,6 +5670,47 @@
    "issue": 581
   },
   {
+   "id": "P430",
+   "codon": "G11.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Read in the code of 0.1.7 and of 0.1.8 on 2026-12-23: the board takes its width from --width, else from COLUMNS, else 100. A shell sets COLUMNS for itself and hands it to no program, and Windows' shells set none, so in a terminal of one's own that is narrower than 100 the lines are made for 100 and the terminal folds them anywhere, a line to type among them. Nothing is lost. Kind: MISS.",
+   "promise": "With no --width and no COLUMNS, a command that writes to a terminal takes that terminal's own width; where it writes to a pipe or a file, or the width cannot be read, 100 stands as before. The status line, which writes to a pipe, is as before. Tests: a terminal of 60 columns on Linux and macOS, a console window of 60 columns on Windows, a pipe on each; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 587
+  },
+  {
+   "id": "P431",
+   "codon": "G6.8",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "seen": "Seen 2026-12-23 on Linux with 0.1.8's code before its release: at 40 and at 60 columns the board's line of an ask holds its ID, flag and time and is cut before the ask's title, so the question is not on the screen; at 60 the suggested answer stands under it without its question. The command that shows the ask whole stands beside it. The board's last line, with a home named by PITBOARD_HOME, breaks inside the path at both widths. No letter is lost. Kind: MISS.",
+   "promise": "On a board of 40 columns or more each ask shows the beginning of its title: where the line has no room for it, the title stands on a line of its own, and it comes before the time, the wait and what the ask stops. A path in the board's own lines is broken at no width that holds it. Tests: boards at 40, 60 and 100 columns, with a long and a short title and with each flag; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 588
+  },
+  {
+   "id": "P432",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "seen": "Read in the code of 0.1.7 and of 0.1.8 on 2026-12-23: where Pit Board is installed for one folder, the step with `claude plugin update` and the step with `claude plugin list`, which puts a missing version folder back, name that folder in the words before the line, and the line itself does not go there. Typed in another folder the line changes nothing for that install. Uninstall's own steps go into the folder first. Kind: MISS.",
+   "promise": "Every line Pit Board prints that Claude Code reads by the folder it is typed in goes into that folder first, in the form of the shell it is for, as uninstall's steps do. Tests: an install for one folder, each such line typed from another folder; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 589
+  },
+  {
    "id": "P429",
    "codon": "G18.3",
    "owner": "maintainer",
