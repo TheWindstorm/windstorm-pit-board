@@ -5450,8 +5450,13 @@
    "id": "P420",
    "codon": "G6.8",
    "owner": "maintainer",
-   "first_ship_in": "0.1.9",
-   "ship_in": "0.1.9",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
    "seen": "Read 2026-12-23 in the log of a test on Windows 11, and shown the same evening on Linux with the printer's own function, of the code being made for 0.1.8 and of 0.1.7 (b3cbeb5): a line over 100 columns that holds a path with a space in it can break inside the path, at that space (\"... /pb\" at the end of one line and \"home ...\" at the start of the next). The printer knows a path by its slashes, word by word, and a word such as \"home\" holds none. So P339's \"a path never leaves the line it follows\" is not so for a path that holds a space. No character is lost, and the lines handed to type are not wrapped at all (P254). Kind: MISS.",
    "promise": "A path that Pit Board names in a line it wraps is never broken at a space inside it: it stays whole on its line, whatever its folders are called.",
    "test": "",
@@ -5462,8 +5467,8 @@
    "id": "P421",
    "codon": "G18.3",
    "owner": "maintainer",
-   "first_ship_in": "0.1.9",
-   "ship_in": "0.1.9",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
    "seen": "Seen 2026-12-23 on Windows 11 (build 26300, code page 437), over a remote shell, with a small program named claude.cmd in a folder that held one sign at a time, started as Python starts it (a path with no space is not quoted). It ran with an en dash, an em dash, a right single quote, the control characters 007F and 009B, an emoji, a fullwidth ampersand, and + # @ [ { $ ! and a backtick. It did not run with an ampersand, a caret, a semicolon, a comma, an equals sign, an opening round bracket, a space, a no-break space, an ideographic space and the control character 0085; inside quotes it ran with every one of them, the ampersand too. Pit Board refuses to start a claude.cmd whose path holds any of these but the space (P290) and says that the path holds the sign, \"which Command Prompt reads as part of a command\". For the signs of the first list that reason is untrue. The refusal itself loses nothing: the step is counted as not done and handed over in PowerShell's form. Read in the code of 0.1.7 (b3cbeb5) and of 0.1.8. Kind: FALSE.",
    "promise": "Where Pit Board does not start Claude Code's .cmd or .bat because of a sign in its path (P290), the reason it gives is true for that sign: that Pit Board starts such a file only from a path made of signs it knows to be safe there, and which sign it met. It says that Command Prompt reads a sign as part of a command only for a sign that was seen to do so.",
    "test": "",
@@ -5614,6 +5619,38 @@
    },
    "proven": "",
    "issue": 575
+  },
+  {
+   "id": "P422",
+   "codon": "G10.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux with 0.1.6, by typing the lines in an ordinary terminal: `pb` typed in a session ends its board with \"Every lane's open asks: pitboard list --all-lanes\" and \"As a page in a browser: pitboard page\", and each of the two, typed in a terminal of one's own, ends \"command not found\". The word `pitboard` is on the PATH of a Claude Code session only. P88 (b) says that the way to open the asks stands beside the count or one step away as the command for another terminal: that command does not run there. P159 cured two other lines the same way. Read in the code: the same two lines, and others that name `pitboard`, are in 0.1.7 (b3cbeb5) and 0.1.8. Kind: FALSE.",
+   "promise": "The two lines at the end of a lane's board (every lane's open asks, and the page) always name the copy in Pit Board's own home by its full path, in the form this system's own terminal runs, where that copy is there. Every other line that hands a person a `pitboard` command does so too where standard output is a terminal and no `pitboard` is on its PATH; inside a Claude Code session, and where a program reads the output, the short word stays. No line gets a path where the home holds no copy. Tests: both lines taken from the board and run by a shell whose PATH has no `pitboard` end 0 and show the asks; the same for the other lines at a made terminal; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 580
+  },
+  {
+   "id": "P423",
+   "codon": "G18.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "systems": [
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Windows 11, over a remote shell (P421's look): a small program named claude.cmd, in a folder whose name held one sign at a time, ran whole from a path with an en dash, an em dash, a right single quote, an emoji, a fullwidth ampersand, or + # @ [ { $ ! or a backtick. Pit Board starts no claude.cmd from such a path (P290): it counts the step as not done and hands it over in PowerShell's form. So the person types one line that Pit Board could have run. Read in the code of 0.1.7 (b3cbeb5) and of 0.1.8. Kind: MISS.",
+   "promise": "Pit Board itself starts Claude Code's .cmd or .bat from a path whose signs were seen, on Windows, to reach the program unchanged, and goes on refusing every sign that was not. Tests: on Windows itself, one sign at a time, the program that ran and the words it got; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 581
   }
  ],
  "declined": [
