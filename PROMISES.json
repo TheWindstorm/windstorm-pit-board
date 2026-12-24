@@ -4367,7 +4367,7 @@
    "test": "test_G6_8_P339_a_line_to_act_on_is_printed_whole",
    "proven": "",
    "issue": 497,
-   "promise_changed": "Part (a) (its first sentence) changed on 2026-12-21 by the maintainer's ruling, with the build: a path stays on the line it follows at any length, so a line can run past the width where only a path longer than the width did before."
+   "promise_changed": "Part (a) (its first sentence) changed on 2026-12-21 by the maintainer's ruling, with the build: a path stays on the line it follows at any length, so a line can run past the width where only a path longer than the width did before. Changed again on 2026-12-23 by the maintainer's ruling: a path that holds a space can still break at that space, in a line that is not one to type (P420)."
   },
   {
    "id": "P340",
