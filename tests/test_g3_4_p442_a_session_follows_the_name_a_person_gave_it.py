@@ -173,3 +173,13 @@ def test_G3_4_P442_cut_off_between_the_two_logs_the_ask_shows_twice_and_the_next
     monkeypatch.setattr(follow.store, "append", real)
     prompt()
     assert waiting(TEMP) == {} and waiting(KEY) == {"Deploy now?": "A1"} and mapped() == KEY
+
+
+def test_G3_4_P442_a_choice_keeps_its_options_and_the_one_that_was_taken():
+    for title in ("Which hall?", "Which day?"):
+        run("add", "--lane", TEMP, "--title", title, "--option", "the first", "--option", "the second")
+    prompt("A2 2", name="Branched session (Branch)")
+    prompt()
+    got = {a["title"]: (a["options"], a["status"], a["option"]) for a in store.all_asks(KEY).values()}
+    both = ["the first", "the second"]
+    assert got == {"Which hall?": (both, "open", None), "Which day?": (both, "answered", 2)}, got

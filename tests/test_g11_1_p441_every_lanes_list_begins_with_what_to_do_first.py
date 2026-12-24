@@ -102,6 +102,13 @@ def test_G11_1_P441_each_kind_says_what_is_wanted_and_a_closed_session_is_said()
     assert "Asked by: Web Shop, A4, held for Docs Site" in first([ask("A4", "Raise it?", held_for="Docs Site")])[1]
 
 
+def test_G11_1_P441_a_choice_shows_its_numbered_options_and_how_one_is_taken():
+    text = first([ask("A3", "Which hall?", options=["the river one", "the station one"], suggested="the river one")])[1]
+    assert text.splitlines()[3:9] == [
+        "1.  Answer: Which hall?", "      1. (recommended) the river one", "      2. the station one", "      or your own words",
+        "    Type the number after its ID: A3 2", "    Asked by: Web Shop, A3"], text
+
+
 def test_G11_1_P441_when_nothing_presses_it_says_so_and_counts():
     ids, text = first([ask("A1", "Which blue?", severity="can-wait")])
     assert ids == [] and text.splitlines() == [
