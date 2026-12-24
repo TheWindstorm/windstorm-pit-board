@@ -477,9 +477,22 @@ def _move(tmp, path, left=None, how=None):
         time.sleep(0.05)
 
 
-def write_atomic(path, data, mode=0o600):
-    """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename. P376 (c):
-    on Windows the new file gets the hidden and the system mark of the one it replaces."""
+_CREATE_FOLLOWS = os.name == "nt"   # P393: a create that fails over any file (O_EXCL) follows a link to nothing there
+
+
+def write_first(path, data, mode=0o600):
+    """P393: the file at a name where nothing may stand: FileExistsError where anything does by then, and that is left
+    as it is. Windows' create would follow a link to nothing and make the file it names; its rename refuses a link as
+    it refuses a file, in one step."""
+    if _CREATE_FOLLOWS:
+        write_atomic(path, data, mode, how=os.rename)
+    else:
+        write_new(path, data, mode)
+
+
+def write_atomic(path, data, mode=0o600, how=None):
+    """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename (`how`, as
+    _move takes it). P376 (c): on Windows the new file gets the hidden and the system mark of the one it replaces."""
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
         _unlink_ours(tmp)                                # one this process id left before: never reused
@@ -488,7 +501,7 @@ def write_atomic(path, data, mode=0o600):
     write_new(tmp, data, mode)
     _keep_marks(path, tmp)
     try:
-        _move(tmp, path)
+        _move(tmp, path, how=how)
     except BaseException:                                # P250: a refused rename leaves no file of ours beside it
         try:
             _unlink_ours(tmp)

@@ -1932,9 +1932,9 @@ def _apply_one(it, stamp, home, done, fresh):
         d = os.path.dirname(d)
     fresh["dirs"] = made_dirs
     os.makedirs(os.path.dirname(it.path), exist_ok=True)
-    if it.new:                                           # P393: the one create, which fails over anything that is
+    if it.new:                                           # P393: the one write that fails over anything that is
         try:                                              # there by now, a link too; only what it made is recorded
-            leave.write_new(it.path, it.content, it.mode)
+            leave.write_first(it.path, it.content, it.mode)
         except FileExistsError:
             raise Moved(THERE_NOW) from None
         fresh["files"], fresh["dirs"], it.new = [], [], False

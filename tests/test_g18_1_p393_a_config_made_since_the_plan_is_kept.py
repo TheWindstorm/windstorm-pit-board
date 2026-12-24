@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from conftest import make_link, unreadable
+from conftest import junction, led_to, make_link, unreadable
 from pitboard import cli, folder, leave, setup, store
 from test_g18_1_p381_what_another_program_wrote_since_the_plan_is_kept import (  # noqa: F401 - `world` is a fixture
     LATER, WAITS, put, run, set_up, text, world)
@@ -80,9 +80,55 @@ def test_G18_1_P393_a_link_made_since_the_plan_counts_as_there(world, monkeypatc
         os.symlink(other, home / "config.json")
     code, out, err = set_up(monkeypatch, when, change)
     assert code == 6 and "it is there now, and was not when the plan was read" in " ".join(err.split()), (code, err)
-    assert run("uninstall", "--apply")[0] == 0 and os.readlink(home / "config.json") == str(other)
+    assert run("uninstall", "--apply")[0] == 0 and led_to(home / "config.json") == str(other)
     assert (other.read_text(encoding="utf-8") if other.exists() else None) == (
         THEIRS["their own settings"] if leads == "to a file" else None) and not list(home.glob("*.bak-*"))
+
+
+@pytest.mark.parametrize("stands", ["a link to nothing", "a junction to nothing", "a file"])
+def test_G18_1_P393_nothing_is_written_through_a_link_to_nothing_where_the_create_follows_it(
+        world, monkeypatch, tmp_path, stands):  # noqa: F811
+    """Seen 2026-12-23 on Windows 11 and Windows 10: a create that must fail over any file (O_EXCL) follows a link to
+    nothing there and makes the file it names, and a rename refuses the link as it refuses a file. Here os.open and
+    os.rename answer as Windows does, and what stands there is made at the last moment: right before the file itself."""
+    home, other, real, move = world.parent.parent / "pb", tmp_path / "theirs.json", os.open, os.rename
+    made_now = []
+
+    def theirs():
+        if not made_now:
+            made_now.append(1)
+            if stands == "a file":
+                put(home / "config.json", "mine\n")
+            elif stands == "a junction to nothing":              # made to a folder, which goes then
+                os.mkdir(other)
+                junction(other, home / "config.json")
+                os.rmdir(other)
+            else:
+                make_link(str(other), str(home / "config.json"))
+
+    def as_windows(path, flags, *a, **k):
+        if flags & os.O_EXCL and os.path.basename(str(path)) == "config.json":
+            theirs()
+        return real(os.path.realpath(path) if flags & os.O_EXCL and os.path.islink(path) else path, flags, *a, **k)
+
+    def moved(src, dst, **k):
+        if os.path.basename(str(dst)) == "config.json":
+            theirs()
+            if os.name != "nt" and os.path.lexists(dst):
+                raise FileExistsError(17, "File exists", src, None, dst)
+        return move(src, dst, **k)
+    monkeypatch.setattr(os, "open", as_windows)
+    monkeypatch.setattr(os, "rename", moved)
+    monkeypatch.setattr(leave, "_CREATE_FOLLOWS", True, raising=False)
+    code, out, err = run("setup", "--minimal", "--apply")
+    assert made_now and not os.path.lexists(other), "Pit Board wrote through the person's link"
+    assert code == 6 and "it is there now, and was not when the plan was read" in " ".join(err.split()), (code, err)
+    assert not list(home.glob("*.tmp")) and not list(home.glob("*.bak-*"))
+    assert run("uninstall", "--apply")[0] == 0
+    if stands == "a file":
+        assert (home / "config.json").read_text(encoding="utf-8") == "mine\n"
+    else:
+        assert led_to(home / "config.json") == str(other)
 
 
 def test_G18_1_P393_the_file_is_made_by_the_one_create_that_fails_over_any_file(world, monkeypatch):  # noqa: F811

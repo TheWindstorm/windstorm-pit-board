@@ -201,6 +201,14 @@ def make_link(to, at, target_is_directory=False):
             pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
 
 
+def led_to(at):
+    """What the link at `at` says, without the long-path form (\\\\?\\) Windows' readlink may give it (P205)."""
+    p = os.readlink(str(at))
+    if os.name == "nt" and p.startswith("\\\\?\\"):
+        return "\\\\" + p[8:] if p.startswith("\\\\?\\UNC\\") else p[4:]
+    return p
+
+
 def junction(to, at):
     """`at`, a folder link as an ordinary Windows account can make one, with no right asked: a junction (what
     mklink /J makes), or a skip by name where Windows follows none this account made (WinError 448). Off Windows a
