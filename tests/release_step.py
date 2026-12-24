@@ -164,7 +164,8 @@ def step(commit, origin, push, work):
     except (OSError, ValueError, AttributeError):
         version = None
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise Refused(f"that commit's .claude-plugin/plugin.json names no version X.Y.Z ({version!r})")
+        raise Refused(f"that commit's .claude-plugin/plugin.json names no version X.Y.Z ({version!r}): "
+                      "a version of Pit Board has three numbers, since the launchers already installed know no fourth")
     tag = "v" + version
     env = workflow_env(clone)
     if must(clone, "the origin's tags could not be read", "ls-remote", "origin", "refs/tags/" + tag):
