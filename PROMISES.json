@@ -5667,6 +5667,22 @@
    "test": "",
    "proven": "",
    "issue": 581
+  },
+  {
+   "id": "P425",
+   "codon": "G6.8",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "darwin",
+    "linux",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux, on 0.1.6, 0.1.7 and the build for 0.1.8: two lanes, each with an A1. In a session of lane one, `pitboard list --lane two` and `pitboard board --all --lane two` end a line that is cut with `pitboard show A1`, and that command, run in the same session, shows lane one's A1: another ask than the line it stands on. Read in the code and then seen the same day: the line for two asks of one ID, the last line of the history, and the step after a write that may not have been recorded (`pitboard list`) name no lane either. In a terminal, which has no lane, the short command ends 3. P89 cured the cut line of `board --lane` alone. Kind: FALSE.",
+   "promise": "Every command that Pit Board prints about an ask of a lane that is not the reader's own names that lane: the way at the end of a line that is cut, the line for two asks of one ID, the line for the asks not shown, the history's last line, and the step after a write that may not have been recorded, in the text and in the message of `--json` alike. The reader's own lane is the one a command with no `--lane` acts in; where there is none, or it cannot be read, the lane is named. Where the lane is the reader's own, the short line stays. Such a command stands whole on one line wherever the width has room for it. Tests: two lanes that each have an A1, one of them with two asks of one ID, and one with more than a board shows: in a session of lane one, each command printed by the views of lane two is run, and the ask that comes is lane two's; seen red first.",
+   "test": "test_G6_8_P425_every_command_about_another_lanes_ask_brings_that_lanes",
+   "proven": ""
   }
  ],
  "declined": [

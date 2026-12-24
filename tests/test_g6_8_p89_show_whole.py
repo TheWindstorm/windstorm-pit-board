@@ -134,9 +134,9 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
     hook("session-start")
     for width in (100, 40, 20):
         monkeypatch.setenv("COLUMNS", str(width))
-        views = {"board": (run("board", "--lane", KEY), " --lane " + KEY),   # the lane the flag named, named
-                 "board --all": (run("board", "--lane", KEY, "--all"), ""),
-                 "list": (run("list", "--lane", KEY), ""),
+        views = {"board": (run("board", "--lane", KEY), " --lane " + KEY),   # P425: no lane of the reader's own
+                 "board --all": (run("board", "--lane", KEY, "--all"), " --lane " + KEY),
+                 "list": (run("list", "--lane", KEY), " --lane " + KEY),
                  "list --all-lanes": (run("list", "--all-lanes"), " --lane " + KEY),
                  "the board a prompt shows": (hook("user-prompt-submit", prompt="pb")["reason"], "")}
         if width != 100:

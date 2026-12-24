@@ -629,6 +629,15 @@ class _Ctx:
                                    session_id=self.session_id, by=by, data=data)
 
 
+def _not_own(key):
+    """P425: `key` where it is not the lane a command with no --lane acts in here, so that a printed command must name
+    it; else None. Where that lane is not known, it must too."""
+    try:
+        return None if lane.find() == key else key
+    except lane.NoLane:
+        return key
+
+
 def _who(a, ctx):
     return f"{a['uid']}  {a['status']}, asked {timefmt.show(a['asked_at'], timefmt.zone(ctx.cfg['display_tz']))}: {a['title']}"
 
@@ -702,7 +711,8 @@ def _log_failed(e, writes=True):
     or could not be opened or read at all, nothing was recorded. Where the cutting back failed too (NotKnown), a cut
     line may stand at the end of the log: said as not known, never as nothing."""
     if isinstance(e, store.NotKnown):
-        where, there = lane._short(e.path), leave_mod().typed("list", lane=os.path.basename(e.path)[: -len(".jsonl")])
+        where, key = lane._short(e.path), os.path.basename(e.path)[: -len(".jsonl")]
+        there = leave_mod().kept(render._typed("list", lane=key, other=_not_own(key)))              # P425
         return (f"pitboard: a write to the lane's log failed and the log could not be cut back ({e}: {where}), so "
                 f"it is not known whether it was recorded: a cut line may stand at the end of {where}. Run "
                 f"`{there}` to see whether it is there before you run the same command again.")
@@ -1284,7 +1294,8 @@ def cmd_list(args):
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
-                             plain=_plain(args), order=args.sort or "stopped", cfg=ctx.cfg)
+                             plain=_plain(args), order=args.sort or "stopped", cfg=ctx.cfg,
+                             lane=_not_own(ctx.key))
     damage, marked = _mark_seen(ctx.key) if args.seen else (_damage(ctx.key), None)
     for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of(), damage),
                  _wrapped(marked, render.width_of()) if marked else None):
@@ -1334,10 +1345,12 @@ def cmd_board(args):
     asks = _lane_asks(ctx, args.all)
     damage = _damage(ctx.key)
     if args.all:
-        text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
+        text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg,
+                                    lane=_not_own(ctx.key))
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
-                                 lane=ctx.key if args.lane else None, whole=not damage,      # P354
+                                 lane=_not_own(ctx.key), named=ctx.key if args.lane else None,    # P425, P426
+                                 whole=not damage,                                           # P354
                                  elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg),       # P297
                                  **_own_session(ctx, args, asks))                            # P299
     for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):

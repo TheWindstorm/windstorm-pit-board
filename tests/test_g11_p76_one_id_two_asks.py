@@ -104,6 +104,7 @@ def state_of(mode):
 
 @pytest.mark.parametrize("mode", ("cache", "gone"))
 def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_reminder(home, mode, monkeypatch):
+    monkeypatch.setenv("PITBOARD_LANE", KEY)       # P425: the reader's own lane; of another, each command names it
     uids = doubled_log()
     faults = []                                    # every view is read, so a red run names each one that fails
 

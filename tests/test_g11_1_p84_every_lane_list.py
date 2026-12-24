@@ -168,5 +168,6 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
         for i in ("A1", "A2"):
             run("withdraw", i, "--lane", key, "--reason", "over")
     assert run("list", "--all-lanes")[1] == "no open ask in 3 lanes\n"
-    code, out, _ = run("list", "--lane", "web-shop", "--all")  # one lane's list is as it was
+    monkeypatch.setenv("PITBOARD_LANE", "web-shop")            # one lane's list is as it was; the reader's own (P425)
+    code, out, _ = run("list", "--lane", "web-shop", "--all")
     assert code == 0 and not out.startswith("Web Shop") and len(own_lines(out)) == 2
