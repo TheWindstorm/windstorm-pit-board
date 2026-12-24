@@ -2036,9 +2036,10 @@ def must_hear(census, folder=None, delete=False, *before):
                 "the line that takes it off." if census.in_use else "")]
     lines += [f"Claude Code's automatic update for the plugin catalog {cat}, which Pit Board's setup switched on, stays on: "
               f"{why}. To turn it off, {TURN_OFF.format(cat)}." for cat, why in census.stay_on]                     # P349
-    seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
-    named = " and ".join(seen)                                # P161: only what this run saw is named
-    many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
+    seen = [w for k, w in (("asks", "your asks"), ("notes", NOTES_ARE), ("log", "the log of what Pit Board did"))
+            if k in census.mine]                              # P156: the notes, where there are any
+    named = ", ".join(seen[:-2] + [" and ".join(seen[-2:])])  # P161: only what this run saw is named
+    many = bool({"asks", "notes"} & census.mine) or len(seen) > 1       # "your asks" are many; the log is one
     if delete:
         lines.append("You gave --delete-asks-and-log. This run deletes nothing of yours: that is done only in a run "
                      "that takes Pit Board's own files away too. The line this run ends with does both, and asks "
@@ -3349,8 +3350,9 @@ def own_line_said(home):
 
 # ------------------------------------------------------------------ a home
 
-def count_asks(home):
-    """(asks, open, lane logs) in the home's lanes/; Unread when a lane log cannot be read."""
+def count_asks(home, notes=None):
+    """(asks, open, lane logs) in the home's lanes/; Unread when a lane log cannot be read. notes: a set that takes
+    each note's uid (P156), of any age: what the logs hold is what stays or goes, not only what `pb` still shows."""
     lanes = os.path.join(home, "lanes")
     try:
         names = sorted(n for n in os.listdir(lanes) if n.endswith(".jsonl"))
@@ -3358,7 +3360,7 @@ def count_asks(home):
         return 0, 0, 0
     except OSError as e:
         raise Unread(f"{told(lanes)} could not be read ({type(e).__name__})")
-    status = {}
+    status, notes = {}, set() if notes is None else notes
     for n in names:
         raw = read_bytes(os.path.join(lanes, n)) or b""
         for line in raw.decode("utf-8", "replace").split("\n"):   # P75: a line ends at a line feed only
@@ -3371,7 +3373,37 @@ def count_asks(home):
                 status[uid] = "open"
             elif uid and t in ("answered", "done", "withdrawn"):
                 status[uid] = "closed"
+            elif uid and t == "note":
+                notes.add(str(uid))
     return len(status), sum(1 for s in status.values() if s == "open"), len(names)
+
+
+def count_notes(home):
+    """P156: how many notes the lane logs of the home hold; Unread as count_asks."""
+    notes = set()
+    count_asks(home, notes)
+    return len(notes)
+
+
+def held_words(asks, open_, notes):
+    """P156: what the lane logs hold, for the census and the question: "1 ask (1 open) and 2 notes", "2 notes"."""
+    return " and ".join([f"{_n(asks, 'ask')} ({open_} open)"] * bool(asks or not notes)
+                        + [_n(notes, "note")] * bool(notes))
+
+
+NOTES_ARE = "the notes your agents left"                      # P156: a note is the person's record, as an ask is
+
+
+def yours_words(home):
+    """What the person has in the home, for a line on both: the notes by name only where there are any (P156)."""
+    try:
+        notes = set()
+        asks = count_asks(home, notes)[0]
+    except Unread:
+        asks, notes = 0, ()
+    if not notes:
+        return "your asks and the log of what Pit Board did"
+    return ("your asks, " if asks else "") + f"{NOTES_ARE} and the log of what Pit Board did"
 
 
 _HELD = {errno.EACCES, getattr(errno, "EDEADLOCK", errno.EDEADLK)}   # P336: what msvcrt.locking says of a held byte
@@ -3686,6 +3718,7 @@ def home_off(home, census, apply, blocked="", homes=None):
         return None
     try:                                                      # every read first: nothing goes on an unread one
         asks, open_, logs = count_asks(home)
+        notes = count_notes(home)                             # P156
     except Unread as e:
         census.kept(f"Pit Board's files and your asks in {_short(home)}", f"{e}; nothing in this home was changed",
                     INCOMPLETE)
@@ -3857,7 +3890,7 @@ def home_off(home, census, apply, blocked="", homes=None):
     if kept:                                                  # P43: only what is there is named; P110: each by
         parts = []                                            # its own name; P59: asks are counted only when there
         if "lanes" in kept:                                   # is one
-            parts.append(f"{_n(asks, 'ask')} ({open_} open) in {_n(logs, 'lane log')} (lanes/)" if asks
+            parts.append(f"{held_words(asks, open_, notes)} in {_n(logs, 'lane log')} (lanes/)" if asks or notes
                          else f"{_n(logs, 'lane log')} with no ask in {'it' if logs == 1 else 'them'} (lanes/)" if logs
                          else "the folder of the lane logs (lanes/)")
         parts += ["the lane map (lanes.json)"] if "lanes.json" in kept else []
@@ -3868,7 +3901,8 @@ def home_off(home, census, apply, blocked="", homes=None):
         parts += [f"the log of what Pit Board did{f', {n_logs} files' if n_logs > 1 else ''} (logs/)"] \
             if "logs" in kept else []
         parts += [f"setup's record ({SETUP_RECORD})"] if SETUP_RECORD in kept else []
-        census.mine |= ({"asks"} if "lanes" in kept and asks else set()) | ({"log"} if "logs" in kept else set())
+        census.mine |= ({"asks"} if "lanes" in kept and asks else set()) | (
+            {"notes"} if "lanes" in kept and notes else set()) | ({"log"} if "logs" in kept else set())
         census.kept(f"{', '.join(parts[:-1]) + ', and ' + parts[-1] if len(parts) > 1 else parts[0]} "
                     f"in {_short(home)}", "yours")                # one row with the count; the line below says how
     if left:                                                  # P40: no command for a folder that is not Pit Board's alone
@@ -3907,15 +3941,20 @@ def ask_count(homes, stdin, stdout):
     found = countable(homes)
     if not found:
         return {}
-    total = sum(c[0] for c in found.values())
+    notes = {h: count_notes(h) for h in found}
+    asked, noted = sum(c[0] for c in found.values()), sum(notes.values())
     for h, (asks, open_, logs) in found.items():
-        stdout.write(f"This deletes {_n(asks, 'ask')} ({open_} open) in {_n(logs, 'lane log')} and the log of what "
+        stdout.write(f"This deletes {held_words(asks, open_, notes[h])} in {_n(logs, 'lane log')} and the log of what "
                      f"Pit Board did, at {_short(h)}, after it takes Pit Board off.\n")
-    stdout.write(f"Type {total} to do both, or anything else to change nothing: ")
+    # P156: the number is the count of the asks, and says so where notes go too; with no ask it is the count of the
+    # notes: a typed 0 would not show that the person read what goes
+    total, of = (asked, " (the count of your asks)" if noted else "") if asked or not noted else (
+        noted, " (the count of the notes)")
+    stdout.write(f"Type {total}{of} to do both, or anything else to change nothing: ")
     stdout.flush()
     if stdin.readline().strip() != str(total):
         return None
-    return {h: c[0] for h, c in found.items()}
+    return {h: (c[0], notes[h]) for h, c in found.items()}
 
 
 LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Board's to delete; it can be "
@@ -3926,18 +3965,25 @@ HOME_UNKNOWN = ("empty; Pit Board does not know who made it, for setup's record 
                 "hand if nothing else uses it")                    # P415
 
 
-def delete_kept(home, expected, census):
-    """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since."""
-    mine = f"your asks and the log of what Pit Board did, in {_short(home)}"
+def delete_kept(home, expected, census, noted=0):
+    """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since: of the asks
+    (expected), or of the notes the question named (noted, P156)."""
+    yours = yours_words(home)
+    mine = f"{yours}, in {_short(home)}"
     counted = f" in {_short(home)}"                            # home_off's one counted row (P43: its words vary)
     census.rows = [r for r in census.rows if not (r[0] == "kept" and r[1].endswith(counted) and r[2] == "yours")]
     try:
         now = count_asks(home)[0]
+        notes = count_notes(home)
     except Unread as e:
         census.kept(mine, f"{e}; nothing deleted", INCOMPLETE)
         return
     if now != expected:
         census.kept(mine, f"there are {now} asks now, not the {expected} you typed; nothing deleted")
+        return
+    if notes != noted:                                        # P156: one written since the question was not agreed to
+        census.kept(mine, f"the lane logs hold {_n(notes, 'note')} now, not the {noted} this run named; "
+                    "nothing deleted")
         return
     answer, err = home_folder_answer(home)                    # P40: checked again at the moment of deleting
     if answer != "no":
@@ -3991,7 +4037,7 @@ def delete_kept(home, expected, census):
         except OSError as e:
             left = [f"(could not be read: {type(e).__name__})"]
         census.kept(_short(home), "Pit Board's home is still there" + (f", holding {', '.join(left)}" if left else "")
-                    + "; your asks and the log in it went", INCOMPLETE)
+                    + f"; {yours.replace(' of what Pit Board did', '')} in it went", INCOMPLETE)
 
 
 # ------------------------------------------------------------------ the whole computer
@@ -5554,7 +5600,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         if theirs and _pass(False, folder, run)[2].code == 0:     # P399: its cause was put right while the run waited:
             stdout.write("\n".join(["Nothing changed."] + tell_block([     # going on would take Pit Board off and keep
                 "Pit Board's uninstall changed nothing: what kept Pit Board's files here is put right now, and this "  # them
-                "run did not ask you for the count of your asks. Type the same line once more: it asks for the count, "
+                "run did not ask you for the count. Type the same line once more: it asks for the count, "
                 "then takes Pit Board off and deletes them."], here=True)) + "\n")
             return INCOMPLETE
     out, kept_lines, census, homes = _pass(apply, folder, run)
@@ -5562,11 +5608,11 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if theirs and census.code:                                # P399: said, whether their count was typed or not asked
         not_yet = ["Nothing of yours was deleted yet: the last line below does that too, and asks you for the count."]
         for h in theirs:
-            census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}", "you asked to delete them; "
+            census.kept(f"{yours_words(h)}, in {_short(h)}", "you asked to delete them; "
                         "that is done only in a run that takes Pit Board's own files away too, so nothing there was deleted")
     if counted and census.code == 0:
         for h, expected in counted.items():
-            delete_kept(h, expected, census)
+            delete_kept(h, expected[0], census, expected[1])
             kept_lines = [ln for ln in kept_lines if _short(h) not in ln
                           or any(os.path.lexists(os.path.join(h, n)) for n in PERSON)]    # P415: the folder may stay
     if delete:                                                # P40: say why a home's asks were not offered for deleting
@@ -5575,7 +5621,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                 continue
             why = not_deleted_why(h)
             if why:
-                census.kept(f"your asks and the log of what Pit Board did, in {_short(h)}", why)
+                census.kept(f"{yours_words(h)}, in {_short(h)}", why)
     while LEFT_TMP:                                           # P250: a temporary file of ours it could not take away
         left, why = LEFT_TMP.pop(0)
         census.kept(_shown(left), "Pit Board's own temporary file, a copy of what it was writing to the settings file "

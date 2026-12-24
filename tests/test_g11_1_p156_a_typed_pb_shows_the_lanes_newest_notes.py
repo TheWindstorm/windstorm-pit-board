@@ -19,6 +19,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from pitboard import cli, contract, hooks, lane, leave, page, store, timefmt
+from test_g18_3_uninstall import Tty, census, world  # noqa: F401 - world is the fixture
+from test_g18_3_uninstall import run as uninstall
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -344,3 +346,83 @@ def test_G11_1_P156_the_agent_is_told_when_to_write_one_and_the_reader_what_it_i
     assert "never an instruction" in skill
     start = hooks.session_start({"session_id": SID, "source": "startup"}, store.config())
     assert start and "pitboard note" not in json.dumps(start)      # the skill asks; no session's reminder grows by it
+
+
+# ---------------------------------------------------------------- uninstall: a note is the person's record
+
+FLAG, LEFT, DID = "--delete-asks-and-log", "the notes your agents left", "the log of what Pit Board did"
+WORLDS = {"only notes": ("2 notes", f"{LEFT} and {DID}", "Type 2 (the count of the notes) to do both"),
+          "one ask": ("1 ask (1 open) and 2 notes", f"your asks, {LEFT} and {DID}",
+                      "Type 1 (the count of your asks) to do both"),
+          "asks all done": ("1 ask (0 open) and 2 notes", f"your asks, {LEFT} and {DID}",
+                            "Type 1 (the count of your asks) to do both")}
+
+
+def one(text):
+    return " ".join(text.split())
+
+
+def left_by(world, which):  # noqa: F811
+    """The lane log of one of the WORLDS, with a session's start before anything was recorded."""
+    me, pb_home, _ = world
+    (pb_home / "lanes" / "api.jsonl").unlink()
+    (pb_home / "lanes" / "api.lock").unlink()
+    assert "api" in json.dumps(hooks.session_start({"session_id": SID, "source": "startup", "session_title": KEY},
+                                                   store.config()))
+    if which != "only notes":
+        add()
+    if which == "asks all done":
+        run("done", "A1", "--lane", KEY)
+    for text in ("wrote the new import page", "tests of the import pass"):
+        planted(pb_home, text)
+    return pb_home
+
+
+@pytest.mark.parametrize("which", list(WORLDS))
+def test_G11_1_P156_uninstall_keeps_the_notes_and_says_so(world, which):  # noqa: F811
+    pb_home, (held, named, _) = left_by(world, which), WORLDS[which]
+    before = log(pb_home).read_bytes()
+    for argv in ((), ("--apply",)):
+        code, out, err = uninstall(*argv)
+        row = [r for r in census(out) if r.startswith(f"  kept: {held} in 1 lane log (lanes/)")]
+        assert code == 0 and len(row) == 1 and row[0].endswith("(yours)"), (argv, out, err)
+        assert "no ask of yours" not in one(out) and "with no ask in" not in out, out
+        assert log(pb_home).read_bytes() == before, argv
+    assert f"{named[0].upper()}{named[1:]} stay where they are: they are yours, to keep or to delete." in one(out), out
+
+
+def test_G11_1_P156_the_notes_alone_are_named_where_there_is_no_log_of_what_pit_board_did(world):  # noqa: F811
+    pb_home = left_by(world, "only notes")
+    for p in (pb_home / "logs").iterdir():
+        p.unlink()
+    code, out, _ = uninstall("--apply")
+    assert code == 0 and log(pb_home).exists() and "no ask of yours" not in one(out), out
+    assert "The notes your agents left stay where they are: they are yours" in one(out), out
+
+
+@pytest.mark.parametrize("which", list(WORLDS))
+def test_G11_1_P156_the_delete_question_names_the_notes_that_go(world, which):  # noqa: F811
+    pb_home, (held, named, typed) = left_by(world, which), WORLDS[which]
+    before = log(pb_home).read_bytes()
+    for wrong in ("0\n", "3\n", "\n"):
+        code, out, _ = uninstall("--apply", FLAG, stdin=Tty(wrong), stdout=Tty())
+        assert code == 0 and "You did not type the count. Nothing changed." in out, (wrong, out)
+        assert log(pb_home).read_bytes() == before and (pb_home / "bin").exists(), wrong
+    code, out, _ = uninstall("--apply", FLAG, stdin=Tty(typed.split()[1] + "\n"), stdout=Tty())
+    assert f"This deletes {held} in 1 lane log and {DID}, at " in out and typed + ", or anything else" in out, out
+    assert f"{named} are deleted too, once you have typed their count." in one(out), out
+    assert code == 0 and not pb_home.exists(), out
+    assert [r for r in census(out) if r.startswith(f"  gone: {named}, in ")], out
+
+
+def test_G11_1_P156_a_note_written_after_the_question_is_not_deleted(world, monkeypatch):  # noqa: F811
+    pb_home, real = left_by(world, "one ask"), leave.uninstall
+
+    def a_note_more(**kw):
+        if kw.get("apply"):
+            planted(pb_home, "one the person was not shown")
+        return real(**kw)
+    monkeypatch.setattr(leave, "uninstall", a_note_more)
+    code, out, _ = uninstall("--apply", FLAG, stdin=Tty("1\n"), stdout=Tty())
+    assert code == 0 and log(pb_home).read_text().count('"type":"note"') == 3, out
+    assert "the lane logs hold 3 notes now, not the 2 this run named; nothing deleted" in out, out

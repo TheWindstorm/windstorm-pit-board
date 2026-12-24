@@ -148,7 +148,7 @@ The first line shows what it would take off; the second does it, however Pit Boa
 
 When a session is writing to a lane at that moment, it waits a moment as every command does; if the lane is still busy, it names the lane and changes nothing in that home: run it again. When it cannot read a file it needs, it changes nothing in that place, says which file, and exits 11.
 
-To delete your asks and the log too, at your own terminal (it asks you to type their count; an agent cannot do it for you), type this line in place of `uninstall --apply`, not after it: the plain line takes Pit Board's own copy away, and then nothing is left there to run this one. If you have run the plain line already, what it kept is in `~/.pitboard`, named at its end, and yours to delete:
+To delete your asks and the log too, at your own terminal (it asks you to type their count, and names the notes your agents left, which go too; an agent cannot do it for you), type this line in place of `uninstall --apply`, not after it: the plain line takes Pit Board's own copy away, and then nothing is left there to run this one. If you have run the plain line already, what it kept is in `~/.pitboard`, named at its end, and yours to delete:
 
 ```
 ~/.pitboard/bin/pitboard uninstall --apply --delete-asks-and-log
