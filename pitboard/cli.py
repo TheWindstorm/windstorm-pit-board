@@ -894,9 +894,19 @@ def _label(a, state):
     return f"{a['ask']} ({a['uid']})" if a["ask"] in (state.get("doubled") or []) else a["ask"]
 
 
-def _apart(asks, state):
-    """P75: one line per written ask whose ID names two asks here, so a line of IDs tells them apart."""
-    return [f"  {a['ask']} {a['uid']}: {a['title']}" for a in asks if a["ask"] in (state.get("doubled") or [])]
+def question(a):
+    """P427: an ask's title in one line, as a person or an agent reads which question was answered."""
+    return " ".join(contract.shown(a["title"]).split())
+
+
+def asked(a):
+    return f'(asked: "{question(a)}")'
+
+
+def _answered(asks, state):
+    """P427: one line per ask just answered, its ID (its uid too where two asks share it, P75) and its question."""
+    twice = state.get("doubled") or []
+    return [f"  {a['ask']}{' ' + a['uid'] if a['ask'] in twice else ''}: {question(a)}" for a in asks]
 
 
 def _said(ctx, line):
@@ -1029,10 +1039,24 @@ def _add(ctx, args):
     f = flags.flag(ask[0], escalate_after_hours=ctx.cfg["escalate_after_hours"],
                    urgent_deadline_hours=ctx.cfg["urgent_deadline_hours"]) if ask else flags.RED
     msg = (f'{ev["ask"]} recorded in lane {ctx.key} ({flags.word(f)}). '            # P39: the lane, always
-           f'Ask it in chat as: "{ev["ask"]}: {ev["data"]["title"]}"')
+           + _ask_it(ctx) + f': "{ev["ask"]}: {ev["data"]["title"]}"')
     more = _zone_lines(args.deadline, deadline, ctx.cfg) + yours_notes + stops_notes + (
         _unsaid_lines(ctx, ask[0]) if ask else [])  # P94, P93: once it is on the list
     return Out("\n".join([msg] + more), [ev["ask"]], ask)
+
+
+def _ask_it(ctx):
+    """P427: where the new ask is asked. An answer typed in a session counts for that session's own lane, so an ask
+    recorded for another one is not asked here."""
+    own = None
+    if getattr(ctx.args, "lane", None):
+        try:
+            own = lane.find()
+        except lane.NoLane:                                # no lane of its own: as it always was
+            pass
+    if own in (None, ctx.key):
+        return "Ask it in chat as"
+    return f"An answer typed in this session counts for lane {own}. Ask it in lane {ctx.key}'s own session as"
 
 
 UPDATER_FLAGS = ("--check", "--now", "--pin", "--unpin")
@@ -1108,7 +1132,7 @@ def cmd_ok(args):
              else f"Nothing approved in lane {ctx.key}."]
     if skipped:
         parts.append(f"Skipped (no suggested answer): {', '.join(skipped)}.")
-    text = "\n".join([" ".join(parts)] + _apart(asks, state))
+    text = "\n".join([" ".join(parts)] + _answered(asks, state))
     return Out(_said(ctx, text), picked, asks, {"skipped": skipped})
 
 
@@ -1161,7 +1185,7 @@ def cmd_no(args):
     _ids(args.ids)
     ctx = _Ctx(args)
     ids, state, asks = decline(ctx, args.ids)
-    text = "\n".join([f"Declined in lane {ctx.key}: {', '.join(ids)}."] + _apart(asks, state))      # P82
+    text = "\n".join([f"Declined in lane {ctx.key}: {', '.join(ids)}."] + _answered(asks, state))      # P82
     return Out(_said(ctx, text), ids, asks)
 
 

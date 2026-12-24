@@ -359,9 +359,10 @@ def test_G7_2_step2_approval_runs_ok_and_tells_the_agent(home):
     add("api-server", title="Keep it?", suggested="keep")
     add("api-server", title="Plug in", kind="hand", step=["plug"])
     out = prompt("OK A1, A2.")                                     # on Windows PowerShell's lines follow: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
-    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now"; A2: "keep". '
+    assert before_windows_lines(ctx_of(out)) == ('Pit Board (lane "API Server", key api-server): the operator approved A1: "merge now" (asked: '
+                           '"Merge #651 now?"); A2: "keep" (asked: "Keep it?"). '
                            "Carry them out now. "
-                           "When each is finished, run: pitboard done <ID>.")
+                           "When each is finished, run: pitboard done <ID>. Say in your reply which question was answered.")
     st = {a["ask"]: a for a in s.read_state("api-server")["asks"]}
     assert st["A1"]["answered_by"] == "operator" and st["A1"]["answered_via"] == "ok"
     assert ctx_of(prompt("approve all")) == (               # only A3 is open, and it has no suggested answer (P119)
@@ -383,8 +384,9 @@ def test_G7_2_step3_decline(home):
     start(home)
     add("api-server")
     out = prompt("no A1")
-    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1. Do not do them. '
-                           "Ask what to do instead only if you are blocked.")
+    assert ctx_of(out) == ('Pit Board (lane "API Server", key api-server): the operator declined A1 (asked: "Merge #651 now?"). '
+                           "Do not do them. Ask what to do instead only if you are blocked. "
+                           "Say in your reply which question was answered.")
     a = s.read_state("api-server")["asks"][0]
     assert (a["answer"], a["answered_via"]) == ("No.", "no")
 

@@ -102,7 +102,7 @@ def test_G7_2_P282_an_ok_or_no_the_contract_refuses_is_said_with_its_cause(home,
     assert [a["status"] for a in store.all_asks(KEY).values()] == ["open", "open"]
     monkeypatch.setattr(contract, "logged_name", name_of)
     said = hook("user-prompt-submit", prompt="ok A1")           # an event the contract takes again: recorded as ever
-    if not said.startswith(f'{where()}: the operator approved A1: "merge now".'):
+    if not said.startswith(f'{where()}: the operator approved A1: "merge now" (asked: "Merge now?").'):
         faults.append(f"with a whole event again: {said}")
     assert not faults, "\n".join(faults)
 
@@ -116,8 +116,8 @@ def test_G7_2_P282_an_ok_for_an_ask_with_no_suggested_answer_says_nothing_was_re
     # one voice: the hint "this message answers or mentions A2 ... To record it, run:" does not follow that line
     check(home, faults, "ok A2", f'{where()}: nothing was recorded for A2 from the operator\'s "ok A2": {none}. {tell}',
           "refused A2:no-suggested-answer")
-    check(home, faults, "ok A1 A2", f'{where()}: the operator approved A1: "merge now". Carry them out now. When each is '
-          "finished, run: pitboard done <ID>.\n"
+    check(home, faults, "ok A1 A2", f'{where()}: the operator approved A1: "merge now" (asked: "Merge now?"). Carry them out now. '
+          "When each is finished, run: pitboard done <ID>. Say in your reply which question was answered.\n"
           f'{where()}: nothing was recorded for A2 from the operator\'s "ok A1 A2": {none}. {tell}',
           "approved A1 refused A2:no-suggested-answer", writes=True)
     said = hook("user-prompt-submit", prompt="pb ok A2")        # after pb the note says how to record it, as before

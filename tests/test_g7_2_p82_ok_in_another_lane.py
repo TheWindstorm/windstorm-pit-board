@@ -83,16 +83,18 @@ def test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every
             faults.append(f"{word} A3 in gamma, the log: {last_log_line(home)}")
 
     said = typed("alpha", "ok A3")                             # alpha's own A3, and the line names the lane
-    want = ('Pit Board (lane "Alpha", key alpha): the operator approved A3: "yes 3". Carry them out now. '
-            "When each is finished, run: pitboard done <ID>.")
+    want = ('Pit Board (lane "Alpha", key alpha): the operator approved A3: "yes 3" (asked: "Alpha question 3?"). '
+            "Carry them out now. When each is finished, run: pitboard done <ID>. "
+            "Say in your reply which question was answered.")
     if before_windows_lines(said) != want:                     # on Windows PowerShell's line stands under it (P298)
         faults.append(f"ok A3 in alpha:\n{said}")
     now = logs()
     if now["alpha"] == before["alpha"] or (now["beta"], now["gamma"]) != (before["beta"], before["gamma"]):
         faults.append("ok A3 in alpha: not alpha's log alone was written")
     said = typed("beta", "no A3")
-    if said != ('Pit Board (lane "Beta", key beta): the operator declined A3. Do not do them. '
-                "Ask what to do instead only if you are blocked."):
+    if said != ('Pit Board (lane "Beta", key beta): the operator declined A3 (asked: "Beta question 3?"). '
+                "Do not do them. Ask what to do instead only if you are blocked. "
+                "Say in your reply which question was answered."):
         faults.append(f"no A3 in beta:\n{said}")
     then = logs()
     if then["beta"] == now["beta"] or (then["alpha"], then["gamma"]) != (now["alpha"], now["gamma"]):
@@ -122,9 +124,9 @@ def test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every
         faults.append(f"no A4 in gamma with beta unread:\n{said}")
 
     code, out, _ = run("ok", "A1", "--lane", "alpha")          # the command's own lines name the lane too
-    if (code, out) != (0, "Approved in lane alpha: A1.\n"):
+    if (code, out) != (0, "Approved in lane alpha: A1.\n  A1: Alpha question 1?\n"):
         faults.append(f"pitboard ok: {code}, {out!r}")
     code, out, _ = run("no", "A2", "--lane", "alpha")
-    if (code, out) != (0, "Declined in lane alpha: A2.\n"):
+    if (code, out) != (0, "Declined in lane alpha: A2.\n  A2: Alpha question 2?\n"):
         faults.append(f"pitboard no: {code}, {out!r}")
     assert not faults, "\n".join(faults)

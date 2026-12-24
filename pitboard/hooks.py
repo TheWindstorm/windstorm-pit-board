@@ -705,6 +705,7 @@ def _not_here(prompt, ids, key, name, cfg):
 
 
 TELL = "Tell the operator that the board does not hold that message."
+SAY_WHICH = "Say in your reply which question was answered."      # P427: a number read on another lane's list answers here
 
 
 def _why_not(a):
@@ -880,13 +881,13 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
     tell, under, did = [], [], []
     if ok:
         tell.append(f"{where}: the operator approved "
-                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in ok)
-                    + ". Carry them out now. When each is finished, run: pitboard done <ID>.")
+                    + "; ".join(f'{cli._label(a, state)}: "{a["answer"]}" {cli.asked(a)}' for a in ok)
+                    + f". Carry them out now. When each is finished, run: pitboard done <ID>. {SAY_WHICH}")
         under.append(", ".join(cli._label(a, state) for a in ok) + " approved")
         did.append("approved " + ",".join(a["ask"] for a in ok))
     if no:
-        tell.append(f"{where}: the operator declined " + ", ".join(cli._label(a, state) for a in no)
-                    + ". Do not do them. Ask what to do instead only if you are blocked.")
+        tell.append(f"{where}: the operator declined " + ", ".join(f"{cli._label(a, state)} {cli.asked(a)}" for a in no)
+                    + f". Do not do them. Ask what to do instead only if you are blocked. {SAY_WHICH}")
         under.append(", ".join(cli._label(a, state) for a in no) + " declined")
         did.append("declined " + ",".join(a["ask"] for a in no))
     left = ""
@@ -899,7 +900,8 @@ def _pb_answer(prompt, rest, key, name, sid, cfg, where):
         foot = ["Nothing was recorded: " + (left or "no ask is open.")]
         did.append("none")
     else:
-        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".", left,
+        foot = [f"Recorded in lane {key}: " + "; ".join(under) + ".",
+                *(f"{cli._label(a, state)}: {cli.question(a)}" for a in ok + no), left,      # P427: which question
                 "No turn ran for this message: the agent is told with your next one in this session."]
     try:
         board = _board(key, name, False, cfg, sid)
@@ -1073,9 +1075,9 @@ def user_prompt_submit(inp, cfg):
                                  "found no open ask in this lane. Tell the operator so, and take the message as it reads.")
                     did.append("refused all:none-open")
             if picked:                                     # P75: each approved ask by its uid, with its own answer
-                said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}"' for a in asks)
+                said = "; ".join(f'{cli._label(a, state)}: "{a["answer"]}" {cli.asked(a)}' for a in asks)
                 lines.append(f"{where}: the operator approved {said}. Carry them out now. "
-                             f"When each is finished, run: pitboard done <ID>.")
+                             f"When each is finished, run: pitboard done <ID>. {SAY_WHICH}")
                 did.append("approved " + ",".join(picked))
             if ids == ["all"] and skipped:                 # P119: what "ok all" left open is named
                 one = len(skipped) == 1
@@ -1104,9 +1106,9 @@ def user_prompt_submit(inp, cfg):
                 lines += more
                 did.append(word)
             if done_ids:
-                said = ", ".join(cli._label(a, state) for a in asks)
+                said = ", ".join(f"{cli._label(a, state)} {cli.asked(a)}" for a in asks)
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
-                             "Ask what to do instead only if you are blocked.")
+                             f"Ask what to do instead only if you are blocked. {SAY_WHICH}")
                 did.append("declined " + ",".join(done_ids))
         _AT["said"] = True
 

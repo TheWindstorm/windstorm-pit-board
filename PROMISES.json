@@ -5669,6 +5669,22 @@
    "issue": 581
   },
   {
+   "id": "P427",
+   "codon": "G7.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "linux",
+    "darwin",
+    "win32"
+   ],
+   "seen": "Seen 2026-12-23 on Linux by the hooks and commands themselves, in made homes, with 0.1.6, with 0.1.7's code and with the code of 0.1.8 before this row: two lanes hold an open A1 each. A person reads lane two's list in the session of lane one and types `ok A1`. It approves lane ONE's A1, as P82 has it, and the agent was told only `the operator approved A1: \"yes\". Carry them out now`; `pb ok A1` showed \"A1 approved\", and `pitboard ok A1` printed \"Approved in lane one: A1.\". So neither the agent nor the person saw that another question had been answered. And `pitboard add --lane two`, run in the session of lane one, said \"Ask it in chat as\", where the answer would count for lane one. P426 took the offer to type `ok` off the board of a lane named by --lane. Kind: LOSES.",
+   "promise": "Wherever an answer is recorded by a typed `ok` or `no`, by `pb` with one, or by `pitboard ok` or `pitboard no`, what is said of it names the question that was answered, each ask with its own: the agent's line carries the title beside the ID and asks the agent to say which question was answered; what `pb` shows the person, and what the two commands print, holds a line with the ID and its title. The title is one line, with control characters marked. Where the session's own lane holds no such ask, or one already answered, nothing is recorded and the agent is told so, as before. An ask recorded with --lane for another lane than the session's own is said to be asked in that lane's own session. Tests go by the hooks after every list of the other lane was read. Seen red first.",
+   "test": "test_G7_2_P427_a_typed_answer_names_the_question_it_answered",
+   "proven": ""
+  },
+  {
    "id": "P424",
    "codon": "G18.3",
    "owner": "maintainer",
