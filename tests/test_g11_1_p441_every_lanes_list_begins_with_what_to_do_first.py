@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pitboard import cli, contract, hooks, lane, render, store, timefmt
+from pitboard import cli, contract, hooks, lane, leave, render, store, timefmt
 
 ET = timefmt.zone("America/New_York")
 NOW = datetime(2026, 12, 24, 13, 5, tzinfo=timezone.utc)                                # Thu 8:05 AM ET
@@ -37,7 +37,7 @@ def ask(ref, title, lane_key="web-shop", kind="question", severity="blocking", d
 
 
 def first(asks, width=100, **kw):
-    top, text = render.first_list(asks, NAMES, ET, NOW, width=width, **kw)
+    top, text = render.first_list(asks, NAMES, ET, leave.typed, NOW, width=width, **kw)
     assert max(render.cols(ln) for ln in text.splitlines()) <= width, text
     return [a["ask"] for a in top], text
 
@@ -95,10 +95,14 @@ def test_G11_1_P441_two_asks_that_are_nearly_the_same_stand_side_by_side():
 def test_G11_1_P441_each_kind_says_what_is_wanted_and_a_closed_session_is_said():
     where = {"cwd": os.path.join(os.sep, "work", "old-shop")}
     ids, text = first([ask("A1", "YOUR HAND: Plug in the disk", kind="hand", asked=9), ask("A2", "Ship it?", kind="decision", asked=8),
-                       ask("A3", "Which one?", "gone-lane", asked=7, where=where)], closed={"gone-lane"})
+                       ask("A3", "Which one?", "gone-lane", asked=7, where=where, session_id="s1")],
+                      closed={"gone-lane"})
     said = text.splitlines()
     assert "1.  Do: Plug in the disk" in said and "2.  Yes or no: Ship it?" in said and "3.  Answer: Which one?" in said
     assert "    Asked by: a session that is closed (folder old-shop), A3" in said, text
+    assert "    See it: pitboard show A3 --lane gone-lane" in said, text
+    never = first([ask("A3", "Which one?", "gone-lane")], closed={"gone-lane"})[1]          # put there from a terminal
+    assert "Asked by: gone-lane, A3" in never and "closed" not in never, never
     assert "Asked by: Web Shop, A4, held for Docs Site" in first([ask("A4", "Raise it?", held_for="Docs Site")])[1]
 
 

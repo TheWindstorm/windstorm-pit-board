@@ -165,7 +165,7 @@ def at_a_terminal(w, *argv, **more):
 
 VIEWS = {"the board, a cut line": ("board", "--lane", "walk-one", "--plain"),
          "its history": ("board", "--lane", "walk-one", "--all", "--plain"),
-         "the list": ("list", "--lane", "walk-one"), "every lane's list": ("list", "--all-lanes"),
+         "the list": ("list", "--lane", "walk-one"), "every lane's list": ("list", "--all-lanes", "--sort", "stopped"),
          "setup's plan": ("setup", "--minimal"),
          "a lane that is none": ("list", "--lane", "no-such-lane")}
 
@@ -209,7 +209,7 @@ def test_G10_2_P422_where_a_variable_names_another_home_the_line_names_that_home
         r = subprocess.run([str(w.d / "bin" / "pitboard"), *argv], env=env_of(w, **var), capture_output=True,
                            encoding="utf-8", cwd=str(w.home), stdin=subprocess.DEVNULL, timeout=120)
         assert r.returncode == 0, (r.stdout, r.stderr)
-    for view in (("list", "--lane", "walk-one"), ("list", "--all-lanes"), ("board", "--lane", "walk-one", "--plain"),
+    for view in (("list", "--lane", "walk-one"), ("list", "--all-lanes", "--sort", "stopped"), ("board", "--lane", "walk-one", "--plain"),
                  ("board", "--lane", "walk-one", "--all", "--plain")):
         said = at_a_terminal(w, *view, PATH=path, **var)
         line = re.search(r"\S*[^\n·]*pitboard\S* show A1 --lane walk-one", said)
@@ -395,9 +395,9 @@ def test_G10_2_P422_on_windows_a_terminal_without_pitboard_gets_every_shells_lin
 # The bare `pitboard <command>` texts the code still holds outside leave.typed, by file and how many. hooks.py is not
 # counted: a session reads its words. render.py: the reminder, which a session reads. cli.py: two for a home with no
 # copy, one word about `add`, one for a session, two that leave.own_step turns. leave.py: the usage line, the plan's
-# title, one typed in a session, and marks of files. page.py: one for own_step. setup.py, oldwrapper.py: the first or
+# title, one typed in a session, and marks of files. setup.py, oldwrapper.py: the first or
 # last line of a file setup writes.
-LEFT = {"render.py": 9, "cli.py": 6, "leave.py": 7, "page.py": 1, "setup.py": 3, "oldwrapper.py": 1}
+LEFT = {"render.py": 9, "cli.py": 6, "leave.py": 7, "setup.py": 3, "oldwrapper.py": 1}
 
 
 def bare_in(path):

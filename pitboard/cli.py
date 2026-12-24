@@ -1377,8 +1377,7 @@ def _list_every_lane(args):
     if args.all or args.sort or args.json or not asks:
         asks, text = render.every_lane(asks, names, tz, width=width, plain=_plain(args), order=args.sort, cfg=cfg)
     else:                                                 # P441: what a person must do first, then one line for the rest
-        text = render.first_list(asks, names, tz, width=width, closed=_closed_lanes(),
-                                 way=(leave_mod().typed("page"), leave_mod().typed("list", "--all-lanes", "--sort", "stopped")))[1]
+        text = render.first_list(asks, names, tz, leave_mod().typed, width=width, closed=_closed_lanes())[1]
     n, short, width = len(names), unread or damaged, render.width_of()
     read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
     word = "ask" if args.all else "open ask"

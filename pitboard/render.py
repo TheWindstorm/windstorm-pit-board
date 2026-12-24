@@ -542,10 +542,16 @@ def first_when(stored, tz, now_dt):
     return f"{'today ' if same else ''}{timefmt.show(stored, tz, now_dt)}, in {left}"
 
 
-def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way=("pitboard page", "pitboard list --all-lanes --sort stopped"), closed=()):
+def _one(text):
+    """A person's words on one line; a control character is a mark (P123) before str.split takes some for spaces."""
+    return " ".join(contract.shown(text or "").split())
+
+
+def first_list(asks, names, tz, way, now=None, width=DEFAULT_WIDTH, closed=()):
     """The first screen of every lane's asks: at most ten, each beginning with what is wanted (a word, or a person's
     hands) and the ask itself in full words, then its date, what it stops, the suggested answer, and which session
-    asked; then one line that counts the rest. `closed`: the lanes that no session runs any more."""
+    asked; then one line that counts the rest. `way`: a command as the reader types it. `closed`: the lanes that no
+    session runs any more: such an ask names the command that shows it, since no session is there to answer in."""
     now_dt = now or datetime.now(timezone.utc)
     top = first_ones(asks, now_dt)[:FIRST_MOST]
     rest, pad = len(asks) - len(top), "    "
@@ -558,7 +564,7 @@ def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way=("pitboard pa
         out += wrap(FIRST_ANSWER, width) + [""]
     for i, a in enumerate(top, 1):
         want = {"hand": "Do: ", "question": "Answer: "}.get(a.get("kind"), "Yes or no: ")
-        title = " ".join((a.get("title") or "").split())
+        title = _one(a.get("title"))
         if a.get("kind") == "hand":
             title = _HAND.sub("", title, count=1) if _HAND.match(title) else title
         lines = [f"{i}.".ljust(4) + want + title]
@@ -567,22 +573,25 @@ def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way=("pitboard pa
         for word, text in (("Stops: ", a.get("stops")),
                            ("Suggested: ", "" if a.get("options") else a.get("suggested"))):
             if (text or "").strip():
-                lines.append(pad + word + " ".join(text.split()))
+                lines.append(pad + word + _one(text))
         if a.get("options"):                                                  # P91
             lines += [pad + "  " + o for o in options_said(a, "or your own words")]
             lines.append(f"{pad}Type the number after its ID: {a['ask']} 2")
         name = names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or ""
-        if a.get("lane") in closed:
+        gone = a.get("lane") in closed and bool(a.get("session_id"))         # one put there from a terminal had none
+        if gone:
             folder = os.path.basename(str((a.get("where") or {}).get("cwd") or "").rstrip("/\\"))
             name = "a session that is closed" + (f" (folder {folder})" if folder else "")
-        held = " ".join((a.get("held_for") or "").split())                 # P85: whose ask it is, where another holds it
+        held = _one(a.get("held_for"))                 # P85: whose ask it is, where another holds it
         lines.append(f"{pad}Asked by: {name}, {a['ask']}" + (f", held for {held}" if held else ""))
+        if gone:
+            lines.append(f"{pad}See it: " + way("show", a["ask"], "--lane", a["lane"]))
         for n, ln in enumerate(lines):
             out += wrap(contract.shown(ln), width, pad if n == 0 else pad + "  ")
         out.append("")
     if rest:
-        out += wrap(f"{rest} more can wait. All of them in a browser: {way[0]}", width)
-        out += wrap(f"One line for each, here: {way[1]}", width)
+        out += wrap(f"{rest} more can wait. All of them in a browser: {way('page')}", width)
+        out += wrap(f"One line for each, here: {way('list', '--all-lanes', '--sort', 'stopped')}", width)
     return top, "\n".join(out).rstrip("\n")
 
 

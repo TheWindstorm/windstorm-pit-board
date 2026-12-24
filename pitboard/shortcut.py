@@ -166,7 +166,7 @@ def _here(own, home):
 
 def tmux_view(own, home, ask=None):
     view = {"view": "tmux", "click": "opens the page of the asks only where tmux passes links on to the terminal; "
-                                     "the plan of `pitboard setup --minimal`, run inside tmux, says whether it does"}
+                                     f"the plan of `{leave.typed('setup', '--minimal')}`, run inside tmux, says whether it does"}
     if not (ask or winline.on_path("tmux")):
         return dict(view, key="tmux was not found on the PATH here, so there is no line for it")
     version, bound = tmux_read(ask)
