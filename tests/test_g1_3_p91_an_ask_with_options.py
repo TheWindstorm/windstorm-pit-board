@@ -8,6 +8,7 @@ answer as before. No ask is answered by a default or by time.
 The options are new data in a lane's log, which copies of earlier releases read too (their own code reads here, from
 the same fixtures as P85's test).
 """
+import io
 import json
 import os
 import shutil
@@ -28,7 +29,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def pit(*argv, code=0, lane=LANE):
-    import io
     out, err = io.StringIO(), io.StringIO()
     got = cli.main([*argv, "--lane", lane], stdout=out, stderr=err)
     assert got == code, (argv, got, out.getvalue(), err.getvalue())
@@ -265,7 +265,7 @@ def test_G1_3_P91_in_powershell_an_option_goes_on_standard_input_and_its_number_
 
 # ---------------------------------------------------------------- the views
 
-def test_G1_3_P91_the_page_show_the_reminder_and_the_history_name_each_option(home):
+def test_G1_3_P91_the_page_show_the_reminder_and_the_history_name_each_option(home, monkeypatch):
     text = page.build()
     assert (f"<dt>options</dt><dd><ol><li>(recommended) {FIRST}</li><li>{SECOND}</li><li>{THIRD}</li></ol>{ELSE}</dd>"
             in text), text
@@ -280,7 +280,12 @@ def test_G1_3_P91_the_page_show_the_reminder_and_the_history_name_each_option(ho
             f"2. {SECOND}. 3. {THIRD}. Or something else, in their own "
             "words.") in said, said
     assert "Suggested: " + FIRST not in said and "`--option`" in said
-    hint = pit("board", "--plain").splitlines()
+    assert "Answer: ok" not in pit("board", "--plain")       # P426: a lane named by --lane is answered in its own session
+    monkeypatch.setenv("PITBOARD_LANE", LANE)
+    hint = io.StringIO()
+    assert cli.main(["board", "--plain"], stdout=hint, stderr=io.StringIO()) == 0
+    monkeypatch.delenv("PITBOARD_LANE")
+    hint = hint.getvalue().splitlines()
     assert any(ln.startswith("Answer: ok A1 A2 A3 A4 · A4 2 = option 2 · no A4 · or just reply") for ln in hint), hint
     typed("A4 2")
     assert f"When do we ship? → {SECOND} (option 2)" in pit("board", "--all", "--plain")
