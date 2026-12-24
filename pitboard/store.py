@@ -13,7 +13,7 @@ import stat
 import sys
 import time
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import contract, flags
 
@@ -744,6 +744,32 @@ def peek_state(key, cfg=None):
     return _state(key, fold.asks, fold.stats, fold.end, cfg)
 
 
+NOTE_DAYS, NOTES_SHOWN = 14, 3               # P156: how long a note is shown, and how many under a typed pb
+
+
+def notes(key, now=None):
+    """P156 (G1.14): the lane's notes of the last NOTE_DAYS days, the newest last, read from its log alone: only the
+    lines that can be a note are parsed. An older one stays in the log and is not shown. A note whose time is no time
+    is passed over. No log, no notes; Unread for a log that is there and could not be read."""
+    path = log_path(key)
+    try:
+        raw = twice(lambda: _open_log(path, 0))
+    except FileNotFoundError:
+        return []
+    except OSError as e:
+        raise Unread("lane's log", path, type(e).__name__)
+    since = (now or datetime.now(timezone.utc)) - timedelta(days=NOTE_DAYS)
+    lines = [ln for ln in raw[:raw.rfind(b"\n") + 1].split(b"\n") if b'"note"' in ln]
+    found = {}
+    for ev in contract.read_events(b"\n".join(lines + [b""]))[0]:
+        try:
+            if ev.get("type") == "note" and contract.is_valid(ev) and contract.parse_ts(ev["ts"]) >= since:
+                found.setdefault(ev["event_id"], ev)
+        except ValueError:
+            continue
+    return sorted(found.values(), key=_key)
+
+
 def all_asks(key):
     """Every ask of a lane, closed ones too (history, show, export fold the log)."""
     events, _ = read_log(key)
@@ -870,7 +896,7 @@ def append(key, build, mode="refuse", lock_timeout=LOCK_WAIT_COMMAND, cfg=None, 
             known = set(asks)
             last = stats.get("last_applied")
             incremental = not closed and all(
-                (last is None or list(_key(ev)) > last) and (ev["type"] == "asked" or ev["uid"] in known)
+                (last is None or list(_key(ev)) > last) and (ev["type"] in ("asked", "note") or ev["uid"] in known)
                 for ev in prepared)
             if incremental:
                 for ev in sorted(prepared, key=_key):

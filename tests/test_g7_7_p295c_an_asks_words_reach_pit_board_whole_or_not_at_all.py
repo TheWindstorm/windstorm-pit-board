@@ -202,7 +202,7 @@ def test_G7_7_P295c_on_windows_under_the_sh_launcher_arguments_are_taken(pb, mon
 
 
 def test_G7_7_P295c_the_code_reads_every_word_field_the_promise_names():
-    assert getattr(leave, "WORD_FIELDS", None) == FIELDS
+    assert getattr(leave, "WORD_FIELDS", None) == dict(FIELDS, note=("note",))     # a note is no ask: P156 holds it
 
 
 def test_G7_7_P295c_the_sh_launcher_marks_its_python_and_the_launcher_keeps_the_mark():

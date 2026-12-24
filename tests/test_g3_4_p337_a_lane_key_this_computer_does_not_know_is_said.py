@@ -24,7 +24,7 @@ TAKES_A_LANE = {
     "ok": ["ok", "A1"], "ok all": ["ok", "all"], "no": ["no", "A1"],
     "answer": ["answer", "A1", "--answer", "yes"],
     "update": ["update", "A1", "--title", "New?"], "done": ["done", "A1"], "reopen": ["reopen", "A1", "--reason", "planted"],
-    "withdraw": ["withdraw", "A1", "--reason", "planted"],
+    "withdraw": ["withdraw", "A1", "--reason", "planted"], "note": ["note", "planted"], "notes": ["notes"],
 }
 # These are about the whole computer, or about the session their input names: --lane is read past there.
 NO_LANE_OF_ITS_OWN = {"setup", "uninstall", "hook", "lanes", "page", "version", "self-update", "alarm"}

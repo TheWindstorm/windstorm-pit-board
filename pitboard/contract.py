@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timezone
 
 V = 1
-TYPES = ("asked", "updated", "answered", "done", "withdrawn", "reopened")
+TYPES = ("asked", "updated", "answered", "done", "withdrawn", "reopened", "note")   # note: P156, of no ask (G1.14)
 KINDS = ("question", "decision", "permission", "hand")
 SEVERITIES = ("urgent", "blocking", "can-wait")
 SOURCES = ("agent", "question-box", "permission", "stop-catch", "operator")
@@ -57,6 +57,7 @@ ENVELOPE_KEYS = ("v", "event_id", "type", "uid", "ask", "lane", "lane_name", "ma
 TEXT_LIMITS = {
     "title": (1, 120), "detail": (0, 2000), "why": (0, 500), "suggested": (0, 500), "stops": (0, 60),
     "answer": (1, 2000), "note": (0, 500), "reason": (1, 500), "held_for": (0, 120),
+    "text": (1, 160),                                        # P156: a note's own words
 }
 OPTION_MAX, OPTIONS_MIN, OPTIONS_MAX = 500, 2, 3      # P91: an ask's options, each as long as a suggested answer may be
 STEP_MAX = 200
@@ -66,7 +67,7 @@ WHERE_TEXT_MAX = 500
 MUTABLE = ("severity", "title", "detail", "why", "suggested", "steps", "deadline", "stopped", "stops", "yours",
            "held_for", "options")
 MUTABLE_BEFORE_P94 = MUTABLE[:7]     # what a copy from before 0.1.5 takes as a change: see cli.cmd_update
-ONE_LINE = ("title", "stops", "held_for")      # held_for (P85): the name of the lane an ask is held for, "" for none
+ONE_LINE = ("title", "stops", "held_for", "text")   # held_for (P85): the name of the lane an ask is held for, or ""
 # P93: why a hand ask is a person's to do: one word of the closed list, or "other: " and a few words of its own
 YOURS = ("card", "signature", "login", "device", "account")
 YOURS_OTHER = re.compile(r"other: \S.{1,58}\S")
@@ -375,7 +376,10 @@ def errors_of(ev):
             errors.append(f"{k} must be 32 lowercase hex characters")
     if ev["type"] not in TYPES:
         errors.append("type is not one of " + ", ".join(TYPES))
-    if not (isinstance(ev["ask"], str) and ASK_ID.match(ev["ask"])):
+    if ev["type"] == "note":
+        if ev["ask"] is not None:
+            errors.append("ask must be null for a note")
+    elif not (isinstance(ev["ask"], str) and ASK_ID.match(ev["ask"])):
         errors.append("ask must look like A12")
     if not (isinstance(ev["lane"], str) and LANE_KEY.match(ev["lane"])):
         errors.append("lane must be a lane key (a-z, 0-9, -)")
@@ -453,6 +457,13 @@ def errors_of(ev):
         _text(data, "note", errors, False)
     elif t in ("withdrawn", "reopened"):
         _text(data, "reason", errors, True)
+    elif t == "note":                                        # P156 (G1.14)
+        v, (lo, hi) = data.get("text"), TEXT_LIMITS["text"]
+        n = len(v) if isinstance(v, str) and v.strip() else 0
+        if not lo <= n <= hi:
+            errors.append(f"a note must be {lo} to {hi} characters (it is {n})")
+        elif v.splitlines() != [v]:
+            errors.append("a note must be one line")
     return errors
 
 

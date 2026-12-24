@@ -211,7 +211,8 @@ LATER = [("update", "A1", *A, "--why", "now"), ("answer", "A1", *A, "--answer", 
          ("ok", "A1", *A), ("no", "A2", *A), ("done", "A1", *A), ("withdraw", "A2", *A, "--reason", "moot"),
          ("show", "A1", *A), ("board", *A), ("board", "--all", *A), ("export", "--all-lanes"), ("lane", *A), ("page",),
          ("shortcut",),
-         ("version",), ("self-update", "--unpin"), ("status",), ("alarm", "--waits")]
+         ("version",), ("self-update", "--unpin"), ("status",), ("alarm", "--waits"),
+         ("note", "tests run", *A), ("notes", *A)]
 ALARM = [("alarm", "run"), ("alarm",), ("alarm", "status"), ("alarm", "later", "2h"), ("alarm", "send", "--nothing")]
 # on Windows `off` reads this account's own registry, never the made home's: there the code is read, not run
 ALARM += [("alarm", "off"), ("alarm", "on")] if os.name != "nt" else []

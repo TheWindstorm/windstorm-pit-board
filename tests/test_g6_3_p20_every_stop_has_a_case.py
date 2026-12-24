@@ -194,6 +194,7 @@ CASES = {
     "store.py log_size raise Unread 1": READ,
     "store.py log_there raise Unread 1": READ,
     "store.py lane_keys raise Unread 1": READ,
+    "store.py notes raise Unread 1": READ,
     # ---------------------------------------------------------------- from_powershell.py (P303, before launch.py runs)
     "from_powershell.py main return 1": "none: the words did not arrive; the same command again",
     "from_powershell.py main return 2": "agent: a new session, then the same command, then Pit Board installed again",

@@ -411,6 +411,15 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
     return "\n".join(r.out(width, plain) for r in rows)
 
 
+NOTES_HEAD = "This lane's newest notes of what it did:"
+
+
+def note_lines(notes, tz, width=DEFAULT_WIDTH):
+    """P156: each note with its time in the board's own form (P155), whole within the width, further lines set in."""
+    return [ln for n in notes for ln in wrap(
+        contract.shown(f"  {timefmt.asked(n['ts'], tz)}  {n['data']['text']}"), width, "      ")]
+
+
 def _closed_tail(a):
     if a.get("status") == "withdrawn":
         reason = a.get("withdrawn_reason")

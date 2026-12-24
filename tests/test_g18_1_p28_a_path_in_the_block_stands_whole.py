@@ -208,6 +208,7 @@ def roads(home, lane):
         "answer": [["answer", "A1", "--answer", "yes"]],
         "ok": [["ok", "A1"]], "no": [["no", "A1"]], "done": [["done", "A1"]],
         "withdraw": [["withdraw", "A1", "--reason", "r"]], "reopen": [["reopen", "A1", "--reason", "r"]],
+        "note": [["note", "the tests of the import pass"]], "notes": [["notes"]],
         "list": [["list", "--all"], ["list", "--all-lanes"]], "board": [["board", "--plain"], ["board", "--all"]],
         "status": [["status", "--plain"]], "show": [["show", "A1"]], "lane": [["lane"]], "lanes": [["lanes"]],
         "export": [["export"]], "version": [["version"]], "self-update": [["self-update", "--check"]],

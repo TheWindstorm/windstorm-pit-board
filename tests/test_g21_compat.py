@@ -89,6 +89,7 @@ def _make_home():
     do("withdraw", *a, "A5", "--reason", "moot")
     do("done", *a, "A4")
     do("reopen", *a, "A4", "--reason", "staging broke")
+    do("note", *a, "Merged #12, staging is next")
     b = ("--lane", "second-lane")
     do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in", "--yours", "device")
     do("answer", *b, "A1", "--answer", "done it", "--by", "agent")

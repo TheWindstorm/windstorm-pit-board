@@ -167,6 +167,7 @@ def test_G6_2_no_unlisted_commands_or_flags():
             "status", "badge", "lane", "sync", "inbox", "hook", "hub", "setup", "doctor", "export", "mcp",
             "version", "self-update",                                             # plan 1.15 names the updater
             "lanes",                                                              # P24: the one that names the lanes
+            "note", "notes",                                                      # P156: what the lane did, in one line
             "page",                                                              # P88: every lane's open asks as a page
             "shortcut"}                                                           # P95: a key that opens the asks
     assert names <= plan

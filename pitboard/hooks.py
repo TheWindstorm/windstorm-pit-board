@@ -640,11 +640,23 @@ def _board(key, name, every, cfg, sid=None):
         from . import cli
         said = cli._log_said_lines(key, render.DEFAULT_WIDTH, damage)
         note = "\n" + said + note
+    note = _notes(key, tz) + note
     return above + render.board_open(st["asks"], name, tz, plain=plain, cfg=cfg, every_lane=True,
                                      elsewhere=lane.elsewhere(key, name, cfg),                             # P297
                                      also=lane.also(key, name, sid, cfg) if sid else None, whole=not damage,    # P299
                                      names=lane.other_names(key, name, sid, st["asks"]) if sid else (),         # P358
                                      shared=lane.shared_once(sid) if sid else 0) + note
+
+
+def _notes(key, tz):
+    """P156: what a typed pb shows under the list: the lane's newest notes, each with its time; "" where there are
+    none. They never cost the person the board: a log that could not be read is said there by P126's line."""
+    try:
+        found = store.notes(key)[-store.NOTES_SHOWN:]
+        return "".join("\n" + ln for ln in [render.NOTES_HEAD] + render.note_lines(found, tz)) if found else ""
+    except Exception as e:  # noqa: BLE001 - INV6
+        log("user-prompt-submit", key, f"notes not read ({type(e).__name__})")
+        return ""
 
 
 def _close_stale(ctx, sid):

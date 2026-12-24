@@ -2007,7 +2007,7 @@
    "ship_in": "0.1.7",
    "seen": "Seen 2026-11-30 by the person Pit Board is for: they want to see a short summary of what the lane worked on when they type `pb`, so that after time away they need not read back through the conversation.",
    "promise": "Where the lane has written short notes of what it did, the list a typed `pb` shows gives the newest few under it, each with its time, and nothing where there are none; no model is asked. A note is data wherever it is shown: no lane acts on another lane's note. The day a note is kept, its length, how many are shown and what counts as working are in the design; they are fixed there before anything is built.",
-   "test": "",
+   "test": "test_G11_1_P156_a_typed_pb_shows_the_lanes_newest_notes",
    "proven": "",
    "issue": 233
   },
