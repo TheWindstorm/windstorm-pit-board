@@ -5711,6 +5711,18 @@
    "issue": 589
   },
   {
+   "id": "P433",
+   "codon": "G6.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.9",
+   "ship_in": "0.1.9",
+   "seen": "Seen 2026-12-23 on Linux with the code of 0.1.8, in made homes: with the folder `lanes` in Pit Board's home not writable, `pitboard add` for a lane that has no files there yet ended \"unexpected error: PermissionError\" with the path of the lane's lock file, exit 1, and no step; with the whole home closed the same for a lane that has asks. Nothing was recorded, and it did not say so. `ok`, `update` and `withdraw` in the closed home say both. Kind: MISS.",
+   "promise": "Where the lanes folder or Pit Board's home cannot be written, `pitboard add` says that nothing was recorded, names the folder and gives the step that opens it, with the exit code the other commands that write have there. Tests: a lane that is new and one that is there, the folder not writable and the home closed; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 590
+  },
+  {
    "id": "P429",
    "codon": "G18.3",
    "owner": "maintainer",
