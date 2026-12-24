@@ -52,4 +52,4 @@ Exit 7 (lane busy) means nothing was recorded: run the same command again.
 
 ## Showing the list
 
-The operator types `pb` for the open asks and `pb all` for the history. You can show them with `pitboard board` and `pitboard board --all`.
+The operator types `pb` for the open asks and `pb all` for the history. You can show them with `pitboard board` and `pitboard board --all`. When they want a key or a click that opens the asks, show them what `pitboard shortcut` prints: the line in it is theirs to put in.

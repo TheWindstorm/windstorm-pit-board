@@ -4993,7 +4993,7 @@ def launcher_step(head, sub, home, said=None):
 IN_PLACE = "In this terminal, in place of `pitboard`, type:"       # P422: it has no `pitboard`, Git Bash or not
 PS_IN_PLACE = "On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type:"
 TYPED = re.compile(r"(?<![\w./\\-])pitboard (?:add|update|answer|done|withdraw|reopen|list|board|status|show|"
-                   r"lane|lanes|page|export|version|setup|uninstall|self-update|hook)\b")
+                   r"lane|lanes|page|shortcut|export|version|setup|uninstall|self-update|hook)\b")
 
 
 def _windows():

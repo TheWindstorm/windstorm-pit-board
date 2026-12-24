@@ -211,6 +211,7 @@ def roads(home, lane):
         "list": [["list", "--all"], ["list", "--all-lanes"]], "board": [["board", "--plain"], ["board", "--all"]],
         "status": [["status", "--plain"]], "show": [["show", "A1"]], "lane": [["lane"]], "lanes": [["lanes"]],
         "export": [["export"]], "version": [["version"]], "self-update": [["self-update", "--check"]],
+        "shortcut": [["shortcut"]],
     }
 
 

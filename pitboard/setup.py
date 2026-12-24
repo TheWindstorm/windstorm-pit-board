@@ -1664,7 +1664,8 @@ def link_item(home):
     """P88 (c): the plan says whether a link passes here, and the one line that turns it on. Only said: setup changes
     no setting of a terminal or of tmux (as G12.2)."""
     from . import page
-    return Item("the count as a link", os.path.join(home, *page.PLACE), "\n".join(page.passing()), name_only=True)
+    return Item("the count as a link", os.path.join(home, *page.PLACE),
+                "\n".join(page.passing() + page.shortcut_named()), name_only=True)
 
 
 ALARM = "alarm"

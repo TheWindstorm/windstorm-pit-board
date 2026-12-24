@@ -617,17 +617,26 @@ def passing(env=None, tmux=None):
             lines += ["here: a terminal Claude Code's documentation names neither way; for one it does not detect,",
                       "that documentation gives a setting of Claude Code's own (not tried by Pit Board):",
                       "  FORCE_HYPERLINK=1"]
-    # P200: on Windows the home's own step, whole; P378: also where setup is still to make that copy, never the copy
-    # this plan runs from (for an installed Pit Board the version folder Claude Code takes away after an update)
-    step, when = leave.own_step("pitboard page", store.home(), "page"), ""
+    if not click_known(env):
+        lines.append(f"so the count says {TYPE_PB} beside it: pb, typed in a session, shows its asks")
+    return lines + printed_by("without a link, the page's address for a browser is printed by", "page")
+
+
+def printed_by(words, sub):
+    """In setup's plan: `words`, then the line of the home's own copy with `sub`. P200: on Windows that home's own
+    step, whole; P378: also where setup is still to make that copy, never the copy this plan runs from (for an
+    installed Pit Board the version folder Claude Code takes away after an update)."""
+    step, when = leave.own_step("pitboard " + sub, store.home(), sub), ""
     if os.name == "nt":
         copy = os.path.join(store.home(), "pitboard", "launch.py")
         if not os.path.isfile(copy):
-            step, when = leave._python_on(copy, "page"), " (it works once setup has run with --apply)"
-    if not click_known(env):
-        lines.append(f"so the count says {TYPE_PB} beside it: pb, typed in a session, shows its asks")
-    return lines + ["without a link, the page's address for a browser is printed by" + when + ":"] + leave.indented(
-        step, "  ").split("\n")
+            step, when = leave._python_on(copy, sub), " (it works once setup has run with --apply)"
+    return [words + when + ":"] + leave.indented(step, "  ").split("\n")
+
+
+def shortcut_named():
+    """P95: setup's plan names the command that gives a key."""
+    return printed_by("a key that opens the asks, and what a click opens in each view", "shortcut")
 
 
 def text_plain(value):

@@ -439,6 +439,7 @@ Reset after each coloured span: `\x1b[0m`.
 | `show A12` | Every field and every event of one ask, oldest first. | |
 | `status [--plain]` | The status segment (G10). | |
 | `badge` | Updates the tab badge (G12). | nothing |
+| `shortcut` | For each way a person looks at their sessions: whether a click on the count opens the asks there, and the line that gives a key for it, with the way to take it out (P95, G12.4). Changes nothing. `data`: `{"views": [...], "every_view": "pb"}`. | see G12.4 |
 | `lane` | Shows this session's lane key and name. | `api-server (API Server)` |
 | `sync [--backfill]` | G13. One pass, then exits (the timer repeats it). | `sent 4, received 1, rejected 0` |
 | `inbox` | Lists hub answers for this lane that the agent has not acted on yet (G16). | |
@@ -650,6 +651,13 @@ set -g window-status-current-format '#W#{?@pitboard, #{@pitboard},}'
 **G12.3** Badge failures (no tmux, old tmux) are silent.
 
 **G12.4** Tools that show tmux window names (Herdr and similar) can read `@pitboard` from tmux. Adapters for specific tools are listed in [Part 11](#part-11-open-questions) until someone confirms how each tool reads it.
+
+**A key or a click in the person's own view (P95).** `pitboard shortcut` says, for each view (a terminal on this computer, tmux, Herdr, another computer, a phone), whether a click on the count opens the asks there, and prints the line that gives a key for `pitboard list --all-lanes`, with the way to take it out beside it. The person puts the line in; Pit Board writes no file and changes no setting. `pb` stays the door that works in every view.
+- What was seen lives in one table, `SEEN` in `pitboard/shortcut.py`: "opens there" only for a view where Pit Board's own list was seen to open; every other view is "not tried".
+- tmux 3.2 or newer: `bind-key B display-popup ... sh -c "<command>"`; older: `new-window`. `sh -c`, because tmux hands a command to the person's own shell, which may not read a pipe or a quote as sh does. The command is the home's own copy by its full path, quoted for sh and then for tmux. `less` runs with `LESS` empty (a person's `-F` would close a short list at once) and without `-R` (the list has no colour in a pipe, and an escape byte is then shown as text).
+- The key: the first of a fixed list that is free in the prefix table. A running tmux is asked for its version first, by a question that starts none; only when it answers is it asked for its keys (`list-keys` alone starts a server). Taken: the next key. All taken: the line with `KEY` to fill in. Not read: said so.
+- Herdr: a `[[keys.command]]` block for its config file, whose text is read for the keys it names.
+- Only this command asks tmux for its keys: never the status line, a hook or setup. Setup's plan names the command, on a line of its own.
 
 ### G13 Sync: outbox and inbox
 
@@ -1335,7 +1343,7 @@ Exit 7 (lane busy) means nothing was recorded: run the same command again.
 
 ## Showing the list
 
-The operator types `pb` for the open asks and `pb all` for the history. You can show them with `pitboard board` and `pitboard board --all`.
+The operator types `pb` for the open asks and `pb all` for the history. You can show them with `pitboard board` and `pitboard board --all`. When they want a key or a click that opens the asks, show them what `pitboard shortcut` prints: the line in it is theirs to put in.
 ```
 
 ---

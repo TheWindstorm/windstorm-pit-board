@@ -70,6 +70,8 @@ The status line then runs your own status line command as before, with the same 
 
 Where Pit Board cannot tell that a click works (any terminal but iTerm2, Kitty and WezTerm, and inside tmux), the count says `type pb` beside it: `pb`, typed in the session, shows its asks. In a terminal that passes no links (on a Mac, Terminal.app, by Claude Code's documentation), the count is not a link: `pitboard page` prints the page's address for a browser. Setup's plan says what it read of your terminal.
 
+From 0.1.8, `pitboard shortcut` says where a click on the count opens your asks (a terminal, tmux, the tab app Herdr, another computer, a phone), and prints the line that gives you a key for them in tmux or Herdr: you put it in yourself. That key was seen to work in tmux and Herdr on Linux only so far; `pb` works in every view.
+
 **For one project folder only** (that folder's own settings, never yours), from a clone of the newest release tag:
 
 ```

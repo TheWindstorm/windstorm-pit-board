@@ -443,6 +443,10 @@ def parser():
     p = sub.add_parser("page", help="write the page of every lane's open asks anew and say where it is")
     _common(p)
 
+    p = sub.add_parser("shortcut",
+                       help="where a click on the count opens the asks, and the line that gives you a key for it")
+    _common(p)
+
     p = sub.add_parser("alarm", help="what has waited on you for a day, and the alarm that tells you: later, off, on, send")
     _common(p)                                         # main() hands alarm to cmd_alarm before this parser
 
@@ -2385,6 +2389,15 @@ def cmd_page(args):
     return out
 
 
+def cmd_shortcut(args):
+    """P95: where a click on the count opens the asks, and a key's line with its way out. Reads only; needs no lane."""
+    from . import shortcut
+    found, width = shortcut.views(store.home()), render.width_of()
+    out = Out(contract.shown("\n".join(shortcut.lines(found, width))), data={"views": found, "every_view": "pb"})
+    out.raw, out.width = True, width
+    return out
+
+
 def cmd_lane(args):
     ctx = _Ctx(args)
     return Out(f"{ctx.key} ({ctx.name})", [], [], {"lane": ctx.key, "lane_name": ctx.name})
@@ -2965,7 +2978,7 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
             "done": cmd_done, "withdraw": cmd_withdraw, "reopen": cmd_reopen, "list": cmd_list,
             "board": cmd_board, "status": cmd_status, "setup": cmd_setup, "hook": cmd_hook, "show": cmd_show,
             "lane": cmd_lane, "lanes": cmd_lanes, "page": cmd_page, "export": cmd_export, "version": cmd_version,
-            "self-update": cmd_self_update}
+            "self-update": cmd_self_update, "shortcut": cmd_shortcut}
 
 
 # P123: the commands whose lines can hold an ask's text, the lane's name or the caller's own words. A control character
@@ -3100,7 +3113,7 @@ def _followed(args):
 # P396: every file of Pit Board's code beside this one (a test holds the list to the folder's own).
 CODE = """
         __init__ alarm cli compiled contract flags folder follow from_powershell hooks lane launch leave
-        newer oldwrapper page render setup stablecopy store timefmt updated updates winacl winline
+        newer oldwrapper page render setup shortcut stablecopy store timefmt updated updates winacl winline
 """.split()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
