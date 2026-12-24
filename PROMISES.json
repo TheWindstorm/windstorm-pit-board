@@ -5805,7 +5805,8 @@
    "seen": "Seen 2026-12-24 on one computer with 93 running sessions: `pitboard list --all-lanes` printed 202 open asks on 429 lines, each cut short and led by codes, with asks weeks old and past their date among those that hold work up now. The operator said that he could not make sense of it. Pit Board's one job is that whatever a session needs from a person stands on one list and that the person sees it. Kind: MISS.",
    "promise": "`pitboard list --all-lanes` begins with what a person must do first: at most ten asks, each with what is wanted (an answer, a yes or no, or something to do), the ask in full words, its date with the time left, what it stops, the suggested answer, and which session asked, by name and ID. First come the asks that say what they stop, whatever their date; then the nearest date; then the longest wait. An ask due within two days stands there, and one that stops work now. One that can wait, one past its date and one two weeks old with no date near are not among them: one last line counts them and names the command for the whole list. Two asks with nearly the same words stand side by side. A session that no longer runs is said as closed, with its folder's name. A lane that could not be read is still named. The whole list is as it was: `--sort`, `--all` and `--json` give it, and so does the page. A typed `ok A1` for an ask only a person's hands can do, with no suggested answer, records nothing, and the agent is told that it may be done and how to record that. What an ask stops is cut at a whole word. Tests, each in a made home: more than ten, none, a date gone by, two weeks old, two nearly the same, a closed session, each kind, a narrow screen, and the whole list by each of the three.",
    "test": "test_G11_1_P441_the_command_prints_the_first_ten_and_the_whole_list_is_one_step_away",
-   "proven": ""
+   "proven": "",
+   "issue": 598
   },
   {
    "id": "P442",
@@ -5821,7 +5822,8 @@
    "seen": "Seen 2026-12-24 on one computer with 93 running sessions: 30 of them stood under a key made from a name they no longer have (a first prompt, or the name of a branch), because each had recorded an ask there and P299 leaves such a session where it is. Their own asks were on no screen of theirs, and an `ok A10` typed in such a session did not reach the A10 that the operator had read. Kind: MISS.",
    "promise": "A session goes to the lane of the name a person gave it at its next hook, also where it has recorded under another key, and the asks that wait and that it asked or last touched come along. Each keeps its words, its answer and the hour it was first asked, and its number where that is free in the new lane, else it gets the next one. The agent is told the old and the new numbers. In the old lane it is closed as moved, with where it went, never as answered. It is written in the new lane before it is closed in the old one, so one that is cut off in between shows twice, never not at all, and the next prompt ends that. Asks of other sessions stay where they are. A typed `ok` or `no` with a number that an ask had only before it moved records nothing, and says at once which ask had that number and the command that records the answer; where this lane has an ask of that number, that one is meant and the other is named. A name Claude Code made up moves nothing. Two running sessions of one name see the same lane; a name given, changed and given back brings each ask back once. Tests: each of these in a made home. Then on a copy of a computer's own files, and on that computer: as many asks open after as before, by their words, and each session with a given name under it.",
    "test": "test_G3_4_P442_the_session_takes_its_names_lane_and_its_asks_come_along",
-   "proven": ""
+   "proven": "",
+   "issue": 599
   }
  ],
  "declined": [
