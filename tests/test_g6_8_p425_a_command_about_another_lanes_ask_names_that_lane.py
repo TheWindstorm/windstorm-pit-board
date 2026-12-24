@@ -85,7 +85,7 @@ def test_G6_8_P425_every_command_about_another_lanes_ask_brings_that_lanes(two_l
         bad += [f"{name}: {x}" for x in faults(said, TWO)]
         assert commands(json.loads(run(*argv, "--lane", TWO, "--json"))["message"]) == commands(said), name
     for lane in (ONE, TWO):                                   # every lane's list, as it was: each line by its own lane
-        for ln in re.split(rf"(?m)^(?=(?:{ONE}|{TWO}) )", run("list", "--all-lanes")):
+        for ln in re.split(rf"(?m)^(?=(?:{ONE}|{TWO}) )", run("list", "--all-lanes", "--sort", "stopped")):
             bad += [f"list --all-lanes: {x}" for x in faults(ln, lane)] if ln.startswith(lane + " ") else []
     assert not bad, "\n".join(bad)
     assert seen == set(VIEWS) - {"show"}, "each view but `show` hands a command here"

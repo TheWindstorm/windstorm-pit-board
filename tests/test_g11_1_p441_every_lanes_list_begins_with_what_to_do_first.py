@@ -1,0 +1,149 @@
+"""P441 (G11.1): `pitboard list --all-lanes` is a list a person can read: what to do first, at most ten asks, then one line.
+
+Seen 2026-12-24 on one computer with 93 running sessions: the list of every lane had 202 open asks on 429 lines, each cut
+short and led by codes, and the operator said of it that they could not make sense of it.
+
+Worlds: more than ten that could stand first; none; one that says what it stops with a far date beside one due today; a
+date gone by; two weeks old; two asks nearly the same; a session that is closed; a hand, a decision, a question; a
+title longer than the screen; the whole list by --all, --sort and --json; a lane that cannot be read under the first list.
+"""
+import io
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from pitboard import cli, contract, lane, render, store, timefmt
+
+ET = timefmt.zone("America/New_York")
+NOW = datetime(2026, 12, 24, 13, 5, tzinfo=timezone.utc)                                # Thu 8:05 AM ET
+NAMES = {"web-shop": "Web Shop", "night-batch": "Night Batch"}
+
+
+def stamp(**ago):
+    return contract.ts_of(NOW - timedelta(**ago))
+
+
+def ask(ref, title, lane_key="web-shop", kind="question", severity="blocking", due=None, asked=2, **more):
+    """An open ask: `due` in hours from now, `asked` in hours ago."""
+    return dict({"ask": ref, "uid": lane_key + ref, "lane": lane_key, "title": title, "kind": kind, "severity": severity,
+                 "status": "open", "deadline": None if due is None else stamp(hours=-due), "asked_at": stamp(hours=asked),
+                 "stops": "", "suggested": ""}, **more)
+
+
+def first(asks, width=100, **kw):
+    top, text = render.first_list(asks, NAMES, ET, NOW, width=width, **kw)
+    assert max(render.cols(ln) for ln in text.splitlines()) <= width, text
+    return [a["ask"] for a in top], text
+
+
+def test_G11_1_P441_an_ask_stands_in_full_words_with_what_it_stops_the_answer_and_who_asked():
+    a = ask("A7", "May I renew the certificate of the shop's own address before it runs out tonight?", due=12, asked=30,
+            stops="nobody can pay after 9:00 PM", suggested="yes, for one year")
+    ids, text = first([a, ask("A8", "Which blue?", severity="can-wait")])
+    assert ids == ["A7"]
+    assert text.splitlines() == [
+        "2 asks open. Now 8:05 AM ET Thu.",
+        "To answer: go to that session and type ok A1, no A1, or your own words.",
+        "",
+        "1.  Answer: May I renew the certificate of the shop's own address before it runs out tonight?",
+        "    Due: today 8:05 PM ET, in 12 h",
+        "    Stops: nobody can pay after 9:00 PM",
+        "    Suggested: yes, for one year",
+        "    Asked by: Web Shop, A7",
+        "",
+        "1 more can wait. All of them: pitboard page"], text
+    narrow = first([a], width=40)[1]
+    assert "…" not in narrow and a["title"] in " ".join(narrow.split()), narrow
+
+
+def test_G11_1_P441_ten_at_most_and_one_line_counts_the_rest():
+    many = [ask(f"A{i}", f"Number {i}?", asked=i) for i in range(1, 26)]
+    ids, text = first(many)
+    assert len(ids) == render.FIRST_MOST == 10 and ids[0] == "A25"                        # the longest wait first
+    assert text.startswith("25 asks open.") and text.splitlines()[-1].startswith("15 more can wait.")
+    assert len(text.splitlines()) < 45, text
+
+
+def test_G11_1_P441_what_stops_something_comes_first_and_what_can_wait_never_stands_over_it():
+    ids, _ = first([ask("A1", "Due today, stops nothing?", due=3, severity="can-wait"),
+                    ask("A2", "Plain and blocking?"),
+                    ask("A3", "Stops the release?", due=24 * 9, stops="the release"),
+                    ask("A4", "Can wait, no date?", severity="can-wait")])
+    assert ids == ["A3", "A1", "A2"]
+
+
+def test_G11_1_P441_past_its_date_or_two_weeks_old_is_counted_and_not_at_the_top():
+    ids, text = first([ask("A1", "Its date is gone?", due=-5, stops="the release"),
+                       ask("A2", "Asked long ago?", asked=24 * 15, stops="the release"),
+                       ask("A3", "Asked long ago, due tomorrow?", asked=24 * 15, due=24)])
+    assert ids == ["A3"] and "2 more can wait" in text
+
+
+def test_G11_1_P441_two_asks_that_are_nearly_the_same_stand_side_by_side():
+    ids, _ = first([ask("A1", "May I restart the billing server tonight?", asked=9),
+                    ask("A2", "Which colour?", asked=8),
+                    ask("A3", "Restart the billing server tonight, please?", "night-batch", asked=7)])
+    assert ids == ["A1", "A3", "A2"]
+
+
+def test_G11_1_P441_each_kind_says_what_is_wanted_and_a_closed_session_is_said():
+    where = {"cwd": os.path.join(os.sep, "work", "old-shop")}
+    ids, text = first([ask("A1", "Plug in the disk", kind="hand", asked=9), ask("A2", "Ship it?", kind="decision", asked=8),
+                       ask("A3", "Which one?", "gone-lane", asked=7, where=where)], closed={"gone-lane"})
+    said = text.splitlines()
+    assert "1.  Do: Plug in the disk" in said and "2.  Yes or no: Ship it?" in said and "3.  Answer: Which one?" in said
+    assert "    Asked by: a session that is closed (folder old-shop), A3" in said, text
+    assert "Asked by: Web Shop, A4, held for Docs Site" in first([ask("A4", "Raise it?", held_for="Docs Site")])[1]
+
+
+def test_G11_1_P441_when_nothing_presses_it_says_so_and_counts():
+    ids, text = first([ask("A1", "Which blue?", severity="can-wait")])
+    assert ids == [] and text.splitlines() == [
+        "1 ask open. Now 8:05 AM ET Thu.", "Nothing stops work now, and nothing is due within two days.",
+        "1 more can wait. All of them: pitboard page"], text
+
+
+# ---------------------------------------------------------------- the command itself
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb"))
+    monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
+    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    monkeypatch.setenv("COLUMNS", "100")
+    monkeypatch.setenv("NO_COLOR", "1")
+    for k in ("PITBOARD_LANE", "TMUX_PANE", "CLAUDE_ENV_FILE", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SESSION_ID"):
+        monkeypatch.delenv(k, raising=False)
+    store.ensure_home()
+    for sid, (key, name) in zip(("d1", "d2"), NAMES.items()):
+        lane.resolve("00000000-0000-4000-8000-0000000000" + sid, name)
+        for i in range(1, 9):
+            run("add", "--lane", key, "--title", f"Number {i} of {name}?", "--suggested", "yes", "--severity",
+                "blocking" if i < 7 else "can-wait")
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    code = cli.main(list(argv), stdout=out, stderr=err)
+    assert code == 0, (argv, out.getvalue(), err.getvalue())
+    return out.getvalue()
+
+
+def test_G11_1_P441_the_command_prints_the_first_ten_and_the_whole_list_is_one_step_away(home):
+    said = run("list", "--all-lanes")
+    assert said.startswith("16 asks open. Now ") and said.count("Asked by: ") == 10 and "6 more can wait." in said, said
+    assert "--all-lanes --sort stopped" in " ".join(said.split()), said
+    for whole in (("--sort", "stopped"), ("--sort", "deadline"), ("--all",)):
+        got = run("list", "--all-lanes", *whole)
+        assert "Asked by" not in got and sum(got.count(f"{n} ") for n in NAMES.values()) >= 16, (whole, got)
+    assert len(json.loads(run("list", "--all-lanes", "--json"))["asks"]) == 16                  # a program gets them all
+
+
+def test_G11_1_P441_a_lane_that_could_not_be_read_is_still_named_under_the_first_list(home, monkeypatch):
+    real = store.peek_state
+    monkeypatch.setattr(store, "peek_state", lambda key, *a, **k: (_ for _ in ()).throw(OSError("shut"))
+                        if key == "night-batch" else real(key, *a, **k))
+    said = run("list", "--all-lanes")
+    assert said.startswith("8 asks open.") and "1 lane could not be read: night-batch" in said, said

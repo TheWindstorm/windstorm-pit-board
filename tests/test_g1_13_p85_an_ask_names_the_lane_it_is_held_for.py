@@ -155,7 +155,7 @@ def test_G1_13_P85_an_ask_names_the_lane_it_is_held_for_and_every_earlier_releas
 
 def test_G1_13_P85_every_view_says_whose_ask_it_is_and_nothing_where_it_is_not_said(home):
     made()
-    for argv in (("board", "--plain"), ("list",), ("list", "--all-lanes"), ("board", "--all", "--plain")):
+    for argv in (("board", "--plain"), ("list",), ("list", "--all-lanes", "--sort", "stopped"), ("board", "--all", "--plain")):
         out = run(*argv, *(() if "--all-lanes" in argv else ("--lane", KEY)))
         assert f"Raise the price? · held for {FOR}" in out, (argv, out)
         assert "signature or consent · held for Docs Site" in out, (argv, out)

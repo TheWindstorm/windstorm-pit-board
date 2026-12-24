@@ -118,11 +118,11 @@ def want_by_name():
 
 def test_G11_1_P90_the_page_and_the_list_hold_the_same_asks_of_every_lane_each_with_its_lane_and_id(home, monkeypatch):
     faults = []
-    wide = led_by(run("list", "--all-lanes"))
+    wide = led_by(run("list", "--all-lanes", "--sort", "stopped"))
     if sorted(map(str, wide)) != sorted(map(str, WHOLE)):
         faults.append(f"the list at 100 columns is not led by each open ask's lane and ID, once each: {wide}")
     monkeypatch.setenv("COLUMNS", "40")
-    narrow = ways(run("list", "--all-lanes"))
+    narrow = ways(run("list", "--all-lanes", "--sort", "stopped"))
     if sorted(str(w[:2]) for w in narrow) != sorted(map(str, WHOLE)):
         faults.append(f"the list at 40 columns does not name each open ask's lane and ID on its line, once each: {narrow}")
     data = json.loads(run("list", "--all-lanes", "--json"))
@@ -136,7 +136,7 @@ def test_G11_1_P90_the_page_and_the_list_hold_the_same_asks_of_every_lane_each_w
     if f"every lane on studio-1 · {len(WHOLE)} open" not in text:
         faults.append("the page's first line does not count the open asks of every lane")
     for title in CLOSED:
-        if title in text or title in run("list", "--all-lanes"):
+        if title in text or title in run("list", "--all-lanes", "--sort", "stopped"):
             faults.append(f"a closed ask is shown: {title!r}")
     for name in ("Docs", "Idle Lane"):
         if any(h[0] == name for h in heads) or any(isinstance(w, tuple) and LANES.get(w[0]) == name for w in wide):
@@ -156,7 +156,7 @@ def test_G11_1_P90_each_ask_in_the_view_can_be_read_whole(home, monkeypatch):
     if "…" in text:
         faults.append("the page cuts something short")
     monkeypatch.setenv("COLUMNS", "40")
-    for w in ways(run("list", "--all-lanes")):
+    for w in ways(run("list", "--all-lanes", "--sort", "stopped")):
         if not isinstance(w, tuple):
             faults.append(f"a line of the list at 40 columns is cut and does not end with the way to read it whole: {w!r}")
             continue
@@ -203,5 +203,5 @@ def test_G11_1_P90_an_ask_closed_in_one_lane_leaves_both_views_with_the_rest_and
     rest = sorted(k for k in WHOLE if k != ("api-server", "A1"))
     raw, text, heads = page_text(home)                                 # with no command between: written anew by the write
     assert sorted(heads) == sorted((LANES[k], i) for k, i in rest), heads
-    assert sorted(map(str, led_by(run("list", "--all-lanes")))) == sorted(map(str, rest))
+    assert sorted(map(str, led_by(run("list", "--all-lanes", "--sort", "stopped")))) == sorted(map(str, rest))
     assert "May I delete the old build cache?" not in text and f"· {len(rest)} open" in text

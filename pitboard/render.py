@@ -479,6 +479,82 @@ def list_lines(asks, tz, now=None, width=DEFAULT_WIDTH, plain=False, order="stop
     return "\n".join(r.out(width, plain) for r in rows + (_rows(shared, width) if shared else []))
 
 
+FIRST_MOST, FIRST_DUE_DAYS, FIRST_OLD_DAYS = 10, 2, 14
+FIRST_ANSWER = "To answer: go to that session and type ok A1, no A1, or your own words."
+_FEW = frozenset("this that with from your have will once into what which when then than them they does need".split())
+
+
+def first_ones(asks, now_dt):
+    """What a person must do first: the open asks that are due within two days, or that stop work now (urgent or
+    blocking). The ones that say what they stop come first, whatever the dates; then the nearest date; then the longest
+    wait. An ask past its date, or two weeks old with no date within two days, is not among them: whether it is still
+    needed is its own lane's question. An ask that is nearly the same as one before it stands right under that one."""
+    got = []
+    for a in asks:
+        if a.get("status") != "open":
+            continue
+        due = (contract.parse_ts(a["deadline"]) - now_dt).total_seconds() / 86400 if a.get("deadline") else None
+        old = (now_dt - contract.parse_ts(a["asked_at"])).total_seconds() / 86400
+        soon = due is not None and 0 <= due <= FIRST_DUE_DAYS
+        if soon or ((due is None or due > 0) and old < FIRST_OLD_DAYS and a.get("severity") in ("urgent", "blocking")):
+            stops = bool((a.get("stops") or "").strip())
+            got.append(((not stops, due is None, due or 0, a["severity"] != "urgent", a["asked_at"]), a))
+    out = []
+    for _, a in sorted(got, key=lambda x: x[0]):
+        at = next((i for i, b in enumerate(out) if _near_same(a, b)), None)
+        out.insert(len(out) if at is None else at + 1, a)
+    return out
+
+
+def _near_same(a, b):
+    """Two asks whose titles share at least three words of four letters or more, and most of the shorter one's."""
+    x, y = ({w for w in re.findall(r"[^\W\d_]{4,}", (t.get("title") or "").lower()) if w not in _FEW} for t in (a, b))
+    return len(x & y) >= max(3, 0.6 * min(len(x), len(y)))
+
+
+def first_when(stored, tz, now_dt):
+    """A date to act on: 'today 9:00 PM ET, in 13 h'; 'Sat 12:00 PM ET, in 2 days'."""
+    left = timefmt.age(contract.ts_of(now_dt), contract.parse_ts(stored))
+    same = contract.parse_ts(stored).astimezone(tz).date() == now_dt.astimezone(tz).date()
+    return f"{'today ' if same else ''}{timefmt.show(stored, tz, now_dt)}, in {left}"
+
+
+def first_list(asks, names, tz, now=None, width=DEFAULT_WIDTH, way="pitboard page", closed=()):
+    """The first screen of every lane's asks: at most ten, each beginning with what is wanted (a word, or a person's
+    hands) and the ask itself in full words, then its date, what it stops, the suggested answer, and which session
+    asked; then one line that counts the rest. `closed`: the lanes that no session runs any more."""
+    now_dt = now or datetime.now(timezone.utc)
+    top = first_ones(asks, now_dt)[:FIRST_MOST]
+    rest, pad = len(asks) - len(top), "    "
+    many = f"{len(asks)} ask{'' if len(asks) == 1 else 's'} open"
+    here = now_dt.astimezone(tz)
+    out = wrap(f"{many}. Now {timefmt._clock(here)} {timefmt.label(here)} {here.strftime('%a')}.", width)
+    if not top:
+        out += ["Nothing stops work now, and nothing is due within two days."]
+    else:
+        out += wrap(FIRST_ANSWER, width) + [""]
+    for i, a in enumerate(top, 1):
+        want = {"hand": "Do: ", "question": "Answer: "}.get(a.get("kind"), "Yes or no: ")
+        lines = [f"{i}.".ljust(4) + want + " ".join((a.get("title") or "").split())]
+        if a.get("deadline"):
+            lines.append(pad + "Due: " + first_when(a["deadline"], tz, now_dt))
+        for word, text in (("Stops: ", a.get("stops")), ("Suggested: ", a.get("suggested"))):
+            if (text or "").strip():
+                lines.append(pad + word + " ".join(text.split()))
+        name = names.get(a.get("lane")) or a.get("lane_name") or a.get("lane") or ""
+        if a.get("lane") in closed:
+            folder = os.path.basename(str((a.get("where") or {}).get("cwd") or "").rstrip("/\\"))
+            name = "a session that is closed" + (f" (folder {folder})" if folder else "")
+        held = " ".join((a.get("held_for") or "").split())                 # P85: whose ask it is, where another holds it
+        lines.append(f"{pad}Asked by: {name}, {a['ask']}" + (f", held for {held}" if held else ""))
+        for n, ln in enumerate(lines):
+            out += wrap(contract.shown(ln), width, pad if n == 0 else pad + "  ")
+        out.append("")
+    if rest:
+        out += wrap(f"{rest} more can wait. All of them: {way}", width)
+    return top, "\n".join(out).rstrip("\n")
+
+
 LANE_COLUMN = 24   # P84: a lane's name is cut to this in the list of every lane
 
 

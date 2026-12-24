@@ -1130,6 +1130,7 @@
    "ship_in": "0.1.5",
    "seen": "Seen 2026-11-25: a coordinator lane keeps a numbered list for the operator, and has agreed to put a Pit Board ID on every line of that list, so the list and the board become one. Before its list could be printed from the board, it says the tool lacks one printed list across every lane on a machine, each line led by lane and ID, with times in the operator's own time zone. Once that printed list exists the coordinator's own list numbers retire, and lane and ID become the only name for an ask. So the coordinator asked for the list's default order, which is what is left of its numbers: by deadline first, then severity, then lane, with asks that have no deadline last. Read in 0.1.3's code: `pitboard export --all-lanes --format csv` already gives one line per ask across every lane, led by lane, lane name, machine and ID, but its times are UTC (ISO) and it is a data file, not a printed list. The board, the list and the reminder each show one lane only. Only the board prints times in the operator's zone.",
    "promise": "One printed list of every lane's asks on a machine, each line led by the lane's name and the ask's ID, with every time in the operator's own zone as the board prints it. Its default order is by deadline first, then severity, then lane, with asks that have no deadline last. It changes nothing in any lane log.",
+   "promise_changed": "In 0.1.8, by the maintainer, 2026-12-24: the list begins with at most ten asks in full words (P441); the list of one line for each ask, in this order, is `pitboard list --all-lanes --sort stopped`.",
    "test": "test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_first",
    "proven": "",
    "issue": 166,
@@ -3862,7 +3863,7 @@
    "ship_in": "0.1.7",
    "seen": "Seen as P297's, 2026-12-14: three sessions on one temporary key; the session start had also set PITBOARD_LANE to that key, which a bare command reads before the map. Read 2026-12-14 in Claude Code's hooks documentation: only the session start, setup, folder-change and file-change hooks may write the session's environment file; and seen in three headless runs (claude -p) on Claude Code 2.1.346: a line written there later was not read before each command in the same turn. So a PITBOARD_LANE set at the session start cannot follow a later move. Seen 2026-12-22 on one shared Linux machine: 32 of 93 running sessions stood under a key made from a name they no longer have (a branched session's, or an automated first prompt's), and 56 open asks in 11 lanes were on no screen of the session whose name they carry; the status line read only the key.",
    "promise": "(a) A session whose key came from a name it no longer has, and that recorded nothing under that key, takes its present name's key at its next hook in the map: where that lane has a log, and where neither key has a log (its first ask lands where its name says). A session that recorded under its key keeps it, and its board says its name now gives another lane and that lane's open count. Where the present name's key is held by another live session that recorded under it, the move is made (one name, one lane, plan G3.5) and the board says once that the name is shared with N live sessions; nothing is merged without a word. Where the map cannot be read (locked past its wait, or unreadable), the board says it cannot tell which lane this is, never that nothing waits. A command finds its lane in one order: --lane, then the map's row for this session, then PITBOARD_LANE only where the map has no row for it; so a PITBOARD_LANE left from the session start never wins over a mended map. (b) Until that hook, and for good where the session keeps its key, its status line says what waits in the lane its present name gives: after its own count `9 more in lane KEY`, or alone `9 asks wait in lane KEY`, in the colour of the worst ask in that lane, never in that of its own count. A lane that could not be read is said as not read, never as nothing. The status line writes nothing for it and moves no session, and a change in that lane is seen at the next redraw (P54). Tests, each seen red first but the one named: a renamed temporary key beside a lane with open asks; a first name made from an automated first prompt (at the hook it was right already, at the status line it was red); the status line in both worlds, a branched session and an automated first prompt, with an urgent ask hidden in the other lane; both keys with no log; a recorded first key; a name held by another live session that recorded; a locked map; an unreadable map; a stale PITBOARD_LANE beside a mended map row. Then once on a real machine: a session branched, renamed, and its board read.",
-   "promise_changed": "Part (b) (the status line) changed on 2026-12-22 by the maintainer: added, with its two test worlds. The promise spoke only of the hook and the board, so a session showed nothing on its status line while asks waited under its name.",
+   "promise_changed": "Part (b) (the status line) changed on 2026-12-22 by the maintainer: added, with its two test worlds. The promise spoke only of the hook and the board, so a session showed nothing on its status line while asks waited under its name. In 0.1.8, by the maintainer, 2026-12-24: a session that recorded under its key no longer keeps it once a person has given it a name; it goes to that name's lane with its own waiting asks (P442). Until its next hook the board and the status line say what waits there, as before.",
    "test": "test_G3_4_P299_a_renamed_session_that_recorded_nothing_takes_its_names_lane",
    "systems": ["win32", "darwin", "linux"],
    "proven": "Seen 2026-12-22 at commit 785ec00 on a Linux computer of ours, in real Claude Code sessions (2.1.356, in a made home, a stand-in for the model). A session branched, then renamed to the name of a lane with two open asks, nothing recorded: at its next hook it had that lane's key, and its board held both asks. A session that recorded one ask and was then renamed so kept its lane; its status line showed 1 ask and `2 more in lane harbour`, and its board said that its name now gives another lane, with 2 open, and how to see it. That session's branch had a key of its own and showed nothing of the other lanes as its own. Not seen: Windows, macOS, and a lane that could not be read. Log: sha256 0ab90582e2c5a512.",
@@ -5789,6 +5790,38 @@
    "test": "test_G6_8_P425_every_command_about_another_lanes_ask_brings_that_lanes",
    "proven": "",
    "issue": 583
+  },
+  {
+   "id": "P441",
+   "codon": "G11.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32",
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-24 on one computer with 93 running sessions: `pitboard list --all-lanes` printed 202 open asks on 429 lines, each cut short and led by codes, with asks weeks old and past their date among those that hold work up now. The operator said that he could not make sense of it. Pit Board's one job is that whatever a session needs from a person stands on one list and that the person sees it. Kind: MISS.",
+   "promise": "`pitboard list --all-lanes` begins with what a person must do first: at most ten asks, each with what is wanted (an answer, a yes or no, or something to do), the ask in full words, its date with the time left, what it stops, the suggested answer, and which session asked, by name and ID. First come the asks that say what they stop, whatever their date; then the nearest date; then the longest wait. An ask due within two days stands there, and one that stops work now. One that can wait, one past its date and one two weeks old with no date near are not among them: one last line counts them and names the command for the whole list. Two asks with nearly the same words stand side by side. A session that no longer runs is said as closed, with its folder's name. A lane that could not be read is still named. The whole list is as it was: `--sort`, `--all` and `--json` give it, and so does the page. Tests, each in a made home: more than ten, none, a date gone by, two weeks old, two nearly the same, a closed session, each kind, a narrow screen, and the whole list by each of the three.",
+   "test": "test_G11_1_P441_the_command_prints_the_first_ten_and_the_whole_list_is_one_step_away",
+   "proven": ""
+  },
+  {
+   "id": "P442",
+   "codon": "G3.4",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "systems": [
+    "win32",
+    "darwin",
+    "linux"
+   ],
+   "seen": "Seen 2026-12-24 on one computer with 93 running sessions: 30 of them stood under a key made from a name they no longer have (a first prompt, or the name of a branch), because each had recorded an ask there and P299 leaves such a session where it is. Their own asks were on no screen of theirs, and an `ok A10` typed in such a session did not reach the A10 that the operator had read. Kind: MISS.",
+   "promise": "A session goes to the lane of the name a person gave it at its next hook, also where it has recorded under another key, and the asks that wait and that it asked or last touched come along. Each keeps its words, its answer and the hour it was first asked, and its number where that is free in the new lane, else it gets the next one. The agent is told the old and the new numbers. In the old lane it is closed as moved, with where it went, never as answered. It is written in the new lane before it is closed in the old one, so one that is cut off in between shows twice, never not at all, and the next prompt ends that. Asks of other sessions stay where they are. A typed `ok` or `no` with a number that an ask had only before it moved records nothing, and says at once which ask had that number and the command that records the answer; where this lane has an ask of that number, that one is meant and the other is named. A name Claude Code made up moves nothing. Two running sessions of one name see the same lane; a name given, changed and given back brings each ask back once. Tests: each of these in a made home. Then on a copy of a computer's own files, and on that computer: as many asks open after as before, by their words, and each session with a given name under it.",
+   "test": "test_G3_4_P442_the_session_takes_its_names_lane_and_its_asks_come_along",
+   "proven": ""
   }
  ],
  "declined": [

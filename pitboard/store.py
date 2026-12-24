@@ -27,8 +27,9 @@ LOCK_WAIT_COMMAND = 3.0
 LOCK_WAIT_HOOK = 1.0
 BIG_LOG_BYTES = 20 * 1024 * 1024
 LIVE = ("open", "answered")
-READER = 4   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
-             # P127: 3 keeps max_given, lost and the count of lines that are not events; P85: 4 keeps held_for
+READER = 5   # P75: the reader that built a cache; one without this mark (an older copy's) is rebuilt on first read
+             # P127: 3 keeps max_given, lost and the count of lines that are not events; P85: 4 keeps held_for;
+             # P442: 5 keeps was, the number an ask had in the lane it came from
 
 DEFAULTS = {
     "machine": None,              # filled from the host name

@@ -110,7 +110,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     for p in (home / "pb" / "state").glob("*.json"):           # the lanes' caches gone: a read must not make them
         p.unlink()
     before = everything(home / "pb")
-    code, out, err = run("list", "--all-lanes")                # no lane given, no session: it needs none
+    code, out, err = run("list", "--all-lanes", "--sort", "stopped")                # no lane given, no session: it needs none
     assert (code, err) == (0, ""), (code, err)
     assert everything(home / "pb") == before                   # nothing written: no lane log, no cache, no lock
     # P94, the owner's word over this row's deadline first: by what is stopped (none of these says it, so the five
@@ -133,7 +133,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     # a cut line with P89's way under it: at 100 the hand ask's words stand whole on their own line, so it is read at
     # 130, where they keep 30 columns but not all of them
     monkeypatch.setenv("COLUMNS", "130")
-    raw = run("list", "--all-lanes")[1]
+    raw = run("list", "--all-lanes", "--sort", "stopped")[1]
     monkeypatch.delenv("COLUMNS")
     lines, raw = asks_of(raw), raw.splitlines()
     assert "Deploy now? · due Feb 1 9:00 AM ET" in lines[2] and "· due Mar 1 9:00 AM ET" in lines[1]   # whole at 130
@@ -146,7 +146,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     code, out, _ = run("list", "--all-lanes", "--sort", "lane")
     assert [x[0] for x in led_by("\n".join(asks_of(out)))] == ["API Server"] * 2 + ["Night Batch"] * 2 + ["Web Shop"] * 2
     monkeypatch.setenv("COLUMNS", "40")                        # within the terminal's width, as the list is
-    code, out, _ = run("list", "--all-lanes")
+    code, out, _ = run("list", "--all-lanes", "--sort", "stopped")
     assert code == 0 and max(render.cols(ln) for ln in own_lines(out)) <= 40 and len(own_lines(out)) == 6
     monkeypatch.delenv("COLUMNS")
 
@@ -159,7 +159,7 @@ def test_G11_1_P84_one_list_of_every_lanes_asks_led_by_lane_and_id_deadline_firs
     if not IS_ROOT:                                           # a lane that cannot be read is said, never left out
         give_back = unreadable(store.log_path("night-batch"))
         try:
-            code, out, _ = run("list", "--all-lanes")
+            code, out, _ = run("list", "--all-lanes", "--sort", "stopped")
         finally:
             give_back()
         out = "\n".join(own_lines(out))

@@ -35,8 +35,8 @@ START = json.dumps({"session_id": "s1", "source": "startup", "hook_event_name": 
 AGAIN = r"Next step: uninstall the plugin and install it again\. The folder: "
 # A session's start and a typed answer do their work without these: the start says that the file is missing, the prompt
 # is silent. Not one of them is loaded where an answer is recorded and told.
-WORKS_WITHOUT = {"alarm.py", "folder.py", "from_powershell.py", "newer.py", "oldwrapper.py", "page.py", "setup.py",
-                 "updated.py", "updates.py", "winacl.py", "winline.py"}
+WORKS_WITHOUT = {"alarm.py", "folder.py", "follow.py", "from_powershell.py", "newer.py", "oldwrapper.py", "page.py",
+                 "setup.py", "updated.py", "updates.py", "winacl.py", "winline.py"}
 
 
 def own(home, ver, *argv, **kw):

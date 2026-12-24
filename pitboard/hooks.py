@@ -576,6 +576,9 @@ def session_start(inp, cfg):
     if key is None:
         log("session-start", None, "no session id")
         return None
+    came = _follow("session-start", inp.get("session_id"), cfg) if unsaved is None else None       # P442
+    if came:
+        key, name = came[0], (lane.read_map().get(inp.get("session_id")) or {}).get("lane_name") or came[0]
     env = add_env_line(key)
     text, n_open = _reminder(key, name, cfg, inp.get("session_id"))
     sid8 = re.sub(r"[^0-9A-Za-z_-]", "_", str(inp.get("session_id"))[:8])    # P27: which session, as one word
@@ -585,7 +588,7 @@ def session_start(inp, cfg):
     told = []
     moved = _refresh_copy(key, cfg, told)                                    # P317: told gets the person's line
     out = _with_outside("session-start", key, inp.get("session_id"), cfg,
-                        [text] + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
+                        [text] + (came[1] if came else []) + ([_not_saved_line(unsaved, key)] if unsaved and not unsaved.had_row else [])
                         + told + _alarm_line(key))
     if moved:                                                # P409: the operator's own line, never the model's
         out["systemMessage"] = moved
@@ -702,6 +705,16 @@ def _not_here(prompt, ids, key, name, cfg):
     text.append("Tell the operator both, and do not act on that message here: an answer is typed in the lane it is "
                 "for.")
     return ["\n".join(text)], missing
+
+
+def _was(ids, key, cfg):
+    """P442: a typed number that an ask had in the lane it came from never counts for that ask by itself: it is named,
+    with the command that records the answer, should the operator have meant it."""
+    st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)
+    return [f'Pit Board: {a["was"]} was the number of "{a["title"]}" before it moved to this lane. It is {a["ask"]} now, '
+            "and nothing was recorded for it. If the operator meant that one (ask when it is not plain), run: "
+            f'pitboard answer {a["ask"]} --by operator --answer "<the operator\'s words>"'
+            for a in st["asks"] if a["status"] == "open" and a.get("was") and a["was"] in ids]
 
 
 TELL = "Tell the operator that the board does not hold that message."
@@ -1110,6 +1123,8 @@ def user_prompt_submit(inp, cfg):
                 lines.append(f"{where}: the operator declined {said}. Do not do them. "
                              f"Ask what to do instead only if you are blocked. {SAY_WHICH}")
                 did.append("declined " + ",".join(done_ids))
+        if m or d:
+            lines += _was(ids, key, cfg)                                    # P442
         _AT["said"] = True
 
         st = store.read_state(key, cfg, lock_timeout=store.LOCK_WAIT_HOOK)    # step 4
@@ -1149,6 +1164,20 @@ def user_prompt_submit(inp, cfg):
     return _hand(key, sid, told, lines, cfg)
 
 
+def _follow(event, sid, cfg):
+    """P442: the session goes to the lane of the name a person gave it, with its asks. What stops it is logged, and
+    the next hook tries again: until then the asks stay where they are."""
+    try:
+        from . import follow
+        came = follow.follow(sid, cfg)
+        if came:
+            log(event, came[0], "followed its name here")
+        return came
+    except Exception as e:  # noqa: BLE001 - INV6
+        log(event, None, f"did not follow its name ({type(e).__name__})")
+        return None
+
+
 def _hand(key, sid, told, lines, cfg):
     """P98: the prompt hook's last act. The lane is marked busy and the lines told now are taken out of the map, each
     on its own: a failure of either keeps this turn's lines, and a line not taken out is told once more, never none."""
@@ -1161,6 +1190,9 @@ def _hand(key, sid, told, lines, cfg):
             lane.untold(sid, told=told)
         except Exception:  # noqa: BLE001 - not taken out: the next prompt tells it once more, never none
             pass
+    came = _follow("user-prompt-submit", sid, cfg)             # P442: last, so an answer counts for the number as read
+    if came:
+        key, lines = came[0], lines + came[1]
     return _with_outside("user-prompt-submit", key, sid, cfg, lines)
 
 

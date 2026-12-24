@@ -503,6 +503,12 @@ def read_events(raw):
 
 # ---------------------------------------------------------------- fold (G1.11)
 
+def _first_asked(d, ts):
+    """P442: when an ask that came from another lane was first asked; never later than its own event."""
+    first = d.get("first_asked")
+    return first if isinstance(first, str) and TS.match(first) and first < ts else ts
+
+
 def _new_state(ev):
     d = ev["data"]
     return {
@@ -514,7 +520,8 @@ def _new_state(ev):
         "yours": d.get("yours") or "",                                                   # P93
         "stopped": d.get("stopped") or "", "stops": d.get("stops") or "",                # P94
         "held_for": d.get("held_for") or "",                                             # P85
-        "asked_at": ev["ts"], "answered_at": None, "answer": None, "answered_by": None,
+        "asked_at": _first_asked(d, ev["ts"]), "was": d.get("was") if ASK_ID.match(str(d.get("was"))) else "",       # P442
+        "answered_at": None, "answer": None, "answered_by": None,
         "answered_via": None, "done_at": None, "done_note": None, "withdrawn_at": None,
         "withdrawn_reason": None, "updated_at": ev["ts"], "source": d.get("source"),
         "where": clean_where(d.get("where")), "session_id": ev["session_id"], "events": 1,

@@ -1268,8 +1268,12 @@ def _list_every_lane(args):
                 damaged[key] = store.damage(key, st)
         except Exception:  # noqa: BLE001
             unread.append(key)
-    asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
-                                   plain=_plain(args), order=args.sort, cfg=cfg)
+    tz, width = timefmt.zone(cfg["display_tz"]), render.width_of()
+    if args.all or args.sort or args.json or not asks:
+        asks, text = render.every_lane(asks, names, tz, width=width, plain=_plain(args), order=args.sort, cfg=cfg)
+    else:                                                 # P441: what a person must do first, then one line for the rest
+        text = render.first_list(asks, names, tz, width=width, closed=_closed_lanes(),
+                                 way=leave_mod().typed("list", "--all-lanes", "--sort", "stopped"))[1]
     n, short, width = len(names), unread or damaged, render.width_of()
     read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
     word = "ask" if args.all else "open ask"
@@ -1284,6 +1288,17 @@ def _list_every_lane(args):
     out.raw, out.width = True, width
     out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
+
+
+def _closed_lanes():
+    """P441: the lanes that no session has any more, by the map: neither their key nor, for a session not moved to its
+    name's lane yet (P442), its name. An unread map names none: a lane is called closed only where that is known."""
+    try:
+        rows = [r for r in lane.read_map().values() if isinstance(r, dict) and not r.get("ended")]
+    except lane.MapUnread:
+        return set()
+    live = {r.get("lane") for r in rows} | {lane.name_key(r.get("lane_name")) for r in rows}
+    return {k for k in store.lane_keys() if k not in live}
 
 
 def _old_wrapper(above):
@@ -3023,8 +3038,8 @@ def _followed(args):
 
 # P396: every file of Pit Board's code beside this one (a test holds the list to the folder's own).
 CODE = """
-        __init__ alarm cli compiled contract flags folder from_powershell hooks lane launch leave newer
-        oldwrapper page render setup stablecopy store timefmt updated updates winacl winline
+        __init__ alarm cli compiled contract flags folder follow from_powershell hooks lane launch leave
+        newer oldwrapper page render setup stablecopy store timefmt updated updates winacl winline
 """.split()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

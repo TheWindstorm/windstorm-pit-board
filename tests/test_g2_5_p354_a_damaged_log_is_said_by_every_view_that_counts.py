@@ -167,7 +167,7 @@ def test_G2_5_P354_a_damaged_lane_with_asks_open_says_both(home, monkeypatch):  
     row(KEY)
     two = "2 lines of lane web-shop's log could not be read"
     assert line() == f"🔴 RED 2 asks (word) · oldest under 1 min · type pb · {two}{SHOW}"
-    out = run("list", "--all-lanes").splitlines()
+    out = run("list", "--all-lanes", "--sort", "stopped").splitlines()
     out = [ln for ln in out if not (ON_WINDOWS and ln.startswith("On Windows `pitboard` runs in Git Bash."))]  # P298
     assert "Go 0?" in out[0] and "Go 1?" in out[1] and flat(" ".join(out[2:])) == told(two), out
     raw, body = the_page()
@@ -198,7 +198,7 @@ def test_G2_5_P354_the_lane_of_the_sessions_name_too(home, mine):  # noqa: F811
 def test_G2_5_P354_a_sound_log_changes_nothing(home):  # noqa: F811
     add(KEY)
     row(KEY)
-    one = run("list", "--all-lanes")
+    one = run("list", "--all-lanes", "--sort", "stopped")
     assert one.count("\n") == 1 and "log" not in one and "damaged" not in data("list", "--all-lanes")
     assert line() == "🔴 RED 1 ask (word) · oldest under 1 min · type pb" and data(status=True) == {}
     raw, body = the_page()

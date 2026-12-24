@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY = "api"
 COLOUR = re.compile("\x1b\\[[0-9;]*m")
 VIEWS = {"list": ("list", "--lane", KEY), "list --all": ("list", "--all", "--lane", KEY),
-         "list --all-lanes": ("list", "--all-lanes"), "board": ("board", "--lane", KEY),
+         "list --all-lanes": ("list", "--all-lanes", "--sort", "stopped"), "board": ("board", "--lane", KEY),
          "board --all": ("board", "--all", "--lane", KEY)}
 NO_FLAG = {"show": ("show", "A1", "--lane", KEY), "lanes": ("lanes",), "page": ("page",), "version": ("version",),
            "add": ("add", "--lane", KEY, "--title", "One more?", "--suggested", "yes")}

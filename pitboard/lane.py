@@ -285,7 +285,7 @@ def _move(m, session_id, row, name):
     if had is None:
         return
     if had:
-        row["stays"] = {"key": want, "why": "recorded"}
+        row["stays"] = {"key": want, "why": "recorded", "name": name}      # P442: follow.py takes it there
         return
     row["lane"] = want
     row["reminded"] = False
@@ -293,6 +293,17 @@ def _move(m, session_id, row, name):
     n = _sharing(m, session_id, want, name)
     if n:
         row["shared"] = n
+
+
+def moved(session_id, old, new, lock_timeout=store.LOCK_WAIT_HOOK):
+    """P442: the session's row goes to its name's lane, once its asks are there. A row changed meanwhile stays."""
+    with store.LaneLock(None, timeout=lock_timeout, path=map_lock_path()):
+        m = read_map()
+        row = m.get(session_id)
+        if isinstance(row, dict) and row.get("lane") == old:
+            row["lane"], row["reminded"] = new, False
+            row.pop("stays", None)
+            store.write_json_atomic(map_path(), m)
 
 
 def _sharing(m, session_id, key, name):

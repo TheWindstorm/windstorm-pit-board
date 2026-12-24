@@ -119,7 +119,7 @@ def test_G10_2_P299_the_status_line_says_what_waits_in_the_lane_of_the_sessions_
 
 @both
 @pytest.mark.parametrize("wrote", [False, True], ids=["recorded nothing", "recorded there"])
-def test_G10_2_P299_until_its_next_hook_moves_it_or_for_good_where_it_recorded(home, first, wrote):
+def test_G10_2_P299_until_its_next_hook_moves_it(home, first, wrote):
     """From the first sight on, as Claude Code makes it: the first name's key, the person's name, then the hook."""
     hooks.session_start({"session_id": SID, "source": "startup", "session_title": FIRST[first]}, store.config())
     assert L.read_map()[SID]["lane"] == TEMP[first]
@@ -130,10 +130,8 @@ def test_G10_2_P299_until_its_next_hook_moves_it_or_for_good_where_it_recorded(h
     assert "in lane web-shop" in before and before.startswith("🔴 RED 1 ask (word)" if wrote else "🔴 RED 3 asks wait")
     assert L.read_map()[SID]["lane"] == TEMP[first], "the status line moves no session"
     hooks.user_prompt_submit({"session_id": SID, "prompt": "hello", "session_title": NAME}, store.config())
-    if wrote:
-        assert L.read_map()[SID]["lane"] == TEMP[first] and line() == before
-    else:
-        assert L.read_map()[SID]["lane"] == KEY and line() == OWN.format("3 asks")
+    assert L.read_map()[SID]["lane"] == KEY                                  # P442: also where it recorded: its ask came along
+    assert line() == OWN.format("4 asks" if wrote else "3 asks")
 
 
 def test_G10_2_P299_the_name_is_the_inputs_else_the_rows(home):
