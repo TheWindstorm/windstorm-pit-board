@@ -194,13 +194,13 @@ def _anew(folder, home, root, make=None):
 
 def _written(items):
     return [ln for it in items for ln in (_step(it) if it.name_only else [
-        f"{it.name}: written{' anew' if it.name == WRAPPER else ''}, {it.path}"] + (
+        f"{it.name}: written{' anew' if it.name == WRAPPER else ''}, {leave.told(it.path)}"] + (
         [f"  the one before is kept: {leave._short(it.bak)}"] if it.bak else []))]
 
 
 def _step(it, pad=""):
     """P285: one step of the home's plan, as setup --minimal says it."""
-    return [f"{pad}{it.name}: {it.path}"] + ([f"{pad}   {OLDER}"] if it.name == WRAPPER else []) + [
+    return [f"{pad}{it.name}: {leave.told(it.path)}"] + ([f"{pad}   {OLDER}"] if it.name == WRAPPER else []) + [
         f"{pad}   {ln}" for ln in it.action.split("\n")]
 
 

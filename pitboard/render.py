@@ -16,7 +16,7 @@ DEFAULT_WIDTH = 100
 OPEN_MAX = 30
 HISTORY_LIMIT = 50
 CUT = contract.CUT_MARK
-HELD = "\ufdd0"          # P422: leave.SPACE, a space of a command to type while its line is wrapped
+HELD = "\ufdd0"          # P422: leave.SPACE, a space of a command to type or of a path while its line is wrapped
 
 
 def cols(text):
@@ -45,7 +45,10 @@ def cut(text, width):
 
 def wrap_whole(text, width):
     """P39: `text` over as many lines as it needs at `width` columns, broken anywhere: no line is wider than the
-    board's width and nothing of it is cut (a path that is cut says less than no path)."""
+    board's width and nothing of it is cut (a path that is cut says less than no path). P420: a text with a path that
+    holds a space is broken between words instead, and that path is whole on its line."""
+    if HELD in _held(text):
+        return wrap(text, width)
     out, line = [], ""
     for ch in text:
         if line and cols(line + ch) > width:
@@ -56,9 +59,15 @@ def wrap_whole(text, width):
 
 
 def _held(text):
-    """P422: `text` with each command to type in it held whole (leave.hold); as it is where none was made."""
+    """P422, P420: `text` with each command to type and each path in it held whole (leave.hold); as it is where none
+    was made."""
     leave = sys.modules.get(__package__ + ".leave")
     return leave.hold(text) if leave else text
+
+
+def _hands(text):
+    leave = sys.modules.get(__package__ + ".leave")
+    return bool(leave) and leave.hands(text)
 
 
 def _typed(*words, lane=None):
@@ -69,7 +78,7 @@ def _typed(*words, lane=None):
 def wrap(text, width, indent=""):
     """P89: `text` over as many lines as it needs at `width` columns, broken between words, every word kept and none
     cut; only a word wider than a line is broken, where the line ends. Lines after the first begin with `indent`.
-    P422: a command to type is one word here, and is never broken."""
+    P422, P420: a command to type is one word here, and so is a path that holds a space: neither is ever broken."""
     out, text = [], _held(str(text))
     for part in text.split("\n"):
         lead = part[: len(part) - len(part.lstrip(" "))]     # the spaces a line begins with are its own
@@ -154,7 +163,7 @@ class _Row:
 
     def out(self, width, plain):
         t = (cut_show(self.text, width, self.way, self.keep, self.words) if self.way else
-             self.text if HELD in _held(self.text) else cut(self.text, width))           # P422: a command is never cut
+             self.text if _hands(self.text) else cut(self.text, width))           # P422: a command is never cut
         if self.label and not plain and self.label in t:
             t = t.replace(self.label, flags.paint(self.label, self.f), 1)
         return t
@@ -226,7 +235,7 @@ def two_lists(asks):
 def _rows(text, width):
     """P422: the rows of a line that ends with a command: one row, as it was; where the command names its copy by the
     full path, the line is wrapped and the command stays whole."""
-    return [_Row(ln) for ln in (wrap(text, width) if HELD in _held(text) else [text])]
+    return [_Row(ln) for ln in (wrap(text, width) if _hands(text) else [text])]
 
 
 def shared_line(asks, show=None):

@@ -370,7 +370,7 @@ def read_bytes(path):
     except FileNotFoundError:
         return None
     except OSError as e:
-        raise Unread(f"{path} could not be read ({type(e).__name__})")
+        raise Unread(f"{told(path)} could not be read ({type(e).__name__})")
 
 
 def read_object(path):
@@ -392,9 +392,9 @@ def _object_of(raw, path):
         text = bare(raw.decode("utf-8"))
         d = json.loads(text) if text.strip() else {}
     except ValueError as e:
-        raise Unread(f"{path} could not be read ({type(e).__name__})")
+        raise Unread(f"{told(path)} could not be read ({type(e).__name__})")
     if not isinstance(d, dict):
-        raise Unread(f"{path} is not a JSON object")
+        raise Unread(f"{told(path)} is not a JSON object")
     return d
 
 
@@ -1056,13 +1056,13 @@ def _leads_nowhere(path):
         except (FileNotFoundError, NotADirectoryError):
             return
         except OSError as e:
-            raise Unread(f"{at} could not be looked at ({type(e).__name__})")
+            raise Unread(f"{told(at)} could not be looked at ({type(e).__name__})")
         try:
             os.stat(at)
         except (FileNotFoundError, NotADirectoryError):
-            raise Unread(f"{at} is a link that leads nowhere")
+            raise Unread(f"{told(at)} is a link that leads nowhere")
         except OSError as e:
-            raise Unread(f"{at} could not be looked at ({type(e).__name__})")
+            raise Unread(f"{told(at)} could not be looked at ({type(e).__name__})")
 
 
 def _runs(path):
@@ -1074,9 +1074,9 @@ def _runs(path):
         _leads_nowhere(path)
         return False
     except OSError as e:
-        raise Unread(f"{path} could not be looked at ({type(e).__name__})")
+        raise Unread(f"{told(path)} could not be looked at ({type(e).__name__})")
     if not stat.S_ISREG(st.st_mode) or not os.access(path, os.X_OK):
-        raise Unread(f"{path} is there and is not a program this account can run")
+        raise Unread(f"{told(path)} is there and is not a program this account can run")
     return True
 
 
@@ -1090,10 +1090,10 @@ def _bare(path):
         _leads_nowhere(path)
         return False
     except OSError as e:
-        raise Unread(f"{path} could not be looked at ({type(e).__name__})")
+        raise Unread(f"{told(path)} could not be looked at ({type(e).__name__})")
     if stat.S_ISDIR(st.st_mode):
         return False
-    raise Unread(f"{path} is there and is not a program this account can run")
+    raise Unread(f"{told(path)} is there and is not a program this account can run")
 
 
 def _entries(path):
@@ -1104,7 +1104,7 @@ def _entries(path):
         _leads_nowhere(path)
         return []
     except OSError as e:
-        raise Unread(f"{path} could not be read ({type(e).__name__})")
+        raise Unread(f"{told(path)} could not be read ({type(e).__name__})")
 
 
 def _path_folders():
@@ -1312,7 +1312,7 @@ def _installs(path, entries):
     """P23: Pit Board's entry in Claude Code's plugin list, as the list of its installs. An entry of any other shape
     is the third answer, Unread: never "no install". (No key, and an empty list, are both "no install".)"""
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
-        raise Unread(f"{path} could not be read (its entry for Pit Board is not a list of installs)")
+        raise Unread(f"{told(path)} could not be read (its entry for Pit Board is not a list of installs)")
     return entries
 
 
@@ -1325,7 +1325,7 @@ def listed_after(name, scope, project=""):
         return False
     plugins = d.get("plugins", {})
     if not isinstance(plugins, dict):
-        raise Unread(f"{path} has no object of plugins")
+        raise Unread(f"{told(path)} has no object of plugins")
     for e in _installs(path, plugins[name]) if name in plugins else []:
         if str(e.get("scope") or "user") != (scope or "user"):
             continue
@@ -1790,7 +1790,7 @@ def _short(path):
     P189: on Windows in one form, and from ~ whichever separators the path or the home folder came with."""
     h, path = _one_form(_home_dir()), _one_form(path)
     sep = "\\" if sys.platform == "win32" else os.sep
-    return _shown("~" + path[len(h):] if path == h or path.startswith(h + sep) else path)
+    return told(_shown("~" + path[len(h):] if path == h or path.startswith(h + sep) else path))
 
 
 def git_ignore():
@@ -1849,7 +1849,8 @@ def _shell(path):
     """The path as a person types it in a shell: ~/... when it is under the home folder and needs no quoting; shown
     by the one rule (P123), as _short is."""
     short = _short(path)
-    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else _shown(shlex.quote(_one_form(path)))
+    return short if short.startswith("~/") and shlex.quote(short[2:]) == short[2:] else told(
+        _shown(shlex.quote(_one_form(path))))
 
 
 def default_home():
@@ -1912,8 +1913,9 @@ def tell_lines(text, width=None, head="", in_sentence=False):
             continue
         if width:
             import textwrap
-            lines += textwrap.wrap(piece, width, initial_indent="" if first else "  ", subsequent_indent="  ",
-                                   break_on_hyphens=False, break_long_words=False)
+            lines += [unheld(ln) for ln in textwrap.wrap(hold(piece), width, initial_indent="" if first else "  ",
+                                                         subsequent_indent="  ", break_on_hyphens=False,
+                                                         break_long_words=False)]             # P420
         else:
             lines.append(piece if first else "  " + piece)
     return lines + [("    " if width else "") + _shown(c.replace(PATH_MARK, "")) for c in commands]
@@ -2573,9 +2575,9 @@ def _original_from_wrapper(wpath):
             try:
                 v = json.loads(line[len(MARK):])
             except ValueError:
-                raise Unread(f"{wpath}'s recorded command could not be read")
+                raise Unread(f"{told(wpath)}'s recorded command could not be read")
             return v if isinstance(v, str) else ""
-    raise Unread(f"{wpath} has no recorded command")
+    raise Unread(f"{told(wpath)} has no recorded command")
 
 
 def wrapper_read(wpath):
@@ -2596,7 +2598,7 @@ def wrapper_read(wpath):
             try:
                 v = json.loads(line[len(MARK):])
             except ValueError:
-                raise Unread(f"{wpath}'s recorded command could not be read")
+                raise Unread(f"{told(wpath)}'s recorded command could not be read")
             if v is None:
                 return "not known", None
             return ("command", v) if isinstance(v, str) and v else ("none", "")
@@ -3289,7 +3291,7 @@ def count_asks(home):
     except FileNotFoundError:
         return 0, 0, 0
     except OSError as e:
-        raise Unread(f"{lanes} could not be read ({type(e).__name__})")
+        raise Unread(f"{told(lanes)} could not be read ({type(e).__name__})")
     status = {}
     for n in names:
         raw = read_bytes(os.path.join(lanes, n)) or b""
@@ -3323,7 +3325,7 @@ def lock_holder(home, wait=True):
     except (FileNotFoundError, NotADirectoryError):
         pass
     except OSError as e:
-        raise Unread(f"{os.path.join(home, 'lanes')} could not be read ({type(e).__name__})")
+        raise Unread(f"{told(os.path.join(home, 'lanes'))} could not be read ({type(e).__name__})")
     end = time.monotonic() + LOCK_WAIT_SECONDS
     for path in locks:
         while True:
@@ -3332,7 +3334,7 @@ def lock_holder(home, wait=True):
             except (FileNotFoundError, NotADirectoryError):
                 break
             except OSError as e:
-                raise Unread(f"{path} could not be opened ({type(e).__name__})")
+                raise Unread(f"{told(path)} could not be opened ({type(e).__name__})")
             try:
                 if wait and fcntl is not None:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -3345,7 +3347,7 @@ def lock_holder(home, wait=True):
                 break
             except OSError as e:
                 if fcntl is None and e.errno not in _HELD:
-                    raise Unread(f"{path} could not be read ({type(e).__name__})")
+                    raise Unread(f"{told(path)} could not be read ({type(e).__name__})")
                 if time.monotonic() >= end:
                     return os.path.basename(path)[:-len(".lock")]
                 time.sleep(0.1)
@@ -3390,7 +3392,7 @@ def _files_in(home, rel, theirs=()):
     def unread(e):
         r = _slashed(os.path.relpath(e.filename, home))
         if r not in theirs and not r.startswith(under):
-            raise Unread(f"{e.filename} could not be read ({type(e).__name__})")
+            raise Unread(f"{told(e.filename)} could not be read ({type(e).__name__})")
     seen = {}                                                 # by _slashed's form: the same whichever separator
     for d, dirs, files in os.walk(os.path.join(home, rel), onerror=unread):
         into = [x for x in dirs if not _linked(os.path.join(d, x))]
@@ -3924,7 +3926,7 @@ def registry(cdir):
         return []
     plugins = d.get("plugins", {})
     if not isinstance(plugins, dict):
-        raise Unread(f"{path} has no object of plugins")
+        raise Unread(f"{told(path)} has no object of plugins")
     return [(name, str(e.get("scope") or ""), str(e.get("projectPath") or ""))
             for name, entries in plugins.items() if name.split("@", 1)[0] == PLUGIN
             for e in _installs(path, entries)]
@@ -5066,10 +5068,35 @@ def typed(*words, lane=None):
 SPACE = "\ufdd0"     # a held space while a text is wrapped, never printed (Unicode sets it aside for such a use)
 
 
+PATHS = set()   # P420: the paths with a space in them that this command says, told where they are said
+
+
+def told(path):
+    """P420: `path` as it came, and the printers are told that it is one path, as kept() tells them a line to type: they
+    never break it at a space in it. _short and _shell tell each path they say; a path said by itself is told here."""
+    PATHS.update(p for p in (path, _shown(path)) if " " in p)
+    return path
+
+
+def told_of(e):
+    """P420: the paths an error names, in its own text too (Python writes a path there as repr does)."""
+    while e is not None:
+        for p in (getattr(e, "filename", None), getattr(e, "filename2", None)):
+            if isinstance(p, str):
+                told(p)
+                told(repr(p)[1:-1])
+        e = e.__cause__ or e.__context__
+
+
+def hands(text):
+    """P422: does a command that is handed to type (KEPT) stand in `text`?"""
+    return any(" " in p and p in text for p in KEPT)
+
+
 def hold(text):
-    """P422: `text` with the spaces of each command in it that is handed to type (KEPT) held, so that a printer which
-    wraps at spaces keeps the command whole; unheld gives them back."""
-    for piece in sorted((p for p in KEPT if " " in p and p in text), key=len, reverse=True):
+    """P422: `text` with the spaces of each command to type (KEPT) and of each path (PATHS, P420) in it held, so that a
+    printer which wraps at spaces keeps it whole; unheld gives them back."""
+    for piece in sorted((p for p in KEPT | PATHS if " " in p and p in text), key=len, reverse=True):
         text = text.replace(piece, piece.replace(" ", SPACE))
     return text
 

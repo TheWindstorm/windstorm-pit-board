@@ -5475,7 +5475,7 @@
    ],
    "seen": "Read 2026-12-23 in the log of a test on Windows 11, and shown the same evening on Linux with the printer's own function, of the code being made for 0.1.8 and of 0.1.7 (b3cbeb5): a line over 100 columns that holds a path with a space in it can break inside the path, at that space (\"... /pb\" at the end of one line and \"home ...\" at the start of the next). The printer knows a path by its slashes, word by word, and a word such as \"home\" holds none. So P339's \"a path never leaves the line it follows\" is not so for a path that holds a space. No character is lost, and the lines handed to type are not wrapped at all (P254). Kind: MISS.",
    "promise": "A path that Pit Board names in a line it wraps is never broken at a space inside it: it stays whole on its line, whatever its folders are called.",
-   "test": "",
+   "test": "test_G6_8_P420_no_printed_step_breaks_a_path_at_a_space_in_it",
    "proven": "",
    "issue": 578
   },

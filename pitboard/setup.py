@@ -600,7 +600,7 @@ def python_word(probe=None, exe=None, short=None):
                               f"status line ({_probe_said(detail)})",
                               "Run the line for your shell below and check that python answers with its version")
                          + "\n" + PY_CHECK])
-    exe = exe or sys.executable
+    exe = leave.told(exe or sys.executable)            # P420
     word = _bare(exe)
     if word is None:
         s = (short or short_path)(exe)
@@ -620,7 +620,7 @@ def own_python_word(exe=None, short=None):
     with no runtime installs one and asks nothing, and the fallback's one line, run by Git Bash or PowerShell, cannot
     carry PYTHON_MANAGER_AUTOMATIC_INSTALL in a form both read). Bare, or Windows' short form when the path holds a
     space; refused in words, before any write, for an app execution alias (WindowsApps) or a path neither form names."""
-    exe = exe or sys.executable
+    exe = leave.told(exe or sys.executable)            # P420
     if winline._store_alias(exe):
         raise Stop(f"setup cannot name its own Python for Pit Board's status line: {exe} is an app execution alias "
                    "(WindowsApps), not a Python's own python.exe.\nNothing changed.",
@@ -2024,7 +2024,7 @@ def describe(items, applied=None):
     lines = []
     for n, it in enumerate(items, 1):
         path = leave._short(it.path) if sys.platform == "win32" else it.path   # P189: one form there, from ~
-        lines.append(f"{n}. {it.name}: {path}")
+        lines.append(f"{n}. {it.name}: {leave.told(path)}")      # P420
         lines.extend(f"   {ln}" for ln in it.action.split("\n"))
     if sys.platform == "win32":                               # P323: what was seen, said by the tool itself
         lines.append(WINDOWS_SEEN)

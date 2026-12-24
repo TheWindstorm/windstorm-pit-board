@@ -54,7 +54,7 @@ def fit(text, width=WIDTH):
     the step builders kept in leave.KEPT, set in or not), nor (P422) one that holds such a command: it is printed whole,
     and the terminal wraps it."""
     kept = getattr(sys.modules.get(__package__ + ".leave"), "KEPT", ())
-    return "\n".join(ln if len(ln) <= width or ln.strip() in kept or any(" " in k and k in ln for k in kept)
+    return "\n".join(ln if len(ln) <= width or ln.strip() in kept or leave_mod().hands(ln)
                      else ln[: width - 1] + contract.CUT_MARK for ln in text.split("\n"))
 
 
@@ -118,7 +118,7 @@ def _stdin_bytes():
 
 def _wrapped(text, width=WIDTH):
     import textwrap
-    lv = leave_mod()                                          # P422: a command in it is one word here
+    lv = leave_mod()                                          # P422, P420: a command or a path in it is one word here
     return lv.unheld("\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False)
                                for p in lv.hold(text).split("\n")))
 
@@ -137,7 +137,7 @@ def by_words(text, width=WIDTH):
             out.append(ln)
             continue
         pad = ln[: len(ln) - len(ln.lstrip(" "))]
-        words = leave_mod().hold(ln[len(pad):]).split(" ")    # P422: a command in it is one word here
+        words = leave_mod().hold(ln[len(pad):]).split(" ")    # P422, P420: a command or a path is one word
         line = pad + words[0]
         for w in words[1:]:
             if (len(line) + 1 + len(w) <= width or len(pad) + len(w) > width or "/" in w or "\\" in w
@@ -2095,6 +2095,8 @@ def _setup_folder(args):
     """G18.1 folder mode: plan (default), --apply, or --undo, for one folder."""
     from . import folder as folder_mod
     plugin = args.plugin or folder_mod.PLUGIN           # --undo with --folder: main() hands it to uninstall
+    for path in (args.folder, os.path.realpath(args.folder), store.home()):       # P420: its lines name these, and
+        leave_mod().told(path)                                                    # files under them, by themselves
     tell = []
     try:
         if args.apply:
@@ -2224,6 +2226,7 @@ def cmd_page(args):
         if _lost(e):                                           # P396: said by main, with its step
             raise
         old = page.age_text()
+        leave.told_of(e)                                       # P420
         lines = render.wrap(f"pitboard: the page of every lane's open asks could not be written anew "
                             f"({type(e).__name__}{'' if leave.move_refused(e) else f': {e}'}).", width)      # P288
         why = None if old else page.seen()[1]              # P23: could not be looked at is not "no page"
@@ -3046,7 +3049,8 @@ def _named(run):
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[], out=stdout or sys.stdout)                 # out: leave.bare_terminal
-    getattr(sys.modules.get(__package__ + ".leave"), "KEPT", set()).clear()   # P254: this command's steps only
+    for told in ("KEPT", "PATHS"):                     # P254, P420: this command's steps and paths only
+        getattr(sys.modules.get(__package__ + ".leave"), told, set()).clear()
     real = argv is None                                # P295 (c): the words came from this process's command line
     marked = take_mark(real)                           # P295 (c): and the sh launcher marked them as typed
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -3099,6 +3103,7 @@ def main(argv=None, stdout=None, stderr=None):
         out = COMMANDS[args.command](args)
         code = out.code
     except Fail as e:
+        leave_mod().told_of(e)                             # P420
         out, code = Out(str(e)), e.code
         out.tell = e.tell                                  # P20
         out.whole = True                                   # P339: a stop is printed whole, by words
@@ -3125,7 +3130,8 @@ def main(argv=None, stdout=None, stderr=None):
             code = LOG_UNWRITTEN
         else:
             out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
-            out.whole = True                               # P339: the file it was about is never cut
+            out.whole = True                               # P339: the file it was about is never cut, nor broken (P420)
+            leave_mod().told_of(e)
     if argv[:1] and argv[0] in WHOLE_COMMANDS:
         out.whole = True                                   # P339, P153: what they say is acted on, never a view
     if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):

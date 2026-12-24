@@ -127,10 +127,10 @@ def home_note():
     h = home()
     if os.path.abspath(h) == os.path.abspath(os.path.join(os.path.expanduser("~"), ".pitboard")):
         return None
+    from . import leave
     if IS_WINDOWS or sys.platform == "win32":             # P189: in one form there, from ~ (Git Bash exports the
-        from . import leave                                # variable with forward slashes)
-        h = leave._short(h)
-    return f"Pit Board's home here: {h} (set by PITBOARD_HOME)"
+        h = leave._short(h)                                # variable with forward slashes)
+    return f"Pit Board's home here: {leave.told(h)} (set by PITBOARD_HOME)"
 
 
 def _mkdir(path):
