@@ -19,8 +19,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from conftest import as_agent
-from pitboard import cli, contract, render, timefmt
+from conftest import as_agent, before_windows_lines
+from pitboard import cli, contract, leave, render, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SID = "00000000-0000-4000-8000-000000000089"
@@ -145,7 +145,9 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
             faults.append(f"list --all-lanes at {width}: a line is cut")
         for name, (text, lane) in views.items():
             lines = text.splitlines()
-            if max(render.cols(ln) for ln in lines) > width:
+            # P298, P339: PowerShell's own line to type is whole on Windows, past any width: P298's tests hold it
+            held = before_windows_lines(text) if leave.TYPED.search(text) else text
+            if max(render.cols(ln) for ln in held.splitlines()) > width:
                 faults.append(f"{name} at {width}: a line is wider than the width")
             cut = [i for i, ln in enumerate(lines)             # the cut lines that are an ask's own
                    if "…" in ln and not ln.startswith(("PIT BOARD", "Answer:", "pb = open asks", "YOUR WORD", "YOUR HANDS"))]
