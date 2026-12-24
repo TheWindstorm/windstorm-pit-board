@@ -37,11 +37,14 @@ LIST = ("list", "--all-lanes")
 FREE, TAKEN, OURS, UNREAD = "free", "taken", "in place", "could not be read"
 
 
-def opened_by(own, pager=True):
+def opened_by(own, pager=True, term=""):
     """What the key runs, for sh. LESS is emptied, since a person's own -F would close a short list at once. No -R: the
-    list has no colour in a pipe, and without it less shows an escape byte as text."""
+    list has no colour in a pipe, and without it less shows an escape byte as text. TERM in tmux is `screen`: tmux's own
+    default, tmux-256color, is a name macOS 13 does not hold, and there less stops at a warning until RETURN."""
     run = " ".join((shlex.quote(own),) + LIST) + " 2>&1"
-    return run + (" | env LESS= less" if pager else "; echo; echo Enter closes this.; read -r _")
+    if not pager:
+        return run + "; echo; echo Enter closes this.; read -r _"
+    return run + " | env LESS= " + (f"TERM={term} " if term else "") + "less"
 
 
 def tmux_line(key, run, popup=True):
@@ -177,7 +180,7 @@ def tmux_view(own, home, ask=None):
     key, state, taken = tmux_key(bound, own)
     at = "~/.tmux.conf"
     view.update(name=key, state=state, taken=taken, file=at,
-                line=[tmux_line(key, opened_by(own, bool(winline.on_path("less"))), popup)],
+                line=[tmux_line(key, opened_by(own, bool(winline.on_path("less")), "screen"), popup)],
                 now=f"tmux source-file {at}", out_now=f"tmux unbind-key {key}",
                 press=f"press tmux's prefix (Ctrl-b, unless you changed it), then {key}",
                 said=(f"It is in place: {key} opens the asks." if state == OURS else

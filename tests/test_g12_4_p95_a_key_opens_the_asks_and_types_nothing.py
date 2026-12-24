@@ -154,7 +154,7 @@ def test_G12_4_P95_the_tmux_line_is_for_a_key_read_as_free_and_a_read_not_made_i
         stand_in_tmux(world, **how)
         return part(run("shortcut"), "tmux")
     line = ('bind-key {} display-popup -E -w 90% -h 90% sh -c "' + shlex.quote(own)
-            + ' list --all-lanes 2>&1 | env LESS= less"')
+            + ' list --all-lanes 2>&1 | env LESS= TERM=screen less"')
     got = said()
     assert line.format("B") in rows(got) and "B is free" in got and "tmux unbind-key B" in rows(got), got
     assert asked(world) == ["-u display-message -p #{version}", "-u list-keys -T prefix"]
@@ -167,7 +167,7 @@ def test_G12_4_P95_the_tmux_line_is_for_a_key_read_as_free_and_a_read_not_made_i
         got = said(**how)
         assert line.format("B") in rows(got) and "could not be read" in got and "is free" not in got, (how, got)
         assert ("-u list-keys -T prefix" in asked(world)) == how.get("running", True), (how, asked(world))
-    printed = shlex.quote(own) + " list --all-lanes 2>&1 | env LESS= less"
+    printed = shlex.quote(own) + " list --all-lanes 2>&1 | env LESS= TERM=screen less"
     got = said(keys=bound("B")
                + f'bind-key    -T prefix J       display-popup -E -h "90%" -w "90%" sh -c "{printed}"\n')
     assert "It is in place: J opens the asks" in got and "tmux unbind-key J" in rows(got) and "Put th" not in got, got
@@ -333,15 +333,18 @@ class Seat:
 
 @POSIX
 @pytest.mark.skipif(not REAL_TMUX, reason="no tmux on this computer: the key is seen in a real one where there is one")
-@pytest.mark.parametrize("name, pager", [("pb", True), (AWFUL, True), ("pb", False)],
-                         ids=["a plain home", "a home with every sign", "without less"])
-def test_G12_4_P95_in_a_real_tmux_the_printed_line_opens_the_list_and_types_nothing(world, monkeypatch, name, pager):
+@pytest.mark.parametrize("name, pager, terminal", [("pb", True, ""), (AWFUL, True, ""), ("pb", False, ""), ("pb", True, "p95-none")],
+                         ids=["a plain home", "a home with every sign", "without less", "a terminal's name the computer does not know"])
+def test_G12_4_P95_in_a_real_tmux_the_printed_line_opens_the_list_and_types_nothing(world, monkeypatch, name, pager, terminal):
     if pager and not LESS:
         pytest.skip("no less on this computer")
     home, ran = str(world / name), world / "home" / "ran"
     monkeypatch.setenv("PITBOARD_HOME", home)
     monkeypatch.setenv("PITBOARD_TZ", "UTC")
     seat = Seat(world, home, monkeypatch)
+    if terminal:       # as tmux-256color, tmux's own name for it, on macOS 13: less stopped at "terminal is not fully functional"
+        with open(seat.conf, "a", encoding="utf-8") as f:
+            f.write(f'set -g default-terminal "{terminal}"\n')
     listed_for_the_account(world / "home" / ".claude")
     run("setup", "--minimal", "--apply")
     run("hook", "session-start", stdin=json.dumps({
