@@ -197,6 +197,29 @@ def test_G10_2_P422_in_a_session_on_the_path_and_to_a_program_the_short_word_sta
         assert "pitboard show A2" in said and OWN not in said, (why, said)
 
 
+@pytest.mark.skipif(NT, reason="no pty on Windows")
+def test_G10_2_P422_where_a_variable_names_another_home_the_line_names_that_home_also_with_pitboard_on_the_path(w):
+    """Seen 2026-12-23 on Linux: two homes, a lane of one name in each, `pitboard` on the PATH, the second home named by
+    PITBOARD_HOME: its list ended "pitboard show A1 --lane walk-one", which in the next terminal, without the variable,
+    shows the first home's A1. A session keeps the short word: its variable is there for each command it runs."""
+    second, theirs = w.home / "other pb", "Is the other home's question here, and is it long enough to be cut by a list?"
+    var, path = {"PITBOARD_HOME": str(second)}, os.pathsep.join([str(w.d / "bin"), env_of(w)["PATH"]])
+    for argv in (("setup", "--minimal", "--apply"),
+                 ("add", "--lane", "walk-one", "--title", theirs, "--suggested", "Yes")):
+        r = subprocess.run([str(w.d / "bin" / "pitboard"), *argv], env=env_of(w, **var), capture_output=True,
+                           encoding="utf-8", cwd=str(w.home), stdin=subprocess.DEVNULL, timeout=120)
+        assert r.returncode == 0, (r.stdout, r.stderr)
+    for view in (("list", "--lane", "walk-one"), ("list", "--all-lanes"), ("board", "--lane", "walk-one", "--plain"),
+                 ("board", "--lane", "walk-one", "--all", "--plain")):
+        said = at_a_terminal(w, *view, PATH=path, **var)
+        line = re.search(r"\S*[^\n·]*pitboard\S* show A1 --lane walk-one", said)
+        assert line, said
+        r = subprocess.run(["/bin/sh", "-c", line.group(0).strip()], env=env_of(w, PATH=path), capture_output=True,
+                           encoding="utf-8", cwd=str(w.home), stdin=subprocess.DEVNULL, timeout=120)
+        assert r.returncode == 0 and theirs in " ".join(r.stdout.split()), (view, line.group(0), r.stdout, r.stderr)
+        assert "pitboard show A1" in at_a_terminal(w, *view, PATH=path, CLAUDECODE="1", **var)
+
+
 # ---------------------------------------------------------------- the page and the alarm's detail
 
 HOMES = [".pitboard"] if NT else [".pitboard", "it's  a <b> & \"c\" \u00eb"]

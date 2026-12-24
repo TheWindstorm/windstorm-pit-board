@@ -5111,13 +5111,17 @@ def own_line(*words):
 
 def bare_terminal():
     """P422: the one place that decides whether a bare `pitboard` runs for the reader. True: this command's standard
-    output is a terminal, outside a Claude Code session, with no `pitboard` on its PATH."""
+    output is a terminal, outside a Claude Code session, with no `pitboard` on its PATH, or for a home that only this
+    terminal's own PITBOARD_HOME names: the bare word would reach the default home in the next one."""
     out = getattr(sys.modules.get((__package__ or "") + ".cli"), "_RUN", {}).get("out")
     try:
         if out is None or not out.isatty() or in_session():
             return False
     except (OSError, ValueError, AttributeError):             # a stream that is closed, or cannot say: no terminal
         return False
+    named = os.environ.get("PITBOARD_HOME")
+    if named and _same_place(named, default_home()) is not True:
+        return True
     name = "pitboard.ps1" if os.name == "nt" else "pitboard"
     return not any(os.path.isfile(os.path.join(d, name)) for d in path_folders(person_env()))
 
