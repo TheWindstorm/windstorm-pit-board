@@ -87,7 +87,10 @@ class World:
             for n in dirs + files:
                 p = os.path.join(at, n)
                 if n != "__pycache__" and "__pycache__" not in at:
-                    out[p] = os.readlink(p) if os.path.islink(p) else "" if os.path.isdir(p) else leave.read_bytes(p)
+                    try:
+                        out[p] = os.readlink(p)              # a link, and on Windows a junction too, also to nothing
+                    except OSError:
+                        out[p] = "" if os.path.isdir(p) else leave.read_bytes(p)
         return out
 
 

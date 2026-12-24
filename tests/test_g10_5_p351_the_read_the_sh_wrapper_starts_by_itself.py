@@ -75,11 +75,11 @@ def test_G10_5_P351_the_read_gets_its_input_its_output_and_no_other_open_file(li
                     "            held(f'/proc/{os.getppid()}/fd') if proc else {})))\n")
     mark = os.open(lines.tmp / "a file of the shell's", os.O_RDWR | os.O_CREAT)
     try:
-        os.dup2(mark, 300)
-        (code, out), _ = lines.go(f'exec "{sys.executable}" -I "$T/show.py"\n', turn=turn, pass_fds=(mark, 300))
+        os.dup2(mark, 200)                                   # under the 256 open files macOS allows
+        (code, out), _ = lines.go(f'exec "{sys.executable}" -I "$T/show.py"\n', turn=turn, pass_fds=(mark, 200))
     finally:
         os.close(mark)
-        os.close(300)
+        os.close(200)
     assert code == 0, out
     read, watcher = eval(out)
     assert sorted(read) == [0, 1, 2], f"the read holds more than its input, its output and nothing: {read}"

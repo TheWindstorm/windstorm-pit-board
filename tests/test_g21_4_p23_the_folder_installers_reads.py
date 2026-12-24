@@ -20,7 +20,7 @@ import os
 
 import pytest
 
-from conftest import (IS_ROOT, NO_CLAUDE_PATH, SHUT_IN_A_CHILD, closed_or_skip, given_back, make_link, native,
+from conftest import (IS_ROOT, NO_CLAUDE_PATH, SHUT_IN_A_CHILD, closed_or_skip, given_back, led_to, make_link, native,
                       refused_look, shut, stand_in_claude, still_shut)
 from claude_list import LIST, listed_for_the_account   # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
@@ -183,7 +183,7 @@ def test_G21_4_P23_a_settings_file_that_is_a_link_to_nothing_or_a_folder_is_neve
         label = f"setup --folder {' '.join(more)}".strip()
         refused(faults, label, run("setup", "--folder", str(a), *more), "~/work/a/.claude/settings.local.json",
                 'is a link to nothing; that is never taken for "no settings file"')
-        if not os.path.islink(ls_of(a)) or os.readlink(ls_of(a)) != str(home / "elsewhere" / "settings.json"):
+        if not os.path.islink(ls_of(a)) or led_to(ls_of(a)) != str(home / "elsewhere" / "settings.json"):
             faults.append(f"{label}: the link is not what it was")
         if rec_of(a).exists() or os.path.lexists(home / ".pitboard") or calls(home):
             faults.append(f"{label}: a record or Pit Board's home was made, or claude was started")

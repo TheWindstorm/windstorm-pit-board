@@ -35,6 +35,8 @@ with open(os.environ["STAND_IN_LOG"], "a", encoding="utf-8") as f:
 """
 # what a shell would do with each of these if it read them: make the file MARK in the folder it runs in
 SHELL = ["$(touch MARK)", "`touch MARK`", "; touch MARK", "x' ; touch MARK ; '", "| touch MARK", "a b", "&touch MARK"]
+if os.name == "nt":                                          # no name there holds a |
+    SHELL.remove("| touch MARK")
 
 
 @pytest.fixture

@@ -179,7 +179,8 @@ def test_G18_1_P26_a_file_the_person_moved_and_linked_since_setup_keeps_its_mode
     make_link(str(target), str(p))
     code, said = run("uninstall", "--folder", str(lane), "--apply")
     assert code == 0, said
-    assert os.path.islink(str(p)) and target.read_text() == LOCAL and mode(target) == 0o664, oct(mode(target))
+    assert os.path.islink(str(p)) and target.read_text() == LOCAL, target.read_text()
+    assert os.name == "nt" or mode(target) == 0o664, oct(mode(target))      # Windows keeps no such mode (P188)
 
 
 def _uninstall_with_the_bytes_already_back(lane):
@@ -219,4 +220,4 @@ def test_G18_1_P26_where_there_was_no_file_a_link_the_person_made_since_keeps_it
     code, said = run("uninstall", "--folder", str(lane), "--apply")
     assert code == 0, said
     assert os.path.islink(str(p)) and "statusLine" not in json.loads(target.read_text()), target.read_text()
-    assert mode(target) == 0o644, oct(mode(target))
+    assert os.name == "nt" or mode(target) == 0o644, oct(mode(target))      # Windows keeps no such mode (P188)

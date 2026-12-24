@@ -143,13 +143,13 @@ def test_G18_3_P121_a_folder_or_a_link_that_is_not_pit_boards_is_never_removed_a
             faults.append(f"{where}: the plan is not what --apply did: "
                           f"{sorted(set(said_plan.items()) ^ set(said.items()))}")
         for what_said, state in said.items():
-            p = os.path.expanduser(what_said) if what_said.startswith("~/") else None
+            p = os.path.expanduser(what_said) if what_said.startswith(native("~/")) else None
             if p and state == "goes" and os.path.lexists(p):
                 faults.append(f"{where}: the census says {what_said} is gone, and it is there")
             if p and state == "kept" and not os.path.lexists(p):
                 faults.append(f"{where}: the census says {what_said} was kept, and it is not there")
-        top = "~/.pitboard/" + folder.split("/")[0]
-        named = [ln for ln in done.splitlines() if ln.startswith(f"  kept: {top} ") and f"{folder}/persons-own" in ln]
+        top = native("~/.pitboard/" + folder.split("/")[0])
+        named = [ln for ln in done.splitlines() if ln.startswith(f"  kept: {top} ") and f"{folder}/persons-own".replace("/", os.sep) in ln]
         if not named:
             faults.append(f"{where}: no kept line names it as the reason {top} stayed")
         if code != 0 or code_plan != 0:
