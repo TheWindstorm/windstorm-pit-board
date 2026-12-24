@@ -1158,13 +1158,14 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             return True
         return False
 
-    pid = None
+    pid = held = None
     try:
         end = time.monotonic() + 60
         while not (pids.exists() and pids.read_text().strip()) and time.monotonic() < end and suite.poll() is None:
             time.sleep(0.2)
         assert pids.exists() and pids.read_text().strip(), "the nested run never reached its test"
         pid = int(pids.read_text().split()[0])
+        held = os.pidfd_open(pid) if hasattr(os, "pidfd_open") else None     # it cannot come to mean another process
         suite.kill()
         suite.wait()
         end = time.monotonic() + 20
@@ -1181,8 +1182,12 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             if os.name == "nt":
                 subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(pid)], stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=60)
-            elif os.getpgid(pid) == pid:                                   # only the group the nested run leads
+            elif held is not None:                                         # the nested run itself, by the hold on it
+                signal.pidfd_send_signal(held, signal.SIGKILL)
+            elif os.getpgid(pid) == pid:                                   # no such hold here: only a group it leads
                 os.killpg(pid, signal.SIGKILL)
+        if held is not None:
+            os.close(held)
     ok = subprocess.run(_nested_cmd(str(root), str(tmp_path / "ok.xml"), str(tmp_path / "base2"), {"test_G1_1_real"}),
                         cwd=str(root), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     assert ok.returncode == 0, ok.stdout.decode("utf-8", "replace")[-2000:]
