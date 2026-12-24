@@ -262,6 +262,15 @@ def c0_cases(names):
     return [pytest.param(n, marks=pytest.mark.skipif(sys.platform == "win32" and n.startswith("C0"),
                                                      reason=C0_IN_A_NAME)) for n in names]
 
+# PowerShell 7 is a program a person adds to Windows: many computers have none. There a case that runs a line in it is
+# not run, by name, and counts as not run, never as red. In CI, whose Windows has it, its absence stays red: the
+# promises name it, and that leg is where those cases must pass.
+NO_PWSH = "PowerShell 7 (pwsh) is not on this Windows: the line was not run in it"
+PWSH = pytest.param("pwsh", marks=pytest.mark.skipif(
+    sys.platform == "win32" and not os.environ.get("CI") and not shutil.which("pwsh") and not os.path.isfile(
+        os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "PowerShell", "7", "pwsh.exe")),
+    reason=NO_PWSH))
+
 
 def _zone_list():
     try:

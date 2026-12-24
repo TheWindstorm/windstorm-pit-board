@@ -18,7 +18,7 @@ import sys
 
 import pytest
 
-from conftest import stand_in_claude
+from conftest import PWSH, stand_in_claude
 from pitboard import folder as F
 from pitboard import leave
 
@@ -229,7 +229,7 @@ def _form(step, shell):
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: every other system "
                     "types the line above")
 @pytest.mark.parametrize("ends", ["well", "with an error"])
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 @pytest.mark.parametrize("road", sorted(ROADS))
 def test_G18_1_P169_on_windows_each_shell_types_its_line_and_takes_the_plugin_off_homes_list(
         world, monkeypatch, tmp_path, road, shell, ends):

@@ -35,7 +35,7 @@ import pytest
 import winform as W
 from claude_list import listed_for_the_account, taken_off_by_claude_code
 from test_g18_1_folder import PLUGIN
-from conftest import with_python
+from conftest import PWSH, with_python
 from pitboard import cli, leave as L, setup as S, store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -249,7 +249,7 @@ def _env(user, pb):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the forms and the "
                     "roads above are read on every system")
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 @pytest.mark.parametrize("world", sorted(WORLDS))
 def test_G18_1_P216_on_windows_each_line_runs_in_each_shell_and_reaches_pit_board_whole(tmp_path, world, shell):
     exe = _shells()[shell]
@@ -319,7 +319,7 @@ def uninstall_world(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the chained forms are "
                     "read on every system above")
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 @pytest.mark.parametrize("world", CHAIN_WORLDS)
 def test_G18_P216_on_windows_a_chained_step_runs_each_part_only_after_the_one_before_ended_well(
         uninstall_world, tmp_path, monkeypatch, world, shell):

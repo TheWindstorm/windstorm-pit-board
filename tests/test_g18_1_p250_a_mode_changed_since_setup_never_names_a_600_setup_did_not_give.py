@@ -23,7 +23,7 @@ import sys
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, PWSH
 from pitboard import cli
 from pitboard import leave as L
 
@@ -293,7 +293,7 @@ def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path,
 # ------------------------------------------------------------------ Windows itself (the Windows legs, the laptop)
 @pytest.mark.skipif(sys.platform != "win32", reason="the read-only mark that stops a rename is Windows' own; every "
                     "system reads the words and the line above")
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 def test_G18_1_P250_on_windows_a_read_only_settings_file_is_named_and_its_line_clears_it(world, shell, tmp_path):
     from test_g18_3_p235_a_versions_entry_with_no_exe import _line_for, _shells, _typed
     # by where each is installed: the made world's PATH holds stand-ins only, where shutil.which finds no PowerShell

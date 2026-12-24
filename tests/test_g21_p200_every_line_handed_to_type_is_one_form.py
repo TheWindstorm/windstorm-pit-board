@@ -33,6 +33,7 @@ import types
 import pytest
 
 import winform as W
+from conftest import PWSH
 from pitboard import cli, launch, leave as L, page, store
 from test_g21_launch import world  # noqa: F401  (the fixture)
 
@@ -416,7 +417,7 @@ def test_G21_P200_the_readmes_status_line_words_are_the_status_lines():
 # ------------------------------------------------------------------ the whole line, run (the Windows leg)
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the form is read above "
                                                     "on every system")
-@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+@pytest.mark.parametrize("shell", ["powershell.exe", PWSH])
 def test_G21_P200_on_windows_the_status_lines_whole_line_runs_in_powershell(stable, monkeypatch, capsys, shell):
     exe = shutil.which(shell)
     assert exe, f"{shell} is not on this Windows; the ruling names it, so the line was not run in it"
