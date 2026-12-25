@@ -14,7 +14,7 @@ import re
 
 import pytest
 
-from conftest import IS_ROOT, _UNREADABLE, given_back, native, shut, unreadable
+from conftest import IS_ROOT, _UNREADABLE, a_path_alone, given_back, native, shut, unreadable
 
 import modes
 import winform as W
@@ -60,7 +60,8 @@ def block_faults(err, first="pitboard: "):
     if any("Next step" in ln for ln in lines):
         faults.append("a Next step line stands beside the block")
     # The lines above are not P20's. A checkout's folder may be any length: measured as the home's own copy is named.
-    if any(len(ln.replace(OWN, "~/.pitboard/bin/pitboard")) > cli.WIDTH for ln in held_to_the_width(lines[i - 1:])):
+    if any(len(ln.replace(OWN, "~/.pitboard/bin/pitboard")) > cli.WIDTH
+           for ln in held_to_the_width(lines[i - 1:]) if not a_path_alone(ln)):
         faults.append("a line of the block is over the CLI's width")
     return faults
 

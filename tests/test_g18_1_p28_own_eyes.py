@@ -23,7 +23,7 @@ import time
 import pytest
 
 import winform
-from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, typed_in_the_shell, with_python
+from conftest import NO_CLAUDE_PATH, a_path_alone, stand_in_claude, claude_code_shell, typed_in_the_shell, with_python
 from claude_list import LIST, listed_for_the_account, taken_off_by_claude_code   # P56: the stand-in's plugin list, as Claude Code's
 from told import HERE, PASTE, head_faults
 from pitboard import cli, folder as F, leave as L
@@ -102,7 +102,7 @@ def block_in(lines, head):
     if nums != [(i, n) for i in range(1, n + 1)] or n < 2:
         return at, body, f"the block is not numbered 1 of {n} to {n} of {n}: {body}"
     for ln in body:
-        if not ln.startswith("    ") and (len(ln) > 100 or "…" in ln):       # a command stands whole, however long
+        if not ln.startswith("    ") and (len(ln) > 100 and not a_path_alone(ln) or "…" in ln):       # a command stands whole, however long
             return at, body, f"a line of the block is cut or wider than 100 columns: {ln!r}"
         if "`" in ln or "$(" in ln:
             return at, body, f"a line of the block holds a mark a shell would run inside double quotes: {ln!r}"

@@ -130,3 +130,22 @@ def test_G7_2_P82_an_ok_or_no_for_an_id_the_lane_does_not_hold_is_said_and_every
     if (code, out) != (0, "Declined in lane alpha: A2.\n  A2: Alpha question 2?\n"):
         faults.append(f"pitboard no: {code}, {out!r}")
     assert not faults, "\n".join(faults)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="an access list closes the log there; elsewhere the test above closes it by its mode")
+@pytest.mark.parametrize("word", ["ok", "no"])
+def test_G7_2_P226_on_windows_a_lane_log_its_access_list_closes_is_said_as_could_not_be_read(home, word):
+    """P226: by a real read, never os.access, which reads no access list: the hook's ok and no, the board, the page."""
+    give_back = unreadable(store.log_path("beta"))
+    try:
+        assert os.access(store.log_path("beta"), os.R_OK)     # the control: os.access says it can be read
+        said = typed("gamma", f"{word} A4")
+        code, board, err = run("list", "--all-lanes")
+        paged = run("page")
+        with open(home / "pb" / "views" / "asks.html", encoding="utf-8") as f:
+            page = f.read()
+    finally:
+        give_back()
+    assert "that could be read holds an open A4 (1 could not be read).\n" in said, said
+    assert "could not be read" in board + err, (code, board, err)
+    assert "could not be read" in page, (paged, page[:3000])

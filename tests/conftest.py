@@ -562,6 +562,13 @@ def typed_in_the_shell(step):
     return lines[at[0] + 1]
 
 
+def a_path_alone(line):
+    """A line that holds one path and nothing else: it stays whole past any width (P339), so a long temp folder makes it
+    wider than the width with no fault of the words around it."""
+    path = line.strip()
+    return os.path.isabs(path) and os.path.isdir(os.path.dirname(path))
+
+
 def before_windows_lines(text):
     """P298, P295 (c) (the maintainer's ruling of 2026-12-15): on Windows a message that names `pitboard` to type ends
     with PowerShell's lines (leave.ps_beside), asserted whole by P298's and P295 (c)'s own tests. A test of the text

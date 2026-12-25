@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from conftest import display_zone
+from conftest import before_windows_lines, display_zone
 from pitboard import cli, contract as c, page, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,7 +110,7 @@ def test_G6_5_P93_a_hand_ask_says_why_it_is_a_persons_and_one_that_does_not_is_r
             faults.append(f"add --kind hand {' '.join(more)}: a reason that {'came' if more else 'did not come'}: {lines}")
         if f'A{n} does not say why only a person can do it: every list shows "why yours: not said"' not in out \
                 or "card, signature, login, device, account" not in out or "'other: <a few words>'" not in out \
-                or max(len(ln) for ln in lines) > 100 or "…" in out:
+                or max(len(ln) for ln in before_windows_lines(out).splitlines()) > 100 or "…" in out:
             faults.append(f"add --kind hand {' '.join(more)}: its output does not say what is missing: {out!r}")
         typed = [ln.strip() for ln in lines if ln.startswith("  pitboard ")]
         if typed != [f'pitboard update A{n} --lane {KEY} --yours WHY --stops "WORDS"']:

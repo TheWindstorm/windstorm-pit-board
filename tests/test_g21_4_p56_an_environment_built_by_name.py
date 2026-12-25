@@ -27,7 +27,7 @@ import pytest
 
 import capped
 import test_g2_settings as settings
-from conftest import as_agent, claude_code_shell, with_python
+from conftest import as_agent, claude_code_shell, stand_in_claude, with_python
 from pitboard import launch, setup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,7 +59,8 @@ def main():
 STAND_IN_PROGRAM = '''#!{python} -I
 import json, os, sys
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-name = os.path.basename(sys.argv[0]) + ("-" + sys.argv[-1] if sys.argv[0].endswith("claude") else "")
+name = os.path.basename(sys.argv[0]).replace("_stand_in.py", "")
+name += "-" + sys.argv[-1] if name == "claude" else ""
 with open(os.path.join(here, "seen", name + ".json"), "w") as f:
     json.dump(sorted(os.environ), f)
 '''
@@ -79,7 +80,8 @@ def root(tmp_path):
     (r / "pitboard" / "cli.py").write_text(STAND_IN_CLI)
     (r / "seen").mkdir()
     (r / "fake").mkdir()
-    for name in ("tmux", "ps", "claude"):
+    stand_in_claude(r / "fake", STAND_IN_PROGRAM.format(python=sys.executable))
+    for name in ("tmux", "ps"):
         p = r / "fake" / name
         p.write_text(STAND_IN_PROGRAM.format(python=sys.executable))
         p.chmod(0o755)
@@ -109,7 +111,9 @@ def bin_place(root, env):
     return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
 
 
-SEEN = ("code", "tmux", "ps", "claude-leave", "claude-folder")
+# Windows has no tmux and no ps, and starts no script by its bare name: there Pit Board starts neither
+OURS = ("code", "tmux", "ps") if os.name != "nt" else ("code",)
+SEEN = (*OURS, "claude-leave", "claude-folder")
 
 
 def wrapper_place(root, env):
@@ -148,7 +152,7 @@ def test_G21_4_P56_every_program_pit_board_starts_gets_the_named_set_and_claude_
     r = place(root, env)
     assert r.returncode == 0, (r.stdout, r.stderr)
     faults, named = [], getattr(launch, "NAMES", frozenset())
-    for name in ("code", "tmux", "ps"):
+    for name in OURS:
         got = seen(root, name)
         if MADE in got:
             faults.append(f"{name} was handed the made name")

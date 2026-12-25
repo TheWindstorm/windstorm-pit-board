@@ -2,6 +2,8 @@
 import os
 import re
 
+import pytest
+
 from beside import an_unreadable_entry_beside
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -200,6 +202,8 @@ CAUGHT = ("test_reads_the_real_pit_board_home", "test_reads_the_real_plugin_regi
           "test_a_childs_path_reaches_this_machines_own_programs", "test_runs_this_machines_own_program")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the planted tests are Linux's and macOS's: the home by the system's account "
+                                            "list, /usr/bin's own programs")
 def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_path):
     """P51 (the family's rule 17, THE GUARD HAS FIVE PARTS): tests/conftest.py gives the run its own home, puts loud
     stand-ins for claude, tmux, crontab, systemctl, loginctl and launchctl first on PATH, and its hook fails, in the

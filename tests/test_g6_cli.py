@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from conftest import as_agent, before_windows_lines
+from conftest import A_TIME, as_agent, before_windows_lines
 from pitboard import cli, contract as c, lane as L, store as s, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -130,7 +130,7 @@ def test_G6_2_show_every_field_and_event_oldest_first():
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and "title: Merge #651 now?" in out and "detail: the long story" in out
     ev_lines = [ln for ln in out.split("events:\n")[1].splitlines() if not ln.startswith("      ")]   # P89: wrapped
-    assert [ln.split()[3] for ln in ev_lines] == ["asked", "answered"] and "ET" in ev_lines[0]
+    assert [ln.split()[3] for ln in ev_lines] == ["asked", "answered"] and re.match(rf"\s+{A_TIME}\s", ev_lines[0]), ev_lines
     assert len(js("show", "A1", "--lane", "api")["data"]["events"]) == 2
 
 

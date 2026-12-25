@@ -146,7 +146,8 @@ def test_G6_8_P89_show_prints_every_word_wrapped_never_cut_and_a_cut_line_names_
         for name, (text, lane) in views.items():
             lines = text.splitlines()
             # P298, P339: PowerShell's own line to type is whole on Windows, past any width: P298's tests hold it
-            held = before_windows_lines(text) if leave.TYPED.search(text) else text
+            # and a board a prompt shows (a hook's words, read by Claude Code, not by a shell) has none (P298: commands)
+            held = before_windows_lines(text) if leave.TYPED.search(text) and "prompt" not in name else text
             if max(render.cols(ln) for ln in held.splitlines()) > width:
                 faults.append(f"{name} at {width}: a line is wider than the width")
             cut = [i for i, ln in enumerate(lines)             # the cut lines that are an ask's own

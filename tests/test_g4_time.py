@@ -84,6 +84,7 @@ def test_G4_5_system_zone_by_name_from_TZ(monkeypatch):
     assert t.label(NOW.astimezone(t.zone(None))) == "PT"
 
 
+@NEEDS_ZONE_LIST
 def test_G4_5_system_zone_by_name_from_localtime_link(monkeypatch, tmp_path):
     monkeypatch.delenv("TZ", raising=False)
     fake = tmp_path / "usr" / "share" / "zoneinfo" / "America" / "New_York"

@@ -64,7 +64,10 @@ def test_G18_1_plan_changes_nothing(world):
              "Claude Code's automatic update", "the count as a link"]              # P349; P88 (c): only said, both here
     if os.name == "nt":                                            # P217: the .cmd; P329: what is said of access lists
         names[6:6], names[len(names):] = ["status line speaker"], ["who else can write, on Windows"]
-    assert [ln.split(":")[0] for ln in out.splitlines() if ln[:1].isdigit()] == [
+    said = [ln for ln in out.splitlines() if ln[:1].isdigit()]
+    if os.name == "nt" and " a folder on the way, not Pit Board's: " in said[-1] and str(home) not in said[-1]:
+        said.pop()                    # a folder above this checkout that another account owns, said last (CI's D:\\)
+    assert [ln.split(":")[0] for ln in said] == [
         f"{n}. {name}" for n, name in enumerate(names, 1)]
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 

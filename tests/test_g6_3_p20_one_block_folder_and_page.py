@@ -128,6 +128,9 @@ def test_G6_3_P20_the_step_after_a_folders_undo_that_failed_is_in_each_shells_ow
     cmds = [[sys.executable, "-I", str(launch), "uninstall", "--folder", str(a), "--apply"]]
     want = W.said(cmds) if where == "the default home" else W.said_for_home(cmds, str(pb), L.NO_CMD_LINE)
     faults = [] if said.endswith(", then run:\n" + want) else [f"on Windows, wanted:\n{want}\nsaid:\n{said}"]
+    if os.name == "nt":                                         # the words of the other systems are not made there
+        assert not faults, "\n".join(faults)
+        return
     a, said = stopped("posix")
     line = said.split("\n", 1)[-1]
     words = [os.path.expanduser(w) for w in shlex.split(line) if not w.startswith("PITBOARD_HOME=")]
@@ -145,7 +148,8 @@ def test_G6_3_P20_the_way_back_setup_for_one_folder_names_is_in_each_shells_own_
     pb = home / (".pitboard" if where == "the default home" else "other pb")
     a = lane("a b", MINE)
     before = F.must_hear(str(a), home=str(pb))[-1]
-    assert before.endswith(f"uninstall --folder {shlex.quote(str(a))} --apply") and "bin/pitboard" in before   # control
+    if os.name != "nt":                                                      # the control: the one line elsewhere
+        assert before.endswith(f"uninstall --folder {shlex.quote(str(a))} --apply") and "bin/pitboard" in before
     monkeypatch.setattr(F, "installed_here", lambda *x: False)
     monkeypatch.setenv("USERPROFILE", str(home))
     with monkeypatch.context() as m:

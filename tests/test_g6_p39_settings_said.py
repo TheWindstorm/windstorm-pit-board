@@ -119,7 +119,7 @@ def test_G6_P39_version_says_self_update_is_off_whenever_it_is_off(home, monkeyp
     faults = []
 
     def lines():
-        v = run("version").splitlines()
+        v = before_windows_lines(run("version")).splitlines()       # on Windows PowerShell's lines follow (P298)
         if not v[-1].startswith("status line runs"):
             faults.append(f"the status line's line is not the last one: {v}")
         return [ln for ln in v if "self-update" in ln or "self_update" in ln]

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import hookline
-from conftest import before_windows_lines, claude_code_shell, with_python
+from conftest import ZONE_LIST, before_windows_lines, claude_code_shell, with_python
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -293,7 +293,8 @@ def test_G7_7_reminder_with_and_without_asks(home):
         rf"- A1 \[RED, {asked}, waiting under 1 min, stops: not said\] Merge #651 now\? Suggested: merge now\.", ln)]
     assert len(a1) == 1, lines
     assert any(re.match(rf"- A2 \[BLUE, {asked}, waiting under 1 min, stops: not said\] create a Stripe account\. "
-                        rf"Due {due:%b} {due.day} 5:00 PM ET\.", ln) for ln in lines), lines
+                        rf"Due {due:%b} {due.day} 5:00 PM {'ET' if ZONE_LIST else '[A-Z]+[-+:0-9]*'}\.", ln)
+               for ln in lines), lines
     assert lines.index("The operator's word · 1 (you go to work the moment they answer):") \
         < a1[0] < lines.index("The operator's hands · 1 (only a person can do these):")    # P92: two lists, never mixed
     assert lines[-1].startswith("If the operator has answered one, run `pitboard answer <ID> --by operator")

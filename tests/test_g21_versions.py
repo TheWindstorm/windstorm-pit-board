@@ -522,10 +522,11 @@ def test_G21_1_the_release_step_told_its_tag_refuses_what_it_cannot_read_and_a_c
     bad.mkdir()
     (bad / "git").write_text("#!/bin/sh\nexit 128\n")
     os.chmod(bad / "git", 0o755)
-    monkeypatch.setenv("PATH", str(bad) + os.pathsep + path)                 # a git that answers with an error
-    assert release_step_problems(good, "v0.1.2") == [
-        "the tags on this commit could not be read: git answered with exit code 128"]
-    assert release_tags_at_head(good) == [] and tag_shape_problems(good) == []   # the older reads: "no tag here"
+    if os.name != "nt":                         # Windows starts no script as `git`; the release step runs on Linux
+        monkeypatch.setenv("PATH", str(bad) + os.pathsep + path)             # a git that answers with an error
+        assert release_step_problems(good, "v0.1.2") == [
+            "the tags on this commit could not be read: git answered with exit code 128"]
+        assert release_tags_at_head(good) == [] and tag_shape_problems(good) == []  # the older reads: "no tag here"
     (tmp_path / "nogit").mkdir()
     monkeypatch.setenv("PATH", str(tmp_path / "nogit"))                      # no git at all
     assert release_step_problems(good, "v0.1.2") == ["the tags on this commit could not be read: no git on the PATH"]
