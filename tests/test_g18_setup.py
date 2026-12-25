@@ -18,6 +18,7 @@ from conftest import (NOT_ON_WINDOWS_MODE, NOT_ON_WINDOWS_OWNER, NOT_ON_WINDOWS_
                       unreadable, claude_code_shell, stand_in_claude, with_python, make_link)
 from claude_list import LIST, listed_for_the_account
 from hookline import sh_of
+from scratch import scratch_env
 from pitboard import __version__, cli, leave, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -776,7 +777,7 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
     def sh(argv, cwd=home, given=None, **more):
         # the sh launcher: on Windows by Git Bash
         argv, e = (as_agent(argv, dict(env, **more)) if argv[0] == pb
-                   else (argv, with_python(dict(env, **more))))
+                   else (argv, with_python(scratch_env(dict(env, **more)))))
         r = subprocess.run(argv, env=e, cwd=str(cwd), input=given, capture_output=True, text=True, encoding="utf-8",
                            timeout=60)
         printed.append(r.stdout + r.stderr)

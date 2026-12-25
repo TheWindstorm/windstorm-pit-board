@@ -26,8 +26,12 @@ PLAIN = pytest.mark.skipif(os.name == "nt" or getattr(os, "geteuid", lambda: 1)(
                            reason="a folder closed by its mode: not on Windows, and not for root")
 
 
+APPLES = os.path.join("user", "Library", "Caches", "com.apple.python")      # where a Mac's own python3 keeps its compiled files
+
+
 def whole(w, but=()):  # noqa: F811
-    """Everything in the made account: its mode, and its bytes or what it leads to."""
+    """Everything in the made account: its mode, and its bytes or what it leads to; without what a Mac's own python3,
+    started by the stand-in claude, keeps for itself there, and the two folders above it where they hold nothing else."""
     out = {}
     for at, dirs, files in os.walk(w.top):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -38,6 +42,11 @@ def whole(w, but=()):  # noqa: F811
                 out[os.path.relpath(p, w.top)] = (mode, os.readlink(p) if os.path.islink(p) else
                                                   "" if os.path.isdir(p) else
                                                   leave.read_bytes(p) if mode else "closed")
+    if APPLES in out:
+        out = {p: v for p, v in out.items() if p != APPLES and not p.startswith(APPLES + os.sep)}
+        for up in (os.path.dirname(APPLES), os.path.dirname(os.path.dirname(APPLES))):
+            if not any(p.startswith(up + os.sep) for p in out):
+                del out[up]
     return out
 
 

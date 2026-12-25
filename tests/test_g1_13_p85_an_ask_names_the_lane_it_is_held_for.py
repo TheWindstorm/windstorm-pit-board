@@ -110,7 +110,9 @@ def read_by(code, pb, looks):
 
 
 def without(text):
-    """What was read, without the field itself: a view that shows an event's data as it stands shows it there."""
+    """What was read, without the field itself: a view that shows an event's data as it stands shows it there. The folds
+    go too: those releases fold such a line at the width, so with the field in it the line breaks at another word."""
+    text = re.sub(r"(?:\\n|\s)+", " ", text)                     # `\\n`: a line's end inside --json
     q = r'\\?"'                                               # `show --json` holds the plain text, its quotes escaped
     field = q + "held_for" + q + ": " + q + r'[^"\\]*' + q
     return re.sub(r",\s*" + field + "|" + field + r",\s*", "", text)
@@ -138,7 +140,7 @@ def test_G1_13_P85_an_ask_names_the_lane_it_is_held_for_and_every_earlier_releas
         for _ in range(3):                                  # the board's clock may turn between the two reads
             new, was = read_by(code, old, LOOKS), read_by(code, bare, LOOKS)
             faults = [(x[0], x[1:], y[1:]) for x, y in zip(new["out"], was["out"])
-                      if (x[1], without(x[2]), x[3]) != (y[1], y[2], y[3])]
+                      if (x[1], without(x[2]), x[3]) != (y[1], without(y[2]), y[3])]
             if not faults:
                 break
         assert not faults, (v, faults[0])
