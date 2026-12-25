@@ -7,7 +7,6 @@ real file, and also that a planted bad copy is refused, so the gate itself canno
 import ast
 import collections
 import copy
-import functools
 import json
 import os
 import re
@@ -20,6 +19,7 @@ import warnings
 
 import pytest
 
+import conftest
 from conftest import OWED_SAID, SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
 from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_cases,  # noqa: F401
@@ -415,7 +415,7 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
         try:
             text = p.communicate(timeout=seconds)[0].decode("utf-8", "replace")
         except subprocess.TimeoutExpired:
-            raise AssertionError(f"the promise tests did not finish in {seconds} s") from None
+            raise AssertionError(f"the rows' run was cut at {seconds} s: no row's test counts as passed") from None
         finally:
             if p.returncode is None:
                 _stop(p)
@@ -426,7 +426,26 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     return out
 
 
-@functools.lru_cache(maxsize=1)
+class Once:
+    """What `run` gave the first time, for every later call. A failure too: a run that was cut would be cut again, and
+    each test of this file started one more. It is said at once (conftest): the runner's own words come at the end."""
+    def __init__(self, run):
+        self.run, self.out, self.failed = run, None, None
+
+    def __call__(self):
+        if self.run:
+            run, self.run = self.run, None
+            try:
+                self.out = run()
+            except Exception as e:
+                self.failed = str(e)
+                conftest.SAY_NOW.append(self.failed)
+        if self.failed is not None:
+            raise AssertionError(self.failed)
+        return self.out
+
+
+@Once
 def _real_runner():
     doc = json.loads(_read("PROMISES.json"))
     here = {"platform": sys.platform}
@@ -1097,7 +1116,7 @@ def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, mo
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
     where = GATE_TMP or tempfile.gettempdir()
     before = set(os.listdir(where))
-    with pytest.raises(AssertionError, match="did not finish in 5 s"):
+    with pytest.raises(AssertionError, match="the rows' run was cut at 5 s"):
         runner_outcomes(str(root), {"test_G1_1_hangs"}, seconds=5)
     pid = int(pids.read_text().split()[0])     # the test that hung: it runs inside the child itself (pytest, one process)
     if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
@@ -1106,6 +1125,33 @@ def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, mo
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
     assert [n for n in set(os.listdir(where)) - before if n.startswith("pitboard-gate-")] == []
+
+
+def test_G21_14_the_rows_run_goes_once_also_when_it_was_cut(monkeypatch):
+    """A cut run was started again by each test of this file: a suite of 40 minutes was over an hour in it and never
+    came to its end. Now the first outcome is kept, a failure too, and it is said at once, not at the suite's end."""
+    runs, said = [], []
+
+    def cut():
+        runs.append(1)
+        raise AssertionError("the rows' run was cut at 5 s")
+    monkeypatch.setattr(conftest, "SAY_NOW", said)
+    one = Once(cut)
+    for _ in range(3):
+        with pytest.raises(AssertionError, match="the rows' run was cut at 5 s"):
+            one()
+    assert runs == [1] and said == ["the rows' run was cut at 5 s"]
+    two = Once(lambda: runs.append(2) or {"a": 1})
+    assert two() is two() and runs == [1, 2] and len(said) == 1
+
+
+def test_G21_14_a_line_to_say_now_is_printed_with_the_next_report(monkeypatch):
+    lines = []
+    monkeypatch.setattr(conftest, "SAY_NOW", ["one", "two"])
+    monkeypatch.setattr(conftest, "_terminal", [type("T", (), {"write_line": staticmethod(lines.append)})()])
+    conftest.pytest_runtest_logreport(None)
+    conftest.pytest_runtest_logreport(None)
+    assert lines == ["", "one", "two"]
 
 
 def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp_path):

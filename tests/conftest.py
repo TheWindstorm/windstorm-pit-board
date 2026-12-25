@@ -889,6 +889,22 @@ def pytest_runtest_makereport(item, call):
 OWED_SAID = []                                  # P320: the promise gate's block of what is owed, once it has run
 
 
+SAY_NOW = []                                    # lines the promise gate wants seen before the suite's end
+_terminal = []
+
+
+def pytest_runtest_logreport(report):
+    """A suite that is ended from outside never prints its failures: what stands in SAY_NOW goes out with the next report."""
+    if SAY_NOW and _terminal:
+        _terminal[0].write_line("")
+        while SAY_NOW:
+            _terminal[0].write_line(SAY_NOW.pop(0))
+
+
+def pytest_sessionstart(session):
+    _terminal[:] = [t for t in [session.config.pluginmanager.get_plugin("terminalreporter")] if t]
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     """P320: what is owed and is no fault, as the promise gate read it, in a block of its own. G20.3: each path the guard
     could not resolve, and why; it was compared as written. Nothing to say: nothing."""
