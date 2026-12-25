@@ -104,7 +104,7 @@ def test_G7_0_every_command_has_the_exact_shape():
         assert cmd["type"] == "command"
         assert entry.get("matcher") == ("CronCreate|ScheduleWakeup" if name == "pre-tool-use" else None)   # P136
         assert cmd["command"] == hookline.line(name)            # P238: one line for sh and for Windows PowerShell
-        assert cmd["timeout"] == (10 if name == "session-start" else 5)
+        assert cmd["timeout"] == 30                             # P444
 
 
 def test_G7_0_missing_plugin_folder_does_nothing(tmp_path):
@@ -208,7 +208,8 @@ GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175f
                8: "656c89fe623a63dd7999479e4ddb5b041ffe44afd50736c204279dd5a786ce0f",        # P396: silent only where the version's folder is gone
                9: "2dbc50e3b7b072f0fbb3330c1d38ca0d5cbb6e785110689c9b7142fe376fd3f1",        # P417: proof that launch.py did the work
                10: "046b13d364c9b7e32af22a9e7b175f82af34b46f704b32b4dd31dc83abf2b06e",       # P416: PowerShell finds Python without PATHEXT
-               11: "55068b4d0b9c37ae1184bdd4cce9d10303d99746ae481d666c2d5a1056c91ea8"}       # P238: PowerShell looks for a missing name in no module
+               11: "55068b4d0b9c37ae1184bdd4cce9d10303d99746ae481d666c2d5a1056c91ea8",       # P238: PowerShell looks for a missing name in no module
+               12: "5eb8dc5271936d75f5fd45ef01f7649dca72f18988884fa486096deed6997c12"}       # P444: 30 seconds for each hook
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():

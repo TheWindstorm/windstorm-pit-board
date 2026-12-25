@@ -364,7 +364,7 @@ def test_G3_3_P31_the_hook_is_wired_for_the_sessions_end(home):
     assert "SessionEnd" in h, sorted(h)
     (entry,) = h["SessionEnd"]
     (cmd,) = entry["hooks"]
-    assert "matcher" not in entry and cmd["type"] == "command" and cmd["timeout"] == 5
+    assert "matcher" not in entry and cmd["type"] == "command" and cmd["timeout"] == 30
     assert cmd["command"] == h["Stop"][0]["hooks"][0]["command"].replace("hook stop;", "hook session-end;")
     with open(os.path.join(ROOT, "hooks", "generation.json"), encoding="utf-8") as f:
         assert json.load(f) >= 2                          # a new event: sessions that run are told to reload (G21.6)

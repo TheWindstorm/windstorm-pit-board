@@ -5844,6 +5844,18 @@
    "test": "",
    "proven": "",
    "issue": 601
+  },
+  {
+   "id": "P444",
+   "codon": "G7.0",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.8",
+   "ship_in": "0.1.8",
+   "seen": "Seen 2026-12-25 at commit 038f778 in a throwaway Windows 11 guest, Claude Code 2.1.356, one session, with python.org's install manager as the only Python: Claude Code ended each hook of Pit Board at its limit in hooks/hooks.json (the start of the session at 10 s, two prompts and two turn ends at 5 s). The reminder did not reach the model, and a typed `ok A1` was not recorded. It was a slow moment of that guest: another hook, which only writes one line, took 8.3 s. With python.org's plain installer the same hooks took 2.7 to 5.3 s there and none was ended. Whether the install manager alone is slow was not measured then. 0.1.0 to 0.1.7 have the same limits. Log, sha256: 55ee252e993aa3f6. Kind: LOSES.",
+   "promise": "Each hook in hooks/hooks.json has 30 seconds, so a slow moment of a computer does not cost a typed answer or the reminder at a session's start. Pit Board's own waits in a hook, for its input and for a lock that another Pit Board command holds, end long before that by their own limits. A test holds the six numbers and the sum of those waits, and runs each hook while the lane map and the lane are held by another process that never lets go: each ends by itself.",
+   "test": "test_G7_0_P444_each_hook_has_thirty_seconds",
+   "proven": "",
+   "issue": 603
   }
  ],
  "declined": [
