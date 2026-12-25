@@ -160,7 +160,10 @@ def test_G7_1_P302_claude_codes_plugin_list_is_read_with_the_mark(set_up, monkey
     assert launch._registry(str(home_ / ".claude")) == [(str(home_), "0.1.6")] and launch.UNREAD == []
 
 
-@pytest.mark.skipif(shutil.which("sh") is None, reason="the sh launcher: where there is a sh")
+SH = shutil.which("sh")           # read here: the made account's PATH need not hold it, as on Windows
+
+
+@pytest.mark.skipif(SH is None, reason="the sh launcher: where there is a sh")
 def test_G7_1_P302_the_sh_launcher_with_a_damaged_copy_reads_both_files_with_the_mark(set_up):  # noqa: F811
     """bin/pitboard's own words where launch.py is damaged: self-update off, and the installed copy that repairs it."""
     home_, pb, st = set_up
@@ -171,7 +174,7 @@ def test_G7_1_P302_the_sh_launcher_with_a_damaged_copy_reads_both_files_with_the
     with_the_mark(home_ / ".claude" / "plugins" / "installed_plugins.json", json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(there), "version": "0.1.6"}]}}))
     (pb / "pitboard" / "launch.py").write_text("def (:\n")
-    r = subprocess.run([shutil.which("sh"), str(pb / "bin" / "pitboard"), "board"], stdin=subprocess.DEVNULL,
+    r = subprocess.run([SH, str(pb / "bin" / "pitboard"), "board"], stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
     said = r.stderr.decode("utf-8", "replace")
     assert "self-update is off" in said and "setup --minimal --apply" in said, said
