@@ -54,7 +54,12 @@ class Slow:
         self.argv = ["sh" if wrapper.endswith(".sh") else sys.executable, str(self.pb / wrapper)]
 
     def held(self, seconds):
+        """Every run from now on is held, and the next redraw starts one: a kept segment (P54) would stand in its place
+        wherever the first run's own files are not newer than it, which is a matter of thousandths of a second."""
         self.hold.write_text(str(seconds))
+        kept = self.pb / "state" / f"{SID}.seg"
+        if kept.exists():
+            kept.unlink()
 
     def start(self, data=None, **env):
         e = {k: v for k, v in os.environ.items() if not k.startswith("PITBOARD_WRAPPER_")}

@@ -281,8 +281,9 @@ def test_G7_7_reminder_with_and_without_asks(home):
                                 "asked and not yet answered), record each with `pitboard add` too: the rule is not "
                                 "only for new asks."]
     add("api-server")
+    due = datetime.now(timezone.utc) + timedelta(days=30)               # never within the 6 days that show a weekday
     add("api-server", title="create a Stripe account", kind="hand", step=["Go to stripe.com"],
-        deadline="2026-12-31 17:00")
+        deadline=f"{due:%Y-%m-%d} 17:00")
     lines = ctx_of(start(home)).splitlines()
     assert lines[0].endswith("on studio-1. 2 asks wait on the operator:")
     asked = r"asked \d{2}(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\d{2} \d{1,2}:\d{2} [AP]M \S+"   # P155
@@ -290,7 +291,7 @@ def test_G7_7_reminder_with_and_without_asks(home):
         rf"- A1 \[RED, {asked}, waiting under 1 min, stops: not said\] Merge #651 now\? Suggested: merge now\.", ln)]
     assert len(a1) == 1, lines
     assert any(re.match(rf"- A2 \[BLUE, {asked}, waiting under 1 min, stops: not said\] create a Stripe account\. "
-                        r"Due Dec 31 5:00 PM ET\.", ln) for ln in lines), lines
+                        rf"Due {due:%b} {due.day} 5:00 PM ET\.", ln) for ln in lines), lines
     assert lines.index("The operator's word · 1 (you go to work the moment they answer):") \
         < a1[0] < lines.index("The operator's hands · 1 (only a person can do these):")    # P92: two lists, never mixed
     assert lines[-1].startswith("If the operator has answered one, run `pitboard answer <ID> --by operator")
