@@ -96,6 +96,8 @@ def parent(root, **more):
     env = {"HOME": str(root.parent / "home"), "PATH": str(root / "fake") + os.pathsep + os.environ.get("PATH", ""),
            "LANG": "C.UTF-8", "TMUX": "/tmp/made-socket,1,0", "TMUX_PANE": "%1", "PITBOARD_HOME": str(root),
            "CLAUDE_PLUGIN_ROOT": str(root), "NO_COLOR": "", MADE: "made value"}
+    if os.name == "nt":       # Claude Code hands it on there, and Python 3.9 does not start without it
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
     env.update(more)
     return env
 
