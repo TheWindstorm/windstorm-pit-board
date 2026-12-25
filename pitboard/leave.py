@@ -2395,6 +2395,12 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
         census.kept(f"status line setting in {ls}", f"{e.said()}; nothing in this folder was changed, and the "
                     "record stays for the next run", INCOMPLETE)
         return [], home
+    try:                                                      # P324: a junction too; read before anything is changed
+        cd_link = link_entry(cd) and not r.get("claude_dir_existed", True)
+    except OSError as e:
+        census.kept(_short(cd), f"could not be read ({type(e).__name__}); nothing in this folder was changed, and the "
+                    "record stays for the next run", INCOMPLETE)
+        return [], home
     via = f"through the link, into {_short(link_target(ls))}" if link_target(ls) else ""
     plugin_cmd = f"claude plugin uninstall {shlex.quote(plugin)} --scope local"
     prog = _NAMED[0] if _NAMED else "claude"                  # P247: the claude this run was named with, by its path
@@ -2430,7 +2436,6 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     "Pit Board's entries taken out; the link is yours and stays")
         return None, "removed (there was none before)", "the file goes: there was none before"
 
-    cd_link = link_entry(cd) and not r.get("claude_dir_existed", True)       # P324: a junction too
     if cd_link:                                               # P401: setup made a folder there, never this link
         census.kept(_short(cd), "a link made since setup; it stays, and so does the folder it leads to")
     if not apply:
