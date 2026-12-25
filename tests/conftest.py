@@ -60,7 +60,10 @@ except (ImportError, KeyError):
     REAL_HOME = os.path.realpath(os.path.expanduser("~"))
 os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())   # the runner's own pytest stays importable in a child
 _STARTED_IN = os.path.realpath(tempfile.gettempdir())
-_OWN_TEMP = not os.listdir(_STARTED_IN)                 # empty: a runner gave this run a temp folder of its own
+# On Windows pytest's own capture files, open before this file is read, have names there (tmp and eight signs); on Linux
+# and macOS they have none.
+_THERE = {n for n in os.listdir(_STARTED_IN) if re.fullmatch("tmp[a-z0-9_]{8}", n) and os.path.isfile(os.path.join(_STARTED_IN, n))}
+_OWN_TEMP = set(os.listdir(_STARTED_IN)) <= _THERE      # empty: a runner gave this run a temp folder of its own
 _SESSION_TMP = os.path.realpath(tempfile.mkdtemp(prefix="pitboard-tests-"))
 _MADE_BY = os.getpid()
 
@@ -938,7 +941,7 @@ def _left_behind(config):
     that is in a temp folder that was empty when the run started. A --basetemp the run was given is the runner's."""
     given = [] if _seen.get("made_base") else [_real(str(config.option.basetemp))]
     made = {p for p in _seen["made"] if p} | (
-        {os.path.join(_STARTED_IN, n) for n in os.listdir(_STARTED_IN)} if _OWN_TEMP and os.path.isdir(_STARTED_IN)
+        {os.path.join(_STARTED_IN, n) for n in set(os.listdir(_STARTED_IN)) - _THERE} if _OWN_TEMP and os.path.isdir(_STARTED_IN)
         else set())
     return sorted(p for p in made if os.path.lexists(p) and not _under(p, given)
                   and not any(_under(g, [p]) for g in given))
