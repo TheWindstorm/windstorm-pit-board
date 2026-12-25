@@ -542,6 +542,29 @@ def first_when(stored, tz, now_dt):
     return f"{'today ' if same else ''}{timefmt.show(stored, tz, now_dt)}, in {left}"
 
 
+def first_rest(asks, now_dt):
+    """What the first list does not show, in words that are true of it, each ask counted in one kind: past its date, two
+    weeks old and still stopping work, due soon, stopping work too; only what is left "can wait". Returns (the line's
+    words, or "" when nothing is left; whether some of it is past its date, or old and still stops work)."""
+    n = {"past": 0, "old": 0, "soon": 0, "stops": 0, "wait": 0}
+    for a in asks:
+        due = (contract.parse_ts(a["deadline"]) - now_dt).total_seconds() / 86400 if a.get("deadline") else None
+        old = (now_dt - contract.parse_ts(a["asked_at"])).total_seconds() / 86400 >= FIRST_OLD_DAYS
+        presses = a.get("severity") in ("urgent", "blocking")
+        n["past" if due is not None and due < 0 else "soon" if due is not None and due <= FIRST_DUE_DAYS else
+          "old" if presses and old else "stops" if presses else "wait"] += 1
+    said = [f"{n[k]} {one if n[k] == 1 else more}" for k, one, more in (
+        ("stops", "stops work too", "stop work too"), ("soon", "is due within two days", "are due within two days"),
+        ("past", "is past its date", "are past their date"), ("old", "is older than two weeks", "are older than two weeks"),
+        ("wait", "can wait", "can wait")) if n[k]]
+    if len(said) == 1:
+        count, words = said[0].split(" ", 1)
+        said = [f"{count} more {words}"]
+    elif said:
+        said = [f"{len(asks)} more are open: " + ", ".join(said)]
+    return "".join(said), bool(n["past"] or n["old"])
+
+
 def _one(text):
     """A person's words on one line; a control character is a mark (P123) before str.split takes some for spaces."""
     return " ".join(contract.shown(text or "").split())
@@ -550,16 +573,19 @@ def _one(text):
 def first_list(asks, names, tz, way, now=None, width=DEFAULT_WIDTH, closed=()):
     """The first screen of every lane's asks: at most ten, each beginning with what is wanted (a word, or a person's
     hands) and the ask itself in full words, then its date, what it stops, the suggested answer, and which session
-    asked; then one line that counts the rest. `way`: a command as the reader types it. `closed`: the lanes that no
-    session runs any more: such an ask names the command that shows it, since no session is there to answer in."""
+    asked; then one line that counts the rest by what is true of it. `way`: a command as the reader types it. `closed`:
+    the lanes that no session runs any more: such an ask names the command that shows it, since no session is there to
+    answer in."""
     now_dt = now or datetime.now(timezone.utc)
     top = first_ones(asks, now_dt)[:FIRST_MOST]
-    rest, pad = len(asks) - len(top), "    "
+    shown, pad = {id(a) for a in top}, "    "
+    rest, gone_by = first_rest([a for a in asks if id(a) not in shown], now_dt)
     many = f"{len(asks)} ask{'' if len(asks) == 1 else 's'} open"
     here = now_dt.astimezone(tz)
     out = wrap(f"{many}. Now {timefmt._clock(here)} {timefmt.label(here)} {here.strftime('%a')}.", width)
     if not top:
-        out += ["Nothing stops work now, and nothing is due within two days."]
+        new = " new" if gone_by else ""
+        out += wrap(f"Nothing{new} stops work now, and nothing{new} is due within two days.", width)
     else:
         out += wrap(FIRST_ANSWER, width) + [""]
     for i, a in enumerate(top, 1):
@@ -590,7 +616,7 @@ def first_list(asks, names, tz, way, now=None, width=DEFAULT_WIDTH, closed=()):
             out += wrap(contract.shown(ln), width, pad if n == 0 else pad + "  ")
         out.append("")
     if rest:
-        out += wrap(f"{rest} more can wait. All of them in a browser: {way('page')}", width)
+        out += wrap(f"{rest}. All of them in a browser: {way('page')}", width)
         out += wrap(f"One line for each, here: {way('list', '--all-lanes', '--sort', 'stopped')}", width)
     return top, "\n".join(out).rstrip("\n")
 

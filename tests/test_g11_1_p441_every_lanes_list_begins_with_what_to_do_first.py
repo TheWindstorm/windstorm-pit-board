@@ -66,7 +66,7 @@ def test_G11_1_P441_ten_at_most_and_one_line_counts_the_rest():
     many = [ask(f"A{i}", f"Number {i}?", asked=i) for i in range(1, 26)]
     ids, text = first(many)
     assert len(ids) == render.FIRST_MOST == 10 and ids[0] == "A25"                        # the longest wait first
-    assert text.startswith("25 asks open.") and text.splitlines()[-2].startswith("15 more can wait.")
+    assert text.startswith("25 asks open.") and text.splitlines()[-2].startswith("15 more stop work too.")
     assert len(text.splitlines()) < 45, text
 
 
@@ -82,7 +82,56 @@ def test_G11_1_P441_past_its_date_or_two_weeks_old_is_counted_and_not_at_the_top
     ids, text = first([ask("A1", "Its date is gone?", due=-5, stops="the release"),
                        ask("A2", "Asked long ago?", asked=24 * 15, stops="the release"),
                        ask("A3", "Asked long ago, due tomorrow?", asked=24 * 15, due=24)])
-    assert ids == ["A3"] and "2 more can wait" in text
+    assert ids == ["A3"] and "2 more are open: 1 is past its date, 1 is older than two weeks." in text, text
+    assert "can wait" not in text, text
+
+
+def last(asks):
+    """The line that counts what the first list does not show, without the ways to all of them."""
+    return first(asks, width=400)[1].splitlines()[-2].split(" All of them in a browser: ")[0]
+
+
+def pressing(n, start=0, **more):
+    return [ask(f"A{start + i}", f"Number {start + i}?", asked=i, **more) for i in range(1, n + 1)]
+
+
+def test_G11_1_P441_what_stops_work_beyond_the_first_ten_is_never_said_to_wait():
+    assert last(pressing(15) + [ask("B1", "Which blue?", severity="can-wait")]) == \
+        "6 more are open: 5 stop work too, 1 can wait."
+    assert last(pressing(11)) == "1 more stops work too."
+    assert last(pressing(10, stops="the release") + pressing(2, 20, severity="can-wait", due=30)) == \
+        "2 more are due within two days."
+
+
+def test_G11_1_P441_an_ask_past_its_date_is_counted_as_that_whatever_it_stops():
+    late = [ask("B1", "One?", due=-5), ask("B2", "Two?", due=-5, severity="can-wait"),
+            ask("B3", "Three?", due=-5, asked=24 * 20, severity="urgent")]
+    assert last(pressing(1) + late) == "3 more are past their date."
+    assert last(pressing(1) + late[:1] + [ask("B4", "Four?", severity="can-wait")]) == \
+        "2 more are open: 1 is past its date, 1 can wait."
+
+
+def test_G11_1_P441_an_old_ask_that_still_stops_work_is_counted_as_that_and_an_old_one_that_can_wait_waits():
+    old = [ask(f"B{i}", f"Old {i}?", asked=24 * 15) for i in range(4)]
+    assert last(pressing(1) + old) == "4 more are older than two weeks."
+    assert last(pressing(1) + old[:1] + [ask("C1", "Which blue?", asked=24 * 15, severity="can-wait")]) == \
+        "2 more are open: 1 is older than two weeks, 1 can wait."
+
+
+def test_G11_1_P441_every_kind_at_once_adds_up_to_what_is_not_shown():
+    asks = (pressing(15) + pressing(3, 20, due=-1) + pressing(3, 30, severity="can-wait")
+            + [ask(f"D{i}", f"Old {i}?", asked=24 * 15) for i in range(4)])
+    assert last(asks) == ("15 more are open: 5 stop work too, 3 are past their date, 4 are older than two weeks, 3 can wait.")
+    assert len(first(asks)[0]) == 10
+
+
+def test_G11_1_P441_with_nothing_new_that_presses_it_does_not_say_that_nothing_stops_work():
+    for a, count in ((ask("A1", "Pay?", due=-5, stops="the release"), "1 more is past its date."),
+                     (ask("A1", "Pay?", asked=24 * 15, stops="the release"), "1 more is older than two weeks.")):
+        ids, text = first([a])
+        assert ids == [] and text.splitlines()[1] == \
+            "Nothing new stops work now, and nothing new is due within two days.", text
+        assert text.splitlines()[2].startswith(count + " All of them in a browser: "), text
 
 
 def test_G11_1_P441_two_asks_that_are_nearly_the_same_stand_side_by_side():
@@ -148,7 +197,7 @@ def run(*argv):
 
 def test_G11_1_P441_the_command_prints_the_first_ten_and_the_whole_list_is_one_step_away(home):
     said = run("list", "--all-lanes")
-    assert said.startswith("16 asks open. Now ") and said.count("Asked by: ") == 10 and "6 more can wait." in said, said
+    assert said.startswith("16 asks open. Now ") and said.count("Asked by: ") == 10 and "6 more are open: 2 stop work too, 4 can wait." in " ".join(said.split()), said
     assert "--all-lanes --sort stopped" in " ".join(said.split()), said
     for whole in (("--sort", "stopped"), ("--sort", "deadline"), ("--all",)):
         got = run("list", "--all-lanes", *whole)
