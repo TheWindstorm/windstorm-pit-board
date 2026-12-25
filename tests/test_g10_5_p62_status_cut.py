@@ -109,9 +109,10 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
     assert L.read_map()[SID]["lane_name"] == "Renamed Twice"
 
     old = time.time() - 120
-    stays = {"young": state / f"{KEY}.json.4242.tmp", "not our name": state / "My Notes.4242.tmp",
-             "no process id": state / f"{KEY}.json.tmp", "a folder": state / f"{SID}.seg.4243.tmp",
-             "in another folder": pb / "lanes" / f"{KEY}.jsonl.4242.tmp"}
+    # 9999424x: above every system's process numbers, so no process of the test writes a file of that name
+    stays = {"young": state / f"{KEY}.json.99994242.tmp", "not our name": state / "My Notes.99994242.tmp",
+             "no process id": state / f"{KEY}.json.tmp", "a folder": state / f"{SID}.seg.99994243.tmp",
+             "in another folder": pb / "lanes" / f"{KEY}.jsonl.99994242.tmp"}
     for what, p in stays.items():
         if what == "a folder":
             p.mkdir()
@@ -119,7 +120,7 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
             p.write_text("x")
         if what != "young":
             os.utime(p, (old, old))
-    ours_in_home = pb / "lanes.json.4245.tmp"
+    ours_in_home = pb / "lanes.json.99994245.tmp"
     ours_in_home.write_text("cut short")
     for p in leftovers + [str(ours_in_home)]:
         os.utime(p, (old, old))
@@ -136,7 +137,7 @@ def test_G10_5_P62_a_status_run_cut_at_any_write_leaves_nothing_that_is_read_and
 def test_G10_5_P62_a_link_under_a_writes_own_name_is_never_taken_away(pb):
     old, outside = time.time() - 120, pb.parent / "outside.txt"
     outside.write_text("the person's")
-    link, file = pb / "state" / f"{KEY}.json.4244.tmp", pb / "state" / f"{KEY}.json.4245.tmp"
+    link, file = pb / "state" / f"{KEY}.json.99994244.tmp", pb / "state" / f"{KEY}.json.99994245.tmp"
     make_link(outside, link)
     file.write_text("cut short")
     for p in (link, file, outside):

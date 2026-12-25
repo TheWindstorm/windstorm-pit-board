@@ -300,7 +300,7 @@ def test_G10_5_P351_a_session_not_recorded_yet_leaves_nothing_and_an_ended_one_n
 
 def test_G10_5_P351_every_release_with_an_uninstall_knows_the_new_names(installed):  # noqa: F811
     """No older copy takes the two new files for the person's, and no new name is added to the table (P120)."""
-    names = [f"{SID}-last.seg", f"{SID}-last.seg.4242.tmp", "status-turn.json"]
+    names = [f"{SID}-last.seg", f"{SID}-last.seg.99994242.tmp", "status-turn.json"]
     from test_g18_3_p120_an_earlier_copy_over_a_later_home import KEPT, kept_copy
     from pitboard import launch, leave
     for table in [leave.OWN_NAMES["state"], launch.OWN_IN["state"]] + [kept_copy(v).OWN_NAMES["state"] for v in KEPT]:

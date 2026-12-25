@@ -6,6 +6,7 @@ anything imports the tool, and a test that leaves the umask changed fails in its
 (a fixture that leaves it changed is an error at its test's teardown).
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -64,6 +65,18 @@ def _child(args, cwd, umask):
     return r.returncode, r.stdout + r.stderr
 
 
+def _result(out):
+    """pytest's own result line, wherever it stands: a plugin of the Python that runs it may print a warning after it."""
+    return next((ln for ln in reversed(out.splitlines()) if re.search(r"\b[0-9]+ (passed|failed|errors?)\b", ln)), "")
+
+
+def test_G20_3_P116_the_result_line_is_read_also_when_a_warning_stands_after_it():
+    after = "\n  warnings.warn(PytestDeprecationWarning(_NOT_SET))\n"
+    assert _result("....\n4 passed in 0.10s" + after) == "4 passed in 0.10s"
+    assert _result("F...\n1 failed, 3 passed in 0.10s" + after) == "1 failed, 3 passed in 0.10s"
+    assert _result("nothing ran" + after) == ""
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="a child is started under a umask by preexec_fn, which Windows "
                     "has not; there a file's access is its access list, not its mode (P116; P267)")
 def test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_test_leaves_it_changed(tmp_path):
@@ -74,7 +87,7 @@ def test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_t
     faults = []                                    # every part is run, so a red run says each thing that fails
     for umask in (0o000, 0o002, 0o077):
         code, out = _child(["-q", ALONE], ROOT, umask)
-        last = out.strip().splitlines()[-1] if out.strip() else ""
+        last = _result(out)
         if not (code == 0 and " passed" in last and "failed" not in last):
             faults.append(f"{ALONE} by itself under umask {umask:03o}: exit {code}, {last}")
 
@@ -97,7 +110,7 @@ def test_G20_3_P116_the_suites_result_does_not_hang_on_the_shells_umask_and_no_t
         if verdict.get(name) != w:
             faults.append(f"planted {name}: {verdict.get(name)}, expected {w}")
     if not (code == 1 and "1 failed, 4 passed, 1 error" in out):
-        faults.append(f"the planted run: exit {code}, {out.strip().splitlines()[-1] if out.strip() else ''}")
+        faults.append(f"the planted run: exit {code}, {_result(out)}")
     for said in ("this test left the process umask changed", "it found 0o22 and left 0o27",
                  "it found 0o22 and left 0o0"):
         if said not in out:
