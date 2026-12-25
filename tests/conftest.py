@@ -59,12 +59,12 @@ try:
     REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
 except (ImportError, KeyError):
     REAL_HOME = os.path.realpath(os.path.expanduser("~"))
-else:
+os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())   # the runner's own pytest stays importable in a child
+if os.name != "nt":
     # The computer's list of accounts is read once in a run and kept. `version` and setup ask it for each file of the
     # installed copy that its group may write, so a run asks tens of thousands of times, and on a Linux with systemd
     # about each 1,600th of so many answers in a row takes one second: 43 of the 47 s of one test (2026-12-25).
     pwd.getpwall = functools.lru_cache(maxsize=None)(pwd.getpwall)
-os.environ.setdefault("PYTHONUSERBASE", site.getuserbase())   # the runner's own pytest stays importable in a child
 _STARTED_IN = os.path.realpath(tempfile.gettempdir())
 # On Windows pytest's own capture files, open before this file is read, have names there (tmp and eight signs); on Linux
 # and macOS they have none.
