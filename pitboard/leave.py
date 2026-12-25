@@ -2430,7 +2430,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     "Pit Board's entries taken out; the link is yours and stays")
         return None, "removed (there was none before)", "the file goes: there was none before"
 
-    cd_link = os.path.islink(cd) and not r.get("claude_dir_existed", True)
+    cd_link = link_entry(cd) and not r.get("claude_dir_existed", True)       # P324: a junction too
     if cd_link:                                               # P401: setup made a folder there, never this link
         census.kept(_short(cd), "a link made since setup; it stays, and so does the folder it leads to")
     if not apply:
@@ -2716,10 +2716,14 @@ def made_dirs_off(path, entry, census, apply):
     for d in [x for x in entry.get("made_dirs") or [] if isinstance(x, str)]:
         try:
             left = sorted(set(os.listdir(d)) - (going if not apply else set()))
+            linked = link_entry(d)
         except FileNotFoundError:
             continue
         except OSError as e:
             census.kept(_short(d), f"could not be read ({type(e).__name__})", INCOMPLETE)
+            return
+        if linked:                                            # P324: Windows' rmdir takes a junction itself away
+            census.kept(_short(d), HOME_LINK)
             return
         if left:
             census.kept(_short(d), "made by setup when there was none; left because "
@@ -3860,12 +3864,13 @@ def home_off(home, census, apply, blocked="", homes=None):
     rec = os.path.join(home, SETUP_RECORD)                   # P48 (rule 8): setup's record is Pit Board's; it goes
     record_goes = alone and os.path.lexists(rec) and census.code == 0     # last, once every step above was done
     # a home a setting names is Pit Board's only when setup made it, or it is the default (P23: the record
-    ours_err = None                                           # was read above, first)
+    ours_err, linked = None, False                            # was read above, first)
     try:
         ours = made_home or os.path.realpath(home) == os.path.realpath(default_home())
+        linked = link_entry(home)                             # P324: Windows' rmdir takes a junction itself away
     except OSError as e:                                      # P312: could not tell: never removed as Pit Board's,
         ours, ours_err = False, e                             # and said so where it is kept for it (below)
-    stays = census.home_stays[home] = "" if ours else (       # P415: by the record as it was read above, before it goes
+    stays = census.home_stays[home] = (HOME_LINK if linked else "") if ours else (    # P415: by the record, read above
         f"Pit Board could not read whether {_short(home)} is the folder it made ({_err_words(ours_err)}), so it kept "
         "it; yours to delete after looking inside") if ours_err else (                                  # P312
         "empty; it was there before the last setup, so it stays") if had is not None else HOME_UNKNOWN
@@ -3961,6 +3966,8 @@ LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Bo
              "taken off by hand once you have looked at where it leads")
 
 
+HOME_LINK = ("a link or a junction, which Pit Board did not make; it stays, and so does the folder it leads to, with "
+             "nothing of Pit Board's in it")                  # P324
 HOME_UNKNOWN = ("empty; Pit Board does not know who made it, for setup's record is not there: it can be deleted by "
                 "hand if nothing else uses it")                    # P415
 

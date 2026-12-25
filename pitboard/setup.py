@@ -398,13 +398,14 @@ class HomeBefore:
 
     def __init__(self, home, items=()):
         self.home, self.rec = os.path.abspath(home), os.path.join(home, leave.SETUP_RECORD)
-        self.items, self.new, self.modes = [], [], {}
+        self.items, self.new, self.modes, self.files = [], [], {}, {self.rec}
         self.had = NOTED[self.rec] = leave.read_bytes(self.rec)        # cmd_setup has read it: a fault stops there
         self.watch(items)
 
     def watch(self, items):
         """What is not there yet, and the modes of what is; a second plan's too (P217), before it is written."""
         self.items = [it for it in items if it.content is not None and not it.action.startswith("keep")]
+        self.files.update(it.path for it in items if it.content is not None)
         for p in [self.rec] + [os.path.join(self.home, d) for d in ("lanes", "state", "logs")] + [
                 p for it in items for p in ([it.path] if it.content is not None else it.close or [])]:
             if os.path.lexists(p):
@@ -432,7 +433,8 @@ class HomeBefore:
                 tried(os.unlink, p)
             elif p == self.home and tried(os.listdir, p) == [leave.SETUP_RECORD]:
                 tried(os.unlink, self.rec)                    # last: a home that stays keeps it, for uninstall
-            tried(os.rmdir, p)
+            if p not in self.files and tried(leave.link_entry, p) is False:    # P393: Windows' rmdir takes a junction
+                tried(os.rmdir, p)                            # away: one at a name of ours is another program's
         if self.home not in self.new and NOTED[self.rec] != self.had:
             tried(os.unlink, self.rec) if self.had is None else tried(leave.write_atomic, self.rec, self.had)
         for p, mode in self.modes.items():

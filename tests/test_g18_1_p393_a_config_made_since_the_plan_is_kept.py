@@ -92,7 +92,12 @@ def test_G18_1_P393_nothing_is_written_through_a_link_to_nothing_where_the_creat
     nothing there and makes the file it names, and a rename refuses the link as it refuses a file. Here os.open and
     os.rename answer as Windows does, and what stands there is made at the last moment: right before the file itself."""
     home, other, real, move = world.parent.parent / "pb", tmp_path / "theirs.json", os.open, os.rename
-    made_now = []
+    made_now, rmdir = [], os.rmdir
+
+    def rmdir_as_windows(path, *a, **k):         # Windows' takes a junction itself away, whatever it leads to
+        return os.unlink(path) if os.path.islink(path) else rmdir(path, *a, **k)
+    if stands == "a junction to nothing" and os.name != "nt":
+        monkeypatch.setattr(os, "rmdir", rmdir_as_windows)
 
     def theirs():
         if not made_now:
@@ -124,11 +129,13 @@ def test_G18_1_P393_nothing_is_written_through_a_link_to_nothing_where_the_creat
     assert made_now and not os.path.lexists(other), "Pit Board wrote through the person's link"
     assert code == 6 and "it is there now, and was not when the plan was read" in " ".join(err.split()), (code, err)
     assert not list(home.glob("*.tmp")) and not list(home.glob("*.bak-*"))
-    assert run("uninstall", "--apply")[0] == 0
-    if stands == "a file":
-        assert (home / "config.json").read_text(encoding="utf-8") == "mine\n"
-    else:
-        assert led_to(home / "config.json") == str(other)
+    for after in ("the stop", "uninstall"):
+        assert after == "the stop" or run("uninstall", "--apply")[0] == 0
+        assert os.path.lexists(home / "config.json"), f"{after} took what the person put there"
+        if stands == "a file":
+            assert (home / "config.json").read_text(encoding="utf-8") == "mine\n"
+        else:
+            assert led_to(home / "config.json") == str(other)
 
 
 def test_G18_1_P393_the_file_is_made_by_the_one_create_that_fails_over_any_file(world, monkeypatch):  # noqa: F811
