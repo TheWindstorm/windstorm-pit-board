@@ -22,17 +22,20 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 import capped
 import test_g2_settings as settings
 from conftest import as_agent, claude_code_shell, stand_in_claude, with_python
-from pitboard import launch, setup
+from pitboard import launch, setup, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MADE = "PB_TEST_MADE_NAME"
 EXTRA = {"__CF_USER_TEXT_ENCODING"} if sys.platform == "darwin" else set()   # macOS's own, set in every process
+if os.name == "nt":       # P294: set by the launcher itself, so that no program is looked for in the current folder
+    EXTRA = {"NODEFAULTCURRENTDIRECTORYINEXEPATH"}
 # The list as ruled: the names the code reads, and the names read with no name in the code (each reader in launch.py).
 # A change to launch.NAMES is a change here too.
 RULED = settings.HOST | settings.OWN | {"PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE",
@@ -138,7 +141,19 @@ def wrapper_place(root, env):
             if p.exists():
                 p.unlink()
         return subprocess.run(argv, input='{"session_id": "s"}', env=env, capture_output=True, text=True, timeout=60)
+    if os.name == "nt":       # three Pythons one after the other do not end within the cap there; the read that was cut
+        r, end = redraw(), time.monotonic() + winline.READ_LIMIT_SECONDS + 5       # goes on to its own limit (P351)
+        while not all(whole(root, n) for n in SEEN) and time.monotonic() < end:
+            time.sleep(0.1)
+        return r
     return capped.again_while_cut(redraw, lambda r: all((root / "seen" / (n + ".json")).exists() for n in SEEN))
+
+
+def whole(root, name):
+    try:
+        return bool(seen(root, name))
+    except (OSError, ValueError):                             # not there yet, or half written
+        return False
 
 
 def seen(root, name):

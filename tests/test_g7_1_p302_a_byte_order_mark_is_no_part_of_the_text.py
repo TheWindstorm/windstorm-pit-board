@@ -22,7 +22,7 @@ from pitboard import setup as S
 from test_g10_3_p353_status_and_the_hooks_never_wait_for_ever_for_their_input import Call, home  # noqa: F401
 from test_g10_5_p191_the_status_line_on_windows import installed, sample, world as _windows_world  # noqa: F401
 from test_g18_3_uninstall import MINE, MINE_TEXT, STAND_IN, run as leaves, run_cli, world as set_up  # noqa: F401
-from conftest import NO_CLAUDE_PATH, stand_in_claude
+from conftest import NO_CLAUDE_PATH, stand_in_claude, with_python
 
 BOM = b"\xef\xbb\xbf"
 PROMPT = sample()[:-1] + b',"hook_event_name":"UserPromptSubmit","prompt":"pb"}'
@@ -174,7 +174,7 @@ def test_G7_1_P302_the_sh_launcher_with_a_damaged_copy_reads_both_files_with_the
     with_the_mark(home_ / ".claude" / "plugins" / "installed_plugins.json", json.dumps({"version": 2, "plugins": {
         "windstorm-pit-board@thewindstorm": [{"scope": "user", "installPath": str(there), "version": "0.1.6"}]}}))
     (pb / "pitboard" / "launch.py").write_text("def (:\n")
-    r = subprocess.run([SH, str(pb / "bin" / "pitboard"), "board"], stdin=subprocess.DEVNULL,
+    r = subprocess.run([SH, str(pb / "bin" / "pitboard"), "board"], stdin=subprocess.DEVNULL, env=with_python(None),
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
     said = r.stderr.decode("utf-8", "replace")
     assert "self-update is off" in said and "setup --minimal --apply" in said, said
