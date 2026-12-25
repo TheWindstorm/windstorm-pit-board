@@ -96,6 +96,8 @@ def run(shell, line, env, said=SAID):
     """The line as Claude Code hands it over: to `sh -c`, or to powershell.exe -Command where there is no Git Bash."""
     argv = ([SH, "-c", line] if shell == "sh" else
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", line])
+    if shell == "powershell" and "LOCALAPPDATA" in os.environ:        # every real session hands it on
+        env = {"LOCALAPPDATA": os.environ["LOCALAPPDATA"], **env}
     return subprocess.run(argv, input=said.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           timeout=120)
 

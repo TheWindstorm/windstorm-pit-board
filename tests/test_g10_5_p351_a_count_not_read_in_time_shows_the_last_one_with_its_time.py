@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 import pytest
 
 import capped
+from conftest import eastern_in_winter
 from pitboard import __version__, cli, folder, setup as S, timefmt, winline as W
 from test_g10_5_p191_the_status_line_on_windows import OWN_BASH, SID, installed, run, sample, world  # noqa: F401
 
@@ -248,7 +249,7 @@ def kept(installed, monkeypatch):  # noqa: F811
     monkeypatch.setenv("PITBOARD_WRAPPER_SID", SID)
     monkeypatch.setenv("PITBOARD_WRAPPER_NAME", "API Server")
     monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    eastern_in_winter(monkeypatch)
     at = datetime(2026, 12, 22, 21, 12, 5, tzinfo=timezone.utc)                             # 4:12 PM ET, a Tuesday
     monkeypatch.setenv("PITBOARD_LAUNCH_NS", str(int(at.timestamp()) * 10**9))
     monkeypatch.setattr(cli, "_launch_ns", lambda: int(os.environ["PITBOARD_LAUNCH_NS"]))
@@ -283,10 +284,13 @@ def test_G10_5_P351_status_leaves_its_answer_in_two_forms_with_the_time_the_read
     assert W.kept_segment(str(kept.home), SID + "-last", "API Server", now=kept.at, plain=True) is None   # never as now
 
 
-def test_G10_5_P351_a_read_that_could_not_be_made_is_the_last_answer_and_hides_behind_no_count(kept):
+def test_G10_5_P351_a_read_that_could_not_be_made_is_the_last_answer_and_hides_behind_no_count(kept, monkeypatch):
     add("Pick the venue")
     kept()
     (kept.home / "lanes.json").write_text("{not json")
+    # The lane map is read before the settings, so the time stands in the computer's own zone: set here, whatever it is.
+    named = timefmt.zone
+    monkeypatch.setattr(timefmt, "zone", lambda name=None: named(name or "America/New_York"))
     out, lines = kept()
     assert out.startswith("Pit Board could not read its asks (lane map: not JSON)")
     assert lines[2] == ("At 4:12 PM ET: " + out).encode(), lines

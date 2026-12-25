@@ -218,7 +218,7 @@ def test_G18_1_P393_a_setup_that_fails_later_takes_back_only_the_config_it_made(
     config, real_new, real_write, late = w.pb / "config.json", leave.write_new, leave.write_settings, []
 
     def new(path, *a, **k):                                          # it is made just before the create
-        if theirs == DEFAULTS_AS_WRITTEN and os.path.basename(path) == "config.json":
+        if theirs == DEFAULTS_AS_WRITTEN and os.path.basename(path).startswith("config.json"):   # Windows: beside it first
             put(config, theirs)
         return real_new(path, *a, **k)
 

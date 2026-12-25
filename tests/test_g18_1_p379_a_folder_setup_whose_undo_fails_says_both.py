@@ -67,7 +67,8 @@ def test_G18_1_P379_a_failed_folder_setup_whose_undo_fails_too_says_both_and_wha
     assert (json.loads(ls.read_text()) == json.loads(MINE)) is (when == "early")
     own = os.path.join(ROOT, "bin", "pitboard")         # P162: no copy in the home yet: the running one, no bare word
     assert step_line(text) == f"{own} uninstall --folder ~/work/a --apply", text
-    assert max(map(len, lines)) <= 100, text
+    # the line to type names this checkout, whose folder may be any length: measured as the home's own copy is named
+    assert max(len(x.replace(own, "~/.pitboard/bin/pitboard")) for x in lines) <= 100, text
     opened()                                                                    # the person puts it right, and runs it
     code, text = run("uninstall", "--folder", str(a), "--apply")
     assert ls.read_text() == MINE and not rec.exists(), (code, text)

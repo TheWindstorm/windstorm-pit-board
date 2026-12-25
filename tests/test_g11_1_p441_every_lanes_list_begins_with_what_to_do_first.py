@@ -16,7 +16,7 @@ import pytest
 
 from pitboard import cli, contract, hooks, lane, leave, render, store, timefmt
 
-ET = timefmt.zone("America/New_York")
+ET = timezone(timedelta(hours=-5), "EST")          # a fixed offset, shown as ET: reads the same with no zone list
 NOW = datetime(2026, 12, 24, 13, 5, tzinfo=timezone.utc)                                # Thu 8:05 AM ET
 NAMES = {"web-shop": "Web Shop", "night-batch": "Night Batch"}
 

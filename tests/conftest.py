@@ -292,6 +292,16 @@ NO_ZONE_LIST = "this Python has no time zone list (no tzdata): a zone named here
 NEEDS_ZONE_LIST = pytest.mark.skipif(not ZONE_LIST, reason=NO_ZONE_LIST)
 
 
+def eastern_in_winter(monkeypatch):
+    """America/New_York as the display zone, for a test that reads its times on winter dates: named where this Python reads
+    it; else its winter offset stands in, whatever zone the computer is in (CI's Windows: UTC, and no zone list)."""
+    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    if not ZONE_LIST:
+        from datetime import timedelta, timezone
+        from pitboard import timefmt
+        monkeypatch.setattr(timefmt, "zone", lambda name=None: timezone(timedelta(hours=-5), "EST"))
+
+
 def display_zone(monkeypatch, name="America/New_York"):
     """PITBOARD_TZ for a test that does not read times: the zone named where this Python reads it; else none, so the
     board shows the machine's own zone and says nothing of a zone not read (P185)."""

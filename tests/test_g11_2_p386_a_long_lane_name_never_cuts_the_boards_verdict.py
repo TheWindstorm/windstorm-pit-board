@@ -12,12 +12,12 @@ from datetime import datetime, timezone
 import pytest
 
 from pitboard import cli, hooks, render as R, store
-from test_g11_board import NOW, NY, ask
+from test_g11_board import ET, NOW, ask
 
 LONG = ("Release train for the billing API, week of 21 December 2026, team of three " * 2)[:120]
 WIDE = "請求書サービスの公開" * 6                                          # two columns a character
 UTC = timezone.utc
-CLOCK = {NY: "17NOV26 2:04 PM ET", UTC: "17NOV26 7:04 PM UTC+0"}
+CLOCK = {ET: "17NOV26 2:04 PM ET", UTC: "17NOV26 7:04 PM UTC+0"}
 ASKS = [ask(n, f"Q{n}?", 1, suggested="yes") for n in range(1, 4)]
 CLOSED = [ask(n, f"Q{n}?", 1, status="done", done_at="2026-11-17T18:00:00.000Z") for n in range(1, 61)]
 HEADERS = {"nothing waits": ("nothing waits on you", lambda **k: R.board_open([], **k)),

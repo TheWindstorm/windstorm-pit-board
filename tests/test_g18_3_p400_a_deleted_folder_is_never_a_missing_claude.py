@@ -87,5 +87,5 @@ def test_G18_3_P400_setup_says_on_in_that_folder_only_where_that_is_so(made, tmp
     if not account:
         assert run_cli("uninstall", "--folder", str(second), "--apply")[0] == 0
         assert run_cli("uninstall", "--folder", str(lane), "--apply")[0] == 0
-        said = run_cli("setup", "--folder", str(lane), "--apply")[1]
+        said = " ".join(run_cli("setup", "--folder", str(lane), "--apply")[1].split())         # a long path ends its line
         assert f"Pit Board is on in {lane} only." in said, said

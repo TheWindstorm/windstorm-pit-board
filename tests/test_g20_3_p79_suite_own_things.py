@@ -16,7 +16,7 @@ import sys
 import modes
 import test_g20_ci as gate
 from beside import an_unreadable_entry_beside
-from conftest import make_link
+from conftest import NOT_ON_WINDOWS_MODE, NOT_ON_WINDOWS_OWNER, make_link
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,6 +25,7 @@ def mode(p):
     return stat.S_IMODE(os.lstat(p).st_mode)
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_follows_one(tmp_path):
     home, outside = tmp_path / "home", tmp_path / "outside"
     for d in (home / "a" / "b", home / "c", outside / "deep"):
@@ -66,6 +67,7 @@ def test_G20_3_P79_a_folder_walk_that_changes_modes_skips_every_link_and_never_f
     assert walks == [], f"a folder walk that changes modes by itself; use tests/modes.py: {walks}"
 
 
+@NOT_ON_WINDOWS_OWNER                                          # the planted tests find the real home by pwd
 def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_path):
     """The gate test's probe for a write aimed at the real home, run against a stand-in for that home which HOLDS
     the folder the probe names: the rename never reaches the system, with the guard in place and with it taken out."""
@@ -105,6 +107,7 @@ def test_G20_3_P79_the_guards_probe_never_writes_whatever_the_home_holds(tmp_pat
     assert "1 failed" in out and "os.rename" in out and "-guard-probe-dir" in out, out[-2000:]
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G20_3_P79_a_file_walk_that_changes_modes_skips_every_link_and_never_follows_one(tmp_path):
     """modes.chmod_files (P287's home that cannot be written): every plain file in the tree, and nothing a link points
     to, inside the tree or outside it."""

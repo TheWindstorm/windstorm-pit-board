@@ -126,7 +126,7 @@ def test_G18_1_P28_a_short_path_with_no_space_stays_in_its_sentence(world):
     assert code == 0, text
     lines = block(text)
     assert any(native("Pit Board's own files go in ~/.pitboard;") in ln for ln in lines), lines
-    prose_fits(lines)
+    prose_fits(lines, "  " + L._short(lane))               # this run's own folder may be wider than a line: then alone
 
 
 @pytest.mark.parametrize("as_json", [False, True])

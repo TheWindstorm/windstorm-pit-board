@@ -11,6 +11,7 @@ tests make it); the last runs only on the Windows leg, with a home given in forw
 import io
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -109,8 +110,8 @@ def test_G18_3_P189_on_windows_itself_a_home_given_with_forward_slashes_is_shown
     rc, said = run("setup", "--minimal")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]
-    typed = [ln for ln in named if ln.endswith("launch.py' page") or ln.endswith('launch.py" page')]
-    assert len(typed) == 2 and all(str(home / "pb015-home" / "pitboard" / "launch.py") in ln for ln in typed), named
-    assert all("/" not in ln for ln in named), named           # P378: the two lines to type hold the whole path, since
+    typed = [ln for ln in named if re.search("launch[.]py['\"] (page|shortcut)$", ln)]          # each in two shells' forms
+    assert len(typed) == 4 and all(str(home / "pb015-home" / "pitboard" / "launch.py") in ln for ln in typed), named
+    assert all("/" not in ln for ln in named), named           # P378: the four lines to type hold the whole path, since
     shown = [ln for ln in named if ln not in typed]            # no shell opens a quoted "~"; every other line is from ~
     assert shown and all("~\\pb015-home" in ln for ln in shown), named

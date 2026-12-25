@@ -12,7 +12,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT, before_windows_lines, unreadable
+from conftest import IS_ROOT, before_windows_lines, eastern_in_winter, unreadable
 
 from pitboard import cli, leave, render, store
 
@@ -24,7 +24,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "pb"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    eastern_in_winter(monkeypatch)
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "env.sh"))
     monkeypatch.setenv("NO_COLOR", "1")
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE", "COLUMNS"):

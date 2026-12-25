@@ -226,7 +226,8 @@ HOMES = [".pitboard"] if NT else [".pitboard", "it's  a <b> & \"c\" \u00eb"]
 
 
 def in_home(w, home, *argv):
-    r = subprocess.run([str(home / "bin" / "pitboard"), *argv], env=with_python(env_of(w)) if NT else env_of(w),
+    sh = [claude_code_shell("/bin/sh")] if NT else []          # Windows itself starts no file without an ending
+    r = subprocess.run([*sh, str(home / "bin" / "pitboard"), *argv], env=with_python(env_of(w)) if NT else env_of(w),
                        capture_output=True, encoding="utf-8", cwd=str(w.home), stdin=subprocess.DEVNULL, timeout=120)
     assert r.returncode == 0, (argv, r.stdout, r.stderr)
     return r.stdout
