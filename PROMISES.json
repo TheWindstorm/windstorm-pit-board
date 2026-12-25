@@ -4292,7 +4292,7 @@
    "seen": "Split from P198 on 2026-12-18 by the maintainer's ruling; P198 holds Windows and macOS. On Linux the count's link to the page of open asks is read in code and by its test on every CI leg (run 50381774951 at 51d03cc), and not yet seen from a status line in a desktop session there, so whether a person's file opener reads it as the page's path is not seen. Kind: UNCLEAR (not yet seen).",
    "promise": "On Linux, the count's link is an address the system's own file opener reads as the page's path: turned back into a path, it names the page Pit Board wrote (P198's promise), seen from Claude Code's status line in a desktop session.",
    "test": "test_G10_2_P198_the_pages_link_names_the_page_on_every_system",
-   "proven": "",
+   "proven": "Seen 2026-12-25 at commit c6de425 on a Linux computer of ours (Ubuntu 24.04, Python 3.12.3), in a desktop session on a virtual screen, with a real Claude Code 2.1.322, a stand-in model and a made ask: the count in Claude Code's own status line was a link in gnome-terminal, and Ctrl and a click on it started the default browser with exactly the path of the page Pit Board wrote: Chrome, and with Firefox set as the default, Firefox. Not seen: the page in Chrome, which stood at its terms screen and was cancelled. Firefox did not start inside that session; the click's own command, run on the account's session bus, showed that the Firefox that comes with Ubuntu may not read the page there.",
    "issue": 490,
    "moved_why": "Moved from 0.1.7 to 0.1.8 on 2026-12-20 by the maintainer's ruling: the five FALSE rows P63, P133, P165, P227 and P271 and the four LOSES rows P126, P127, P129 and P130 took its place in 0.1.7."
   },
