@@ -48,6 +48,9 @@ def sh_part(event):
 def powershell_part(event):
     # P416: PowerShell 5.1 finds a program by its bare name only by the endings in PATHEXT. Started without it, it holds
     # ".CPL" alone (seen on a laptop, 2026-12-23), so the look is for .EXE, not for an empty name.
+    # A name that is not there (python3 beside a python.org install) sends PowerShell through all its modules: 1.7 s of
+    # a hook's 5 on a quiet laptop, more on a busy one (2026-12-25). From there on the line needs none, so none is
+    # looked in.
     none = ("$s=''; try { $t=(New-Object IO.StreamReader ([Console]::OpenStandardInput())).ReadToEndAsync(); "
             "if ($t.Wait(3000)) { $s=$t.Result } } catch {}; "
             f"if ($s -notmatch '\"source\"\\s*:\\s*\"compact\"') {{ '{NO_PYTHON}' }}; "
@@ -56,6 +59,7 @@ def powershell_part(event):
             "if (-not $R -or -not (Test-Path -LiteralPath \"$R\")) { exit 0 }; "
             "if ($env:PATHEXT -notmatch '\\.EXE') { $env:PATHEXT+=';.COM;.EXE;.BAT;.CMD' }; "
             "[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false; "
+            "$PSModuleAutoLoadingPreference='None'; "
             "foreach ($c in @(@('python3'),@('python'),@('py','-3'))) { $ok=$false; "
             "try { $null | & $c[0] $c[1..9] -I -c pass *> $null; $ok=$LASTEXITCODE -eq 0 } catch {}; "
             f"if ($ok) {{ & $c[0] $c[1..9] -I -c \"{RUN}\" \"$R/pitboard/launch.py\" hook {event}; "

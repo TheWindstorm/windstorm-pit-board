@@ -143,6 +143,24 @@ def test_G7_0_P238_the_first_statement_after_the_comment_is_run(event, tmp_path)
     assert (r.returncode, r.stderr) == (0, b"FIRST"), r
 
 
+@pytest.mark.skipif(not WINDOWS, reason="Windows PowerShell 5.1 is on Windows only")
+@pytest.mark.parametrize("event", EVENTS)
+def test_G7_0_P238_a_name_that_is_not_there_sends_powershell_through_no_module(event, tmp_path):
+    """python3 is absent (a python.org install) and a module of the person's has a command of that name: PowerShell's
+    search would load it. It took 1.7 s of a hook's 5 on a quiet laptop. No module is loaded, the work is done."""
+    env = world(tmp_path, {"python": "real"})
+    folder = tmp_path / "modules" / "finds"
+    folder.mkdir(parents=True)
+    (folder / "finds.psm1").write_text("[IO.File]::WriteAllText($env:LOADED, 'loaded')\nfunction python3 { exit 0 }\n"
+                                       "Export-ModuleMember -Function python3\n", encoding="ascii")
+    own = os.environ["SystemRoot"] + "\\System32\\WindowsPowerShell\\v1.0\\Modules"
+    env.update(PSModulePath=str(tmp_path / "modules") + os.pathsep + own, LOADED=str(tmp_path / "loaded"))
+    r = run("powershell", LINES[event], env)
+    assert (r.returncode, r.stderr) == (0, b""), r
+    assert not (tmp_path / "loaded").exists(), "PowerShell looked for python3 in its modules"
+    assert [x["argv"] for x in seen(env)] == [["hook", event]], seen(env)
+
+
 @pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize("pythons", [{"python3": "real"}, {"python": "real"}, {"py": "real"},
                                      {"python3": 9009, "python": 9009, "py": "real"},
