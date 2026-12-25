@@ -27,6 +27,10 @@ jobs:
         # not 26.04.
         os: [ubuntu-24.04]
         python: ["3.9", "3.10", "3.13"]
+        # The Python that python.org offers first today (2026-12-25), so what a new person installs is what ran here.
+        include:
+          - os: ubuntu-24.04
+            python: "3.15"
     steps:
       - uses: actions/checkout@v4
       # G21.15: one leg has a real Python older than the floor beside its own, so the test that a real older Python
@@ -114,6 +118,9 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.9", "3.13"]
+        # The Python that python.org offers first today (2026-12-25), so what a new person installs is what ran here.
+        include:
+          - python: "3.15"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -143,8 +150,8 @@ jobs:
           if-no-files-found: error
   join:
     # P242: after every leg, however each ended: every row that names a test has it passed on at least one leg, read
-    # from each leg's report; a missing report (a cancelled leg) fails. Six legs on a pull request (3 Ubuntu, 1 Mac,
-    # 2 Windows), eight on a push (3 Ubuntu, 3 Mac, 2 Windows).
+    # from each leg's report; a missing report (a cancelled leg) fails. Eight legs on a pull request (4 Ubuntu, 1 Mac,
+    # 3 Windows), ten on a push (4 Ubuntu, 3 Mac, 3 Windows).
     needs: [test, test-mac, test-windows]
     if: always()
     runs-on: ubuntu-24.04
@@ -157,7 +164,7 @@ jobs:
         with:
           pattern: leg-*
           path: legs
-      - run: python -I tests/gate_join.py join --expect ${{ github.event_name == 'pull_request' && 6 || 8 }} legs/*/leg.json
+      - run: python -I tests/gate_join.py join --expect ${{ github.event_name == 'pull_request' && 8 || 10 }} legs/*/leg.json
   skills:
     # G9.5: the skill format gate (check C15). A gh without `skill` gets the pinned release.
     runs-on: ubuntu-24.04

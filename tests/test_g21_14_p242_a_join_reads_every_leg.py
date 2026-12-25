@@ -130,6 +130,6 @@ def test_G21_14_P242_ci_runs_the_join_after_every_leg():
     join = _job(wf, "join")
     assert re.search(r"needs: \[test, test-mac, test-windows\]", join) and "if: always()" in join, join
     assert "uses: actions/download-artifact@v4" in join, join
-    # six legs on a pull request (3 Ubuntu, 1 Mac, 2 Windows), eight on a push (3 Ubuntu, 3 Mac, 2 Windows)
-    assert ("python -I tests/gate_join.py join --expect ${{ github.event_name == 'pull_request' && 6 || 8 }} "
+    # eight legs on a pull request (4 Ubuntu, 1 Mac, 3 Windows), ten on a push (4 Ubuntu, 3 Mac, 3 Windows)
+    assert ("python -I tests/gate_join.py join --expect ${{ github.event_name == 'pull_request' && 8 || 10 }} "
             "legs/*/leg.json") in join, join
