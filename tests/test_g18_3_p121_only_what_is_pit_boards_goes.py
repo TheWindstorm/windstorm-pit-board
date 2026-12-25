@@ -14,6 +14,7 @@ import subprocess
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH, native, make_link
 from pitboard import cli, leave as L
 
@@ -41,6 +42,7 @@ def world(root, monkeypatch):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)

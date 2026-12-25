@@ -28,7 +28,10 @@ import shutil
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native
+import winform as W
+from claude_list import listed_for_the_account, taken_off_by_claude_code
+from conftest import (IS_ROOT, NO_CLAUDE_PATH, SHUT_IN_A_CHILD, closed_or_skip, given_back, native, shut,
+                      stand_in_claude)
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -36,6 +39,7 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and
 KEY = "windstorm-pit-board@thewindstorm"
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
+''' + SHUT_IN_A_CHILD + r'''
 home = os.path.expanduser("~")
 open(os.path.join(home, "claude-calls.log"), "a").write(" ".join(sys.argv[1:]) + "\n")
 verb, name, scope = sys.argv[2], sys.argv[3], sys.argv[sys.argv.index("--scope") + 1]
@@ -65,7 +69,7 @@ if scope == "local":
     os.makedirs(os.path.dirname(ls), exist_ok=True)
     json.dump(s, open(ls, "w"))
     if verb == "install" and os.environ.get("P23_STAND_IN") == "shutdir":   # .claude cannot be entered after it
-        os.chmod(os.path.dirname(ls), 0)
+        shut(os.path.dirname(ls))
 '''
 
 
@@ -78,6 +82,7 @@ class Tty(io.StringIO):
 def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)
@@ -87,23 +92,17 @@ def world(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
     monkeypatch.setattr(L, "LOCK_WAIT_SECONDS", 0.3)
-    shut = []
 
     def close(path, mode=0):
-        """One path, by name: its mode now, to be put back when the test ends (the last closed first)."""
-        shut.append((str(path), os.stat(path).st_mode & 0o7777))
-        os.chmod(path, mode)
+        """One path, by name, closed as conftest.shut closes it; what opens it again comes back, and it is opened
+        when the test ends whatever happened (the last closed first)."""
+        return shut(path, mode)
 
     def lane(name):
         d = home / "work" / name
         d.mkdir(parents=True)
         return d
-    yield home, lane, close
-    for path, mode in reversed(shut):
-        try:
-            os.chmod(path, mode)
-        except OSError:
-            pass
+    return home, lane, close
 
 
 def run(*argv):
@@ -145,8 +144,30 @@ def rec_of(lane):
 
 
 def goes(text):
-    """The census lines that say something of Pit Board's home goes or went."""
-    return [ln for ln in text.splitlines() if ln.startswith(("  gone: ~/", "  would go: ~/")) and "/.claude/" not in ln]
+    """The census lines that say something of Pit Board's home goes or went, each with "/" between names, whatever
+    the system writes there."""
+    lines = [ln.replace(os.sep, "/") for ln in text.splitlines()]
+    return [ln for ln in lines if ln.startswith(("  gone: ~/", "  would go: ~/")) and "/.claude/" not in ln]
+
+
+WRAPPER = "statusline.py" if os.name == "nt" else "statusline.sh"        # setup's own name for it on this system
+
+
+def again(pbh, *more):
+    """The line that runs the home's own uninstall again, in the words a person is handed on this system: the home's
+    launcher, or on Windows Python on the home's launch.py, in each shell's form (P184, P216; winform's own text)."""
+    if os.name == "nt":
+        return W.said([W.own_argv(pbh, "uninstall", *more)])
+    return "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more)
+
+
+def stays_for(pbh):
+    """The sentence that says why the home's own copy stays: Windows' names Python and the file (P184)."""
+    copy = "~/.pitboard/bin/pitboard"
+    if os.name == "nt":
+        python, _, launch = W.own_argv(pbh)
+        copy = f"Python ({python}) on {launch}, with"
+    return f"they stay so that {copy} uninstall can run again"
 
 
 # ---------------------------------------------------------------- a lane's lock
@@ -221,16 +242,17 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
     faults = []
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     pbh, lp = home / ".pitboard", home / ".claude" / "plugins" / "installed_plugins.json"
     assert json.loads(lp.read_text())["plugins"][KEY][0]["projectPath"] == str(a)
     n = len(calls(home))
     kept = (f"  kept: Pit Board in {a} (whether setup --folder set it up could not be seen: {rec_of(a)} could not be "
             "looked at (PermissionError); nothing there was changed)")
-    for world_is, shut in (("Claude Code's list names the folder", a / ".claude"), ("only the home's record names it",
+    for world_is, closed in (("Claude Code's list names the folder", a / ".claude"), ("only the home's record names it",
                            a / ".claude"), ("only the home's record names it, and the folder itself is shut", a)):
         if world_is.startswith("only") and lp.exists():
             lp.unlink()
-        close(shut)
+        opened = close(closed)
         for more in ((), ("--apply",)):
             code, text = run("uninstall", *more)
             lines, label = text.splitlines(), f"{world_is}, uninstall {' '.join(more)}"
@@ -243,27 +265,27 @@ def test_G21_4_P23_a_folders_record_that_cannot_be_looked_at_is_never_not_set_up
                 faults.append(f"{label}: the folder's install is not kept by name: {text!r}")
             if goes(text):
                 faults.append(f"{label}: Pit Board's home is said to go: {goes(text)}")
-            if "they stay so that ~/.pitboard/bin/pitboard uninstall can run again" not in text:
+            if stays_for(pbh) not in text:
                 faults.append(f"{label}: the home is not kept for the next run: {text!r}")
-            if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
+            if step_line(text) != again(pbh, *more):                              # P20
                 faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
-        os.chmod(shut, 0o700)
+        opened()
         if len(calls(home)) != n:
             faults.append(f"{world_is}: claude was started: {calls(home)[n:]}")
-        gone = [str(p) for p in (pbh / "setup-record.json", pbh / "statusline.sh", pbh / "bin" / "pitboard", rec_of(a))
+        gone = [str(p) for p in (pbh / "setup-record.json", pbh / WRAPPER, pbh / "bin" / "pitboard", rec_of(a))
                 if not p.exists()]
         if gone:
             faults.append(f"{world_is}: removed: {gone}")
         assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
-    close(rec_of(a))                                     # the record itself is there, and cannot be opened
+    opened = close(rec_of(a))                            # the record itself is there, and cannot be opened
     for more in ((), ("--apply",)):
         code, text = run("uninstall", *more)
         label = f"the record cannot be opened, uninstall {' '.join(more)}"
         want = f"  kept: Pit Board in {a} ({rec_of(a)} could not be read (PermissionError); nothing there was changed)"
         if code != L.INCOMPLETE or want not in text.splitlines():
             faults.append(f"{label}: exit {code}, or the folder is not named as not read: {text!r}")
-    os.chmod(rec_of(a), 0o600)
+    opened()
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
     assert rec_of(a).exists() and ls_of(a).exists()
 
@@ -331,13 +353,13 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
     for state, raw in (("not JSON", b"{not json"), ("JSON that is no object", b"[]\n"), ("cannot be opened", None)):
         rec.write_bytes(good if raw is None else raw)
         if raw is None:
-            close(rec)
+            opened = close(rec)
         for more in ((), ("--apply",)):
             code, text = run("uninstall", *more)
             lines, label = text.splitlines(), f"the record {state}, uninstall {' '.join(more)}"
             if code != L.INCOMPLETE:
                 faults.append(f"{label}: exit {code}, wanted {L.INCOMPLETE}: {text!r}")
-            if not any(ln.startswith("  kept: the setup record in ~/other-pb (") and ln.endswith(
+            if not any(ln.startswith(native("  kept: the setup record in ~/other-pb (")) and ln.endswith(
                     "Move that file out of Pit Board's home (do not delete it))") for ln in lines):
                 faults.append(f"{label}: no stop that names the record and its step: {text!r}")
             if [ln for ln in goes(text) if "other-pb" in ln] or "so it is yours" in text:
@@ -345,7 +367,7 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
             if "Nothing changed." not in lines:
                 faults.append(f"{label}: 'Nothing changed.' is not said: {text!r}")
         if raw is None:
-            os.chmod(rec, 0o600)
+            opened()
         if not rec.exists() or not ls_of(a).exists() or ls_of(a).read_bytes() != settings or not rec_of(a).exists() \
                 or len(calls(home)) != n:
             faults.append(f"the record {state}: something was changed, or claude was started: {calls(home)[n:]}")
@@ -354,7 +376,7 @@ def test_G21_4_P23_the_record_of_a_home_that_only_a_folder_names_is_read_before_
     rec.write_bytes(b"{not json")                        # the home's own read, by itself: nothing goes on it
     census = L.Census(True)
     L.home_off(str(other), census, True)
-    if not rec.exists() or not (other / "statusline.sh").exists() or not census.failed or census.code != L.INCOMPLETE \
+    if not rec.exists() or not (other / WRAPPER).exists() or not census.failed or census.code != L.INCOMPLETE \
             or not any(st == "kept" and "setup-record.json could not be read" in why for st, _, why in census.rows):
         faults.append(f"home_off on a record that is not JSON: {census.rows}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -382,12 +404,12 @@ def test_G21_4_P23_no_ask_of_yours_is_never_said_of_asks_that_were_not_counted(w
     lp.parent.mkdir(parents=True, exist_ok=True)
     for state in ("a lane log cannot be opened", "the home cannot be listed", "the home is kept for a read above"):
         if state.startswith("a lane"):
-            close(log)
+            opened = close(log)
         elif state.startswith("the home cannot"):
-            os.chmod(log, 0o600)
-            close(pbh, 0o300)
+            opened()
+            opened = close(pbh, 0o300)
         else:
-            os.chmod(pbh, 0o700)
+            opened()
             lp.write_text("{not json")
         code, text = at_terminal("--apply")
         if "holds no ask of yours" in flat(text):
@@ -410,23 +432,23 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
     pbh = whole(home)
     deep = pbh / "state" / "deep"                        # a control: a folder there that is not Pit Board's, shut:
     deep.mkdir(parents=True)                             # nothing is asked of it, and it stops nothing
-    close(deep)
+    opened = close(deep)
     code, text = run("uninstall")
-    assert code == 0 and "could not be read" not in text and (native("  kept: ~/.pitboard/state (Pit Board's, left because "
-            "state/deep in it is not; yours to delete after looking inside)")) in text.splitlines(), text
-    os.chmod(deep, 0o700)
+    assert code == 0 and "could not be read" not in text and (native("  kept: ~/.pitboard/state (Pit Board's, left because ")
+            + os.path.join("state", "deep") + " in it is not; yours to delete after looking inside)") in text.splitlines(), text
+    opened()
     deep.rmdir()
     for rel, own in (("state", "held.json"), ("update", "pin"), (os.path.join("update", "generation-shown"), "0.1.3")):
         d = pbh / rel
         d.mkdir(parents=True, exist_ok=True)
         (d / own).write_text("{}")
-        close(d)
+        opened = close(d)
         for more in ((), ("--apply",)):
             code, text = run("uninstall", *more)
             lines, label = text.splitlines(), f"{rel} at mode 000, uninstall {' '.join(more)}"
             if code != L.INCOMPLETE:
                 faults.append(f"{label}: exit {code}, wanted {L.INCOMPLETE}: {text!r}")
-            want = (f"  kept: Pit Board's files in ~/.pitboard ({d} could not be read (PermissionError); nothing in "
+            want = (native("  kept: Pit Board's files in ~/.pitboard ") + f"({d} could not be read (PermissionError); nothing in "
                     "this home was changed)")
             if want not in lines:
                 faults.append(f"{label}: the folder is not named as not read: {text!r}")
@@ -434,10 +456,10 @@ def test_G21_4_P23_a_folder_of_pit_boards_own_that_cannot_be_listed_is_never_wal
                 faults.append(f"{label}: something in the home is said to go: {goes(text)}")
             if "could not be removed" in text or "Stopped by an error" in text:
                 faults.append(f"{label}: said as a failed removal or an unknown error: {text!r}")
-            if step_line(text) != "~/.pitboard/bin/pitboard uninstall" + "".join(" " + m for m in more):   # P20
+            if step_line(text) != again(pbh, *more):                              # P20
                 faults.append(f"{label}: the block printed last is not the one next step: {lines[-6:]}")
-        os.chmod(d, 0o700)
-        if not (d / own).exists() or not (pbh / "bin" / "pitboard").exists() or not (pbh / "statusline.sh").exists():
+        opened()
+        if not (d / own).exists() or not (pbh / "bin" / "pitboard").exists() or not (pbh / WRAPPER).exists():
             faults.append(f"{rel}: something in the home was removed")
         assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
     code, text = run("uninstall", "--apply")             # the control: every folder listed: they go
@@ -461,7 +483,7 @@ def test_G21_4_P23_no_backup_beside_it_is_never_said_of_a_folder_that_could_not_
     assert len(baks) == 1, baks
     code, text = run("uninstall")
     assert code == 0 and native(f"Look for a statusLine entry in ~/.claude/{baks[0]},") in flat(text), text      # the control
-    close(cd, 0o300)                                     # can be searched by name, cannot be listed
+    opened = close(cd, 0o300)                            # can be searched by name, cannot be listed
     code, text = run("uninstall")
     if "No backup of that file is beside it." in flat(text):
         faults.append(f"'No backup of that file is beside it.' is said of a folder not listed: {text!r}")
@@ -472,7 +494,7 @@ def test_G21_4_P23_no_backup_beside_it_is_never_said_of_a_folder_that_could_not_
         faults.append(f"not said that the folder could not be listed: {text!r}")
     if L._backups(str(st)) is not None:
         faults.append(f"_backups answered {L._backups(str(st))!r} for a folder that cannot be listed")
-    os.chmod(cd, 0o700)
+    opened()
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
     (cd / baks[0]).unlink()                              # the controls: listed, and none there; no such folder
@@ -489,6 +511,7 @@ def test_G21_4_P23_a_folders_status_line_setting_that_could_not_be_read_is_never
     faults = []
     a = lane("a")
     assert run("setup", "--folder", str(a), "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     ls, wrapper = ls_of(a), str(home / ".pitboard" / "statusline.sh")
     as_set_up, n = ls.read_text(), len(calls(home))
     d = json.loads(as_set_up)
@@ -513,13 +536,13 @@ def test_G21_4_P23_a_folders_status_line_setting_that_could_not_be_read_is_never
         assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
     ls.write_text(as_set_up)                             # the file itself cannot be opened: claude is not started
-    close(ls)
+    opened = close(ls)
     for more in ((), ("--apply",)):
         code, text = run("uninstall", "--folder", str(a), *more)
         if code != L.INCOMPLETE or f"  kept: {ls} ({ls} could not be read (PermissionError); nothing in it was changed)" \
                 not in text.splitlines() or any(ln.startswith(("  gone: ", "  would go: ")) for ln in text.splitlines()):
             faults.append(f"the settings file at mode 000, uninstall --folder {' '.join(more)}: exit {code}: {text!r}")
-    os.chmod(ls, 0o600)
+    opened()
     if not rec_of(a).exists() or len(calls(home)) != n:
         faults.append(f"the settings file at mode 000: the record went, or claude was started: {calls(home)[n:]}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -537,17 +560,21 @@ def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_no
     faults = []
     a = lane("a")
     monkeypatch.setenv("P23_STAND_IN", "shutdir")        # Claude Code's install ends 0, and .claude cannot be entered
-    try:
-        code, text = run("setup", "--folder", str(a), "--apply")
-    finally:
-        os.chmod(a / ".claude", 0o700)
+    opened = given_back(a / ".claude", 0o700)
+    code, text = run("setup", "--folder", str(a), "--apply")
+    closed_or_skip(a / ".claude", inside=[rec_of(a)])
+    opened()
     monkeypatch.delenv("P23_STAND_IN")
     lines = text.splitlines()
     if "did not set up here" in text:
         faults.append(f"'did not set up here' is said of a record that could not be read: {text!r}")
     if code != 6 or not lines or not lines[0].endswith("; NOT undone"):
         faults.append(f"exit {code}, first line {lines[:1]}: wanted 6 and '...; NOT undone'")
-    if step_line(text) != "~/.pitboard/bin/pitboard uninstall --folder ~/work/a --apply":    # P20: in the block
+    step = step_line(text) or ""                         # P20: in the block. On Windows setup --folder is refused by
+    #                                                      design before it gets here (its sessions cannot be counted;
+    #                                                      this world hands it none), so only what the step does is held
+    if step != "~/.pitboard/bin/pitboard uninstall --folder ~/work/a --apply" and not (
+            os.name == "nt" and " uninstall --folder " in step and str(a) in step and step.endswith(" --apply")):
         faults.append(f"the one next step is not said: {text!r}")
     if not rec_of(a).exists():
         faults.append("the folder's record did not stay for the next run")
@@ -558,7 +585,7 @@ def test_G21_4_P23_an_undo_that_cannot_read_the_folders_record_never_says_did_no
         faults.append("undo on a record that is not JSON raised nothing")
     except F.Refused as e:
         if "did not set up here" in str(e) or 'that is never taken for "not set up here"' not in str(e) \
-                or "  where: ~/work/a/.claude/pitboard-folder.json" not in str(e).splitlines():
+                or native("  where: ~/work/a/.claude/pitboard-folder.json") not in str(e).splitlines():
             faults.append(f"undo on a record that is not JSON said: {e}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
 
@@ -580,9 +607,9 @@ def test_G21_4_P23_a_git_ignore_file_that_could_not_be_looked_at_is_never_passed
     gi.write_text("**/.claude/settings.local.json\n")
     code, text = run("uninstall", "--folder", str(a))
     assert code == 0 and native("  kept: ~/.config/git/ignore (Claude Code's own install for one folder makes this file") in text, text
-    close(gi.parent)
+    opened = close(gi.parent)
     code, text = run("uninstall", "--folder", str(a))
-    os.chmod(gi.parent, 0o700)
+    opened()
     assert (native("  kept: ~/.config/git/ignore (whether it is there could not be seen (PermissionError); Claude Code's own "
             "install for one folder makes this file")) in text, text
     assert code == 0 and f"  would go: Pit Board in {a} (" in text, text

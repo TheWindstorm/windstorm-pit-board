@@ -3,8 +3,9 @@ the person's settings file has a mode other than the one it had before setup, un
 says setup gave it 600 where setup did not.
 
 Since 0.1.5 (P26) setup writes an existing settings file at the mode it had, so the record's before_mode is also the
-mode setup gave. Only setups of 0.1.3 and 0.1.4 wrote it 600, and only a record one of them wrote last shows that: a
-file at 600 is put back to its earlier mode there, and nowhere else.
+mode setup gave. Only setups of 0.1.3 and 0.1.4 wrote it 600, and only a record one of them wrote last shows that.
+P347 (2026-12-22, the maintainer's ruling, stricter): there too the file is never left more open than it was found, so it
+stays 600 and the census hands the line that gives it its earlier mode back.
 
 On Windows os.chmod only sets or clears the read-only mark: os.stat reads 666 or 444, and a changed mode is the mark.
 Seen 2026-12-09 on the Windows test laptop at dbd8aa4 (Python 3.14.2): with the settings file made read-only after
@@ -21,6 +22,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli
 from pitboard import leave as L
@@ -37,6 +39,7 @@ def world(tmp_path, monkeypatch):
     (home / ".claude").mkdir(parents=True)
     st = home / ".claude" / "settings.json"
     st.write_text(json.dumps(MINE, indent=2) + "\n")
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
@@ -88,7 +91,7 @@ def test_G18_1_P250_a_mode_changed_since_setup_never_names_a_600_setup_did_not_g
 
 
 @POSIX_ONLY
-def test_G18_1_P250_a_file_at_600_is_put_back_only_where_a_0_1_3_or_0_1_4_record_shows_pit_board_made_it(world):
+def test_G18_1_P250_a_file_at_600_is_said_to_be_pit_boards_doing_only_where_a_0_1_3_or_0_1_4_record_shows_it(world):
     """A record a setup of 0.1.5 or later wrote last (here this one's) cannot show that Pit Board made the file 600:
     since 0.1.5 setup keeps the mode. The file stays 600 and the census says why."""
     home, st = world
@@ -100,7 +103,7 @@ def test_G18_1_P250_a_file_at_600_is_put_back_only_where_a_0_1_3_or_0_1_4_record
     assert mode(st) == 0o600 and json.loads(st.read_text()) == dict(MINE, model="y")
     assert ("its mode (600) is not the 664 it had before setup, and nothing shows that Pit Board made it 600: left as "
             "it is") in flat, out
-    assert "back to 664" not in flat, out
+    assert "back to 664" not in flat and "made it 600, and" not in flat and "chmod" not in flat, out
 
 
 @POSIX_ONLY
@@ -268,16 +271,23 @@ def test_G18_1_P250_a_refused_delete_whose_name_cannot_be_read_changes_nothing(t
     assert tmp.read_text() == "x"
 
 
-def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path):
-    """Every system reads the words and the line the census gives where Windows' read-only mark is read as set (the
-    mark stood in, each shell's form built as on Windows), and that a refusal with no mark keeps today's words."""
+def test_G18_1_P250_the_read_only_words_and_line_where_the_mark_is_set(tmp_path, monkeypatch):
+    """Every system reads the words of the census row and the step it leaves for the numbered block where Windows'
+    read-only mark is read as set (the mark stood in, each shell's form built as on Windows), and that a refusal with
+    no mark leaves neither. P370: the row's step stands in the block, not under the row."""
     p = str(tmp_path / "a folder" / "settings.json")
-    said = L.refused_why(p, PermissionError(13, "x"), mark=True)
-    head, *lines = said.split("\n")
-    assert head == ("could not be written (PermissionError): the file is read-only. Clear its read-only mark with the "
-                    "line below, then run the same uninstall again"), said
-    assert lines == ["In PowerShell:", f"attrib -r '{p}'", "In Command Prompt or Git Bash:", f'attrib -r "{p}"'], said
-    assert L.refused_why(p, PermissionError(13, "x"), mark=False) == "could not be written (PermissionError)"
+    census = L.Census(True)
+    assert not L.read_only_row(census, "the setting", p, PermissionError(13, "x")) and not census.rows and not census.clear
+    monkeypatch.setattr(L, "read_only_mark", lambda path: path == p)
+    assert L.read_only_row(census, "the setting", p, PermissionError(13, "x"))
+    assert census.rows == [("kept", "the setting", "could not be written (PermissionError): the file is read-only; "
+                            "its step is in the numbered block below")] and census.code == L.INCOMPLETE
+    assert L.read_only_row(census, "the switch", p, L.ReadOnly(p)) and len(census.clear) == 1, "the step is said once"
+    assert census.rows[1][2] == "cannot be written: the file is read-only; its step is in the numbered block below"
+    (words, line), = census.clear
+    assert "is read-only. Clear its read-only mark:" in words
+    assert line.split("\n") == ["In PowerShell:", f"attrib -r '{p}'", "In Command Prompt or Git Bash:",
+                                f'attrib -r "{p}"']
 
 
 # ------------------------------------------------------------------ Windows itself (the Windows legs, the laptop)
@@ -303,13 +313,14 @@ def test_G18_1_P250_on_windows_a_read_only_settings_file_is_named_and_its_line_c
     assert "could not be written (PermissionError): the file is read-only" in flat, out
     assert st.read_bytes() == bytes_before and mode(st) == 0o444
     assert _leftovers(st) == [], out
-    lines = out.split("\n")
-    at = next(i for i, x in enumerate(lines) if "the file is read-only" in x)
+    lines = out.split("\n")                                     # P370: the step stands in the block, first
+    at = next(i for i, x in enumerate(lines) if x.startswith("tell the person 1 of "))
+    at = next(i for i, x in enumerate(lines) if i > at and x.startswith("    ")) - 1      # its first line to type
     block = []
     for x in lines[at + 1:]:
-        if not x.startswith("      "):
+        if not x.startswith("    "):
             break
-        block.append(x[6:])
+        block.append(x[4:])
     line = _line_for(block, shell)
     assert line.startswith("attrib -r "), block
     env = dict(os.environ)

@@ -16,6 +16,7 @@ import pytest
 
 from pitboard import leave as L
 import winform as W
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from test_g21_p184_windows_lines_name_python import _home, _nt, _step
 from test_g18_p216_every_line_runs_in_each_windows_shell import LAUNCH, _env, _form_for, _run_in, _shells, forms
 
@@ -129,9 +130,12 @@ def test_G18_3_P270_on_windows_each_form_run_in_its_own_shell_takes_off_the_home
     user_b.mkdir()
     a, b = tmp_path / folder / "pb", tmp_path / "home B" / "pb"
     for pb, u in ((a, user), (b, user_b)):
+        (u / ".claude").mkdir()
+        listed_for_the_account(u / ".claude")          # P63 (c): Pit Board installed, as on the README's road
         r = subprocess.run([sys.executable, "-I", LAUNCH, "setup", "--minimal", "--apply"], env=_env(u, pb),
                            cwd=str(tmp_path), capture_output=True, timeout=120)
         assert r.returncode == 0 and (pb / "pitboard" / "launch.py").is_file(), r.stdout + r.stderr
+        taken_off_by_claude_code(u / ".claude")         # so the uninstall below is Pit Board's own part alone
     monkeypatch.setenv("HOME", str(user))
     monkeypatch.setenv("USERPROFILE", str(user))
     monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "a third home"))      # this process names neither A nor B

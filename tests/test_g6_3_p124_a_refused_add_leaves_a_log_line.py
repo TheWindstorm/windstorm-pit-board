@@ -51,7 +51,7 @@ REFUSALS = {
     "a title, a detail and a why over their limits": (
         LANE + ("--title=" + text("title", 121), SUGGESTED, "--detail=" + text("detail", 2001),
                 "--why=" + text("why", 501)), 6, "contract:title+detail+why", KEY,
-        cli.fit("pitboard: title must be 1 to 120 characters (it is 121); detail must be 0 to 2000 characters "
+        cli.by_words("pitboard: title must be 1 to 120 characters (it is 121); detail must be 0 to 2000 characters "
                 "(it is 2001); why must be 0 to 500 characters (it is 501)") + "\n"),
     "a suggested answer over its limit": (
         LANE + (TITLE, "--suggested=" + text("suggested", 501)), 6, "contract:suggested", KEY,
@@ -122,7 +122,7 @@ def words_expected(name):
     if want is None:                             # no lane known: the words are the lane finder's own
         with pytest.raises(lane.NoLane) as e:
             lane.find(None)
-        want = cli.fit(str(e.value)) + "\n"
+        want = cli.by_words(str(e.value)) + "\n"     # P339: a stop is wrapped, never cut
     return want
 
 

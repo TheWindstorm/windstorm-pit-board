@@ -14,7 +14,7 @@ import stat
 
 import pytest
 
-from conftest import IS_ROOT, native
+from conftest import IS_ROOT, native, shut
 
 import modes
 from pitboard import cli, leave, setup
@@ -68,36 +68,43 @@ def listing(top):
     return found
 
 
+def shut_to_writing(path, mode):
+    """Shut one folder to writing (conftest.shut: on Windows by an access list) and return the mode the lines show for
+    it: that one, or on Windows, where an access list is no part of a mode, the one the system gives."""
+    shut(path, mode)
+    return f"{mode if os.name != 'nt' else stat.S_IMODE(os.stat(path).st_mode):o}"
+
+
 def no_home_and_none_can_be_made(home, monkeypatch):
     (home / "shut").mkdir()
-    os.chmod(home / "shut", 0o555)
+    m = shut_to_writing(home / "shut", 0o555)
     monkeypatch.setenv("PITBOARD_HOME", str(home / "shut" / "pb"))
     return (HEAD + "Pit Board's home cannot be written.\n"
-            "  ~/shut/pb is not there, and it cannot be made: no write permission in ~/shut (mode 555)\n"
+            "  ~/shut/pb is not there, and it cannot be made: no write permission in ~/shut " + f"(mode {m})\n"
             + told("~/shut"))
 
 
 def home_shut(home, monkeypatch):
     (home / "pb").mkdir(mode=0o700)
-    os.chmod(home / "pb", 0o500)
-    return HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb (mode 500)\n" + told("~/pb")
+    m = shut_to_writing(home / "pb", 0o500)
+    return HEAD + f"Pit Board's home cannot be written.\n  no write permission in ~/pb (mode {m})\n" + told("~/pb")
 
 
 def a_folder_in_the_home_shut(home, monkeypatch):
     (home / "pb" / "pitboard").mkdir(parents=True, mode=0o700)
     os.chmod(home / "pb", 0o700)
-    os.chmod(home / "pb" / "pitboard", 0o555)
-    return (HEAD + "Pit Board's home cannot be written.\n  no write permission in ~/pb/pitboard (mode 555)\n"
+    m = shut_to_writing(home / "pb" / "pitboard", 0o555)
+    return (HEAD + f"Pit Board's home cannot be written.\n  no write permission in ~/pb/pitboard (mode {m})\n"
             + told("~/pb/pitboard"))
 
 
 def the_settings_folder_and_the_home_shut(home, monkeypatch):
     (home / "pb").mkdir(mode=0o700)
-    os.chmod(home / "pb", 0o500)
-    os.chmod(home / ".claude", 0o555)
+    m = shut_to_writing(home / "pb", 0o500)
+    c = shut_to_writing(home / ".claude", 0o555)
     return (HEAD + "the settings file and Pit Board's home cannot be written.\n"
-            "  no write permission in its folder: ~/.claude (mode 555)\n"
-            "  no write permission in ~/pb (mode 500)\n" + told("~/.claude and ~/pb"))
+            f"  no write permission in its folder: ~/.claude (mode {c})\n"
+            f"  no write permission in ~/pb (mode {m})\n" + told("~/.claude and ~/pb"))
 
 
 def the_settings_file_shut(home, monkeypatch):
@@ -110,9 +117,9 @@ def no_settings_folder_and_none_can_be_made(home, monkeypatch):
     os.remove(home / ".claude" / "settings.json")
     (home / ".claude").rmdir()
     (home / "pb").mkdir(mode=0o700)
-    os.chmod(home, 0o555)
+    m = shut_to_writing(home, 0o555)
     return (HEAD + "the settings file cannot be written.\n"
-            "  ~/.claude is not there, and it cannot be made: no write permission in ~ (mode 555)\n" + told("~"))
+            "  ~/.claude is not there, and it cannot be made: no write permission in ~ " + f"(mode {m})\n" + told("~"))
 
 
 CASES = [no_home_and_none_can_be_made, home_shut, a_folder_in_the_home_shut, the_settings_folder_and_the_home_shut,
@@ -124,7 +131,7 @@ def test_G18_1_P87_the_plan_refuses_what_the_apply_could_not_write_and_nothing_c
     if IS_ROOT:
         pytest.skip("root reads and writes whatever the mode")
     home = world
-    want = case(home, monkeypatch)
+    want = native(case(home, monkeypatch))
     before = listing(home)
     faults = []
     for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply")):       # the plan and the apply alike

@@ -126,6 +126,11 @@ def save(version):
     with open(kept, "rb") as f:
         print(f"kept {kept}\n  its sum, for SUMS in tests/test_g18_3_p120_an_earlier_copy_over_a_later_home.py: "
               f"{hashlib.sha256(f.read()).hexdigest()}")
+    kept = os.path.join(dest, "launch.py")          # P363: and its launcher, which later versions' code still runs under
+    shutil.copyfile(os.path.join(ROOT, "pitboard", "launch.py"), kept)
+    with open(kept, "rb") as f:
+        print(f"kept {kept}\n  its sum, for SUMS in tests/test_g21_4_p363_new_code_runs_under_every_earlier_launcher.py: "
+              f"{hashlib.sha256(f.read()).hexdigest()}")
     print(f"saved {dest}")
 
 
@@ -161,9 +166,11 @@ if __name__ != "__main__":
             return v, json.load(f), tmp_path / "home"
 
     def test_G21_11_the_current_version_has_its_release_folder():
-        # saved at each release (G21.1): plugin.json's version is always a released one or the next release
-        assert plugin_version() in versions(), \
-            f"run: python3 -I tests/test_g21_compat.py save {plugin_version()}"
+        # saved at each release (G21.1): plugin.json's version is a released one, the next release, or (P341) X.Y.Z-dev,
+        # a build between the two, whose last release is the one CHANGELOG.md's top dated heading names
+        from gate_join import gate_version
+        v = ".".join(map(str, gate_version(ROOT)))
+        assert v in versions(), f"run: python3 -I tests/test_g21_compat.py save {v}"
 
     def test_G21_11_every_old_lane_log_folds_the_same(release):
         v, exp, _ = release

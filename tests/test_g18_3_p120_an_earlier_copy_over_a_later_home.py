@@ -23,6 +23,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH, SH_WRAPPER_ONLY, claude_code_shell, with_python
 from pitboard import cli, leave as L
 
@@ -35,6 +36,7 @@ SUMS = {                                              # a release's kept copy ne
     "0.1.4": "a936969baa13b2ff5daf3c2393092a9eee041c570b83fde8451cfd0431a6c7c6",
     "0.1.5": "f7caa37a64e9b49b27eaa90197c79a7060efc88a328213e9fd0886e5c005b6cd",
     "0.1.6": "2bb9bd58524dd57c504394418c82561b7dbc56ce5bb4395726d89f9015c8aa45",   # saved again from the final head
+    "0.1.7": "1a190e8cbd1fef0d4cb9a91462f41ba23963f8463c64411d423032476bea17ce",
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.
@@ -131,6 +133,7 @@ def later_home(root, monkeypatch):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
@@ -143,6 +146,7 @@ def later_home(root, monkeypatch):
         code = cli.main(list(argv), stdout=out, stderr=err)
         assert code == 0, (argv, out.getvalue(), err.getvalue())
     pitboard("setup", "--minimal", "--apply")
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
     pitboard("status", "--lane", "api", stdin="{}")
     pitboard("page")
@@ -236,7 +240,8 @@ def test_G18_3_P120_every_release_since_the_first_uninstall_keeps_its_own_leave_
     assert KEPT, "no release's leave.py is kept: nothing reads a later home with an earlier copy"
     # each release that keeps a copy keeps it beside its fixture home, and none drops out of what is run here
     assert KEPT == sorted(SUMS, key=number), f"the releases that keep a copy beside a fixture home: {KEPT}, not {list(SUMS)}"
-    assert sorted(os.listdir(os.path.join(RELEASES, KEPT[-1]))) == ["expected.json", "home", "leave.py"]
+    beside = set(os.listdir(os.path.join(RELEASES, KEPT[-1]))) - {"code.zip"}       # that one from the tag on (P363)
+    assert sorted(beside) == ["expected.json", "home", "launch.py", "leave.py"]
 
 
 def test_G18_3_P120_the_home_this_test_fills_holds_every_name_the_current_table_knows(tmp_path, monkeypatch):
@@ -371,12 +376,14 @@ def windows_home(root, monkeypatch):
     home = root / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(MINE_TEXT)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     for k, v in (("HOME", str(home)), ("USERPROFILE", str(home)), ("PITBOARD_MACHINE", "studio-1"),
                  ("PATH", NO_CLAUDE_PATH)):
         monkeypatch.setenv(k, v)
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "TMUX_PANE", "TMUX", "CLAUDE_CONFIG_DIR"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
+    monkeypatch.setattr(S, "py_runs", lambda: False)
 
     def pitboard(*argv):
         out, err = io.StringIO(), io.StringIO()
@@ -387,6 +394,7 @@ def windows_home(root, monkeypatch):
         as_windows(m)
         m.setattr(S, "CMD_RUNS", True)                      # P217: as on Windows itself, the .cmd beside the wrapper
         pitboard("setup", "--minimal", "--apply")
+        taken_off_by_claude_code(home / ".claude")    # P63 (c): then Claude Code's own uninstall took the plugin off
         pitboard("add", "--lane", "api", "--title", "A made ask?", "--suggested", "yes")
         pitboard("page")
     pb = home / ".pitboard"

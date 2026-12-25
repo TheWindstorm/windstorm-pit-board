@@ -13,6 +13,7 @@ there with no mode asked gets, and no folder's list may be protected. On every W
 turns mode 700 into a list is said by the probe below as a warning, in the run's warnings summary.
 On Linux and macOS the home and its folders stay 700, and so does the refresh's own folder.
 """
+import ast
 import json
 import os
 import shutil
@@ -213,3 +214,84 @@ def test_G2_1_P329_on_linux_and_macos_the_home_and_the_refreshs_folder_stay_700(
     assert [s[1] for s in w.staged] == [0o700]
     assert stat.S_IMODE((pb / "bin" / "pitboard").stat().st_mode) == 0o755
     assert stat.S_IMODE((pb / "pitboard" / "launch.py").stat().st_mode) == 0o644
+
+
+def asks_a_mode_on_windows(source):
+    """[(line, the call)] of each folder made with a mode asked that Windows reaches: os.mkdir or os.makedirs with a
+    mode, and every tempfile.mkdtemp or TemporaryDirectory (each asks for 700). A call passes only on the side of an
+    `if` on the system that Windows never takes."""
+    tree, out = ast.parse(source), []
+    windows = ("os.name == 'nt'", "WINDOWS")
+
+    def walk(node, away):
+        if isinstance(node, ast.If):
+            asked = ast.get_source_segment(source, node.test).replace('"', "'")
+            nt, other = asked in windows, asked in ("os.name != 'nt'", "not WINDOWS")
+            walk(node.test, away)
+            for n in node.body:
+                walk(n, away or other)
+            for n in node.orelse:
+                walk(n, away or nt)
+            return
+        if isinstance(node, ast.IfExp):
+            asked = ast.get_source_segment(source, node.test).replace('"', "'")
+            walk(node.body, away or asked in ("os.name != 'nt'", "not WINDOWS"))
+            walk(node.orelse, away or asked in windows)
+            return
+        if isinstance(node, ast.Call) and not away:
+            name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            mode = len(node.args) > 1 or any(k.arg in ("mode", None) for k in node.keywords)
+            if (name in ("mkdir", "makedirs") and mode) or name in ("mkdtemp", "TemporaryDirectory"):
+                out.append((node.lineno, ast.get_source_segment(source, node)))
+        for n in ast.iter_child_nodes(node):
+            walk(n, away)
+    walk(tree, False)
+    return out
+
+
+def test_G2_1_P329_no_module_asks_windows_for_a_folder_mode():
+    """The sweep, by source and on every system: every module Pit Board ships, the alarm's too."""
+    for planted, n in (("os.mkdir(p, 0o700)", 1), ("os.makedirs(p, mode=0o700, exist_ok=True)", 1),
+                       ("tempfile.mkdtemp()", 1), ("os.makedirs(p, exist_ok=True)", 0),
+                       ("if WINDOWS:\n    os.mkdir(p, 0o700)\nelse:\n    os.mkdir(p)", 1),
+                       ("if os.name == 'nt':\n    os.mkdir(p)\nelse:\n    os.mkdir(p, 0o700)", 0)):
+        assert len(asks_a_mode_on_windows(planted)) == n, planted
+    folder, found, read = os.path.join(ROOT, "pitboard"), [], 0
+    for at, _, names in os.walk(folder):
+        for name in sorted(names):
+            if name.endswith(".py"):
+                with open(os.path.join(at, name), encoding="utf-8") as f:
+                    text = f.read()
+                read += 1
+                found += [f"{os.path.relpath(os.path.join(at, name), ROOT)}:{n}: {call}"
+                          for n, call in asks_a_mode_on_windows(text)]
+    assert read >= 15 and found == []
+
+
+@WINDOWS
+def test_G2_1_P329_the_alarms_folder_on_windows_takes_the_list_of_the_folder_it_is_made_in(tmp_path, monkeypatch):
+    """Setup from an elevated window, then the alarm's own run as the same person's ordinary one."""
+    from pitboard import alarm
+    own_entry(tmp_path)
+    home = tmp_path / "windstorm"
+    monkeypatch.setenv("WINDSTORM_HOME", str(home))
+    with alarm.Lock():
+        alarm.save(alarm.here("tools", "one.json"), {})
+    folders = [home, home / "alarm", home / "alarm" / "tools"]
+    seen = {str(f): (acl(f), plain_folder(os.path.dirname(str(f)))) for f in folders}
+    wrong = {f: (got, want) for f, (got, want) in seen.items() if got[0] or got[1] != want[1]}
+    assert not wrong, wrong
+
+
+@POSIX
+def test_G2_1_P329_on_linux_and_macos_the_alarms_folder_stays_700(tmp_path, monkeypatch):
+    from pitboard import alarm
+    monkeypatch.setenv("WINDSTORM_HOME", str(tmp_path / "windstorm"))
+    old = os.umask(0o002)
+    try:
+        with alarm.Lock():
+            alarm.save(alarm.here("tools", "one.json"), {})
+    finally:
+        os.umask(old)
+    for f in ("alarm", os.path.join("alarm", "tools")):
+        assert stat.S_IMODE(os.stat(tmp_path / "windstorm" / f).st_mode) == 0o700, f

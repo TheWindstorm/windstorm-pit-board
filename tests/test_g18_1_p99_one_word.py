@@ -12,6 +12,7 @@ import tempfile
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
 from pitboard import __version__, cli, leave, setup as S
 
@@ -70,6 +71,7 @@ def test_G18_1_P99_the_status_line_setting_is_read_as_one_path_whatever_the_home
     """Setup, then the setting run exactly as Claude Code runs it: the wrapper runs, and the person's own status line,
     which the wrapper carries on, is shown. One planted character at a time."""
     home, pb = made
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     code, out, err = run("setup", "--minimal", "--apply")
     assert code == 0 and "Done: " in out, (out, err)
     r = as_claude_code_runs_it(command(home), home)
@@ -114,7 +116,8 @@ def test_G18_1_P99_setup_says_done_only_after_it_read_the_setting_back(made, mon
 
 def _args(apply=False):
     import argparse
-    return argparse.Namespace(folder=None, undo=False, minimal=True, apply=apply, plugin=None, lane=None, json=False)
+    return argparse.Namespace(folder=None, undo=False, minimal=True, apply=apply, plugin=None, lane=None, json=False,
+                              no_auto_update=False)
 
 
 def _no_guard(plan):
@@ -172,6 +175,7 @@ def lived(monkeypatch):
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     old = os.umask(0)
     os.umask(old | 0o022)
     yield home, home / ".pitboard"

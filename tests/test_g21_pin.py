@@ -130,7 +130,7 @@ def test_G21_10_pin_json_has_the_version_object(world):
     code, out, _ = run("self-update", "--pin", "0.1.0", "--json")
     d = json.loads(out)
     assert code == 0 and d["ok"] and d["data"]["pinned"] == "0.1.0" and set(d["data"]) == {
-        "running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
+        "running", "installed", "pinned", "pin_file", "generation", "plugin_list", "updates"}
 
 
 @pytest.mark.parametrize("argv", [["self-update"], ["self-update", "--check"], ["self-update", "--now"]])
@@ -158,3 +158,23 @@ def test_G6_2_update_never_updates_pit_board(world, argv):
     code, out, err = run(*argv)
     assert code == 2 and out == "" and "self-update" in err and len(err.rstrip("\n").split("\n")) == 1
     assert len(err.rstrip("\n")) <= 100 and not (pb / "update").exists()
+
+
+def test_G21_10_P367_a_version_claude_code_marked_as_left_over_can_be_pinned(world):
+    """After an update Claude Code marks the older version's folder (.orphaned_at) and keeps it for some days. That is
+    the version one goes back to: the pin takes it, and the status line and an open session's hooks run it."""
+    home, pb, folders = world
+    with open(os.path.join(folders["0.1.0"], ".orphaned_at"), "w", encoding="utf-8") as f:
+        f.write("1766460000000")
+    code, out, err = run("self-update", "--pin", "0.1.0")
+    assert code == 0 and "pinned 0.1.0" in out, (code, out, err)
+    assert ("\nClaude Code has marked 0.1.0's folder as left over and can take it away later.\n"
+            "Pit Board then goes on with the installed version.\n") in out, out
+    assert stable(pb, "status") == "ran 0.1.0" and L.choose(own_root=folders["0.1.1"]) == (folders["0.1.0"], 1)
+    os.remove(os.path.join(folders["0.1.0"], ".orphaned_at"))
+    assert "left over" not in run("self-update", "--pin", "0.1.0")[1]                  # no mark: nothing of it is said
+    shutil.rmtree(folders["0.1.0"])                                  # Claude Code took it away, with the pin set
+    assert stable(pb, "status") == "ran 0.1.1" and L.choose(own_root=folders["0.1.1"])[0] == folders["0.1.1"]
+    assert run("self-update", "--unpin")[0] == 0 and stable(pb, "status") == "ran 0.1.1"
+    code, out, err = run("self-update", "--pin", "0.1.0")
+    assert code == 2 and "no runnable 0.1.0 in the plugin cache" in err and not (pb / "update" / "pin").exists()

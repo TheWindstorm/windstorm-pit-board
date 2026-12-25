@@ -20,8 +20,9 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, stand_in_claude, native, make_link
-from claude_list import LIST          # P56: the stand-in's plugin list, as Claude Code's
+from conftest import (IS_ROOT, NO_CLAUDE_PATH, SHUT_IN_A_CHILD, closed_or_skip, given_back, make_link, native,
+                      refused_look, shut, stand_in_claude, still_shut)
+from claude_list import LIST, listed_for_the_account   # P56: the stand-in's plugin list, as Claude Code's
 from pitboard import cli, folder as F, leave as L
 from told import step_line
 
@@ -29,13 +30,18 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and
 MINE = '{\n  "permissions": {"allow": ["Bash(ls:*)"]},\n  "mine": "kept for years"\n}\n'
 STAND_IN = r'''#!/usr/bin/env python3
 import json, os, sys
-''' + LIST + r'''home = os.path.expanduser("~")
+''' + LIST + SHUT_IN_A_CHILD + r'''home = os.path.expanduser("~")
 open(os.path.join(home, "claude-calls.log"), "a").write(" ".join(sys.argv[1:]) + "\n")
 how = os.environ.get("P23_STAND_IN", "")
 if sys.argv[2] == "install" and how in ("idle", "fail"):     # it touches nothing: ends 0, or ends 1
     sys.exit(how == "fail")
 if sys.argv[2] == "install" and how == "opens":              # the git folder can be searched once the install is done
-    os.chmod(os.path.join(home, ".config", "git"), 0o700)
+    if os.name == "nt":
+        import subprocess
+        subprocess.run(["icacls", os.path.join(home, ".config", "git"), "/remove:d", "*S-1-1-0"], check=True,
+                       stdout=subprocess.DEVNULL)
+    else:
+        os.chmod(os.path.join(home, ".config", "git"), 0o700)
 ls = os.path.join(os.getcwd(), ".claude", "settings.local.json")
 d = json.load(open(ls)) if os.path.exists(ls) and open(ls).read().strip() else {}
 ep = d.setdefault("enabledPlugins", {})
@@ -48,7 +54,7 @@ os.makedirs(os.path.dirname(ls), exist_ok=True)
 json.dump(d, open(ls, "w"))
 as_claude_code_does()                     # P56: and its plugin list, as Claude Code does
 if sys.argv[2] == "install" and how.startswith("shut"):      # the file cannot be opened once the install is done
-    os.chmod(ls, 0)
+    shut(ls)
     sys.exit(int(how[4:]))
 '''
 
@@ -57,6 +63,7 @@ if sys.argv[2] == "install" and how.startswith("shut"):      # the file cannot b
 def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)
@@ -65,26 +72,20 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_HOME", "XDG_CONFIG_HOME", "P23_STAND_IN"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(F, "sessions_in", lambda folder, ps_lines=None, cwd_of=None: [])
-    shut = []
 
     def close(path, mode=0):
-        """One path, by name: its mode now, to be put back when the test ends (the last closed first)."""
-        shut.append((str(path), os.stat(path).st_mode & 0o7777))
-        os.chmod(path, mode)
+        """One path, by name, closed as conftest.shut closes it; what opens it again comes back, and it is opened
+        when the test ends whatever happened (the last closed first)."""
+        return shut(path, mode)
 
     def lane(name, settings=None):
         d = home / "work" / name                 # under the home: the printed paths are short, and no line is cut
         d.mkdir(parents=True)
         if settings is not None:
             (d / ".claude").mkdir()
-            (d / ".claude" / "settings.local.json").write_text(settings)
+            (d / ".claude" / "settings.local.json").write_bytes(settings.encode())   # as given: no line end is changed
         return d
-    yield home, lane, close
-    for path, mode in reversed(shut):
-        try:
-            os.chmod(path, mode)
-        except OSError:
-            pass
+    return home, lane, close
 
 
 def run(*argv):
@@ -110,7 +111,7 @@ def refused(faults, label, got, where, never, why=None, code=2):
     """The third answer, said as that: a refusal that names where, says what it is never taken for, and that nothing
     changed; no line is cut; no plan is printed; no bare system error."""
     c, text = got
-    lines = text.splitlines()
+    lines, where = text.splitlines(), native(where)
     if c != code:
         faults.append(f"{label}: exit {c}, wanted {code}: {text!r}")
     if not text.startswith("pitboard: setup --folder refused:\n"):
@@ -137,7 +138,7 @@ def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_fi
     faults = []
     monkeypatch.setenv("P23_STAND_IN", "idle")       # an install that ends 0 and leaves the file as it is
     a = lane("a", MINE)
-    close(ls_of(a))
+    opened = close(ls_of(a))
     where = "~/work/a/.claude/settings.local.json"
     for more in ((), ("--apply",)):
         label = f"setup --folder {' '.join(more)}".strip()
@@ -149,9 +150,9 @@ def test_G21_4_P23_a_settings_file_that_cannot_be_opened_is_never_no_settings_fi
             faults.append(f"{label}: Pit Board's home was made")
         if calls(home):
             faults.append(f"{label}: claude was started: {calls(home)!r}")
-        if os.stat(ls_of(a)).st_mode & 0o777 != 0:
+        if not still_shut(ls_of(a)):
             faults.append(f"{label}: the file's mode was changed, or the file was replaced")
-    os.chmod(ls_of(a), 0o600)
+    opened()
     if ls_of(a).read_text() != MINE:
         faults.append(f"the person's settings are not what they were: {ls_of(a).read_text()!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -237,7 +238,9 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
     faults = []
     a = lane("a", MINE)
     monkeypatch.setenv("P23_STAND_IN", f"shut{ends}")
+    opened = given_back(ls_of(a), 0o600)
     code, text = run("setup", "--folder", str(a), "--apply")
+    closed_or_skip(ls_of(a))
     lines = text.splitlines()
     first = "the folder's settings could not be read after the install" if ends == 0 else "claude plugin install failed"
     if code != 6 or not lines or lines[0] != f"pitboard: setup --folder: {first}; NOT undone":
@@ -247,14 +250,19 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         faults.append(f"a line of Pit Board's own is cut: {text!r}")
     if "; undone" in text or "undone" in text.replace("NOT undone", ""):
         faults.append(f"'undone' is said though the folder's record stays: {text!r}")
-    if "~/work/a/.claude/settings.local.json" not in text:
+    if native("~/work/a/.claude/settings.local.json") not in text:
         faults.append(f"the file is not named: {text!r}")
-    if "  the record: ~/work/a/.claude/pitboard-folder.json" not in lines:
+    if native("  the record: ~/work/a/.claude/pitboard-folder.json") not in lines:
         faults.append(f"the record that stays is not named in a line of its own: {text!r}")
-    if ends == 0 and lines[1:3] != ["  where: ~/work/a/.claude/settings.local.json", "  why: Permission denied"]:
+    if ends == 0 and lines[1:3] != [native("  where: ~/work/a/.claude/settings.local.json"), "  why: Permission denied"]:
         faults.append(f"what stopped it is not followed by its file and its reason, each on a line: {text!r}")
     want = ("  ~/.pitboard/bin/pitboard" if ends == 0 else "  pitboard") + " uninstall --folder ~/work/a --apply"
-    if step_line(text) != want.strip():                     # the home's own copy when setup got as far as making it
+    step = step_line(text) or ""
+    if step != want.strip() and not (                       # On Windows setup --folder is refused by design before it
+            #                                                 gets here (its sessions cannot be counted; this world
+            #                                                 hands it none), so only what the step does is held there
+            os.name == "nt" and " uninstall --folder " in step and str(a) in step and step.endswith(" --apply")):
+        #                                                     the home's own copy when setup got as far as making it
         # (P20: the step, in the numbered block printed last)
         faults.append(f"the one next step, with its command on a line of its own, is not given: {text!r}")
     if "Traceback" in text or "Pit Board is on" in text:
@@ -265,9 +273,9 @@ def test_G21_4_P23_undone_is_said_only_when_the_folder_was_put_back(world, monke
         rec = None
     if rec is None or rec.get("settings_local_before") != MINE:
         faults.append(f"the record does not stay with the person's settings in it: {rec!r}")
-    if os.stat(ls_of(a)).st_mode & 0o777 != 0:
+    if not still_shut(ls_of(a)):
         faults.append("the settings file was replaced: its mode is not the one the install left")
-    os.chmod(ls_of(a), 0o600)
+    opened()
     held = json.loads(ls_of(a).read_text())
     if "statusLine" in held or held.get("mine") != "kept for years":
         faults.append(f"the settings file is not what Claude Code's install left: {held!r}")
@@ -316,14 +324,17 @@ def test_G21_4_P23_a_record_that_cannot_be_looked_at_is_never_not_set_up_here(wo
     rec, after_setup, n = rec_of(a).read_text(), ls_of(a).read_text(), len(calls(home))
     code, text = run("setup", "--folder", str(a))
     assert code == 2 and "already set up here" in text, text            # the control: looked at, and there
-    close(a / ".claude")
+    opened = close(a / ".claude")
     for more in ((), ("--apply",)):
         refused(faults, f"set up, .claude shut, {' '.join(more)}", run("setup", "--folder", str(a), *more),
                 "~/work/a/.claude/pitboard-folder.json", 'that is never taken for "not set up here"',
-                "Permission denied")
-    os.chmod(a / ".claude", 0o700)
+                refused_look())
+    opened()
     if rec_of(a).read_text() != rec or ls_of(a).read_text() != after_setup or len(calls(home)) != n:
         faults.append("the record or the settings changed, or claude was started")
+    if os.name == "nt":                          # the two below hold no record: Windows says of a name that is not
+        assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)   # there that it is not there, also in a
+        return                                   # folder this account may not list: "not set up here" is then true
 
     b = lane("b")                                # a folder not set up, and no home of Pit Board's for it yet
     (b / ".claude").mkdir()
@@ -352,7 +363,7 @@ def test_G21_4_P23_a_folder_that_cannot_be_reached_is_never_no_such_folder(world
     for more in ((), ("--apply",)):
         got = run("setup", "--folder", str(a), *more)
         refused(faults, f"setup --folder {' '.join(more)}".strip(), got, "~/work/closed/a",
-                'that is never taken for "no such folder"', "Permission denied")
+                'that is never taken for "no such folder"', refused_look())
         if "no such folder:" in got[1]:
             faults.append(f"said as no such folder: {got[1]!r}")
     if os.path.lexists(home / ".pitboard") or calls(home):
@@ -380,14 +391,14 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
     assert code == 0 and "Pit Board home: " not in plan, plan           # the control: the home is whole
     held = (home / ".pitboard" / "bin" / "pitboard").read_bytes()
     n = len(calls(home))
-    close(home / ".pitboard" / "bin", 0o600)
+    opened = close(home / ".pitboard" / "bin", 0o600)
     for more in ((), ("--apply",)):
         got = run("setup", "--folder", str(b), *more)
         refused(faults, f"setup --folder {' '.join(more)}".strip(), got, "~/.pitboard/bin/pitboard",
-                'that is never taken for "no home yet"', "Permission denied")
+                'that is never taken for "no home yet"', refused_look())
         if "Pit Board home:" in got[1] or "create" in got[1]:
             faults.append(f"the home's files are planned as to create: {got[1]!r}")
-    os.chmod(home / ".pitboard" / "bin", 0o700)
+    opened()
     if (home / ".pitboard" / "bin" / "pitboard").read_bytes() != held or rec_of(b).exists() \
             or ls_of(b).read_text() != MINE or len(calls(home)) != n:
         faults.append("something was written or started")
@@ -413,6 +424,15 @@ def test_G21_4_P23_a_home_that_cannot_be_looked_into_is_never_no_home_yet(world)
 
 # ---------------------------------------------------------------- the git ignore file in the person's home
 
+def opened_by_the_stand_in(folder):
+    if os.name != "nt":
+        return os.stat(folder).st_mode & 0o777 == 0o700
+    try:
+        return bool(os.listdir(folder))
+    except PermissionError:
+        return False
+
+
 @NOT_ROOT
 def test_G21_4_P23_a_git_ignore_file_that_could_not_be_seen_is_never_was_not_there(world, monkeypatch):
     home, lane, close = world
@@ -425,7 +445,7 @@ def test_G21_4_P23_a_git_ignore_file_that_could_not_be_seen_is_never_was_not_the
     monkeypatch.setenv("P23_STAND_IN", "opens")  # the file can be seen again once Claude Code's install has run
     code, said = run("setup", "--folder", str(a), "--apply")
     monkeypatch.delenv("P23_STAND_IN")
-    if code != 0 or os.stat(git).st_mode & 0o777 != 0o700:
+    if code != 0 or not opened_by_the_stand_in(git):
         faults.append(f"setup --folder --apply: exit {code}, or the stand-in did not open the folder: {said!r}")
     note = json.loads(rec_of(a).read_text()).get("git_ignore") if rec_of(a).exists() else "no record"
     if note != {"path": str(git / "ignore"), "was_there": None}:
@@ -434,7 +454,7 @@ def test_G21_4_P23_a_git_ignore_file_that_could_not_be_seen_is_never_was_not_the
         faults.append(f"setup says the file is new, of a file it could not see: {said!r}")
     for more in ((), ("--apply",)):
         code, text = run("uninstall", "--folder", str(a), *more)
-        rows = [ln for ln in text.split("census:\n", 1)[-1].splitlines() if "~/.config/git/ignore" in ln]
+        rows = [ln for ln in text.split("census:\n", 1)[-1].splitlines() if native("~/.config/git/ignore") in ln]
         if code != 0 or len(rows) != 1 or "was not there before" in text or "was already there" in text \
                 or "whether it was there before setup ran for this folder could not be seen then" not in rows[0] \
                 or "never edits or removes it" not in rows[0]:

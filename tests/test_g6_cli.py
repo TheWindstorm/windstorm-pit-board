@@ -83,7 +83,8 @@ def test_G6_2_json_shape_for_every_command():
         obj = js(*argv, "--lane", "api")
         assert obj["ok"] is True, (argv, obj)
     assert js("lane", "--lane", "api")["data"] == {"lane": "api", "lane_name": "api"}
-    assert set(js("version")["data"]) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list"}
+    assert set(js("version")["data"]) == {"running", "installed", "pinned", "pin_file", "generation", "plugin_list",
+                                          "updates"}
     bad = js("done", "A9", "--lane", "api")
     assert bad["ok"] is False and bad["exit"] == 4
 
@@ -181,8 +182,9 @@ def test_G6_3_exit_codes():
     assert run("frobnicate")[0] == 2
     assert run("show", "B7", "--lane", "api")[0] == 2
     assert run("add", "--title", "x", "--suggested", "y")[0] == 3                # lane unknown
-    assert run("done", "A1", "--lane", "api")[0] == 4                            # not found
+    assert run("done", "A1", "--lane", "api")[0] == 3                            # P337: no such lane here
     add()
+    assert run("done", "A9", "--lane", "api")[0] == 4                            # not found
     run("done", "A1", "--lane", "api")
     code, _, err = run("done", "A1", "--lane", "api")                            # transition
     assert code == 5 and "A1 is done" in err
@@ -319,11 +321,14 @@ def test_G6_7_P71_every_tmux_call_carries_u_and_a_name_that_came_out_changed_is_
 
 
 def test_G6_8_text_fits_in_100_columns():
-    """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py); a command's own line is
-    still cut at 100 columns."""
-    code, out, _ = add("--detail", "word " * 300, title="Merge " + "the long branch " * 7)
+    """Amended by P89: `show` wraps and never cuts (tests/test_g6_8_p89_show_whole.py). Amended by P339: what `add`
+    prints is acted on, so it is wrapped by whole words at 100 columns, never cut (a view's line still is: cli.fit)."""
+    title = "Merge " + "the long branch " * 7
+    code, out, _ = add("--detail", "word " * 300, title=title)
     # on Windows PowerShell's lines follow, whole however long their paths (P254): test_G7_7_P298_on_windows_add_ends_with_powershells_line_once
-    assert code == 0 and max(len(ln) for ln in before_windows_lines(out).splitlines()) == 100 and out.splitlines()[0].endswith("…")
+    lines = before_windows_lines(out).splitlines()
+    assert code == 0 and max(len(ln) for ln in lines) <= 100 and not any(ln.endswith("…") for ln in lines), lines
+    assert f'Ask it in chat as: "A1: {title}"' in " ".join(lines), lines
     code, out, _ = run("show", "A1", "--lane", "api")
     assert code == 0 and max(len(ln) for ln in out.splitlines()) <= 100
     assert not any(ln.endswith("…") for ln in out.splitlines()) and out.count("word") == 600   # the field and its event

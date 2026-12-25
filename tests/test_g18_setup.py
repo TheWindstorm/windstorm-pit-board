@@ -13,7 +13,8 @@ import pytest
 import modes
 from capped import again_while_cut
 from conftest import NOT_ON_WINDOWS_SH, NO_CLAUDE_PATH, SHORT_TMP, unreadable, claude_code_shell, with_python, make_link
-from claude_list import LIST
+from claude_list import LIST, listed_for_the_account
+from hookline import sh_of
 from pitboard import __version__, cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +30,7 @@ def world(tmp_path, monkeypatch):
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
         monkeypatch.delenv(k, raising=False)
     os.chmod(home / ".claude", 0o755)                 # P41: the fixture's own folder, not the runner's umask
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     old = os.umask(0)                                 # P116: put back what was found, not 0
     os.umask(old | 0o022)                             # what the launcher does first (P41): these tests skip it
     yield home, pb
@@ -56,7 +58,7 @@ def test_G18_1_plan_changes_nothing(world):
     assert [ln.split(":")[0] for ln in out.splitlines() if ln[:1].isdigit()] == [
         "1. config file", "2. stable launcher copy", "3. stable launcher copy", "4. stable launcher copy",
         "5. stable launcher copy", "6. status line wrapper", "7. status line setting",          # 4: leave.py (G18.3)
-        "8. the count as a link"]                                                               # P88 (c): only said
+        "8. Claude Code's automatic update", "9. the count as a link"]            # P349; P88 (c): only said, both here
     assert not pb.exists() and (home / ".claude" / "settings.json").read_bytes() == before
 
 
@@ -156,6 +158,8 @@ def test_G10_5_wrapper_joins_the_operator_line_and_the_segment(world, own):
                               timeout=30).stdout
 
     mine = {"printf 'MINE'": "MINE", "printf 'L1\\nL2'": "L1\nL2"}.get(own, "")
+    run("add", "--lane", "api", "--title", "Old?", "--suggested", "yes")      # P337: a lane this computer knows
+    run("withdraw", "A1", "--lane", "api", "--reason", "planted")
     assert again_while_cut(line, lambda o: o == mine) == mine    # nothing waits: no segment (P142: a cut, again)
     run("add", "--lane", "api", "--title", "Go?", "--suggested", "yes")
     seg = "🔴 1 ask (word) · oldest under 1 min"
@@ -202,7 +206,7 @@ def test_G10_5_wrapper_fails_soft_slow_or_broken_segment(world, fault, bare, tmp
 
 @pytest.mark.parametrize("before, words", [
     (0o664, ["set statusLine.command to the wrapper (no status line before; backup kept)",
-             "the file keeps its mode (664); the backup has it too"]),
+             "the file keeps its mode (664); its backup is made 600"]),
     (0o600, ["set statusLine.command to the wrapper (no status line before; backup kept)"]),
     (None, ["set statusLine.command to the wrapper (no status line before; no settings file before)",
             "the file is made 600; there is nothing to back up",
@@ -226,7 +230,7 @@ def test_G18_1_the_plan_says_what_happens_to_the_settings_files_mode(world, befo
     run("setup", "--minimal", "--apply")
     assert stat.S_IMODE(p.stat().st_mode) == (before or 0o600)          # P26: kept; a file made new is 600
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
-    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [before])
+    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == ([] if before is None else [0o600])   # P347
 
 
 def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_umask(tmp_path):
@@ -240,6 +244,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")                     # P63 (c): Pit Board installed, as on the README's road
     env = {"HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PITBOARD_MACHINE": "studio-1"}
     launcher = os.path.join(root, "bin", "pitboard")
 
@@ -273,7 +278,7 @@ def test_G2_nothing_pit_board_makes_is_writable_by_another_account_whatever_the_
 def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_before(world, monkeypatch):
     """P41 (the family's rule 28): a temp file an earlier run left (here 666, under both names Pit Board has used) is
     never written into: before, the lane map came out 666 that way and the settings file was written and then
-    narrowed to 600. A backup is opened new at the mode the file had (664, P25) and never over an earlier backup."""
+    narrowed to 600. A backup is opened new at 600 (P347) and never over an earlier backup."""
     from pitboard import leave, store
     home, pb = world
     pb.mkdir(mode=0o700)
@@ -296,7 +301,7 @@ def test_G2_a_private_file_is_opened_new_never_written_into_a_temp_file_left_bef
     assert code == 0 and stat.S_IMODE(p.stat().st_mode) == 0o664 and not left.exists()   # P26: its own mode, not
                                                                                           # the leftover's 666
     baks = sorted((home / ".claude").glob("settings.json.bak-*"))
-    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o664] and json.loads(baks[0].read_text()) == {"model": "x"}
+    assert [stat.S_IMODE(b.stat().st_mode) for b in baks] == [0o600] and json.loads(baks[0].read_text()) == {"model": "x"}
     earlier, stamp = baks[0].read_bytes(), baks[0].name.split(".bak-")[1]
     monkeypatch.setattr(S, "_stamp", lambda: stamp)              # a second write in the same second
     S.apply([S.Item("again", str(p), "set", b"{}\n", 0o600)])
@@ -325,6 +330,7 @@ def test_G2_setup_closes_its_own_and_names_the_folders_on_the_way(short_tmp):
     claude = home / ".claude"
     claude.mkdir(parents=True)
     (claude / "mine.txt").write_text("mine")
+    listed_for_the_account(claude)                               # P63 (c): Pit Board installed, as on the README's road
     os.chmod(claude / "mine.txt", 0o666)
     os.chmod(claude, 0o777)                                      # any account can write it...
     os.chmod(home, 0o755)
@@ -703,5 +709,5 @@ def test_G18_1_P68_nothing_setup_writes_names_the_plugin_cache_version_folder(tm
         assert must in read, (must, sorted(read))
     for event_hooks in json.loads((ver / "hooks" / "hooks.json").read_text())["hooks"].values():
         for h in event_hooks[0]["hooks"]:                          # Claude Code names the folder at each run
-            assert h["command"].startswith('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), \
-                h["command"]                                       # P260: the variable first, then the folder
+            assert sh_of(h["command"]).startswith(
+                'export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; R="${CLAUDE_PLUGIN_ROOT}"; '), h["command"]                                       # P260: the variable first, then the folder

@@ -12,12 +12,19 @@ HOST = {"CLAUDE_CODE_SESSION_ID", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "TMUX
         "CLAUDE_CODE_GIT_BASH_PATH",             # W-SEGMENT: Claude Code's own setting for the Git Bash it runs commands in
         "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY",   # W-SEGMENT: Claude Code's own, kept for PowerShell's Bypass
         "SYSTEMROOT",                            # W-SEGMENT: Windows' own folder, where Windows PowerShell 5.1 is
+        "PATH", "PATHEXT",                       # P340: where the alarm finds the two programs it is told to start
+        "WINDSTORM_HOME",                        # P340: the alarm's folder for the family's tests, no setting of a person
         "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED",   # P201: Claude Code's facts of a session with no
         "CLAUDE_PID"}                                               # person in it, read by the hooks
 OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",   # the launcher's, to its own code
        "PITBOARD_LAUNCH_HOME",                           # P134: the launcher's mark on a home it named for the call
        "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME",                          # P54: the wrapper's, to status
        "PITBOARD_WORDS_WHOLE"}            # P295 (c): the sh launcher's, to its own code: the words came as typed
+HANDED = {"MSYSTEM",               # P369: Git Bash's own, read only in what the launcher was handed
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}   # P348: Claude Code's own, read only in what the launcher was
+#                                 handed (leave.person_env) and in a settings file; never kept in launch.NAMES
+TAKEN_OUT = {"PITBOARD_BOOT"}   # P129: the sh launcher's code, to its own Python, which takes it out before launch.py runs;
+#                                 never kept (launch.NAMES), so no inherited one reaches a child
 READ = re.compile(r"""(?:environ(?:\.get)?|env\.get|getenv)\s*[\[(]\s*["']([A-Z][A-Z0-9_]*)["']""")
 TOKEN = re.compile(r"""["']((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)["']""")      # quoted: a name, not a constant
 SHELL = re.compile(r"\$\{?((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)")
@@ -45,7 +52,7 @@ def readme_settings(readme):
 
 def problems(texts, readme):
     listed = readme_settings(readme)
-    return sorted(n for n in code_reads(texts) if n not in listed | HOST | OWN)
+    return sorted(n for n in code_reads(texts) if n not in listed | HOST | OWN | HANDED | TAKEN_OUT)
 
 
 def _code():

@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import hookline
 from conftest import before_windows_lines
 from pitboard import __version__, cli, contract as c, hooks as H, lane as L, render as R, store as s, timefmt
 
@@ -102,10 +103,7 @@ def test_G7_0_every_command_has_the_exact_shape():
         (cmd,) = entry["hooks"]
         assert cmd["type"] == "command"
         assert entry.get("matcher") == ("CronCreate|ScheduleWakeup" if name == "pre-tool-use" else None)   # P136
-        assert cmd["command"] == ('export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; '         # P260
-                                  'R="${CLAUDE_PLUGIN_ROOT}"; [ -f "$R/pitboard/launch.py" ] || exit 0; P=python3; '
-                                  'python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python; '
-                                  'exec "$P" -I "$R/pitboard/launch.py" hook ' + name)
+        assert cmd["command"] == hookline.line(name)            # P238: one line for sh and for Windows PowerShell
         assert cmd["timeout"] == (10 if name == "session-start" else 5)
 
 
@@ -172,8 +170,9 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         cmds = hook_commands(json.load(f))
     assert {event for event, _ in cmds} == set(HOOK_TABLE.values())
+    cmds = [(event, hookline.sh_of(cmd)) for event, cmd in cmds]      # what sh runs of the line (P238)
     assert [p for event, cmd in cmds for p in quote_problems(event, cmd)] == []
-    good = cmds[0][1]
+    good = next(cmd for event, cmd in cmds if event == "Stop")
     for change, want in [
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R="$CLAUDE_PLUGIN_ROOT"'), []),                  # without braces, in quotes
         (('"$R/pitboard/launch.py" hook', '"$R"/pitboard/launch.py hook'), []),          # the variable alone in quotes
@@ -182,7 +181,7 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
         (('R="${CLAUDE_PLUGIN_ROOT}"', "R='${CLAUDE_PLUGIN_ROOT}'"), ["E: $CLAUDE_PLUGIN_ROOT stands inside single quotes"]),
         (('[ -f "$R/pitboard/launch.py" ]', '[ -f $R/pitboard/launch.py ]'), ["E: $R stands outside double quotes"]),
         (('exec "$P"', 'exec $P'), ["E: $P stands outside double quotes"]),
-        (('hook session-start', 'hook session-start "'), ["E: a quote is not closed"]),
+        (('hook stop', 'hook stop "'), ["E: a quote is not closed"]),
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R="$(dirname "$0")"'),
          ["E: the command holds a command substitution, which this check cannot read"]),
         (('R="${CLAUDE_PLUGIN_ROOT}"', 'R="/opt/pit board"'), ["E: the command does not name $CLAUDE_PLUGIN_ROOT"]),
@@ -201,7 +200,8 @@ def test_G7_0_every_variable_in_a_hook_command_stands_inside_double_quotes():
 GENERATIONS = {1: "d0d306ca49c483878632c4a25b0edad680cb44af0fc85447bad33169f175fdcc",
                2: "098533639ebdaf73fed6769b8a62836df994a3fbd1e1af682b3e12908034a66d",        # P31: SessionEnd; P136: PreToolUse
                3: "38d7ebb605489b4f07aa4435145ab7736048698568d8bb9f2665f2f04e11750f",        # P260: PYTHON_MANAGER_AUTOMATIC_INSTALL=0 first
-               4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc"}        # P278: onFailure continue on PreToolUse
+               4: "8f6194b05d57b59a3fcba2a197b052eae2681508c5b35ab1377db7011a9acbfc",        # P278: onFailure continue on PreToolUse
+               5: "a31a6e633e1a6a8cf1dfe4fa277f869bdbd2c95cd648bc8481b9526117e4f02c"}        # P238, P262, P264: sh and PowerShell, py -3, no Python
 
 
 def test_G21_6_hooks_change_only_with_a_new_generation():
@@ -217,7 +217,7 @@ def test_G21_1_plugin_version_equals_the_package_version():
     with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
         man = json.load(f)
     assert man["name"] == "windstorm-pit-board" and man["version"] == __version__
-    assert re.match(r"^\d+\.\d+\.\d+$", man["version"])
+    assert re.match(r"^\d+\.\d+\.\d+(-dev)?$", man["version"])                 # P341: -dev, not the release
     assert "statusLine" not in man                          # a plugin cannot set it (Part 7)
 
 
@@ -319,7 +319,8 @@ def test_G7_7_page_answered_asks_are_listed():
 # ---------------------------------------------------------------- G7.2
 
 def prompt(text):
-    return hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt=text))
+    # P299: the session's own name, as start() gave it; the recorded prompt's "Probe Renamed" would be a rename
+    return hook("user-prompt-submit", fixture("user-prompt-submit", "basic", prompt=text, session_title="API Server"))
 
 
 @pytest.mark.parametrize("text", ["pb", " PB ", "pb all", "/board", "/Board All"])
@@ -435,7 +436,7 @@ def test_G7_2_busy_lane_still_marks_busy_and_logs(home):
     with s.LaneLock("api-server", timeout=0.1):
         out = prompt("ok A1")
     said = out["hookSpecificOutput"]["additionalContext"]                  # never dropped in silence (P98)
-    assert "the operator's ok was not recorded" in said and "type it once more" in said, said
+    assert "the operator's ok on A1 was not recorded" in said and "type it once more" in said, said
     assert s.read_state("api-server")["asks"][0]["status"] == "open"
     log = (home / "pb" / "logs" / "pitboard.log").read_text()
     assert "lane-busy user-prompt-submit api-server" in log

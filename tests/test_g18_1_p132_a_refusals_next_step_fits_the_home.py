@@ -14,6 +14,7 @@ import os
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH, make_link
 from pitboard import cli
 
@@ -32,6 +33,7 @@ def world(tmp_path, monkeypatch, which):
     """A made HOME where setup was run, one ask is kept, and a file of the person's own then stands in Pit Board's home."""
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     monkeypatch.setenv("PITBOARD_LANE", "alpha")

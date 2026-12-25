@@ -18,9 +18,9 @@ import threading
 
 import pytest
 
-from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, with_python
+from conftest import IS_ROOT, NO_CLAUDE_PATH, SH_WRAPPER_ONLY, stand_in_claude, native, claude_code_shell, shut, with_python
 from scratch import scratch_env
-from claude_list import LIST, found_only
+from claude_list import LIST, found_only, listed_for_the_account, taken_off_by_claude_code
 import winform as W
 from pitboard import cli, leave as L
 
@@ -33,6 +33,10 @@ NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root reads a file with mode 000")
 class Tty(io.StringIO):
     def isatty(self):
         return True
+
+
+NOTHING = native("nothing of Pit Board is here in ~/.pitboard; a home PITBOARD_HOME named is found only with that "
+                 "variable set\n")                                  # P133: which home it looked at
 
 
 @pytest.fixture
@@ -48,6 +52,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", found_only(tmp_path) + os.pathsep + NO_CLAUDE_PATH)   # P56: a claude to be found;
     # the run is the test's own stand-in, and a test that wants no claude at all sets NO_CLAUDE_PATH
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     pb = home / ".pitboard"
     (pb / "lanes").mkdir(exist_ok=True)
@@ -145,6 +150,7 @@ def test_G18_3_plan_changes_nothing(world):
 
 def test_G18_3_apply_puts_the_setting_back_byte_for_byte_and_keeps_the_persons_things(world):
     home, pb, st = world
+    taken_off_by_claude_code(home / ".claude")       # P63 (c): then Claude Code's own uninstall took the plugin off
     backups = sorted(n for n in os.listdir(home / ".claude") if n.startswith("settings.json.bak-"))
     code, out, _ = run("--apply")
     assert code == 0, out
@@ -170,7 +176,7 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
     assert run("--apply")[0] == 0
     before = tree(home)
     code, out, _ = run("--apply")
-    assert code == 0 and out.startswith("nothing of Pit Board is here\ncensus:\n") and tree(home) == before
+    assert code == 0 and out.startswith(NOTHING + "census:\n") and tree(home) == before
     assert not [r for r in census(out) if r.startswith("  gone")]
     assert native("  kept: 2 asks (1 open) in 1 lane log (lanes/), and the log of what Pit Board did (logs/) in ~/.pitboard (yours)") in census(out)
     assert above(out)[-1] == (native("They are yours, in ~/.pitboard: keep them, or delete them yourself after you look at them; "
@@ -179,6 +185,7 @@ def test_G18_3_run_twice_says_nothing_of_pit_board_is_here(world):
 
 def test_G18_3_changed_since_takes_out_only_pit_boards_entry(world):
     home, pb, st = world
+    taken_off_by_claude_code(home / ".claude")       # P63 (c): then Claude Code's own uninstall took the plugin off
     d = json.loads(st.read_text())
     d["theme"] = "dark"                                  # the person changed something after setup
     st.write_text(json.dumps(d))
@@ -234,12 +241,12 @@ def _broken_wrapper_line(home, pb, st):
 
 
 def _unreadable_lane_log(home, pb, st):
-    os.chmod(pb / "lanes" / "api.jsonl", 0)
+    return shut(pb / "lanes" / "api.jsonl")                              # what opens it again
 
 
 def _unreadable_settings(home, pb, st):
     st.write_text(json.dumps(dict(json.loads(st.read_text()), theme="dark")))
-    os.chmod(st, 0)
+    return shut(st)
 
 
 @NOT_ROOT
@@ -247,11 +254,12 @@ def _unreadable_settings(home, pb, st):
                                     _unreadable_lane_log, _unreadable_settings])
 def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
     home, pb, st = world
-    breaks(home, pb, st)
-    mode = os.stat(st).st_mode
-    os.chmod(st, 0o600)
+    opened = breaks(home, pb, st)
+    if breaks is _unreadable_settings:                                   # opened for the test's own read, and shut again
+        opened()
     settings_before = st.read_bytes()
-    os.chmod(st, mode)
+    if breaks is _unreadable_settings:
+        opened = shut(st)
     plan_code, plan_out, _ = run()
     code, out, _ = run("--apply")
     assert plan_code == code == L.INCOMPLETE, out
@@ -259,10 +267,10 @@ def test_G18_3_could_not_be_read_deletes_nothing(world, breaks):
     assert (pb / "lanes" / "api.jsonl").exists() and (pb / "logs" / "pitboard.log").exists()
     assert any("could not be read" in r or "has no recorded command" in r or "is not a JSON object" in r
                for r in census(out)), out
+    if opened:
+        opened()
     if breaks in (_broken_settings, _broken_wrapper_line, _unreadable_settings):
-        os.chmod(st, 0o600)
         assert st.read_bytes() == settings_before                        # never written when it could not be read
-    os.chmod(pb / "lanes" / "api.jsonl", 0o600)
 
 
 # ---------------------------------------------------------------- deleting what is kept
@@ -277,13 +285,14 @@ def test_G18_3_delete_is_refused_without_a_terminal(world):
         assert code == L.USAGE and "runs only at your own terminal" in err and tree(home) == before
 
 
-@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.7): on Windows the line is Python on a launch.py, the builder's")
+@pytest.mark.skipif(os.name == "nt", reason="P171's rest (0.1.8): on Windows the line is Python on a launch.py, the builder's")
 @pytest.mark.parametrize("copy", ["the home's copy there", "no copy in the home"])
 def test_G18_3_P171_the_refused_delete_names_a_line_a_plain_terminal_runs_and_it_keeps_the_asks(world, copy):
     """P171 with P162: the refused delete line's own next step is never the bare word `pitboard`, which a plain
     terminal does not know: the home's own copy where it is there, else the running copy by its full path. Run exactly
     as printed, in a shell with no `pitboard` on its PATH, it takes Pit Board off and keeps the asks and the log."""
     home, pb, st = world
+    taken_off_by_claude_code(home / ".claude")       # P63 (c): then Claude Code's own uninstall took the plugin off
     if copy == "no copy in the home":
         (pb / "bin" / "pitboard").unlink()
     code, out, err = run("--apply", "--delete-asks-and-log", stdin=io.StringIO("2\n"))
@@ -778,11 +787,11 @@ def test_G18_3_an_unreadable_catalog_list_is_said_not_guessed(world):
     registry(home, [{"scope": "user", "version": "0.1.3", "installPath": "/x"}])
     ver, effect = _as_seen_on_2_1_331(home)
     known = home / ".claude" / "plugins" / "known_marketplaces.json"
-    os.chmod(known, 0)
+    opened = shut(known)
     try:
         rows = census(run("--apply", effect=effect)[1])
     finally:
-        os.chmod(known, 0o600)
+        opened()
     assert (native("  kept: the plugin catalog thewindstorm (~/.claude/plugins/known_marketplaces.json could not be read "
             "(PermissionError), so Pit Board cannot say whether Claude Code still lists it)")) in rows
     assert P30_CATALOG not in rows
@@ -874,6 +883,7 @@ def test_G18_3_pit_board_in_your_home_folder_takes_only_what_carries_its_mark_or
     monkeypatch.setattr(L, "foreign", lambda h: [])
     monkeypatch.setattr(L, "home_read", lambda h: ([], []))         # P283: setup reads its home here
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")       # P63 (c): then Claude Code's own uninstall took the plugin off
     (home / "lanes").mkdir(exist_ok=True)
     (home / "lanes" / "api.jsonl").write_text('{"type": "asked", "uid": "u1"}\n')
     monkeypatch.undo()
@@ -936,7 +946,8 @@ def _no_claude_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
-    assert run_cli("setup", "--minimal", "--apply")[0] == 0
+    # P63 (c): no Claude Code here, so setup applies its steps and says its commands will not run yet
+    assert run_cli("setup", "--minimal", "--apply")[0] == 6
     assert (home / ".claude" / "settings.json").exists()
     return home
 
@@ -994,7 +1005,8 @@ def test_G18_3_P48_the_leave_leaves_the_home_as_found_with_no_step_by_hand(tmp_p
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     before = listing(home)
-    assert run_cli("setup", "--minimal", "--apply")[0] == 0 and (home / ".pitboard" / "setup-record.json").exists()
+    # P63 (c): no Claude Code here, so setup applies its steps and says its commands will not run yet
+    assert run_cli("setup", "--minimal", "--apply")[0] == 6 and (home / ".pitboard" / "setup-record.json").exists()
     code, plan, _ = run()
     assert code == 0 and native("  would go: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)") in census(plan)
     assert native("  would go: ~/.pitboard (Pit Board's home, empty by then)") in census(plan) and listing(home) != before
@@ -1005,7 +1017,7 @@ def test_G18_3_P48_the_leave_leaves_the_home_as_found_with_no_step_by_hand(tmp_p
     assert census(out)[-2:] == [native("  gone: ~/.pitboard/setup-record.json (setup's record; last, once every step above was done)"),
                                 native("  gone: ~/.pitboard (Pit Board's home, empty)")]
     code, again, _ = run("--apply")
-    assert code == 0 and again == "nothing of Pit Board is here\n" and listing(home) == before   # a second run
+    assert code == 0 and again == NOTHING and listing(home) == before   # a second run
 
 
 def test_G18_3_P48_with_the_persons_own_settings_every_difference_is_a_named_line(world):
@@ -1056,7 +1068,8 @@ def test_G18_3_P48_a_home_a_setting_names_goes_only_when_setup_made_it(tmp_path,
     monkeypatch.setenv("PITBOARD_HOME", str(pbh))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     before = listing(tmp_path)
-    assert run_cli("setup", "--minimal", "--apply")[0] == 0
+    # P63 (c): no Claude Code here, so setup applies its steps and says its commands will not run yet
+    assert run_cli("setup", "--minimal", "--apply")[0] == 6
     assert (json.loads((pbh / "setup-record.json").read_text()).get("made_home") is True) is (not there_before)
     code, out, _ = run("--apply")
     assert code == 0 and not DELETE.search(out), out
@@ -1083,6 +1096,7 @@ def test_G18_3_P50_the_readmes_by_hand_line_runs_as_printed_and_keeps_the_mode(t
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    listed_for_the_account(home / ".claude")                 # P63 (c): Pit Board installed, as on the README's road
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)                                         # as the file was left: 600 by setup, or the person's
     line, = _by_hand_lines()
@@ -1121,6 +1135,7 @@ def test_G18_3_P117_the_readmes_by_hand_line_keeps_the_mode_whatever_the_shells_
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    listed_for_the_account(home / ".claude")                 # P63 (c): Pit Board installed, as on the README's road
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     os.chmod(st, mode)                                         # as the person keeps it
     line, = _by_hand_lines()
@@ -1145,6 +1160,7 @@ def test_G18_3_P118_the_readme_says_what_its_by_hand_line_does_to_the_settings_f
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("PITBOARD_HOME", raising=False)
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
+    listed_for_the_account(home / ".claude")                 # P63 (c): Pit Board installed, as on the README's road
     assert run_cli("setup", "--minimal", "--apply")[0] == 0
     planted = json.dumps(json.loads(st.read_text(encoding="utf-8")), indent=4, ensure_ascii=False) + "\n"
     st.write_text(planted, encoding="utf-8")                   # the person's own layout, with Pit Board's setting in it
@@ -1238,12 +1254,13 @@ def test_G18_3_the_way_back_in_setup_leave_setup_again_and_an_ask_is_added_and_s
         assert code == L.INCOMPLETE and "a step above was not finished" in out.getvalue(), out.getvalue()
         assert (pb / "setup-record.json").exists() and (pb / "statusline.sh").exists()   # kept for the next run
         assert st.read_text() == MINE_TEXT                                   # the person's status line is back
+    listed_for_the_account(home / ".claude")       # P63 (c): the way back in installs Pit Board again, then setup
     code, out, err = run_cli("setup", "--minimal", "--apply")
     assert code == 0, out + err
     assert json.loads(st.read_text())["statusLine"]["command"] == str(pb / "statusline.sh")
     kept = 0 if leaving == "delete" else 1
     code, out, _ = run_cli("status", "--lane", "circle", "--plain")
-    assert code == 0 and (out == "" if kept == 0 else out.startswith("🔴 RED 1 ask")), out
+    assert code == 0 and (out == "Pit Board: no lane circle on this computer" if kept == 0 else out.startswith("🔴 RED 1 ask")), out
     code, out, _ = run_cli("add", "--lane", "circle", "--title", "second?", "--suggested", "yes")
     assert code == 0 and out.startswith(f"A{kept + 1} recorded"), out
     code, out, _ = run_cli("status", "--lane", "circle", "--plain")
@@ -1310,6 +1327,7 @@ def test_G18_3_P72_no_line_setup_prints_is_run_by_a_shell(world, folder, tmp_pat
     other.mkdir()
     fresh = tmp_path / "fresh"
     (fresh / ".claude").mkdir(parents=True)
+    listed_for_the_account(fresh / ".claude")      # P63 (c): Pit Board installed, as on the README's road
     printed = [run_cli("setup", "--folder", str(lane)), run_cli("setup", "--folder", str(home)),
                run_cli("setup", "--folder", str(other)), run_cli("setup", "--folder", str(other), "--apply"),
                run_cli("setup", "--folder", str(lane), "--undo"), run_cli("setup"), run_cli("setup", "--undo")]
@@ -1470,13 +1488,30 @@ AGAIN = {
     ("leave.py", "taken off {1}, {0} runs again"): "change first",          # P232: the line off update/bad-versions first
     ("launch.py", "its hooks write the copy again"): "change first",        # P232: claude plugin list, a new session
     ("launch.py", "then run the same uninstall command again"): "change first",   # P247: Pit Board installed again first
-    ("leave.py", "then run the same uninstall again"): "change first",      # P250: the read-only mark cleared first
     ("setup.py", "if that Python is moved or removed, run setup again"): "change first",   # P260: the fallback's Python
     ("hooks.py", "the session's next message tries to save it again"): "no stop",   # P287: the lane goes on
     ("hooks.py", "can be typed again once Pit Board's home can be written"): "change first",   # P287: the home first
     ("cli.py", "Encoding: UTF-8 with BOM), then run it again."): "change first",   # P305: the file saved with a BOM
     ("cli.py", "also save that file as UTF-8 with BOM; then run the same command again:"): "change first",   # P305
     ("leave.py", "once it opens, run the same uninstall command again"): "change first",   # P325: the home readable
+    ("stablecopy.py", "no session start tries again until it can be replaced"): "no stop",       # P317: a log line
+    ("stablecopy.py", "the next session start tries again"): "no stop",      # P317: the same line, the other case
+    ("stablecopy.py", "a later session start tries again"): "no stop",       # P327: the folder a refused refresh left
+    ("setup.py", "Then run setup again."): "change first",           # P63 (c): Pit Board installed, or the read put right
+    ("cli.py", "then run setup again."): "change first",             # P63 (c): the same, in the block
+    ("setup.py", ", then run setup again"): "change first",           # P130: the command put back first
+    ("cli.py", "give your user read and write on that file, then run the same command again"): "change first",  # P126
+    ("cli.py", "make room on that disk, then run the same command again"): "change first",   # P126: room made first
+    ("cli.py", "put that right, then run the same command again"): "change first",   # P126: the cause it names first
+    ("cli.py", "before you run the same command again"): "change first",   # P126: pitboard list looked at first
+    ("cli.py", "and the folder it is in, then run the same command again"): "change first",   # P126: read given first
+    ("alarm.py", "then it is in the notice again"): "no stop",       # P340: what the alarm does when later is over
+    ("alarm.py", "sign out and in again, then run setup again"): "change first",   # P340: the old launch agent let go first
+    ("alarm.py", "this lets it in again: launchctl enable"): "other command",    # P340: the Mac's own command, then on
+    ("alarm.py", "To start it again: "): "other command",            # P340: alarm.py on, where the timer went quiet
+    ("alarm.py", "The alarm is off. On again: "): "other command",   # P340: alarm.py on
+    ("hooks.py", "typed again once there is room"): "change first",          # P126 (a): room made on that disk first
+    ("updates.py", "out, then run pitboard version again"): "change first",  # P348: the name taken out first
 }
 
 
@@ -1504,6 +1539,7 @@ def test_G2_3_P70_a_stop_that_says_to_run_again_names_what_is_different_at_the_n
     between the runs, and the second run goes on."""
     from pitboard import store
     home, pb, st = world
+    taken_off_by_claude_code(home / ".claude")         # P63 (c): the plugin's own step is not what P70 reads
     texts = _again_texts()
     for name, text in texts:
         hits = [k for k in AGAIN if k[0] == name and k[1] in text]

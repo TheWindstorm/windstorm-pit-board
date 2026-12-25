@@ -9,6 +9,8 @@ command substitution, a quote left open) is a problem, not a pass.
 import json
 import os
 
+from hookline import sh_of
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VAR = "CLAUDE_PLUGIN_ROOT"
 NAME_START = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
@@ -118,7 +120,7 @@ def test_G7_0_P101_every_hook_command_names_the_plugins_folder_and_quotes_every_
     with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as f:
         own = commands(json.load(f))
     assert len(own) >= 4, own                                  # the four of this release; a later one is read too
-    faults = [p for event, command in own for p in problems(event, command)]
+    faults = [p for event, command in own for p in problems(event, sh_of(command))]   # what sh runs of it (P238)
 
     assert problems("Stop", GOOD) == [], problems("Stop", GOOD)
     other_shape = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": GOOD}]}],

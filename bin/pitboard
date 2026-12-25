@@ -5,8 +5,11 @@ export PYTHON_MANAGER_AUTOMATIC_INSTALL=0
 # P295 (c): this shell hands every word to Python as typed; on Windows, Pit Board takes an ask's words as
 # arguments only under this mark (PowerShell changes their double quotes, so there they go on standard input).
 export PITBOARD_WORDS_WHOLE=1
-P=python3
-python3 -I -c pass </dev/null >/dev/null 2>&1 || P=python
+# P262: python3, then python, then py -3 (python.org's Install Now puts only py on the PATH); the variable above holds
+# for each, so py starts a Python that is there and installs none. Where none runs, python's own words are the answer.
+P=python3 V=
+"$P" -I -c pass </dev/null >/dev/null 2>&1 || { P=python
+    "$P" -I -c pass </dev/null >/dev/null 2>&1 || { py -3 -I -c pass </dev/null >/dev/null 2>&1 && P=py V=-3; }; }
 L="$(dirname "$0")/../pitboard/launch.py"
 # P296: Git Bash (Claude Code's Bash tool on Windows) rewrites a word that starts with / into a Windows path before
 # Python sees it: '/login' was stored as C:/Program Files/Git/login. So in Git Bash and MSYS2 that rewriting is off
@@ -17,4 +20,76 @@ case "$1" in setup|uninstall) ;; *)
         W=$(cygpath -m "$L" 2>/dev/null) && [ -n "$W" ] && { L=$W; export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'; } ;;
     esac ;;
 esac
-exec "$P" -I "$L" "$@"
+# P129: launch.py runs only whole: it ends with its own last line and compiles. Else one line names the file, one step
+# follows that does not pass through it, and the code is 12 (G6.3); a hook stays quiet (0, nothing said). P360: status
+# ends 12 too, so the status line's wrapper shows its mark: silence there means that nothing waits. P368: an earlier
+# version's launch.py, left beside this file by a refresh that stopped, is whole when it ends with the line that runs it.
+B='import json, os, shlex, sys
+DAMAGED = 12
+L = sys.argv[1]
+END = b"# P129: the last line of launch.py. The home\x27s launcher runs this file only when it ends with this line and compiles."
+why = "is damaged"
+try:
+    with open(L, "rb") as f:
+        s = f.read()
+    last = s.rstrip().rsplit(b"\n", 1)[-1].strip()
+    old = last.startswith(b"sys.exit(") and b"main()" in last
+    c = compile(s, L, "exec") if s.rstrip().endswith(END) or old else None
+except (SyntaxError, ValueError):
+    c = None
+except OSError as e:
+    c, why = None, "could not be read (%s)" % type(e).__name__
+if c is not None:
+    sys.argv = sys.argv[1:]
+    m = type(sys)("__main__")
+    m.__file__ = L
+    sys.modules["__main__"] = m
+    exec(c, m.__dict__)
+    sys.exit(0)
+if sys.argv[2:3] == ["hook"]:
+    sys.exit(0)
+u = os.path.expanduser("~")
+def short(p):
+    p = os.path.abspath(p)
+    return "~" + p[len(u):] if p.startswith(u + os.sep) else p
+home = os.path.abspath(os.environ.get("PITBOARD_HOME") or os.path.join(u, ".pitboard"))
+ours = os.path.normcase(os.path.dirname(os.path.dirname(os.path.abspath(L)))) == os.path.normcase(home)
+say = sys.stderr.write
+say("pitboard: Pit Board\x27s own launcher %s%s: %s\n" % ("in its home " if ours else "", why, short(L)))
+v = os.environ.get("PITBOARD_SELF_UPDATE")
+if v in ("0", "1"):
+    on = v == "1"
+else:
+    try:
+        with open(os.path.join(home, "config.json"), encoding="utf-8") as f:
+            on = json.load(f).get("self_update", True) is not False
+    except (OSError, ValueError, AttributeError):
+        on = True
+if on:
+    say("Start a new Claude Code session: its start writes Pit Board\x27s copy anew. Then run the same command again.\n")
+    sys.exit(DAMAGED)
+p = os.path.join(u, ".claude", "plugins", "installed_plugins.json")
+try:
+    with open(p, encoding="utf-8") as f:
+        plugins = json.load(f)["plugins"]
+    rows = [e for k, es in plugins.items() if k.split("@", 1)[0] == "windstorm-pit-board" for e in es]
+    paths = [e["installPath"] for e in sorted(rows, key=lambda e: e.get("scope") != "user") if isinstance(e, dict)
+             and isinstance(e.get("installPath"), str)]
+except FileNotFoundError:
+    paths = []
+except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+    say("Claude Code\x27s plugin list could not be read: %s (%s). Put that right, then run the same command again.\n"
+        % (short(p), type(e).__name__))
+    sys.exit(DAMAGED)
+found = [os.path.join(x, "bin", "pitboard") for x in paths if os.path.isfile(os.path.join(x, "bin", "pitboard"))]
+if found:
+    say("Pit Board\x27s self-update is off: the installed copy\x27s own setup writes the copy anew. Run this line, then "
+        "the same command again:\n  %s setup --minimal --apply\n" % shlex.quote(found[0]))
+else:
+    say("Claude Code\x27s plugin list names no installed copy of Pit Board: install it as Pit Board\x27s README says, "
+        "then run its setup.\n")
+sys.exit(DAMAGED)'
+# the code is handed over in a variable that Python takes out first: one short line as the argument, with no path
+# in it for Git Bash to rewrite (P296)
+export PITBOARD_BOOT="$B"
+exec "$P" ${V:+"$V"} -I -c 'import os; exec(os.environ.pop("PITBOARD_BOOT"))' "$L" "$@"

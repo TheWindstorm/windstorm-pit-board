@@ -14,6 +14,7 @@ import tempfile
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import SHORT_TMP
 
 from pitboard import cli, setup as S
@@ -32,6 +33,7 @@ def place(monkeypatch):
     os.makedirs(os.path.join(home, ".claude"))
     for p in (home, os.path.join(home, ".claude")):
         os.chmod(p, 0o755)
+    listed_for_the_account(os.path.join(home, ".claude"))   # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", home)
     monkeypatch.setenv("PITBOARD_HOME", pb)
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
@@ -41,6 +43,7 @@ def place(monkeypatch):
     os.umask(old | 0o022)
     try:
         assert run("setup", "--minimal", "--apply")[0] == 0
+        taken_off_by_claude_code(os.path.join(home, ".claude"))   # P63 (c): then Claude Code's own uninstall took it off
         os.makedirs(os.path.join(pb, "state"), exist_ok=True)
         with open(os.path.join(pb, "state", "s1.activity"), "w") as f:
             f.write("idle 2026-11-25T00:00:00Z\n")
@@ -129,7 +132,10 @@ def test_G2_P113_the_line_names_other_accounts_only_where_another_account_can_re
         faults.append("everyone may write one: the line to close them is not said once")
 
     # the closing step takes the write bits off either way
+    home = os.environ["HOME"]
+    listed_for_the_account(os.path.join(home, ".claude"))      # P63 (c): Pit Board installed again, then setup
     code, out, err = run("setup", "--minimal", "--apply")
+    taken_off_by_claude_code(os.path.join(home, ".claude"))    # P63 (c): then Claude Code's own uninstall took it off
     left = [os.path.relpath(p, pb) for p in [pb] + [os.path.join(t, n) for t, ds, fs in os.walk(pb) for n in ds + fs]
             if not os.path.islink(p) and stat.S_IMODE(os.lstat(p).st_mode) & 0o022]
     if code != 0 or left or out.count("closed: group and other write taken off") != 2:

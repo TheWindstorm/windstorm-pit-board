@@ -165,8 +165,12 @@ def test_G21_4_P56_the_list_is_the_one_ruled():
 
 
 def test_G21_4_P56_every_name_the_code_reads_is_on_the_list():
-    """A new read in the code with no line in launch.NAMES would be dropped at the launcher's first act."""
-    assert sorted(settings.code_reads(settings._code()) - getattr(launch, "NAMES", frozenset())) == []
+    """A new read in the code with no line in launch.NAMES would be dropped at the launcher's first act. One name is
+    read only in what the launcher kept aside, where nothing is dropped (P348)."""
+    names = getattr(launch, "NAMES", frozenset())
+    assert sorted(settings.code_reads(settings._code()) - names - settings.TAKEN_OUT - settings.HANDED) == []
+    assert not names & settings.HANDED
+    assert not names & settings.TAKEN_OUT                   # P129: taken out on the way in, never kept for a child
 
 
 def test_G21_4_P56_each_name_on_the_list_stands_with_what_reads_it():

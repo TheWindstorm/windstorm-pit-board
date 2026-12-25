@@ -81,8 +81,8 @@ def test_G18_1_P109_the_one_folder_road_names_the_git_ignore_file_claude_codes_i
     code, plan = run("setup", "--folder", str(a))
     if code != 0 or "~/.config/git/ignore" not in plan or "Claude Code's" not in plan or ignore.exists():
         faults.append(f"the plan of setup --folder does not name the file as Claude Code's doing: {plan!r}")
-    if max(len(ln) for ln in plan.splitlines()) > 100 or any(ln.endswith("…") for ln in plan.splitlines()
-                                                              if "git" in ln or "Claude Code's" in ln):
+    if any(len(ln) > 100 or ln.endswith("…") for ln in plan.splitlines()       # its own lines: since P153 a
+           if "git" in ln or "Claude Code's" in ln):                            # path line is whole, past 100 too
         faults.append(f"the plan's lines on it are cut: {plan!r}")
 
     # the apply: the stand-in makes the file as Claude Code was seen to; the record keeps that it was not there

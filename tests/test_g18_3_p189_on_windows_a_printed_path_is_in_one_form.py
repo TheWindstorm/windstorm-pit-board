@@ -15,6 +15,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH
 from pitboard import cli, leave, setup as S
 
@@ -51,6 +52,7 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return home
 
 
@@ -60,14 +62,17 @@ def run(*argv):
 
 
 def test_G18_3_P189_issue_256_on_windows_the_census_names_the_home_in_one_form_from_home(windows):
+    listed_for_the_account(windows / ".claude")       # P63 (c): Pit Board installed, as on the README's road
     rc, said = run("setup", "--minimal", "--apply")
     assert rc == 0, said
+    taken_off_by_claude_code(windows / ".claude")     # P63 (c): then Claude Code's own uninstall took the plugin off
     rc, said = run("uninstall")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]
     assert named, said
     assert [ln for ln in named if "/" in ln] == [], said
     assert all("~\\pb015-home" in ln for ln in named), named
+    assert run("add", "--title", "Go?", "--suggested", "yes")[0] == 0      # P337: a board is of a lane that is there
     rc, said = run("board", "--plain")
     assert "Pit Board's home here: ~\\pb015-home (set by PITBOARD_HOME)" in said, said
 
@@ -76,8 +81,10 @@ def test_G18_3_P189_a_name_inside_one_of_pit_boards_folders_is_said_in_the_one_f
     """Read 2026-12-13 in the code, beside GitHub's Windows runners' P121 test: the kept line names its folder
     ~\\...\\state and the person's entry in it as state/persons-own. The names the home's read gives keep "/" (other code compares them); the
     separator is turned where the line is said."""
+    listed_for_the_account(windows / ".claude")       # P63 (c): Pit Board installed, as on the README's road
     rc, said = run("setup", "--minimal", "--apply")
     assert rc == 0, said
+    taken_off_by_claude_code(windows / ".claude")     # P63 (c): then Claude Code's own uninstall took the plugin off
     pb = windows / "pb015-home"
     (pb / "state").mkdir(exist_ok=True)
     (pb / "state" / "persons-own").write_text("mine\n")
@@ -98,6 +105,7 @@ def test_G18_3_P189_on_windows_itself_a_home_given_with_forward_slashes_is_shown
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
     monkeypatch.setenv("PITBOARD_HOME", str(home).replace("\\", "/") + "/pb015-home")   # as Git Bash exports it
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     rc, said = run("setup", "--minimal")
     assert rc == 0, said
     named = [ln for ln in said.splitlines() if "pb015-home" in ln]

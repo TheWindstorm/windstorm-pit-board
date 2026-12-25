@@ -18,8 +18,9 @@ What it does, in order, as the sh wrapper:
 4. prints the segment first: before a one-line status line, joined with " · ", or on its own line above one of
    several lines (G10.5). Where Pit Board's part cannot be shown (past the cap, its run failed, or it could not be
    started), NOT_READ stands in its place, joined the same way (G10.4, P231); a part that read and found nothing
-   open prints nothing.
+   open prints nothing. Where the home is closed to this window, closed_words does (P330): no later read would work.
 """
+import errno
 import ntpath
 import os
 import re
@@ -31,6 +32,7 @@ import time
 
 STATUS_CAP_SECONDS = 1
 NOT_READ = "Pit Board: not read this time"   # P231 (G10.4): the wrapper's own mark, never kept as a segment
+CLOSED = "closed to this window"
 SEG_MARK = "pitboard-seg 1"
 _SID_OK = re.compile(r"[a-z0-9-]+")
 _SID_KEY, _NAME_KEY = '"session_id":"', '"session_name":"'
@@ -379,11 +381,67 @@ def capped(argv, data, seconds=STATUS_CAP_SECONDS, env=None):
             k.CloseHandle(job)                   # kill-on-close: whatever is left in the job goes with it
 
 
+# ------------------------------------------------------------------ P330: a home this window may not open
+def on_windows():
+    return sys.platform == "win32"
+
+
+def _look(path):
+    if os.path.isdir(path):
+        os.listdir(path)
+    elif sys.platform == "win32" and "_winapi" in sys.builtin_module_names:     # open() gives errno 13 for a lock and
+        import _winapi                                                          # for a refusal alike; this, 32 and 5
+        _winapi.CloseHandle(_winapi.CreateFile(path, 0x80000000, 7, 0, 3, 0, 0))    # read it, all sharing, as it is
+    else:
+        open(path, "rb").close()
+
+
+def refused(path, look=_look, nt=None):
+    """True where this account is not allowed to read the path: Windows' error 5, never 32 (another program holds
+    it), and met twice, since a file that is being replaced answers 5 for a moment. Not there is not refused."""
+    for n in range(2):
+        try:
+            look(path)
+            return False
+        except OSError as e:
+            if (getattr(e, "winerror", None) != 5) if (os.name == "nt" if nt is None else nt) else e.errno != errno.EACCES:
+                return False
+        time.sleep(0.05 * (1 - n))
+    return True
+
+
+def shut(home, also=None):
+    """Whether this window may not open the home, a part of it every run reads, or the file `also`."""
+    parts = ("", "lanes.json", "lanes", "state", "pitboard", os.path.join("pitboard", "launch.py"))
+    return any(refused(p) for p in [os.path.join(home, p) if p else home for p in parts] + [also] * bool(also))
+
+
+def open_step(home):
+    """The command that opens it again (walked 2026-12-18, issue 487): each list becomes the one its folder hands down."""
+    return f'icacls "{os.path.normpath(home)}" /reset /t /c'
+
+
+def closed_words(home):
+    return f'Pit Board: its home is {CLOSED}. In a Command Prompt opened with "Run as administrator", run: ' + open_step(home)
+
+
 # ------------------------------------------------------------------ the whole wrapper
 def join(own, pb):
     if own and pb:
         return pb + (b"\n" if b"\n" in own else " · ".encode("utf-8")) + own
     return own + pb
+
+
+def whole(home):
+    """P360: does the home's launch.py end as every version's ends, with the line that runs it? A damaged one can end 0
+    and print nothing, which would read as nothing open. Read only where a run printed nothing."""
+    try:
+        with open(os.path.join(home, "pitboard", "launch.py"), "rb") as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - 400))
+            last = f.read().rstrip().rsplit(b"\n", 1)[-1].strip()
+    except OSError:
+        return False
+    return last.startswith(b"# P129: the last line of launch.py") or (last.startswith(b"sys.exit(") and b"main()" in last)
 
 
 def main(home, original, stdin=None, stdout=None, bash=None, python=None):
@@ -406,7 +464,8 @@ def main(home, original, stdin=None, stdout=None, bash=None, python=None):
             env.update(PITBOARD_WRAPPER_SID=sid, PITBOARD_WRAPPER_NAME=name)
         code, got = capped([python or sys.executable, "-I", os.path.join(home, "pitboard", "launch.py"), "status"],
                            data, env=env)
-        pb = _trim(got) if code == 0 else NOT_READ.encode("ascii")   # P231: a cut or a failure is said, never nothing
+        pb = _trim(got) if code == 0 and (_trim(got) or whole(home)) else (     # P231: a cut or a failure is said, never nothing
+            closed_words(home) if shut(home) else NOT_READ).encode("utf-8", "replace")
     out.write(join(own, pb))
     out.flush()
     return 0

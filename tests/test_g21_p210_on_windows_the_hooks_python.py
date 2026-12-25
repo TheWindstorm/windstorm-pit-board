@@ -12,24 +12,25 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
+from hookline import sh_of
 from pitboard import cli, setup as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALIAS = "the python on the PATH is the Microsoft Store's alias, with no Python behind it"
-TRY = re.compile(r"(?:^|[;\n])\s*P=(\w+)\s*[;\n]\s*\1 -I -c pass[^|]*\|\| P=(\w+)\s*[;\n]")
+WORD = re.compile(r"(?<![\w./-])(python3|python|py)(?![\w.-])")
 
 
 def tried(command):
     """The Python words a hook or the launcher tries, in order, read from its own text."""
-    m = TRY.search(command)
-    assert m, f"no python3-then-python try found in: {command!r}"
-    assert not re.search(r"(?<![\w./-])py(?![\w.-])", command), f"a py word in: {command!r}"
-    return [m.group(1), m.group(2)]
+    text = "\n".join(x for x in sh_of(command).splitlines() if not x.lstrip().startswith("#"))
+    return list(dict.fromkeys(WORD.findall(text)))             # P262's tests run each line and see which Python starts
 
 
 def every_road():
@@ -42,16 +43,14 @@ def every_road():
     return roads
 
 
-def test_G21_P210_the_readme_names_the_pythons_the_hooks_and_the_launcher_try_and_never_py():
+def test_G21_P210_the_readme_names_the_pythons_the_hooks_and_the_launcher_try_in_their_order():
     roads = every_road()
     assert len(roads) >= 7, sorted(roads)                       # six hooks and the launcher
     words = {name: tried(cmd) for name, cmd in roads.items()}
-    first, then = next(iter(words.values()))
-    assert all(w == [first, then] for w in words.values()), words
+    assert all(w == ["python3", "python", "py"] for w in words.values()), words
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
         readme = f.read()
-    assert "py -3" not in readme, "the README still names py -3, which nothing of Pit Board runs"
-    said = f"the hooks and `pitboard` try `{first}`, then `{then}`, and never `py`, the Python launcher"
+    said = "the hooks and `pitboard` try `python3`, then `python`, then `py`, the Python launcher"
     assert readme.count(said) == 1, f"the README does not say once what the hooks try: {said!r}"
     assert 'tick "Add python.exe to PATH", which is off by default' in readme
 
@@ -61,6 +60,7 @@ def windows(tmp_path, monkeypatch):
     home, pb = tmp_path / "home", tmp_path / "home" / ".pitboard"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
@@ -72,6 +72,7 @@ def windows(tmp_path, monkeypatch):
         monkeypatch.delattr(os, name, raising=False)
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
+    monkeypatch.setattr(S, "py_runs", lambda: False)          # P262: no py -3 either, unless a test says so
     yield home, pb, monkeypatch
     os.chmod(home, 0o755)
 
@@ -126,3 +127,32 @@ def test_G21_P210_on_windows_a_python_that_answers_gives_no_hooks_line(windows):
     assert rc == 0, err
     assert "Pit Board's hooks" not in out and "cannot start Pit Board" not in out, out
     assert all(it.name != S.HOOKS_ITEM for it in S.plan_minimal())
+
+
+@pytest.mark.parametrize("found, py, said", [(ALIAS, True, False), ("there is no python on the PATH", True, False),
+                                             (ALIAS, False, True),
+                                             ("the python on the PATH is 3.8, below Pit Board's 3.9", True, True)],
+                         ids=["the alias, py runs", "no python, py runs", "the alias, no py", "an old python, py runs"])
+def test_G21_P262_on_windows_setup_says_the_hooks_cannot_start_only_where_py_does_not_start_them(windows, found, py, said):
+    """The hooks try py -3 last, and only where python does not run at all: an old python runs, and is the one they take."""
+    home, pb, monkeypatch = windows
+    monkeypatch.setattr(S, "python_on_path", lambda: ("no", found))
+    monkeypatch.setattr(S, "py_runs", lambda: py)
+    assert any(it.name == S.HOOKS_ITEM for it in S.plan_minimal()) is said
+
+
+def test_G21_P262_py_is_asked_for_a_python_3_that_is_there_and_never_to_install_one():
+    asked = []
+
+    def ran(argv, **k):
+        asked.append((argv, k["env"]["PYTHON_MANAGER_AUTOMATIC_INSTALL"]))
+        return subprocess.CompletedProcess(argv, 0, b"Python 3.14.2\r\n", None)
+    py = "C:\\Windows\\py.exe"
+    assert S.py_runs(which=lambda n: py, run=ran) is True and asked == [([py, "-3", "--version"], "0")]
+    assert S.py_runs(which=lambda n: None, run=ran) is False and len(asked) == 1
+    for out, code in ((b"Python 3.8.10\r\n", 0), (b"No installed Python found!\r\n", 103), (b"", 1)):
+        assert S.py_runs(which=lambda n: py, run=lambda a, **k: subprocess.CompletedProcess(a, code, out, None)) is False
+
+    def stuck(argv, **k):
+        raise subprocess.TimeoutExpired(argv, 10)
+    assert S.py_runs(which=lambda n: py, run=stuck) is False

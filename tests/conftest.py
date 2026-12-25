@@ -153,16 +153,24 @@ NO_CLAUDE_PATH = _NOCLAUDE + os.pathsep + _SYSBIN
 # cannot make that world: the test is skipped by name, never passed. Every other error is raised. What the product
 # does with a link a person already has stays tested where links can be made (Linux, macOS, CI's Windows).
 NO_LINK_HERE = "this account may not make a link here"
+LINK_NOT_FOLLOWED = "Windows does not follow a link this account made here"
 
 
 def make_link(to, at, target_is_directory=False):
-    """os.symlink(to, at), or a skip named NO_LINK_HERE where Windows refuses this account a link (WinError 1314)."""
+    """os.symlink(to, at), or a skip by name: NO_LINK_HERE where Windows refuses this account a link (WinError 1314),
+    LINK_NOT_FOLLOWED where it makes one and then follows none this account made (WinError 448: over ssh, Windows 11)."""
     try:
         os.symlink(to, at, target_is_directory=target_is_directory)
     except OSError as e:
         if getattr(e, "winerror", None) == 1314:
             pytest.skip(f"{NO_LINK_HERE} (WinError 1314: {e.strerror})")
         raise
+    try:
+        os.stat(at)
+    except OSError as e:                                    # a link to nothing, or one that loops, is a test's own world
+        if getattr(e, "winerror", None) == 448:
+            (os.rmdir if target_is_directory else os.unlink)(at)
+            pytest.skip(f"{LINK_NOT_FOLLOWED} (WinError 448: {e.strerror})")
 # P193: os.geteuid is Unix only. Windows' Python has none, and a test file that calls it as it is read is not collected
 # there at all: so the files ask this instead.
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
@@ -245,6 +253,142 @@ def code_unreadable(folder):
     return give_back
 
 
+# What Windows' own error names a refusal with, where Linux and macOS have a word of their own. `open` of a folder is
+# refused there as any closed file is; a look or a listing that is refused carries Windows' words, not the C library's.
+A_FOLDER_OPENED = "PermissionError" if os.name == "nt" else "IsADirectoryError"
+NOT_CLOSED = "the world was not made: this Windows account goes past the access list the test planted"
+
+
+def _icacls(*what):
+    subprocess.run(["icacls", *what], check=True, capture_output=True)
+
+
+def refused_look():
+    """The system's own words when it refuses a look at a path (OSError.strerror)."""
+    if os.name != "nt":
+        return "Permission denied"
+    import ctypes
+    return ctypes.FormatError(5).rstrip(". \r\n")                             # ERROR_ACCESS_DENIED
+
+
+def _goes_past(path, mode, inside):
+    """On Windows: what can still be done to a path shut() closed, in words, or None when it is closed as `mode` says."""
+    def refused(call):
+        try:
+            call()
+        except PermissionError:
+            return True
+        return False
+    if not os.path.isdir(path):
+        return None if refused(lambda: open(path, "rb").close()) else f"{path} opens"
+    if mode & 0o500 != 0o500:
+        if not refused(lambda: os.listdir(path)):
+            return f"{path} is listed"
+        if not mode & 0o100:
+            for p in inside:
+                if not refused(lambda: os.lstat(p)):
+                    return f"{p} can be looked at"
+        return None
+    probe = os.path.join(path, "pb-probe")
+    for make, take in ((lambda: open(probe, "xb").close(), os.remove), (lambda: os.mkdir(probe), os.rmdir)):
+        if not refused(make):
+            take(probe)
+            return f"a file or a folder is made in {path}"
+    for p in inside:
+        if not refused(lambda: os.rename(p, p)):                               # it asks for the right to remove, and
+            return f"{p} can be taken away"                                    # onto itself it changes nothing
+    return None
+
+
+def closed_or_skip(path, mode=0o000, inside=()):
+    """Skip the test by name, in words, where the world it needs was not made: on Windows an account with the backup or
+    the restore privilege on (an elevated one, CI's) goes past an access list. Never passed on an open world."""
+    past = _goes_past(os.fspath(path), mode, [os.fspath(p) for p in inside]) if os.name == "nt" else None
+    if past:
+        pytest.skip(f"{NOT_CLOSED}: {past}")
+
+
+def given_back(path, mode=None):
+    """Register, before the change, what opens `path` again at the test's end, and return it: on Linux and macOS its
+    mode (`mode`, or the one it has now), on Windows every deny entry for Everyone taken off it, the folder first and
+    then what is in it. It reads the result: no deny entry is left. For what shut() closes, and for a path a child of
+    the test closes with SHUT_IN_A_CHILD."""
+    path = os.fspath(path)
+    mode = os.stat(path).st_mode & 0o7777 if mode is None else mode
+
+    def give_back():
+        if give_back not in _UNREADABLE:
+            return
+        _UNREADABLE.remove(give_back)
+        if not os.path.lexists(path):                                          # a test may have moved it away
+            return
+        if os.name != "nt":
+            os.chmod(path, mode)
+            return
+        _icacls(path, "/remove:d", "*S-1-1-0")                                 # the folder first: only then can what
+        folder = os.path.isdir(path)                                           # is in it be listed
+        if folder and os.listdir(path):
+            _icacls(os.path.join(path, "*"), "/remove:d", "*S-1-1-0")
+        r = subprocess.run(["icacls", path] + ["/T"] * folder, capture_output=True, text=True, errors="replace")
+        assert r.returncode == 0 and "(DENY)" not in r.stdout, f"a deny entry is left under {path}"
+    _UNREADABLE.append(give_back)
+    return give_back
+
+
+def shut(path, mode=0o000):
+    """Close a file or a folder to this account as `mode` closes it on Linux and macOS, and return what opens it again
+    (also done at the test's end, failed or not). There: os.chmod(path, mode), nothing else. Windows' os.chmod sets only
+    the read-only mark, which stops no read, so there an access list closes it, a deny entry for Everyone:
+      a file: its data cannot be read;
+      a folder with no search bit (000, 600): it cannot be listed, and nothing in it can be looked at or read. Both are
+        needed: a file's attributes may be read by who may list its folder, and in a folder that cannot be listed a
+        file still answers for itself;
+      a folder with the search bit alone (300): it cannot be listed, and what is in it answers by its name;
+      a folder that can only be read (500, 555): nothing can be made in it, and what is in it cannot be taken away.
+    No entry holds READ_CONTROL or WRITE_DAC (it would block its own removal). Each world is looked at before the test
+    goes on (closed_or_skip)."""
+    path = os.fspath(path)
+    back = given_back(path)                                                    # before the first change
+    if os.name != "nt":
+        os.chmod(path, mode)
+        return back
+    inside = []
+    if not os.path.isdir(path):
+        _icacls(path, "/deny", "*S-1-1-0:(RD)")
+    elif not mode & 0o100:
+        inside = [os.path.join(d, n) for d, dirs, files in os.walk(path) for n in dirs + files]
+        _icacls(path, "/deny", "*S-1-1-0:(OI)(CI)(RD,RA,REA)")
+    elif not mode & 0o400:
+        _icacls(path, "/deny", "*S-1-1-0:(RD)")
+    else:
+        inside = [os.path.join(path, n) for n in os.listdir(path)]
+        for p in inside:
+            _icacls(p, "/deny", "*S-1-1-0:(DE)")
+        _icacls(path, "/deny", "*S-1-1-0:(WD,AD,DC)")
+    closed_or_skip(path, mode, inside)
+    return back
+
+
+def still_shut(path):
+    """A file shut() closed is closed as it was left: not opened by the run, and not replaced by another file."""
+    if os.name != "nt":
+        return os.stat(path).st_mode & 0o777 == 0
+    return _goes_past(os.fspath(path), 0, ()) is None
+
+
+# For a stand-in program that closes a path itself: its text, with `os` imported. The test calls given_back(path, mode)
+# before the program runs, and closed_or_skip(path) after it.
+SHUT_IN_A_CHILD = '''
+def shut(path):
+    if os.name != "nt":
+        os.chmod(path, 0)
+        return
+    import subprocess
+    what = "(OI)(CI)(RD,RA,REA)" if os.path.isdir(path) else "(RD)"
+    subprocess.run(["icacls", path, "/deny", "*S-1-1-0:" + what], check=True, stdout=subprocess.DEVNULL)
+'''
+
+
 @pytest.fixture(autouse=True)
 def _unreadable_given_back():
     """P193: every file unreadable() made (and every folder code_unreadable() made, P234) is readable again when its
@@ -267,6 +411,18 @@ def native(text, sep=None):
     if sep == "/":
         return text
     return _TILDE_PATH.sub(lambda m: m.group(0).replace("/", sep), text)
+
+
+def typed_in_the_shell(step):
+    """The line of a printed step that claude_code_shell()'s shell takes, as printed. On Linux and macOS, and where the
+    step is the same in every shell, the step itself. On Windows a step said in each shell's own form holds a line for
+    Git Bash, under a label that names it: that line, and an assert when there is none."""
+    lines = step.split("\n")
+    if os.name != "nt" or lines[0] != "In PowerShell:":
+        return step
+    at = [i for i, ln in enumerate(lines) if ln in ("In Command Prompt or Git Bash:", "In Git Bash:")]
+    assert len(at) == 1 and at[0] + 1 < len(lines), f"no one line for Git Bash in the step: {step!r}"
+    return lines[at[0] + 1]
 
 
 def before_windows_lines(text):
@@ -333,7 +489,8 @@ def stand_in_claude(folder, text):
 
 def _libraries():
     out = [sys.prefix, sys.base_prefix, sys.exec_prefix, getattr(sys, "base_exec_prefix", sys.exec_prefix),
-           *sysconfig.get_paths().values()]
+           *sysconfig.get_paths().values(),
+           sys.pycache_prefix]                               # Apple's Python keeps what it compiles under the home
     try:
         out.append(site.getusersitepackages())
     except AttributeError:
@@ -577,8 +734,16 @@ def pytest_runtest_makereport(item, call):
         _seen["umask"] = None
 
 
+OWED_SAID = []                                  # P320: the promise gate's block of what is owed, once it has run
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
-    """G20.3: each path the guard could not resolve, and why; it was compared as written. Nothing to say: nothing."""
+    """P320: what is owed and is no fault, as the promise gate read it, in a block of its own. G20.3: each path the guard
+    could not resolve, and why; it was compared as written. Nothing to say: nothing."""
+    if OWED_SAID:
+        terminalreporter.write_sep("-", OWED_SAID[0])
+        for line in OWED_SAID[1:]:
+            terminalreporter.write_line(line)
     if not _UNRESOLVED:
         return
     n = len(_UNRESOLVED)

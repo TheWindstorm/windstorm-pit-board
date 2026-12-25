@@ -13,7 +13,6 @@ too when it is empty (P48). `--delete-asks-and-log` deletes the asks and the log
 types the count. No line printed is a recursive delete. The last thing printed is a census; a second run is safe.
 """
 import errno
-import hashlib
 import json
 import ntpath
 import os
@@ -23,7 +22,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import textwrap
 import time
 
 try:
@@ -74,6 +72,8 @@ def page_file(path):
     Board's: a plain file, never a link and never a folder, that begins with the first line Pit Board gives every
     page it writes. Read, never assumed; a file that cannot be read is not shown to be Pit Board's. Nothing behind a
     link is opened."""
+    if _linked(path):                                         # P326: Windows has no O_NOFOLLOW
+        return False
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
@@ -91,10 +91,10 @@ def entry_word(path):
     """What lies at `path` itself, in a word or two for a person; nothing behind a link is asked."""
     try:
         st = os.lstat(path)
+        if link_entry(path):                                  # P326: a junction too, whose mode says a folder
+            return "a link"
     except OSError:
         return "an entry that cannot be read"
-    if stat.S_ISLNK(st.st_mode):
-        return "a link"
     if stat.S_ISDIR(st.st_mode):
         return "a folder"
     if stat.S_ISREG(st.st_mode):
@@ -347,8 +347,8 @@ def _object_of(raw, path):
 def write_new(path, data, mode=0o600):
     """P41 (the family's rule 28): a file is OPENED NEW at its final mode (O_EXCL, never a file that was already there:
     a leftover is removed first), so it is never written at a wider mode and narrowed after. The mode is set on the open
-    file before any byte goes in (the umask may have taken bits the mode keeps, as a backup's 664). A file already at
-    `path` is never removed or written here: the open fails (FileExistsError)."""
+    file before any byte goes in (the umask may have taken bits the mode keeps, as a settings file's 664). A file already
+    at `path` is never removed or written here: the open fails (FileExistsError)."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     try:
         # Windows has no POSIX mode bits (a new file reads back 666), and os.fchmod only from Python 3.13: not narrowed
@@ -395,6 +395,24 @@ def _unlink_ours(tmp):
 LEFT_TMP = []
 
 
+_MOVE_LEFT = [0.45]        # P373: the seconds this process may wait for refused moves, all together: a hook waits 1 s for
+                           # a lane's lock, and one hold of it can make more than one move
+
+
+def _move(tmp, path):
+    """P373: a move into place. Windows refuses it (error 5 or 32) while another program holds that file open, if only
+    to read it: such a refusal alone is tried again, and the last one is raised as it came."""
+    while True:
+        try:
+            return os.replace(tmp, path)
+        except PermissionError as e:
+            if (sys.platform != "win32" or getattr(e, "winerror", 0) not in (5, 32) or read_only_mark(path)
+                    or _MOVE_LEFT[0] < 0.05):
+                raise
+        _MOVE_LEFT[0] -= 0.05
+        time.sleep(0.05)
+
+
 def write_atomic(path, data, mode=0o600):
     """Write whole or not at all: a new temporary file of this process beside it (write_new), then a rename."""
     tmp = f"{path}.{os.getpid()}.tmp"
@@ -404,7 +422,7 @@ def write_atomic(path, data, mode=0o600):
         pass
     write_new(tmp, data, mode)
     try:
-        os.replace(tmp, path)
+        _move(tmp, path)
     except BaseException:                                # P250: a refused rename leaves no file of ours beside it
         try:
             _unlink_ours(tmp)
@@ -418,10 +436,11 @@ def write_atomic(path, data, mode=0o600):
 # ------------------------------------------------------------------ a settings file that is a link (P144)
 class LinkStop(OSError):
     """P144: a settings file is a symbolic link, and the file it leads to is not one Pit Board can write into.
-    Nothing is written. `found`: what was found; `step`: the person's one next step, or None where there is none."""
+    Nothing is written. `found`: what was found; `step`: the person's one next step, or None where there is none;
+    `cmd` (P370): the line that does that step, where there is one."""
 
-    def __init__(self, link, target, found, step):
-        self.link, self.target, self.found, self.step = link, target, found, step
+    def __init__(self, link, target, found, step, cmd=None):
+        self.link, self.target, self.found, self.step, self.cmd = link, target, found, step, cmd
         short, _, more = found.partition("; ")               # short lines: none is cut at the CLI's width
         super().__init__((f"the settings file {short}.\n  the file: {_short(link)}" if link == target else
                           f"the settings file is a link, and the file it leads to {short}.\n"
@@ -492,6 +511,8 @@ def through_link(path):
         raise LinkStop(path, target, *LINK_FOUND["other"])
     if _theirs(target):
         raise LinkStop(path, target, *LINK_FOUND["theirs"])
+    if read_only_mark(target):                                # P370: never "no permission" where the mark is read
+        raise LinkStop(path, target, "is read-only", CLEAR_IT, clear_line(target))
     if not (os.access(target, os.W_OK) and os.access(os.path.dirname(target), os.W_OK)):
         raise LinkStop(path, target, *LINK_FOUND["shut"])
     return target
@@ -511,18 +532,21 @@ def mode_of(path, none=0o600):
         return none
 
 
-def keep_writing(path, data):
+def keep_writing(path, data, most=None):
     """P26, the folder road: a settings file written with the mode it has now, and not written at all where its bytes
-    already are `data`. Returns whether it was written."""
+    already are `data`. P347: never more open than `most`, the mode uninstall found it with before Claude Code's own
+    uninstall ran (None: there was no file). Returns whether it was written."""
     to = through_link(path)
     b = data if isinstance(data, bytes) else data.encode("utf-8")
+    now = mode_of(to)
+    mode = now if most is None else now & most
     try:
         with open(to, "rb") as f:
-            if f.read() == b:
+            if f.read() == b and mode == now:
                 return False
     except FileNotFoundError:
         pass
-    write_atomic(to, b, mode_of(to))
+    write_atomic(to, b, mode)
     return True
 
 
@@ -545,10 +569,13 @@ def link_told(e, who="setup"):
     said = (f"Pit Board's {who} changed nothing: {path_in(e.link)} {e.found}." if e.link == e.target else
             f"Pit Board's {who} changed nothing: {path_in(e.link)} is a link, and the file it leads to, "
             f"{path_in(e.target)}, {e.found}.")
-    return f"{said} {e.step}, then run {who} once more." if e.step else f"{said} There is no step for Pit Board to name."
+    if not e.step:
+        return f"{said} There is no step for Pit Board to name."
+    return f"{said} {e.step}, then run {who} once more." + (f"\n{e.cmd}" if e.cmd else "")
 
 
 def sha256(data):
+    import hashlib                                         # P86: only where a sum is taken
     return hashlib.sha256(data).hexdigest()
 
 
@@ -588,6 +615,7 @@ def error_text(stdout, stderr):
             head = [f"Claude Code could not clone the plugin from GitHub over SSH; {NOT_SET_UP}.",
                     "Update Claude Code (2.1.330 clones over HTTPS when SSH is not set up), or add a GitHub key to "
                     "this account, then run the same command again."]
+    import textwrap
     return "\n".join(w for ln in head + body for w in textwrap.wrap(ln, WRAP, subsequent_indent="  ",
                                                                      break_on_hyphens=False) or [""])
 
@@ -986,6 +1014,7 @@ def _print(path):
         return "missing"
     except OSError:
         return "unreadable"
+    import hashlib
     return (st.st_size, st.st_mtime_ns, hashlib.sha256(data).hexdigest())
 
 
@@ -1175,14 +1204,17 @@ class Census:
         self.yours = set()         # P128: a file at the wrapper's path that is the person's own; it stays
         self.not_counted = False   # P23: a home was kept whole, so its asks are in no row of this census
         self.mine = set()          # P161: what of the person's this run saw kept: "asks", "log"
-        self.apart = None          # P133: a home the account's status line setting names and this run does not undo
+        self.apart = None          # P133: a home a status line setting names and this run does not undo, and the
+        self.apart_in = None       # settings file that names it: the account's, or a folder's setup --folder set up
         self.in_use = False        # P236: Claude Code still lists an install that loads Pit Board's code from its cache
         self.claude_line = None    # P236: the line naming claude by its place (--claude), as handed in the census
         self.fault = None          # P20: the first thing kept because something could not be done, (what, why)
         self.left = []             # P158: a folder whose plugin may still be in Claude Code's list:
                                    # (text, line, whether its second half is added, whether it is P58's middle answer)
         self.steps = []            # P251: (words, line) of a step of Claude Code's that the numbered block holds
+        self.clear = []            # P370: (words, line) that takes a settings file's read-only mark off, each once
         self.held = []             # P306 (c), P251, P335: (home, why) of each home kept because a step was not finished
+        self.stay_on = []          # P349: (catalog, why) of each update switch setup wrote that stays on
         self.busy = None           # P335: the lane a session was writing to, which kept its home whole
 
     def stop(self, e, where=None):
@@ -1363,6 +1395,7 @@ def tell_lines(text, width=None, head="", in_sentence=False):
         if not piece.strip():
             continue
         if width:
+            import textwrap
             lines += textwrap.wrap(piece, width, initial_indent="" if first else "  ", subsequent_indent="  ",
                                    break_on_hyphens=False, break_long_words=False)
         else:
@@ -1423,15 +1456,32 @@ def own_eyes(shown, lines, stdin, stdout):
     return enter(stdin, stdout)
 
 
-def must_hear(census, folder=None, delete=False):
+def install_before(folder):
+    """P165: whether the plugin's install for this folder was there before setup, by the folder's own record; None where
+    the record does not say. Read before a run changes anything: uninstall takes the record away."""
+    try:
+        rec = read_object(os.path.join(os.path.realpath(folder), ".claude", FOLDER_RECORD)) or {}
+    except Unread:
+        return None
+    before = rec.get("installed_before")
+    return before if isinstance(before, bool) else None
+
+
+def must_hear(census, folder=None, delete=False, *before):
     """P28: what a person must hear before an uninstall, each line a fact that stands by itself. [] when the
-    census takes nothing away: then there is nothing to hear and no key to press."""
+    census takes nothing away: then there is nothing to hear and no key to press. before: install_before's answer,
+    where the caller read it (a run that is over has taken the record away)."""
     if not any(state in ("gone", "would go") for state, _, _ in census.rows):
         return []
     if folder:
+        before = before[0] if before else install_before(folder)                      # P165: whose the install is
+        setups = "what setup changed in that folder (the {}folder's status line setting)"
+        install = {False: setups.format("plugin's install for it and the "),
+                   True: setups.format("") + "; the plugin's install for that folder was there before setup, and it is "
+                   "taken off too"}.get(before, setups.format("") + "; the plugin's install for "
+                                        "that folder is taken off too: its record does not say whether setup made it")
         return [f"Pit Board's uninstall for one folder takes Pit Board off {path_in(os.path.realpath(folder))} only: "
-                "it takes back what setup changed in that folder (the plugin's install for it and the folder's "
-                "status line setting).",
+                f"it takes back {install}.",
                 "Your asks, Pit Board's own files and your account's own settings are not touched by it."]
     plugin = any(state != "kept" and what.startswith("plugin ") for state, what, _ in census.rows)
     lines = ["Pit Board's uninstall takes Pit Board off your account on this computer: what setup changed in Claude "
@@ -1439,6 +1489,8 @@ def must_hear(census, folder=None, delete=False):
              + "and Pit Board's own files are removed. Whatever it has to leave, it names with the reason."
              + (" An install Claude Code still lists loads Pit Board again in its sessions: it is named, with "
                 "the line that takes it off." if census.in_use else "")]
+    lines += [f"Claude Code's automatic update for the plugin catalog {cat}, which Pit Board's setup switched on, stays on: "
+              f"{why}. To turn it off, {TURN_OFF.format(cat)}." for cat, why in census.stay_on]                     # P349
     seen = [w for k, w in (("asks", "your asks"), ("log", "the log of what Pit Board did")) if k in census.mine]
     named = " and ".join(seen)                                # P161: only what this run saw is named
     many = "asks" in census.mine or len(seen) > 1             # "your asks" are many; the log is one
@@ -1555,8 +1607,8 @@ def win_cmd(command):
     return m.group(1) if m and not m.group(1).startswith(("-", "~")) else None
 
 
-def win_long(path):
-    """P217: Windows' long form of a path that is there (GetLongPathNameW), else the path as given."""
+def _long_there(path):
+    """P217: Windows' long form of a path that is there (GetLongPathNameW); None when it is not, or none is given."""
     try:
         import ctypes
         from ctypes import wintypes
@@ -1565,15 +1617,82 @@ def win_long(path):
         k.GetLongPathNameW.restype = wintypes.DWORD
         buf = ctypes.create_unicode_buffer(1024)
         n = k.GetLongPathNameW(path, buf, len(buf))
-        return buf.value if 0 < n < len(buf) else path
+        return buf.value if 0 < n < len(buf) else None
     except (OSError, AttributeError, ValueError):
-        return path
+        return None
+
+
+def win_long(path):
+    """P217: Windows' long form of a path. P371: Windows gives it only for what is there, so where the end of the path
+    is gone it is the long form of the longest part that is there, with the rest as given."""
+    import ntpath
+    head, rest = path, ""
+    while True:
+        long = _long_there(head)
+        if long:
+            return ntpath.join(long, rest) if rest else long
+        up, name = ntpath.split(head.rstrip("/\\"))
+        if up == head or not name:
+            return path
+        head, rest = up, ntpath.join(name, rest) if rest else name
+
+
+def _short_for(short, name):
+    """P371: can `short` be the 8.3 name Windows gives a folder called `name` (up to six of its letters, ~, a number)?
+    Its other forms (a hash's letters, an ending) are not told: never guessed."""
+    m, letters = re.fullmatch(r"([^~.]{1,6})~[0-9]{1,6}", short), name.lstrip(".").replace(" ", "")
+    return bool(m) and "." not in letters and letters[:6].lower() == m.group(1).lower()
+
+
+def win_cmd_is(cmd, wpath):
+    """P217, P371: does this .cmd path of a Windows setting name Pit Board's own .cmd, beside the wrapper at wpath? By
+    either form of the path, also where the file is gone, and where its folder is gone too: a folder that is not there
+    has no long form, so its short name counts only where it can stand for that folder's name, in the same folder."""
+    import ntpath
+    want = ntpath.join(ntpath.dirname(wpath), WRAPPER_CMD)
+    if win_same(win_long(cmd), win_long(want)):
+        return True
+    folder, leaf = ntpath.split(cmd)
+    up, name = ntpath.split(folder)
+    top, pb = ntpath.split(ntpath.dirname(want))
+    return (leaf.lower() == WRAPPER_CMD and not _long_there(folder) and _short_for(name, pb)
+            and bool(_long_there(up)) and win_same(win_long(up), win_long(top)))
+
+
+def win_gone_cmd(command, wpath):
+    """P371: the path in this Windows status line that ends in statusline.cmd, in a folder Pit Board does not find
+    that can be the home of the wrapper at wpath: it has that folder's own name, or a short name (~ and a digit). None
+    when there is none: a statusline.cmd in a folder with any other name is the person's. One it names may be Pit
+    Board's own from a folder since removed, and may be the person's: that cannot be told, so it is never taken for
+    theirs, which would have the status line run itself."""
+    import ntpath
+    pb = ntpath.basename(ntpath.dirname(wpath)).lower()
+    for m in re.finditer(r"\"([^\"]*)\"|'([^']*)'|([^\s\"']+)", command):
+        path = next(g for g in m.groups() if g is not None)
+        folder, leaf = ntpath.split(path)
+        name = ntpath.basename(folder)
+        if leaf.lower() != WRAPPER_CMD or not (name.lower() == pb or re.search(r"~[0-9]", name)):
+            continue
+        full = re.sub(r"^(~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[/\\]|$)",
+                      lambda _: _home_dir(), folder, flags=re.IGNORECASE)
+        full = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", full) if os.name == "nt" else full     # Git Bash's /c/Users
+        if not (os.path.isdir(full) or _long_there(full)):
+            return path
+    return None
 
 
 def win_same(a, b):
     """Two paths name one file as Windows reads them: either separator, any case."""
     import ntpath
     return ntpath.normcase(ntpath.normpath(a)) == ntpath.normcase(ntpath.normpath(b))
+
+
+def win_from_home(path, h):
+    """P271: a path under the person's home h as a Windows setting may write it from ~, in lower case with "/"; None
+    when it is not under h. Claude Code there runs "~/.pitboard/statusline.cmd" (seen with Git Bash, 2.1.355)."""
+    import ntpath
+    h, up = (ntpath.normcase(ntpath.normpath(win_long(p))).replace("\\", "/") for p in (h, ntpath.dirname(path)))
+    return "~" + up[len(h):] + "/" + ntpath.basename(path).lower() if (up + "/").startswith(h + "/") else None
 
 
 def reads_as(command, wpath, userhome=None):
@@ -1588,7 +1707,11 @@ def reads_as(command, wpath, userhome=None):
             return win_same(path, wpath)
         cmd = win_cmd(command)
         if cmd is not None:                                   # P217: the .cmd beside the wrapper, by either form
-            return win_same(win_long(cmd), win_long(os.path.join(os.path.dirname(wpath), WRAPPER_CMD)))
+            return win_cmd_is(cmd, wpath)
+        if command.startswith("~/", len(command) - len(command.lstrip(" \t"))):   # P271: run as the full path is
+            word = win_from_home(os.path.join(os.path.dirname(wpath), WRAPPER_CMD), userhome or _home_dir())
+            if command.strip(" \t").lower() == word:
+                return True
         return None if _literal_word(command) == "unread" else False
     got = _literal_word(command)
     if got == "unread":
@@ -1605,7 +1728,9 @@ def setting_kind(command, wpath, userhome=None):
     """P99: whose is this statusLine.command? "ours": a form a known version of setup wrote, or the tilde form (the
     plain full path as every version before 0.1.4 wrote it, whatever a shell makes of it; the one shell word 0.1.4
     writes). "changed": it names the wrapper in another form, so the person changed it: kept and named, never
-    rewritten. "unread": it could not be read. "other": it is not about the wrapper at all."""
+    rewritten. "unread": it could not be read. "unsure" (P371, Windows): it names a statusline.cmd in a folder that
+    could be Pit Board's and that it does not find, so whose it is cannot be told. "other": it is not about the wrapper
+    at all."""
     if command is None:
         return "other"
     if not isinstance(command, str):
@@ -1617,15 +1742,19 @@ def setting_kind(command, wpath, userhome=None):
     if sys.platform == "win32":                               # either separator, any case, as Windows reads a path
         cmdp = os.path.join(os.path.dirname(wpath), WRAPPER_CMD)
         names = {wpath.lower().replace("\\", "/"), cmdp.lower().replace("\\", "/")}   # P217: the .cmd beside it too
+        names |= {n for n in (win_from_home(p, h) for p in (wpath, cmdp)) if n}          # P271: and from ~
         command_seen = command.lower().replace("\\", "/")
         first = command.split(None, 1)[0] if command.strip() else ""
-        if first.lower().endswith(".cmd") and win_same(win_long(first), win_long(cmdp)):
+        if first.lower().endswith(".cmd") and win_cmd_is(first, wpath):
             names.add(first.lower().replace("\\", "/"))          # the .cmd in Windows' short form, more words after it
     else:
         command_seen = command
     if not any(x in command_seen for x in names):
-        return "other"
+        return "unsure" if sys.platform == "win32" and win_gone_cmd(command, wpath) else "other"
     return "unread" if _literal_word(command) == "unread" else "changed"
+
+
+UNSURE = "it names {}, in a folder Pit Board does not find, so whose it is cannot be told"     # P371
 
 
 def claude_dir():
@@ -1679,6 +1808,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                     f"holds: {json.dumps(plugin)}); nothing in this folder was changed", INCOMPLETE)
         return [], home
     git_ignore_left(census, r)                                # P109: outside the folder, and not Pit Board's
+    found = mode_of(ls, None)                                 # P347: before Claude Code's own uninstall edits the file
+    mode_said = mode_back(found & 0o777, r.get("settings_local_mode"))[1] if found is not None else ""
     try:
         sl = (read_object(ls) or {}).get("statusLine")
     except Unread as e:
@@ -1717,7 +1848,7 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
                         f"the plugin stays until this is run:\n{by_path(plugin_cmd, folder, exe)}", INCOMPLETE)
         census.gone(f"Pit Board in {folder}", ("its settings back" if named or not_here or signs else
                     f"{_shell(exe) if exe else 'claude'} plugin uninstall {shlex.quote(plugin)} --scope local there, "
-                    "then its settings back") + (f"; {via}" if via else ""))
+                    "then its settings back") + (f"; {via}" if via else "") + mode_said)
         if named:
             census.kept(f"plugin {plugin} in {folder}", f"{other_config_line(named)}; run it yourself:\n{by_hand}",
                         INCOMPLETE)
@@ -1772,7 +1903,8 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
             left = ("Claude Code's own uninstall of the plugin was not run: claude was not found" if missing else
                     "Claude Code's own uninstall of the plugin ended with an error", by_hand)
     try:
-        now = read_object(ls) or {}
+        raw = read_bytes(ls)
+        now = _object_of(raw, ls) or {}
     except Unread as e:            # never write a settings file that could not be read
         census.kept(f"{ls}", f"{e}; nothing in it was changed", INCOMPLETE)
         out.append(f"{ls}: {e}; nothing in it was changed, and the record stays for the next run")
@@ -1780,20 +1912,25 @@ def folder_undo(folder, run=None, envhome=None, census=None, apply=True, went=No
     old = json.loads(before) if before and before.strip() else {}
     keep_env = (old.get("env") or {}).get("PITBOARD_HOME") == home   # the person's own, set before setup
     mine = _drop(now, home, plugin, not keep_env)
-    if mine == _drop(old, home, plugin, not keep_env):
+    # P381: emptied or taken away since setup, perhaps to be written anew: nothing of Pit Board's is in it, or goes in
+    hollow = ("empty now" if raw is not None and not raw.strip() and (before is None or before.strip()) else
+              "not there any more" if raw is None and before and before.strip() else None)
+    if hollow:
+        how = f"it is {hollow}, so nothing of Pit Board's is in it; left as it is"
+    elif mine == _drop(old, home, plugin, not keep_env):
         if before is None and not os.path.islink(ls):
             if os.path.exists(ls):
                 os.remove(ls)
             how = "removed (there was none before)"
         elif before is None:                                  # P144: a link made since setup is the person's
-            keep_writing(ls, json.dumps(mine, indent=2) + "\n")     # P26: its mode kept
+            keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)     # P26: its mode kept
             how = "Pit Board's entries removed; the link is yours and stays"
         else:                                                 # P26: its mode kept; nothing written where already so
-            how = "put back byte for byte" if keep_writing(ls, before) else "already as before, byte for byte"
+            how = "put back byte for byte" if keep_writing(ls, before, found) else "already as before, byte for byte"
     else:
-        keep_writing(ls, json.dumps(mine, indent=2) + "\n")         # P26: its mode kept
+        keep_writing(ls, json.dumps(mine, indent=2) + "\n", found)         # P26: its mode kept
         how = "Pit Board's entries removed; other changes made since setup are kept"
-    how += f"; {via}" if via else ""
+    how += (f"; {via}" if via else "") + mode_said
     os.remove(rec)
     if not r.get("claude_dir_existed", True) and os.path.isdir(cd) and not os.listdir(cd):
         os.rmdir(cd)
@@ -1855,9 +1992,17 @@ def wrapper_read(wpath):
 
 
 NOT_BACK_WHY = {"not there": "is not there", "empty": "is empty", "no line": "lacks the line for that command",
+                "itself": "holds Pit Board's own line in its place",                        # P371
                 "not known": "was written anew by setup when the one before it could not be read"}
 # P128: where Pit Board cannot know that the account had a status line of its own, its words do not say that it had
 IF_ONE = "if you had one before Pit Board"
+
+
+def or_held(step):
+    """P372: a step for a file whose read was refused. On Windows a program that has the file open can refuse it with
+    the very error a missing permission gives (seen 2026-12-23), so there the step names both; elsewhere it cannot."""
+    return "Close any program that has that file open, or " + step[0].lower() + step[1:] if sys.platform == "win32" \
+        else step
 
 
 def wrapper_stop(wpath, e):
@@ -1868,7 +2013,8 @@ def wrapper_stop(wpath, e):
         return (f"{e}, and it holds your own status line command",
                 "Move that file out of Pit Board's home (do not delete it: what is left of your command is in it)")
     return (f"{e}, and it holds your own status line command {IF_ONE}",
-            "Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete it)")
+            or_held("Let your account read that file; if you cannot, move it out of Pit Board's home (do not delete "
+                    "it)"))
 
 
 def not_back_lines(census):
@@ -1915,13 +2061,42 @@ def made_dirs_off(path, entry, census, apply):
         going = {os.path.basename(d)}
 
 
+def mode_back(now, was, made_private=False):
+    """P250, P347: the one rule for the mode a settings file is written back with: (the mode, the words for its row,
+    whether Pit Board's own setup closed the file and it stays closed). `now` is the mode uninstall found, `was` the one
+    setup's record says it had before setup (None: not recorded). The mode is never more open than `now`: no bit is set
+    that was not. P26, P250: never a mode setup did not give; only made_private shows that Pit Board made a file 600."""
+    if not isinstance(was, int) or was == now:
+        return now, "", False
+    if now == 0o600 and made_private:                          # a setup of 0.1.3 or 0.1.4 made the file private
+        if was & ~now:
+            return now, "", True
+        return was, f"; its mode is back to {was:o}, as it was before setup", False
+    if now == 0o600:
+        return now, (f"; its mode (600) is not the {was:o} it had before setup, and nothing shows that Pit "
+                     "Board made it 600: left as it is"), False
+    return now, (f"; its mode ({now:o}) is not the {was:o} it had before setup: it was changed since "
+                 "setup, left as it is"), False
+
+
+def _names_wrapper(before, wpath):
+    """P371: does this text of a settings file, recorded as the one before setup, run Pit Board's own wrapper?"""
+    try:
+        sl = json.loads(before).get("statusLine")
+        return setting_kind(sl.get("command"), wpath) in ("ours", "changed")
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
 def settings_back(path, home, entry, census, apply, plan=None, made_private=False):
     """G18.3 point 3: put one settings file back. Returns True when nothing of Pit Board's is left in it.
     P139: `plan`, in a run that changes nothing, holds what an earlier step of the same run would have written to a
     file, so that a later step answers for the file as it would stand then, as it does in the run that changes it.
     P250: made_private, the home's record was last written by a setup that always wrote the file 600 (MADE_PRIVATE):
-    only then is a file at 600 shown to be Pit Board's doing, and put back to its mode from before setup."""
+    only then is a file at 600 shown to be Pit Board's doing. P347: it is never left more open than it was found."""
     wpath = os.path.join(home, wrapper_name())
+    if _names_wrapper((entry or {}).get("before"), wpath):    # P371: 0.1.6 could record Pit Board's own line as the
+        entry = {k: v for k, v in entry.items() if k not in ("before", "after_sha256")}       # text from before setup
     planned = plan is not None and path in plan
     try:
         through_link(path)                                    # P144: where its bytes go back, read at this run
@@ -1929,24 +2104,40 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
         raw = plan[path] if planned else read_bytes(path)
         if raw is None:
             return True
+        was = (entry or {}).get("before_mode")
+        mode, mode_said, closed = mode_back(os.stat(path).st_mode & 0o777, was, made_private)
+
+        def closed_said():                                    # P347: what stands, and the person's own step
+            if closed:
+                census.kept(f"the mode of {_short(path)}", f"600, not the {was:o} it had before setup: a setup of 0.1.3 "
+                            "or 0.1.4 made it 600, and uninstall never leaves the file more open than it found it. To "
+                            f"give it that mode back, run:\n{kept(f'chmod {was:o} {_shell(path)}')}")
         if entry and entry.get("after_sha256") == sha256(raw) and not (entry.get("before") is None and via):
             before = entry.get("before")                      # (a link made since setup is the person's: it stays)
             if apply:
                 if before is None:
                     os.remove(path)
                 else:
-                    write_settings(path, before, entry.get("before_mode") or os.stat(path).st_mode & 0o777)
+                    write_settings(path, before, mode)
             elif plan is not None:
+                can_go(path)
                 plan[path] = before if before is None or isinstance(before, bytes) else before.encode("utf-8")
             census.gone(f"status line setting in {_short(path)}",
-                        ("put back byte for byte" if before is not None else "file removed: there was none before") + via)
+                        ("put back byte for byte" + (mode_said if os.name != "nt" else "") if before is not None else
+                         "file removed: there was none before") + via)
             if before is None:
                 made_dirs_off(path, entry, census, apply)
+            else:
+                closed_said()
             return True
         d = _object_of(raw, path) if planned else read_object(path)
         sl = d.get("statusLine")
         kind = setting_kind(sl.get("command"), wpath) if isinstance(sl, dict) else "other"      # P99 (c)
         if kind == "other":
+            return True
+        if kind == "unsure":                                   # P371: named, never silent; nothing of ours is held
+            census.kept(f"status line setting in {_short(path)}",
+                        UNSURE.format(_short(win_gone_cmd(sl["command"], wpath))) + ": left as it is")
             return True
         if kind == "unread":
             census.kept(f"status line setting in {_short(path)}", "statusLine.command could not be read; the file "
@@ -1979,6 +2170,9 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
                             "and does not carry Pit Board's own first lines: that file is yours, so the entry and "
                             "the file stay")
                 return True
+            if state == "command" and setting_kind(orig, wpath) in ("ours", "changed"):
+                state = "itself"                              # P371: Pit Board's own line, kept there as the person's
+            # (one that cannot be told or read goes back: with Pit Board gone it starts nothing of Pit Board's)
             old = dict(sl, command=orig) if state == "command" else None
             if state in NOT_BACK_WHY:
                 why = (f"Pit Board's wrapper {_short(wpath)}, which held your own status line command {IF_ONE}, "
@@ -1989,38 +2183,183 @@ def settings_back(path, home, entry, census, apply, plan=None, made_private=Fals
             new.pop("statusLine", None)
         else:
             new["statusLine"] = old
-        now, was, mode_said = os.stat(path).st_mode & 0o777, (entry or {}).get("before_mode"), ""
-        mode = now
-        if isinstance(was, int) and was != now:                # P26, P250: never a mode setup did not give
-            if now == 0o600 and made_private:                  # a setup of 0.1.3 or 0.1.4 made the file private
-                mode, mode_said = was, f"; its mode is back to {was:o}, as it was before setup"
-            elif now == 0o600:
-                mode_said = (f"; its mode (600) is not the {was:o} it had before setup, and nothing shows that Pit "
-                             "Board made it 600: left as it is")
-            else:
-                mode_said = (f"; its mode ({now:o}) is not the {was:o} it had before setup: it was changed since "
-                             "setup, left as it is")
         if apply:
             write_settings(path, json.dumps(new, indent=2, ensure_ascii=False) + "\n", mode)
         elif plan is not None:
+            can_go(path)
             plan[path] = (json.dumps(new, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         census.gone(f"status line setting in {_short(path)}", "Pit Board's entry taken out; the rest kept"
                     + ("" if not old else "; your own status line is back" if not _runs_home(old) else   # P128
                        f"; the setting {'now' if apply else 'then'} runs Pit Board in {_short(_runs_home(old))}")
                     + (f"; your own status line {'could not' if apply else 'cannot'} be put back: {why}" if why else "")
                     + mode_said + via)
+        closed_said()
         return True
     except Unread as e:
         census.kept(f"status line setting in {_short(path)}", f"{e}; the file was not touched", INCOMPLETE)
         return False
     except LinkStop as e:                                     # P144: nothing written, the link and its file named
+        if read_only_row(census, f"status line setting in {_short(path)}", path, e):
+            return False
         census.kept(f"status line setting in {_short(path)}", f"{e.said()}; "
                     + ("the file was" if e.link == e.target else "the link and that file were") + " not touched",
                     INCOMPLETE)
         return False
     except OSError as e:
-        census.kept(f"status line setting in {_short(path)}", refused_why(path, e), INCOMPLETE)
+        if not read_only_row(census, f"status line setting in {_short(path)}", path, e):
+            census.kept(f"status line setting in {_short(path)}", f"could not be written ({type(e).__name__})", INCOMPLETE)
         return False
+
+
+# ------------------------------------------------------------------ Claude Code's update switch for the catalog (P349)
+KNOWN = "extraKnownMarketplaces"
+TURN_OFF = 'type /plugin, open the Marketplaces tab, choose {}, choose "Turn off auto-update"'
+
+
+def switches_of(rec):
+    """P349: what setup's record says it switched on: [{path, catalog, before, wrote, made_key}], each of that shape."""
+    got = (rec or {}).get("auto_update")
+    return [s for s in (got if isinstance(got, list) else []) if isinstance(s, dict) and isinstance(s.get("path"), str)
+            and isinstance(s.get("catalog"), str) and isinstance(s.get("before"), (dict, type(None)))
+            and isinstance(s.get("wrote"), dict)]
+
+
+def _entry_of(d, cat):
+    """The catalog's own entry in a settings object, or None."""
+    extra = d.get(KNOWN) if isinstance(d, dict) else None
+    entry = extra.get(cat) if isinstance(extra, dict) else None
+    return entry if isinstance(entry, dict) else None
+
+
+def neighbours(cat):
+    """P349: the other plugins of a catalog that Claude Code's list names, in any scope. The switch is the catalog's, so
+    it is theirs too. Unread when the list is there and cannot be read; an empty file is never "none"."""
+    path = os.path.join(claude_dir(), "plugins", "installed_plugins.json")
+    raw = read_bytes(path)
+    if raw is None:
+        return []
+    plugins = _object_of(raw, path).get("plugins")
+    if not isinstance(plugins, dict):
+        raise Unread(f"{_short(path)} has no object of plugins")
+    theirs = {n: v for n, v in plugins.items() if n.partition("@")[2] == cat and n.partition("@")[0] != PLUGIN}
+    if not all(isinstance(v, list) for v in theirs.values()):
+        raise Unread(f"{_short(path)} could not be read (an entry of that catalog is not a list of installs)")
+    return sorted(n for n, v in theirs.items() if v)
+
+
+def copied_word(cat):
+    """P349: autoUpdate as Claude Code's own list of catalogs holds it: True, False, or None for no word. Its next session
+    after setup copies the settings' word there, and the copy counts where the settings hold none. Unread when the list
+    is there and cannot be read. That list is Claude Code's: never written here."""
+    path = os.path.join(claude_dir(), "plugins",
+                        f"known_marketplaces{'_claudeai' if cat.startswith('claudeai-') else ''}.json")
+    raw = read_bytes(path)
+    entry = {} if raw is None else _object_of(raw, path).get(cat, {})
+    word = entry.get("autoUpdate") if isinstance(entry, dict) else 0
+    if word is not None and not isinstance(word, bool):
+        raise Unread(f"{_short(path)} could not be read (its entry for that catalog)")
+    return word
+
+
+class Switch:
+    """P349: one switch setup wrote, in one run of uninstall. `found`: the entry's autoUpdate as this run found it;
+    `stays`: why it stays on, or ""; `says_off`: no word stood there before setup and Claude Code's own copy says on, so
+    the word left is false; `copy_unread`: why that copy could not be read, or ""."""
+
+    def __init__(self, path, sw):
+        self.path, self.cat, self.before, self.wrote = path, sw["catalog"], sw["before"], sw["wrote"]
+        self.made_key, self.stays, self.unread = sw.get("made_key") is True, "", False
+        self.was = (self.before or {}).get("autoUpdate")
+        self.name = f"automatic update for catalog {self.cat} in {_short(path)}"
+        try:
+            self.found = (_entry_of(read_object(path), self.cat) or {}).get("autoUpdate")
+        except Unread:                                        # the step for that file says it, and holds the home
+            self.found, self.unread = None, True
+        if self.found is True:
+            try:
+                others = neighbours(self.cat)
+                if others:
+                    many = len(others) > 1
+                    self.stays = (", ".join(others[:3]) + (" and more" if len(others) > 3 else "")
+                                  + f" {'are' if many else 'is'} installed too, and the switch is the catalog's")
+            except Unread as e:
+                self.stays = f"whether another plugin of that catalog is installed could not be read ({e})"
+        self.copy, self.copy_unread = None, ""
+        if self.was is None and not self.stays:
+            try:
+                self.copy = copied_word(self.cat)
+            except Unread as e:
+                self.copy_unread = str(e)
+        self.says_off = self.found is True and self.copy is True
+
+    def not_whole(self, entry, raw):
+        """Whether the bytes setup recorded from before it would not leave this switch right."""
+        if self.found is not True or not entry or entry.get("after_sha256") != sha256(raw):
+            return False
+        try:
+            before = json.loads(entry["before"]) if entry.get("before") is not None else {}
+        except ValueError:
+            before = None
+        return bool(self.stays) or self.says_off or _entry_of(before, self.cat) != self.before
+
+    def undone(self, d):
+        """The settings without what setup wrote: the entry as it stood where it is still setup's, else its
+        autoUpdate alone."""
+        extra = dict(d[KNOWN])
+        if self.says_off:
+            return dict(d, **{KNOWN: dict(extra, **{self.cat: dict(extra[self.cat], autoUpdate=False)})})
+        if extra[self.cat] == self.wrote and self.before is None:
+            del extra[self.cat]
+        elif extra[self.cat] == self.wrote:
+            extra[self.cat] = self.before
+        else:
+            entry = {k: v for k, v in extra[self.cat].items() if k != "autoUpdate"}
+            extra[self.cat] = dict(entry, autoUpdate=self.was) if self.was is not None else entry
+        new = dict(d, **{KNOWN: extra})
+        if not extra and self.made_key:
+            del new[KNOWN]
+        return new
+
+    def back(self, census, apply, plan):
+        """The switch's own step, after the status line's of the same file. True unless a write or a read failed."""
+        if self.unread:
+            return True
+        if self.found is not True:                            # the person's since, or back by an earlier run
+            if self.found is False and self.copy is not None:      # an unfinished run's word, or the person's
+                census.kept(self.name, "off, as updates were before setup: left as it is")
+            elif self.found != self.was:
+                census.kept(self.name, "changed since setup: left as it is")
+            return True
+        if self.stays:
+            census.kept(self.name, f"stays on: {self.stays}. To turn it off, {TURN_OFF.format(self.cat)}")
+            census.stay_on.append((self.cat, self.stays))
+            return True
+        try:
+            raw = plan[self.path] if plan is not None and self.path in plan else read_bytes(self.path)
+            d = _object_of(raw, self.path) or {}
+            if (_entry_of(d, self.cat) or {}).get("autoUpdate") is True:       # else the file went back whole
+                new = (json.dumps(self.undone(d), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+                if apply:
+                    write_settings(self.path, new, mode_of(self.path))         # P347: never more open than it is
+                else:
+                    can_go(self.path)
+                    plan[self.path] = new
+        except (Unread, LinkStop) as e:
+            if isinstance(e, LinkStop) and read_only_row(census, self.name, self.path, e):
+                return False
+            census.kept(self.name, f"{e.said() if isinstance(e, LinkStop) else e}; not put back", INCOMPLETE)
+            return False
+        except OSError as e:
+            if not read_only_row(census, self.name, self.path, e):
+                census.kept(self.name, f"could not be written ({type(e).__name__})", INCOMPLETE)
+            return False
+        census.gone(self.name, "put back to false, as before setup" if self.was is False else
+                    "set to off: nothing was set there before setup, but Claude Code's own copy of the switch says on, and "
+                    "it counts where nothing is set. So updates for this catalog are off, as they were before setup"
+                    if self.says_off else "put back as before setup: not set there" + (
+                        f"; whether updates are off now could not be read: {self.copy_unread}. If they are on, "
+                        f"{TURN_OFF.format(self.cat)}" if self.copy_unread else ""))
+        return True
 
 
 # P250: the setups that wrote a settings file 600 whatever its mode (0.1.3 and 0.1.4; from 0.1.5 setup keeps the mode,
@@ -2031,25 +2370,97 @@ MADE_PRIVATE = ("0.1.3", "0.1.4")
 
 def read_only_mark(path):
     """P250: on Windows, whether the file's read-only mark is read as set (the file a link leads to); False elsewhere,
-    and where it cannot be read: never guessed."""
+    and where it cannot be read: never guessed. P370: False for a folder, whose mark stops nothing on Windows."""
     if os.name != "nt":
         return False
     try:
-        return bool(os.stat(path).st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
+        st = os.stat(path)
+        return stat.S_ISREG(st.st_mode) and bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
     except (OSError, AttributeError):
         return False
 
 
-def refused_why(path, e, mark=None):
-    """P250: the census's reason where a settings file could not be written. Where Windows' read-only mark is read as
-    set (mark; read here when None), that is said, with the one line that clears it in each shell's own form, then the
-    same uninstall again. Anywhere else the words stay, with the error's name: a read-only file does not stop a rename
-    on Linux or macOS, so the mark is never named there."""
-    said = f"could not be written ({type(e).__name__})"
-    if not (read_only_mark(path) if mark is None else mark):
-        return said
-    return (f"{said}: the file is read-only. Clear its read-only mark with the line below, then run the same "
-            "uninstall again\n" + _shown(_win_steps([["attrib", "-r", os.path.abspath(link_target(path) or path)]])))
+CLEAR_IT = "Clear its read-only mark with the line below"
+
+
+def clear_line(path):
+    """P370: the one line that takes the read-only mark off the file (the file a link leads to), in each shell's form."""
+    return Steps([["attrib", "-r", os.path.abspath(link_target(path) or path)]])
+
+
+class ReadOnly(OSError):
+    """P370: a plan's answer where the run would be refused: the file's read-only mark is set. Nothing was tried."""
+
+
+def can_go(path):
+    """P370: asked by a plan before it says a settings file would be written: a file with the read-only mark is not."""
+    if read_only_mark(path):
+        raise ReadOnly(path)
+
+
+def read_only_row(census, what, path, e):
+    """P250, P370: a settings file that could not be written because Windows' read-only mark is read as set: its row
+    says so, and the step that clears the mark goes into the numbered block, once, before the uninstall that follows
+    it. False, and nothing said, for every other cause: a read-only file does not stop a rename on Linux or macOS, so
+    the mark is never named there."""
+    link = isinstance(e, LinkStop)
+    if not (e.cmd if link else read_only_mark(path)):
+        return False
+    said = (e.said() if link else "cannot be written: the file is read-only" if isinstance(e, ReadOnly)
+            else f"could not be written ({type(e).__name__}): the file is read-only")
+    census.kept(what, f"{said}; {BLOCK_HOLDS}", INCOMPLETE)
+    step = (f"{path_in(link_target(path) or path)} is read-only. Clear its read-only mark:", clear_line(path))
+    if step not in census.clear:
+        census.clear.append(step)
+    return True
+
+
+def clear_steps(census):
+    return [f"{words}\n{cmd}" for words, cmd in census.clear]
+
+
+def own_line_said(home):
+    """P370: one sentence for a step that has the person take Pit Board's wrapper out of the account's settings by
+    hand: where their own status line from before setup stands, or that there was none. The line itself is never
+    printed. Setup's record tells; with none that tells, the backups beside the file, then the wrapper. A place in
+    Pit Board's home goes with the uninstall that follows, so the sentence says to copy it out first."""
+    path, wpath = os.path.join(claude_dir(), "settings.json"), os.path.join(home, wrapper_name())
+    none = "You had no status line of your own before setup."
+
+    def own(text):                                            # (whether the text tells, the person's setting or None)
+        try:
+            d = json.loads(text)
+            sl = d.get("statusLine")
+            return (True, None) if sl is None else (setting_kind(sl.get("command"), wpath) == "other", sl)
+        except (ValueError, TypeError, AttributeError):
+            return False, None
+    try:
+        files = (read_object(os.path.join(home, SETUP_RECORD)) or {}).get("files")
+    except Unread:
+        files = None
+    entry = next((e for e in files if isinstance(e, dict) and e.get("path") == path and "before" in e), None) \
+        if isinstance(files, list) else None
+    knows, was = (False, None) if entry is None else (True, None) if entry["before"] is None else own(entry["before"])
+    if knows and was is None:
+        return none
+    for b in reversed(_backups(path) or []):
+        b = os.path.join(os.path.dirname(path), b)
+        try:
+            tells, theirs = own(read_bytes(b) or b"")
+        except Unread:
+            continue
+        if tells and theirs is not None and (theirs == was or not knows):
+            return f"Your own status line from before setup is in {path_in(b)}."
+    try:
+        state = wrapper_read(wpath)[0]
+    except Unread:
+        state = None
+    if state == "none":
+        return none
+    if knows or state == "command":
+        return (f"Your own status line from before setup is in {path_in(os.path.join(home, SETUP_RECORD) if knows else wpath)}, "
+                "which goes with Pit Board: copy it out first.")
+    return "Whether you had a status line of your own before setup could not be read."
 
 
 # ------------------------------------------------------------------ a home
@@ -2245,6 +2656,7 @@ def held_steps(census, homes, apply):
     Code's program by its place, which does both, its last line printed last: P236), and the last step's line."""
     if census.failed or census.stopped or census.left:        # P158's folder roads hand their own
         return None, [], None
+    first = clear_steps(census)                               # P370: before every other step: each needs it done
     if not census.held:                                       # P251 (P235's world, seen 2026-12-19 on CI's Windows
         if census.claude_line:                                # legs): no home of Pit Board's is kept, and the row
             tell = ["Claude Code's own entry for the plugin stays until it is taken off. This one line takes it off:"
@@ -2253,8 +2665,11 @@ def held_steps(census, homes, apply):
         elif census.steps:
             tell = [f"{words}\n{cmd}" for words, cmd in census.steps]
             line = census.steps[-1][1]
+        elif first:
+            tell, line = [], census.clear[-1][1]
         else:
             return None, [], None
+        tell = first + tell
         if not apply:
             return None, tell, line
         return NOT_YET_OFF.get(len(tell), NOT_YET_OFF_MANY).rstrip(), tell, line
@@ -2262,11 +2677,11 @@ def held_steps(census, homes, apply):
     where = " and ".join(_short(h) for h in kept)
     tell, line = [], None
     if census.claude_line:                                    # P236, P247: one line takes both off, in each shell
-        tell = [f"Pit Board's files stay in {where} until Claude Code's own entry for the plugin is taken off. This "
+        tell = first + [f"Pit Board's files stay in {where} until Claude Code's own entry for the plugin is taken off. This "
                 f"one line takes both off:\n{census.claude_line}"]
         line = census.claude_line
     else:
-        tell = [f"{words}\n{cmd}" for words, cmd in census.steps]
+        tell = first + [f"{words}\n{cmd}" for words, cmd in census.steps]
         for h, why in census.held:
             again = _home_line(h, " --apply")
             if again is None:
@@ -2275,10 +2690,10 @@ def held_steps(census, homes, apply):
                 head = (f"A session is writing to lane {census.busy} now; run uninstall again in a moment. If this same "
                         "line comes back, running it again changes nothing: that lane's session must finish writing or "
                         "end first. The line:")
-            elif census.steps:
+            elif census.steps or first:
                 head = "Then, with that done, run Pit Board's own uninstall --apply again:"
             elif why.startswith("a status line setting"):
-                head = ("Take Pit Board's wrapper out of statusLine.command in "
+                head = (f"{own_line_said(h)} Take Pit Board's wrapper out of statusLine.command in "
                         f"{path_in(os.path.join(claude_dir(), 'settings.json'))}, then run:")
             else:
                 head = "Put right what the census above names as not finished, then run:"
@@ -2327,10 +2742,11 @@ def next_step(census, homes, apply):
                 found.append((h, line))
             continue
         if h == census.apart:                                 # P133: no line is made up for a home nothing runs in
-            settings = path_in(os.path.join(claude_dir(), "settings.json"))          # P28: said in the block
+            settings = path_in(census.apart_in)               # P28: said in the block
             return lines, [f"Pit Board's uninstall changed nothing: the status line setting in {settings} runs the "
-                           f"wrapper of {path_in(h)}, and nothing of Pit Board's that runs is left there. Take that "
-                           f"wrapper out of statusLine.command in {settings} yourself, then run uninstall once more."], \
+                           f"wrapper of {path_in(h)}, and nothing of Pit Board's that runs is left there. "
+                           f"{own_line_said(h)} Take that wrapper out of statusLine.command in {settings} yourself, "
+                           "then run uninstall once more."], \
                 None
     if len(found) == 1:
         return lines, [f"{what}. Put that right, then run:\n{found[0][1]}"], found[0][1]
@@ -2591,16 +3007,6 @@ LINK_KEPT = ("a link or a junction, not followed: what it leads to is not Pit Bo
              "taken off by hand once you have looked at where it leads")
 
 
-def not_followed(path):
-    """P293: a link, or on Windows any reparse point (a junction, a mount point), which Pit Board never goes into
-    nor deletes through. Read by lstat, so a junction Windows will not let a program go through is one too."""
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)   # REPARSE_POINT
-
-
 def delete_kept(home, expected, census):
     """G18.3 point 6: delete the asks and the log the person counted, unless the count changed since."""
     mine = f"your asks and the log of what Pit Board did, in {_short(home)}"
@@ -2630,7 +3036,8 @@ def delete_kept(home, expected, census):
     for n in there:
         p = os.path.join(home, n)
         try:
-            if not_followed(p):                               # never gone into, never deleted: said below
+            if link_entry(p):                                 # P293, P326: never gone into, never deleted; one whose
+                stayed[n] = LINK_KEPT                         # kind could not be read is said as that, below
                 continue
             if os.path.isdir(p):
                 shutil.rmtree(p)
@@ -2649,7 +3056,7 @@ def delete_kept(home, expected, census):
     for n in PERSON:
         p = os.path.join(home, n)
         if os.path.lexists(p) and n not in stayed:
-            stayed[n] = LINK_KEPT if not_followed(p) else "it is still there"
+            stayed[n] = "it is still there"
     if went:
         census.gone(", ".join(_short(os.path.join(home, n)) for n in went), "you typed the count")
     for n, why in stayed.items():
@@ -2691,6 +3098,53 @@ def _backups(path):
         return None
 
 
+BACKUP_STAMP = r"\.bak-[0-9]{8}-[0-9]{6}(-[0-9]+)?"          # setup's own form: its _stamp, and -2 in the same second
+
+
+def _not_ours_to_close(st):
+    """P347: why a file at a backup's name is left as it is, by what lstat or fstat read of it; "" for the person's."""
+    return ("it is a link" if stat.S_ISLNK(st.st_mode) else "it is not a plain file" if not stat.S_ISREG(st.st_mode)
+            else "it is another account's" if st.st_uid != os.geteuid() else "")
+
+
+def close_backups(path, apply):
+    """P347: the backups beside a settings file hold what the file held, and until 0.1.6 took its mode. Each one more
+    open than 600 is closed to it, and no bit is set that was not. Only a name of setup's own form is looked at, and a
+    link, a file that is not plain and another account's are left and named. The mode is set on the file that was opened
+    (no link followed) and looked at once more, so nothing put in its place since is changed. Returns (the paths closed,
+    or that --apply would close; [(path, why it is left as it is)]). Windows has no such modes: nothing is done there."""
+    if os.name == "nt" or not hasattr(os, "geteuid"):          # as _theirs asks it
+        return [], []
+    d, base = os.path.split(path)
+    names, closed, left = _backups(path), [], []
+    if names is None:                                         # P23: never "none"
+        return [], [(path + ".bak-*", "their folder could not be listed")]
+    for p in [os.path.join(d, n) for n in names if re.fullmatch(BACKUP_STAMP, n[len(base):])]:
+        fd = None
+        try:
+            st = os.lstat(p)
+            why = _not_ours_to_close(st)
+            if not why and stat.S_IMODE(st.st_mode) & ~0o600:
+                if apply:
+                    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    st = os.fstat(fd)
+                    why = _not_ours_to_close(st)
+                    if not why:
+                        os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o600)
+                if not why:
+                    closed.append(p)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            why = f"its mode could not be closed to 600 ({type(e).__name__})"
+        finally:
+            if fd is not None:
+                os.close(fd)
+        if why:
+            left.append((p, why))
+    return closed, left
+
+
 def _set_up(home):
     """Pit Board's own files are still in this home (a 0.1.2 home has them and no record; a home left has neither)."""
     return any(os.path.lexists(os.path.join(home, n)) for n in TOOL)
@@ -2706,6 +3160,10 @@ def _setting_names(path):
     except Unread:
         return None
     return _runs_home(sl)
+
+
+def _folder_settings(folder):
+    return os.path.join(folder, ".claude", "settings.local.json")
 
 
 def _runs_home(sl):
@@ -2727,10 +3185,11 @@ def _runs_home(sl):
     return home if name == wrapper_name() and os.path.isabs(home) and marked(home, wrapper_name()) else None
 
 
-def _apart(homes):
-    """P133: a Pit Board home the account's status line setting names that is none of these: (the home, whether its
-    own record names that settings file as one its setup set). (None, False) where there is none."""
-    acct = os.path.join(claude_dir(), "settings.json")
+def _apart(homes, acct=None):
+    """P133: a Pit Board home that a status line setting (the account's, or that of the settings file given) names and
+    that is none of these: (the home, whether its own record names that settings file as one its setup set). (None,
+    False) where there is none."""
+    acct = acct or os.path.join(claude_dir(), "settings.json")
     home = _setting_names(acct)
     if not home or os.path.realpath(home) in [os.path.realpath(h) for h in homes]:
         return None, False
@@ -2748,6 +3207,38 @@ def _homes(extra=()):
             out.append(h)
     home, its_setup_set_it = _apart(out)                      # P133: where that home's own record names the file, it
     return out + [home] if its_setup_set_it else out          # is a home found, as one found through a folder (P131)
+
+
+ALARM = os.path.join(".windstorm", "alarm")                   # P340: the family's one alarm, outside Pit Board's home
+
+
+def alarm_off(census, apply, homes):
+    """P340 (h): Pit Board leaves the family's alarm, by the alarm's own command: its timer, its line in the file a
+    terminal reads and its folder go with the last tool, and stay while another tool uses them. Nothing when Pit
+    Board never joined it, or joined it from a home this run does not take off."""
+    d = os.path.join(_home_dir(), ALARM)
+    prog = os.path.join(d, "alarm.py")
+    try:
+        mine = read_object(os.path.join(d, "tools", "pit-board.json"))
+        if mine is None:
+            return
+        at = (mine.get("env") or {}).get("PITBOARD_HOME")
+        if isinstance(at, str) and not any(os.path.realpath(at) == os.path.realpath(h) for h in homes):
+            return
+        r = subprocess.run([sys.executable, "-I", prog, "leave", "pit-board"] + ([] if apply else ["--plan"]),
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=CLAUDE_LIMIT_SECONDS)
+        got = json.loads(r.stdout.decode("utf-8", "replace"))
+        said, left = got["said"], got["left"]
+    except (Unread, OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as e:
+        census.kept(f"Windstorm's alarm in {_short(d)}", f"it could not be asked to go ({type(e).__name__}); its own "
+                    "command takes it off:\n" + person_step(f"python3 -I {_shell(prog)} off",
+                                                            [_python_argv(prog) + ["off"]]), INCOMPLETE)
+        return
+    for x in said:
+        (census.kept if " stays: " in x else census.gone)(*(x.split(": ", 1) if " stays: " in x else (x, "")))
+    for x in left:
+        census.kept(f"Windstorm's alarm: {x}", "could not be taken away for the reason beside it; put that right, then run "
+                                                    "uninstall again", INCOMPLETE)
 
 
 def uninstall(apply=True, folder=None, run=None, census=None):
@@ -2772,13 +3263,16 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         rows = None
         census.kept("Pit Board's installs in Claude Code", f"{e}; no plugin install was changed", INCOMPLETE)
     homes = _homes()
-    apart, _ = _apart(homes)                                  # P133: in every other case that home is named, with the
-    if apart:                                                 # one line; neither closing sentence is said
-        census.apart, census.failed = apart, True
-        census.kept(f"Pit Board in {_short(apart)}", "the status line setting in "
-                    f"{_short(os.path.join(claude_dir(), 'settings.json'))} runs its wrapper, and this run does not "
-                    "act for that home: PITBOARD_HOME does not name it, and its own record does not say that its "
-                    "setup set that file. Nothing in that home was changed", INCOMPLETE)
+
+    def set_apart(at):                                        # P133: in every other case that home is named, with the
+        apart, _ = _apart(homes, at)                          # one line; neither closing sentence is said
+        if not apart or census.apart:
+            return
+        census.apart, census.apart_in, census.failed = apart, at, True
+        census.kept(f"Pit Board in {_short(apart)}", f"the status line setting in {_short(at)} runs its wrapper, and "
+                    "this run does not act for that home: PITBOARD_HOME does not name it, and its own record does not "
+                    "say that its setup set that file. Nothing in that home was changed", INCOMPLETE)
+    set_apart(os.path.join(claude_dir(), "settings.json"))
     records = {}
 
     def record_of(h):
@@ -2826,8 +3320,15 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                 record_of(h)                                  # P23: a home that only a folder's record names: its
                 folders += named_in(records[h])               # setup record is read too, before anything changes;
                                                               # P131: and the folders it names are gone through
+            h, its = _apart(homes, _folder_settings(real))    # P133: a home whose own record names this file is a
+            if its:                                           # home found, as the account's is in _homes
+                homes.append(h)
+                record_of(h)
+                folders += named_in(records[h])
         except (NoRecord, Unread) as e:
             census.kept(f"Pit Board in {real}", f"{e}; nothing there was changed", INCOMPLETE)
+    for real in sorted(seen_folders):                         # P133: with every home of this run known: what a folder's
+        set_apart(_folder_settings(real))                     # setting, changed by hand since setup, still runs
     settings_ok, plan, said = {}, None if apply else {}, {}
 
     def back(p, h, e):                                        # P139: one census line for one file, the last answer
@@ -2839,6 +3340,17 @@ def uninstall(apply=True, folder=None, run=None, census=None):
         if new:
             said[p] = new[-1]
         return ok
+    switches = {h: [Switch(s["path"], s) for s in switches_of(records.get(h))] for h in homes}      # P349
+
+    def as_recorded(p, h, e):                                 # P349: without the sum of what setup wrote where the
+        if e and any(s.path == p for s in switches[h]):       # bytes from before it would not leave the switch right:
+            try:                                              # then only Pit Board's own entry is taken out
+                raw = plan[p] if plan is not None and p in plan else read_bytes(p)
+            except Unread:
+                raw = None
+            if raw is not None and any(s.not_whole(e, raw) for s in switches[h] if s.path == p):
+                return {k: v for k, v in e.items() if k != "after_sha256"}
+        return e
     files_of = {}
     for h in homes * len(homes):                              # then the person's settings files, so a running
         rec = records.get(h, {})                              # session's status line goes back to their own.
@@ -2847,8 +3359,27 @@ def uninstall(apply=True, folder=None, run=None, census=None):
             continue                                          # this run takes off, that home's own step answers
         files = {e["path"]: e for e in rec.get("files", []) if isinstance(e, dict) and isinstance(e.get("path"), str)}
         files.setdefault(os.path.join(claude_dir(), "settings.json"), None)
+        for f in sorted(seen_folders):                        # P133: a folder's setting changed by hand to run this
+            at = _folder_settings(f)                          # home's wrapper: taken out before the wrapper goes
+            named = _setting_names(at)
+            if named and os.path.realpath(named) == os.path.realpath(h):
+                files.setdefault(at, None)
         files_of[h] = files
-        settings_ok[h] = all([back(p, h, e) for p, e in files.items()])
+        settings_ok[h] = all([back(p, h, as_recorded(p, h, e)) for p, e in files.items()])
+    for h in homes:                                           # P349: then the switch, where that file's step was done
+        for s in switches[h]:
+            if settings_ok.get(h):
+                settings_ok[h] = s.back(census, apply, plan)
+            else:
+                census.kept(s.name, "left until the settings file's own step is done")
+    for p in () if census.unread else dict.fromkeys(p for h in homes for p in files_of.get(h, {})):     # P347
+        closed, left = close_backups(p, apply)
+        if closed:
+            census.kept(f"{_n(len(closed), 'file')} named as setup names its backups of {_short(p)}",
+                        "their mode is closed to 600: it was more open" if apply else
+                        "their mode would be closed to 600: it is more open")
+        for b, why in left:
+            census.kept(_short(b), f"left as it is: {why}")
     for h in homes:                                           # P139: the backups, once every step has answered
         rec = records.get(h, {})
         for p, e in files_of.get(h, {}).items():             # only the backups setup's record lists (P29)
@@ -2963,6 +3494,9 @@ def uninstall(apply=True, folder=None, run=None, census=None):
                             f"an error, as said above; {BLOCK_HOLDS}", INCOMPLETE)       # P251: the step said once,
                 census.steps.append(("Claude Code's own uninstall of the plugin ended with an error, as said above. "
                                      "Run it yourself:", cmd))                            # in the block
+
+    if not census.unread:
+        alarm_off(census, apply, homes)
 
     def after_plugins():
         if went:
@@ -3458,6 +3992,18 @@ def ps_words(line, argv, fields):
                      + ["'@ | " + line + " " + tail])
 
 
+def sh_pitboard(home):
+    """P369: Git Bash's line for the same program ps_pitboard names."""
+    return shlex.join(_again_argv([home]))
+
+
+def sh_words(line, argv, fields):
+    """P369: Git Bash's form of a command with an ask's words: the check line, then each field as `name: value`, in a
+    quoted here-document (the shell rewrites nothing in it), read by `line` with `argv` and `--words -`."""
+    return "\n".join([" ".join([line, shlex.join(list(argv) + ["--words", "-"]), "<<'PITBOARD'"]), WORDS_CHECK_LINE]
+                     + [f"{n}: {v}" for n, v in fields] + ["PITBOARD"])
+
+
 def _words_form(line, command, rest):
     """P295 (c): the standard input form of one printed `pitboard <command> ...` line that gives an ask's words, or
     None when it gives none. The line's own placeholders ("WORDS", '...', <ID>) are kept as they are printed."""
@@ -3741,12 +4287,13 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, run=None):
 
 def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     if delete and not (apply and not folder and stdin.isatty() and stdout.isatty()):
-        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.7
+        line = ("pitboard uninstall --apply" if os.name == "nt"                  # Windows: P171's rest, 0.1.8
                 else copy_line(os.environ.get("PITBOARD_HOME") or default_home(), "uninstall", "--apply"))   # P171
         stderr.write("pitboard: --delete-asks-and-log runs only at your own terminal, with --apply: your asks are "
                      f"yours to delete.\nNothing changed. This takes Pit Board off and keeps them:\n  {line}\n")
         return USAGE
     counted, went_on = {}, False
+    found = [install_before(folder)] if folder else []        # P165: read before anything is taken away
     if apply:                                                 # P122: the plan is made first, without a change; an
         p_out, p_kept, p_census, p_homes = _pass(False, folder, run)     # error uninstall does not know stops it
         if p_census.stopped or p_census.unread or p_census.apart:    # there, before anything is changed (P128: the plugin;
@@ -3763,7 +4310,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
             deleting = delete and bool(countable(_homes()))
         except Unread:
             deleting = False                                  # the count, next, says what could not be read and stops
-        tell = must_hear(p_census, folder, deleting)
+        tell = must_hear(p_census, folder, deleting, *found)
         tell += not_back_lines(p_census) if tell else []      # P128: read before anything changes, too
         if tell:                                              # the plan's own advice on the delete flag is for a plan
             shown = list(p_out) + (["census:"] + p_census.lines() if p_census.rows else []) + ([] if delete else p_kept)
@@ -3802,7 +4349,8 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
                     "deleted", INCOMPLETE)
     text = list(out)
     if not any(state in ("gone", "would go") for state, _, _ in census.rows) and census.code == 0:
-        text.append("nothing of Pit Board is here")
+        text.append(f"nothing of Pit Board is here in {' or '.join(_short(h) for h in homes)}; a home PITBOARD_HOME "
+                    "named is found only with that variable set")             # P133: which home it looked at
     if not apply:
         text.append("pitboard uninstall: the plan (nothing changes without --apply)")
     if census.rows:
@@ -3812,9 +4360,12 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
     text += kept_lines
     if not apply and not census.claude_line:
         text.append("Nothing changed." if census.failed else "Nothing changed. Run again with --apply to do it.")
-    tell = must_hear(census, folder, delete) if apply and not went_on and census.code == 0 else []
+    tell = must_hear(census, folder, delete, *found) if apply and not went_on and census.code == 0 else []
     tell = tell + not_back_lines(census)                      # P128: a status line not put back is in the block,
     step, todo, line = next_step(census, homes, apply)        # P122: an unfinished uninstall ends with the one step;
+    held_lead, held_tell, held_line = held_steps(census, homes, apply)    # P306 (c), P251, P335: a home kept by a step
+    if not held_tell:                                         # P370: a read-only file's step on this road too
+        todo = clear_steps(census) + todo
     if census.failed:                                         # P306: an unfinished run left a home of Pit Board's own
         n = 0 if line is None else max(1, len(todo))          # with its files: never "off", and its steps counted
         lead = NOT_YET_OFF.get(n, NOT_YET_OFF_MANY)          # (c): after a run, the in-use words too, never "files
@@ -3822,8 +4373,7 @@ def _main(apply, delete, folder, as_json, stdin, stdout, stderr, run):
         if apply:
             text = [ln.replace(IN_USE.rstrip(), (lead + IN_USE_TAIL).rstrip()) for ln in text]
     text += step                                              # P20: the person's is in the one block, printed last
-    lead, held_tell, held_line = held_steps(census, homes, apply)     # P306 (c), P251, P335: a home kept by a step
-    text += [lead] if lead else []                            # not finished: not yet off, then its steps, counted
+    text += [held_lead] if held_lead else []                  # a home kept: not yet off, then its steps, counted
     lefts = left_items(census, homes)
     tell += [f"{said}\n{cmd}" for said, cmd in lefts] + todo + held_tell     # P158; P236: the line by its place last
     left_line = lefts[-1][1] if lefts else None

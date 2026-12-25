@@ -1,14 +1,19 @@
 """The pitboard command (plan G6): argument parsing and dispatch.
 
 Exit codes (G6.3): 0 ok, 1 unexpected error, 2 bad usage, 3 lane unknown, 4 ask not found,
-5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed.
+5 transition not allowed, 6 invalid field, 7 lane busy, 8 hub unreachable, 9 update failed,
+10 Python older than the floor, 11 uninstall incomplete, 12 Pit Board's own code in its home is damaged,
+13 uninstall stopped part way, 14 the lane's log could not be read or written. One meaning each (P129).
+Held, so that nothing else takes them: 15 and 16, for `pitboard check` in 0.1.8 (RED; could not read).
 Standard library only.
 """
 import argparse
+import errno
 import importlib.util
 import json
 import os
 import re
+import stat
 import sys
 import time
 from datetime import datetime, timezone
@@ -108,9 +113,36 @@ def _stdin_bytes():
     return sys.stdin.buffer.read()
 
 
-def _wrapped(text):
+def _wrapped(text, width=WIDTH):
     import textwrap
-    return "\n".join(textwrap.fill(p, WIDTH, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
+    return "\n".join(textwrap.fill(p, width, break_long_words=False, break_on_hyphens=False) for p in text.split("\n"))
+
+
+def by_words(text, width=WIDTH):
+    """P339: a line that stops a command, or that the person or the agent must act on, is printed whole. A line over
+    `width` is wrapped by whole words at its spaces, its indent kept on each line it becomes. A path (a word with a
+    slash or a backslash in it) never leaves the line it follows, so "record: <path>" stays one line, and nor does a
+    word no line could hold: each stays whole, and the terminal wraps it.
+    A line handed to type (leave.KEPT, P254) is never wrapped. Nothing is cut: cutting with the mark is a view's (fit,
+    render.cut)."""
+    kept = getattr(sys.modules.get(__package__ + ".leave"), "KEPT", ())
+    out = []
+    for ln in text.split("\n"):
+        if len(ln) <= width or ln.strip() in kept:
+            out.append(ln)
+            continue
+        pad = ln[: len(ln) - len(ln.lstrip(" "))]
+        words = ln[len(pad):].split(" ")
+        line = pad + words[0]
+        for w in words[1:]:
+            if (len(line) + 1 + len(w) <= width or len(pad) + len(w) > width or "/" in w or "\\" in w
+                    or not line.strip()):
+                line += " " + w                        # it fits; or a path, or too long for any line: with its label
+            else:
+                out.append(line)
+                line = pad + w
+        out.append(line)
+    return "\n".join(out)
 
 
 def _pipe_changed(why):
@@ -232,8 +264,11 @@ def take_mark(real):
 
 
 def _argv_refusal(args, given):
-    """P295 (c): on Windows outside the sh launcher, a word given as an argument: refused with the one step to take,
-    the same command with its words on standard input, filled in as they came."""
+    """P295 (c), P369: on Windows without the sh launcher's mark, a word given as an argument: refused with the one step
+    to take, the same command with its words on standard input, filled in as they came. The missing mark has two causes
+    Pit Board cannot tell apart (PowerShell, or a session whose starter is older than this version), so both are named
+    and both shells' forms are given; MSYSTEM, which a PowerShell started from Git Bash inherits, picks only their
+    order."""
     lv = leave_mod()
     argv = [args.command] + ([args.id] if getattr(args, "id", None) else [])
     for flag, default in (("lane", None), ("by", "agent"), ("kind", "question"), ("severity", "blocking")):
@@ -241,13 +276,19 @@ def _argv_refusal(args, given):
         if v is not None and v != default:          # a value the parser gives by itself is left to it
             argv += ["--" + flag, v]
     argv += ["--stops-nothing"] * bool(getattr(args, "stops_nothing", False)) + ["--json"] * bool(args.json)
-    form = lv.ps_words(lv.ps_pitboard(store.home()), argv, given)
-    lv.kept(form)
-    return (_wrapped("pitboard: on Windows, outside Git Bash, an ask's words are not taken as arguments, so "
-                     "nothing was recorded: Windows PowerShell changes their double quotes on the way, and Pit Board "
-                     "cannot tell. Give them on standard input. Check each line below against what you meant first: "
-                     "its double quotes and the backslashes before them may already be changed. Then run:")
-            + "\n" + form)
+    broken = any(len(v.splitlines()) > 1 for _, v in given)     # a line of the words must never end the form early
+    given = [(n, " ".join(v.splitlines())) for n, v in given]
+    forms = [("In PowerShell:", lv.ps_words(lv.ps_pitboard(store.home()), argv, given)),
+             ("In Git Bash:", lv.sh_words(lv.sh_pitboard(store.home()), argv, given))]
+    env = lv.person_env() or os.environ         # as it was handed over: the launcher keeps only its own names (P56)
+    if env.get("MSYSTEM"):
+        forms.reverse()
+    return "\n".join([_wrapped(
+        "pitboard: an ask's words came as arguments and Pit Board cannot tell whether they came whole, so nothing was "
+        "recorded. Either this is PowerShell, which changes their double quotes on the way, or this session was opened "
+        "before Pit Board was updated (a new session ends that). Give the words on standard input. Check each line "
+        "below against what you meant first: its double quotes and the backslashes before them may already be changed. "
+        + "A line break in your words is a space there. " * broken + "Then run the form of your shell.")] + [f"{name}\n{lv.kept(form)}" for name, form in forms])
 
 
 def take_words(args, real, marked=False):
@@ -345,6 +386,7 @@ def parser():
     p.add_argument("--all", action="store_true")
     p.add_argument("--sort", choices=("stopped", "severity", "deadline", "age", "lane"))
     p.add_argument("--all-lanes", action="store_true", help="every lane on this computer, each line led by its lane")
+    p.add_argument("--seen", action="store_true", help="you have seen what could not be read of the lane's log")
 
     p = sub.add_parser("board", help="the board: open asks, or history with --all")
     _common(p)
@@ -361,6 +403,8 @@ def parser():
     _common(p)
     p.add_argument("--apply", action="store_true")
     p.add_argument("--minimal", action="store_true")
+    p.add_argument("--no-auto-update", action="store_true",
+                   help="leave Claude Code's automatic update of Pit Board's catalog as it is")
     p.add_argument("--folder", metavar="DIR", help="one folder only (G18.1 folder mode): its own settings, never the user's")
     p.add_argument("--undo", action="store_true", help="with --folder: take it out of that folder again")
     p.add_argument("--plugin", default=None, help="with --folder: the plugin@marketplace to install")
@@ -386,6 +430,9 @@ def parser():
 
     p = sub.add_parser("page", help="write the page of every lane's open asks anew and say where it is")
     _common(p)
+
+    p = sub.add_parser("alarm", help="what has waited on you for a day, and the alarm that tells you: later, off, on, send")
+    _common(p)                                         # main() hands alarm to cmd_alarm before this parser
 
     p = sub.add_parser("export", help="every event (jsonl) or every ask (csv)")
     _common(p)
@@ -518,6 +565,20 @@ def _busy(ctx):
                 refusal="lane-busy")
 
 
+def _known(key):
+    """P337: a lane key this computer does not know is said as that, never read as a lane with no asks."""
+    try:
+        there = lane.known(key)
+    except lane.MapUnread as e:
+        raise Fail(1, f"pitboard: {e}\nSo it is not known whether this computer has the lane {key}.")
+    if not there:
+        # The words say what was read and no more: a session whose row could not be saved (P287) is in this world too.
+        raise Fail(3, f"pitboard: no asks are on record here for the lane {key},\n"
+                      "and no session in this computer's lane map has it.\n"
+                      "A lane begins with its first `pitboard add`.\n"
+                      "To see the lanes this computer has: `pitboard lanes`", refusal="no-lane")
+
+
 class _Ctx:
     """The lane a command writes to. Hooks pass key, name and session_id from their input."""
 
@@ -534,6 +595,8 @@ class _Ctx:
                 self.key = lane.find(getattr(args, "lane", None))
             except lane.NoLane as e:
                 raise Fail(3, str(e), refusal="no-lane")
+            if getattr(args, "command", None) != "add":       # add makes the lane it names
+                _known(self.key)
         self.name = name or _lane_name(self.key)
         self.session_id = session_id if key else _session_id()
 
@@ -589,6 +652,145 @@ def _append(ctx, build, full):
     except store.LaneBusy:
         ctx.notes.clear()
         return store.append(ctx.key, build, mode="refuse", cfg=ctx.cfg, full=full, lock_timeout=ctx.lock_timeout)
+
+
+LOG_UNWRITTEN = 14       # G6.3, P126: the lane's log could not be read or written; the line says whether anything was
+FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC))               # recorded, and the one next step
+
+
+def _a_lanes_log(e):
+    """P126: an error of a lane's log: store names the log's path in every error of reading or writing it (NotKnown
+    keeps it as its path). Told apart by where it is: a .jsonl in the home's lanes folder."""
+    path = getattr(e, "path", None) or getattr(e, "filename", None)
+    try:
+        path = os.path.abspath(os.fspath(path))
+        return path.endswith(".jsonl") and os.path.dirname(path) == os.path.dirname(
+            os.path.abspath(store.log_path("x")))
+    except (TypeError, ValueError):
+        return False
+
+
+WRITES = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen")
+
+
+def _log_failed(e, writes=True):
+    """P126: the line for a command whose write to the lane's log failed, true by case. The log is written before
+    the state file, and a write that fails is cut back to the length the log had (P289): so where it was cut back,
+    or could not be opened or read at all, nothing was recorded. Where the cutting back failed too (NotKnown), a cut
+    line may stand at the end of the log: said as not known, never as nothing."""
+    if isinstance(e, store.NotKnown):
+        where = lane._short(e.path)
+        return (f"pitboard: a write to the lane's log failed and the log could not be cut back ({e}: {where}), so "
+                f"it is not known whether it was recorded: a cut line may stand at the end of {where}. Run "
+                "`pitboard list` to see whether it is there before you run the same command again.")
+    where = lane._short(e.filename)
+    if not writes:                    # a view: it writes nothing, so its line is of the read alone
+        return (f"pitboard: the lane's log could not be read ({type(e).__name__}: {where}): give your user read and "
+                "write on that file, then run the same command again.")
+    if e.errno in FULL:
+        return (f"pitboard: the disk that holds the lane's log is full ({where}), so nothing was recorded: make "
+                "room on that disk, then run the same command again.")
+    if isinstance(e, PermissionError):
+        return (f"pitboard: the lane's log could not be read or written (PermissionError: {where}), so nothing was "
+                "recorded: give your user read and write on that file, then run the same command again.")
+    return (f"pitboard: the lane's log could not be read or written ({type(e).__name__}: "
+            f"{e.strerror or e}: {where}), so nothing was recorded: put that right, then run the same command again.")
+
+
+def _whole(text):
+    """P126: a line that names the lane's log, wrapped by whole words where it is made and printed whole (P39: a path
+    that is cut says less than no path); marked as every printed line is (P123)."""
+    out = Out(contract.shown(_wrapped(text)))
+    out.raw = True
+    return out
+
+
+LOST_WORDS = "these asks were in the log and are not now:"
+
+
+def _id_runs(ids):
+    """P127: IDs in order, a run of four or more said as its first and last with its count ("A4 to A9 (6 asks)", never
+    read as two asks), so the line stays a line."""
+    nums = sorted(contract.ask_number(i) for i in ids)
+    runs, out = [], []
+    for n in nums:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    for a, b in runs:
+        out += [f"A{a} to A{b} ({b - a + 1} asks)"] if b - a >= 3 else [f"A{n}" for n in range(a, b + 1)]
+    return ", ".join(out)
+
+
+def _damage(key):
+    """store.damage of a lane; None too where its log cannot be read, which is said by P126's line."""
+    try:
+        return store.damage(key, store.read_state(key))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _damage_lines(key, damage, width):
+    """P354: a lane whose log could not be read whole, in the list of every lane and by `page`: how many, the lane, the
+    file; and, until the person has seen it, the step that says so, in a line of its own to be copied whole."""
+    said = _wrapped(f"{render.log_said(key, damage)}: {lane._short(store.log_path(key))}", width).split("\n")
+    return said + ([] if damage["seen"] else _seen_step(key, width))
+
+
+def _seen_step(key, width):
+    return render.wrap(render.SEEN_ASK, width) + [f"pitboard list --lane {key} --seen"]
+
+
+def _segment_words(key, damage):
+    """P354: the status line's words for such a lane, with the command that shows more (P200: on Windows the page's
+    step, by the status line's rule)."""
+    head = render.log_said(key, damage)
+    if os.name == "nt":
+        from . import page
+        return page._page_step(head)
+    return f"{head}: pitboard list --lane {key}"
+
+
+def _damaged(found):
+    """P354: {lane key: store.damage or None} as a --json answer's data; nothing where every log is sound."""
+    rows = [dict({"lane": key}, **d) for key, d in found.items() if d]
+    return {"damaged": rows} if rows else {}
+
+
+def _log_said_lines(key, width, damage):
+    """P127: what the lane's log holds that is not as it should be (store.damage), each in a line of its own, for
+    the board and the list of the lane: the lines that are not events, counted, with the file; and the asks the state
+    file knew that the log does not hold now. P354: the status line of the lane, the list of every lane, the page
+    and the alarm say it in fewer words (render.log_said), and the board a hook shows says these lines where nothing
+    is open. The last lines are the step that says the person has seen it. Pit Board repairs nothing in a log."""
+    if not damage:
+        return None
+    path = lane._short(store.log_path(key))
+    said = []
+    n = damage["not_events"]
+    if n:
+        kind = "line of the lane's log is not an event" if n == 1 else "lines of the lane's log are not events"
+        said.append(f"{n} {kind}: {path}")
+    if damage["lost"]:
+        said.append(f"{LOST_WORDS} {_id_runs(damage['lost'])}. Pit Board repairs nothing; the file is {path}. If you have "
+                    "a copy of it, putting it back ends this line.")
+    return contract.shown("\n".join([_wrapped("\n".join(said), width)] + ([] if damage["seen"] else _seen_step(key, width))))
+
+
+def _log_unread_line(key, width):
+    """P126: a view shows the asks of the state file, as Pit Board last saw them; where the lane's log cannot be
+    opened to read, a line of its own says so (P66 holds the status line's part)."""
+    path = store.log_path(key)
+    try:
+        with open(path, "rb"):
+            return None
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        return contract.shown("\n".join(render.wrap(
+            f"The lane's log could not be read ({type(e).__name__}: {lane._short(path)}): the asks here are as "
+            "Pit Board last saw them. Give your user read and write on that file.", width)))
 
 
 def _write(ctx, build, full=False):
@@ -722,10 +924,10 @@ def _unsaid_lines(ctx, a):
                 f'(or --stops-all "{STOPS_PLACE}" for all of this lane\'s work, or --stops-nothing):']
         options.append(f'--stops "{STOPS_PLACE}"')
     if options:
-        out.append(line + " ".join(options))
+        out.append(leave_mod().kept(line + " ".join(options)))            # P157: a step to type is never cut
     if a.get("severity") == "can-wait" and level in ("all", "one"):
         out += [f"{a['ask']} is can-wait and names stopped work: it stands with the asks that stop work.",
-                "If nothing is stopped yet:", line + "--stops-nothing"]
+                "If nothing is stopped yet:", leave_mod().kept(line + "--stops-nothing")]
     return out
 
 
@@ -788,8 +990,8 @@ NOT_SELF_UPDATE = "pitboard: update changes an ask: update A12 --title ... (Pit 
 def cmd_update(args):
     if args.id is None or any(getattr(args, f[2:]) is not None for f in UPDATER_FLAGS):
         raise Fail(2, NOT_SELF_UPDATE)                # G6.2: one meaning, never updates Pit Board
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
     data = {k: getattr(args, k) for k in ("severity", "title", "suggested", "why", "detail", "steps")
             if getattr(args, k) is not None}
     if args.deadline is not None:
@@ -821,8 +1023,8 @@ def cmd_update(args):
 
 
 def cmd_answer(args):
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
 
     def build(view):
         a = _target(view, ref, ("open", "answered"), "answer", ctx)
@@ -843,6 +1045,8 @@ def _ids(raw):
 
 
 def cmd_ok(args):
+    if [i.lower() for i in args.ids] != ["all"]:
+        _ids(args.ids)                                # bad usage first, as in show
     ctx = _Ctx(args)
     picked, skipped, state, asks = approve(ctx, args.ids)
     parts = [f"Approved in lane {ctx.key}: {', '.join(picked)}." if picked    # P82: the lane it was acted on in
@@ -900,6 +1104,7 @@ def answer_line(ctx, groups):
 
 
 def cmd_no(args):
+    _ids(args.ids)
     ctx = _Ctx(args)
     ids, state, asks = decline(ctx, args.ids)
     text = "\n".join([f"Declined in lane {ctx.key}: {', '.join(ids)}."] + _apart(asks, state))      # P82
@@ -924,8 +1129,8 @@ def decline(ctx, raw_ids):
 
 def _close(etype, word, allowed, data_of):
     def cmd(args):
-        ctx = _Ctx(args)
         ref = _ask_ref(args.id)
+        ctx = _Ctx(args)
 
         def build(view):
             a = _target(view, ref, allowed, args.command, ctx)
@@ -967,64 +1172,133 @@ def _lane_asks(ctx, every):
 def _list_every_lane(args):
     """P84: one printed list of every lane's asks on this computer. It needs no lane and writes nothing: each lane is
     read without its lock, from its cache when that is fresh, else from its log. A lane that cannot be read is named
-    in a last line, never left out in silence; nothing to show is said, never an empty answer."""
+    in a last line, never left out in silence; nothing to show is said, never an empty answer. P354: a lane whose log
+    could not be read whole has a line of its own, and is not one of the lanes with nothing."""
     cfg = store.config()
-    names, asks, unread = lane_names(), [], []
+    names, asks, unread, damaged = lane_names(), [], [], {}
     for key in names:
         try:
             if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
+            st = store.peek_state(key, cfg)
             asks += (list(store.all_asks(key).values()) if args.all
-                     else [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"])
+                     else [a for a in st["asks"] if a["status"] == "open"])
+            if store.damage(key, st):
+                damaged[key] = store.damage(key, st)
         except Exception:  # noqa: BLE001
             unread.append(key)
     asks, text = render.every_lane(asks, names, timefmt.zone(cfg["display_tz"]), width=render.width_of(),
                                    plain=render.plain_wanted(), order=args.sort, cfg=cfg)
-    n = len(names)
-    read, word = n - len(unread), "ask" if args.all else "open ask"   # P23: "none" is said of the lanes read alone
-    tail = ([] if asks or (unread and not read) else
-            [f"no {word} in the {read} lane{'' if read == 1 else 's'} that could be read" if unread else
-             f"no {word} in {n} lane{'' if n == 1 else 's'}"])
+    n, short, width = len(names), unread or damaged, render.width_of()
+    read = n - len(unread) - len(damaged)                 # P23: "none" is said of the lanes read, and whole, alone
+    word = "ask" if args.all else "open ask"
+    tail = ([] if asks or (short and not read) else
+            [f"no {word} in the {read} lane{'' if read == 1 else 's'} that could be read{' whole' if damaged else ''}"
+             if short else f"no {word} in {n} lane{'' if n == 1 else 's'}"])
     if unread:
         tail.append(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: {', '.join(unread)}")
-    out = Out("\n".join(([text] if text else []) + [render.cut(t, render.width_of()) for t in tail]),
-              [a["ask"] for a in asks], asks, {"lanes": n, "unread": unread})
+    lines = [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
+    said = "\n".join(([text] if text else []) + [render.cut(t, width) for t in tail] + lines)
+    out = Out(said + _old_wrapper(said), [a["ask"] for a in asks], asks, dict({"lanes": n, "unread": unread}, **_damaged(damaged)))
     out.raw = True
     out.ok = not unread                   # P23, as the status line's answer (P66): never "ok" over lanes not read
     return out
 
 
+def _old_wrapper(above):
+    """P362: the lines a list ends with while the status line runs another version's wrapper; "" when it does not."""
+    from . import oldwrapper
+    said = contract.shown("\n".join(oldwrapper.on_the_board(store.home(), render.width_of())))
+    return ("\n" if above and not above.endswith("\n") else "") + said if said else ""
+
+
+def _mark_seen(key):
+    """P354: `list --seen`: the damage of this lane's log, as this command read it, is marked as seen in Pit Board's own
+    state: (what is shown of it, what is said of the mark). Nothing is written in the log, nor where nothing is
+    damaged."""
+    try:
+        st = store.read_state(key)
+    except Exception:  # noqa: BLE001 - P126's line says that the log could not be read
+        return None, "Nothing was marked as seen."
+    if not contract.damage(st):
+        return None, "Nothing to mark: every line of this lane's log was read."
+    store.mark_seen(key, st)
+    from . import page
+    page.rebuild_quietly()                                   # its line loses the step
+    return store.damage(key, st), ("Marked as seen: the status line and the alarm are quiet about it until a "
+                                   "further line is damaged.")
+
+
 def cmd_list(args):
     if args.all_lanes:
+        if args.seen:
+            raise Fail(2, "pitboard: --seen is for one lane: pitboard list --lane KEY --seen")
         return _list_every_lane(args)
     ctx = _Ctx(args)
     asks = _lane_asks(ctx, args.all)
     text = render.list_lines(asks, timefmt.zone(ctx.cfg["display_tz"]), width=render.width_of(),
                              plain=render.plain_wanted(), order=args.sort or "stopped", cfg=ctx.cfg)
-    out = Out(text, [a["ask"] for a in asks], asks)
+    damage, marked = _mark_seen(ctx.key) if args.seen else (_damage(ctx.key), None)
+    for said in (_log_unread_line(ctx.key, render.width_of()), _log_said_lines(ctx.key, render.width_of(), damage),
+                 _wrapped(marked, render.width_of()) if marked else None):
+        if said:                                  # P126, P127: each in a line of its own, after the asks
+            text += ("\n" if text and not text.endswith("\n") else "") + said
+    text += _old_wrapper(text)
+    out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw = True  # render cut it to the terminal width already
     return out
 
 
+def _own_session(ctx, args):
+    """P299: what the board says of this session's own name; nothing on a board asked for by --lane."""
+    sid = _session_id()
+    if not sid or args.lane:
+        return {}
+    return {"also": lane.also(ctx.key, ctx.name, sid, ctx.cfg), "shared": lane.shared_once(sid)}
+
+
+NO_ALARM = "Pit Board can tell you what waits, on your desktop and with no session open: pitboard setup --minimal shows how"
+
+
+def _no_alarm(asks):
+    """P340 (b): an urgent or blocking ask here has waited a day and no alarm was ever set up. Where the person said off,
+    its folder is still there: not offered again. Never in a home that would get no timer."""
+    from . import alarm
+    now = time.time()
+    return (any(a.get("status") == "open" and a.get("severity") in ("urgent", "blocking")
+                and now - (alarm._epoch(a.get("asked_at")) or now) >= alarm.DAY for a in asks)
+            and not os.path.isdir(alarm.here()) and alarm.own_home())
+
+
 def cmd_board(args):
-    ctx = _Ctx(args)
     if args.limit < 0:
         raise Fail(2, "pitboard: --limit must be 0 (all) or more")
+    ctx = _Ctx(args)
     tz = timefmt.zone(ctx.cfg["display_tz"])
     width, plain = render.width_of(args.width), render.plain_wanted(args.plain)
     asks = _lane_asks(ctx, args.all)
+    damage = _damage(ctx.key)
     if args.all:
         text = render.board_history(asks, ctx.name, tz, width=width, plain=plain, limit=args.limit, cfg=ctx.cfg)
     else:
         text = render.board_open(asks, ctx.name, tz, width=width, plain=plain, cfg=ctx.cfg, every_lane=True,
-                                 lane=ctx.key if args.lane else None,
-                                 elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg))       # P297
+                                 lane=ctx.key if args.lane else None, whole=not damage,      # P354
+                                 elsewhere=lane.elsewhere(ctx.key, ctx.name, ctx.cfg),       # P297
+                                 **_own_session(ctx, args))                                  # P299
+    for said in (_log_unread_line(ctx.key, width), _log_said_lines(ctx.key, width, damage)):
+        if said:                          # P126, P127: each in a line of its own
+            text += "\n" + said
+    if not args.all and _no_alarm(asks):  # P340 (b)
+        text += "\n" + "\n".join(render.wrap(NO_ALARM, width))
     if store.home_note():                 # P39: a home that is not the default one is named, whole, within the width
         text += "\n" + contract.shown("\n".join(render.wrap_whole(store.home_note(), width)))     # P123: a raw view
+    from . import newer, oldwrapper       # P276: a newer release, above everything; P362: setup is still to be run
+    above = contract.shown("\n".join(newer.on_the_board(ctx.cfg, width) + oldwrapper.on_the_board(store.home(), width)))
+    text = above + "\n" + text if above else text
     note = timefmt.zone_note(ctx.cfg["display_tz"])
     if note:                              # P185, P230: a zone this machine does not read, said once, between words
         text += "\n" + contract.shown("\n".join(render.wrap(note, width)))
-    out = Out(text, [a["ask"] for a in asks], asks)
+    out = Out(text, [a["ask"] for a in asks], asks, _damaged({ctx.key: damage}))
     out.raw = True
     return out
 
@@ -1051,7 +1325,7 @@ def segment_path(sid):
     return os.path.join(store.home(), "state", sid + ".seg")
 
 
-def _keep_segment(t0_ns, inp, sid, key, segment, until, plain):
+def _keep_segment(t0_ns, inp, sid, key, segment, until, plain, more=()):
     """P54: the finished segment for the status line wrapper to show without starting Python. Kept only when the
     wrapper handed over the session id and session name it found in the input (PITBOARD_WRAPPER_SID and
     PITBOARD_WRAPPER_NAME; the file stores exactly that name, so one text decides) and its id is this session's. It
@@ -1075,7 +1349,8 @@ def _keep_segment(t0_ns, inp, sid, key, segment, until, plain):
     h = store.home()
     deps = [lane.map_path(), os.path.join(h, "config.json"), store.log_path(key),
             os.path.join(launch._claude_dir(), "plugins", "installed_plugins.json"),
-            os.path.join(h, "update"), os.path.join(h, "pitboard", "launch.py"), os.path.join(h, "bin", "pitboard")]
+            os.path.join(h, "update"), os.path.join(h, "pitboard", "launch.py"), os.path.join(h, "bin", "pitboard"),
+            *more]
     lines = [f"{SEG_MARK} {__version__} {until} {t0_ns // 10**9} {1 if plain else 0} {len(deps)}".encode(), name,
              segment.encode("utf-8")]
     lines += [(b"+ " if os.path.exists(d) else b"- ") + os.fsencode(d) for d in deps]
@@ -1171,24 +1446,41 @@ def _note_session_name(sid, name, row):
     if isinstance(last, str) and contract.TS.match(last):
         if (contract.parse_ts(now) - contract.parse_ts(last)).total_seconds() < STATUSLINE_SEEN_SECONDS:
             return int(contract.parse_ts(last).timestamp()) + STATUSLINE_SEEN_SECONDS
-    lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05)
+    lane.resolve(sid, name.strip()[: contract.LANE_NAME_MAX], lock_timeout=0.05, given=False)       # P299
     seen[sid] = now
     store.own_dir(os.path.dirname(seen_path))
     store.write_json_atomic(seen_path, seen)
     return None
 
 
-def _unread(out, why):
+def _unread(out, why, path=None):
     """P66: the status line's answer for a read that could not be made: said, with the one command that says more
     (`version` names what and where), never nothing and never kept for the wrapper. `status --json` says ok false,
     and null for the asks and their ids, never an empty list. The exit stays 0: the wrapper shows what was printed."""
     head = f"Pit Board could not read its asks ({why})"
-    from . import leave
-    if os.name == "nt":                                       # P200: the status line's step by ruling B
+    from . import leave, winline
+    if winline.on_windows() and winline.shut(store.home(), path):       # P330: the step that opens it, not `version`
+        out.message = winline.closed_words(store.home())
+    elif os.name == "nt":                                     # P200: the status line's step by ruling B
         out.message = leave.launcher_step(head, "version", store.home())
     else:
         out.message = head + leave._copy_cmd(launch._home(), "version")
     out.ids, out.asks, out.ok, out.data = None, None, False, {"could_not_read": why}
+    return out
+
+
+def _no_lane(out, key):
+    """P337: the status line's answer for a lane key this computer does not know. The exit stays 0 (G10.4)."""
+    out.message = f"Pit Board: no lane {key} on this computer"
+    out.ids, out.asks, out.ok, out.data = None, None, False, {"no_lane": key}
+    return out
+
+
+def _not_recorded(out, sid):
+    """P346: the status line's answer for a session the lane map does not hold yet and whose name gives no one lane.
+    Never another lane's count, never nothing. The exit stays 0 (G10.4)."""
+    out.message = "Pit Board: this session is not recorded yet"
+    out.ids, out.asks, out.ok, out.data = None, None, False, {"not_recorded": sid}
     return out
 
 
@@ -1201,57 +1493,91 @@ def cmd_status(args, stdin=None):
         t0 = _launch_ns()
         inp = _status_input(sys.stdin if stdin is None else stdin)
         sid = inp.get("session_id") if isinstance(inp.get("session_id"), str) else None
-        key, mapped = None, False
+        key, mapped, new = None, False, False             # new: a session the map does not hold; nothing is written
+        name = None                                       # P299: the present name of a session the map holds
         if sid and not args.lane:
             try:
-                row = lane.read_map().get(sid)
+                rows = lane.read_map()
             except lane.MapUnread as e:                   # P103: never written over; P66: said
                 return _unread(out, "lane map: " + e.why)
+            row = rows.get(sid)
             if row is not None and not (isinstance(row, dict) and contract.LANE_KEY.match(str(row.get("lane", "")))):
                 return _unread(out, "lane map: no lane in this session's row")   # a missing field is not "no session"
             if row is not None:
                 key, mapped, name_due = row["lane"], True, None
+                name = next((x for x in (inp.get("session_name"), row.get("lane_name"))
+                             if isinstance(x, str) and x.strip()), None)
                 try:
                     name_due = _note_session_name(sid, inp.get("session_name"), row)
                 except Exception:  # noqa: BLE001 - the segment still prints; no segment is kept
                     mapped = False
+            else:                                         # P346: its start hook runs beside this, or has not run
+                new = True
+                if not os.environ.get("PITBOARD_LANE"):
+                    key = lane.not_yet_recorded(rows, sid, lane.lane_name(inp.get("session_name")))
+                    if key is None:
+                        return _not_recorded(out, sid)
         if key is None:
-            try:
-                key = lane.find(args.lane)
+            try:                                          # P346: never by another session's id in the environment
+                key = lane.find(args.lane, {"PITBOARD_LANE": os.environ.get("PITBOARD_LANE")} if new else None)
             except lane.NoLane as e:                      # no lane: nothing; a map that could not be read: said (P66)
                 unread = e.__cause__
-                return _unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread) else out
+                return (_unread(out, "lane map: " + unread.why) if isinstance(unread, lane.MapUnread)
+                        else _not_recorded(out, sid) if new else out)
+            try:
+                if not lane.known(key):                   # P337: said in the count's place, never nothing
+                    return _no_lane(out, key)
+            except lane.MapUnread as e:
+                return _unread(out, "lane map: " + e.why)
         cfg = store.config()
-        st = store.read_state(key, cfg, lock_timeout=0.05)
+        st = store.peek_state(key, cfg) if new else store.read_state(key, cfg, lock_timeout=0.05)
         now = datetime.now(timezone.utc)
         plain = render.plain_wanted(args.plain)
-        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg)
+        other = lane.of_its_name(key, name, cfg)          # P299: what waits in the lane its name now gives
+        hurt = {k: store.damage(k, s) for k, s in [(key, st)] + ([other] if other else [])}              # P354: said
+        says = {k: _segment_words(k, d) for k, d in hurt.items() if d and not d["seen"]}                 # until seen
+        out.message = render.status_segment(st, now=now, plain=plain, cfg=cfg, other=other, hurt=says.get(key, ""),
+                                            its=says.get(other[0], "") if other else "")
         out.asks = [a for a in st["asks"] if a["status"] == "open"]
         out.ids = [a["ask"] for a in out.asks]
+        there = other[1] and other[1]["asks"] if other else []           # None: that lane could not be read
+        if there is None or there:
+            out.data = {"other_lane": {"lane": other[0], "open": None if there is None else len(there)}}
+        out.data = dict(out.data, **_damaged(hurt))
+        from . import alarm                               # P340 (b), (d): what waits elsewhere, or that it has not run
+        told, told_until, told_files = alarm.staying(now.timestamp())
         note = None
-        if out.message and not plain:                     # P88: the count is a door: a link to the page of every
+        if (out.asks or there or says) and not plain:     # P88: the count is a door: a link to the page of every
             from . import page                            # lane's open asks, where the terminal passes links
             try:
-                address, note = page.door()
+                if not new and not all(page.says(render.log_said(k, hurt[k])) for k in says):
+                    page.rebuild_quietly()
+                address, note = page.door(write=not new)
             except Exception:  # noqa: BLE001 - P66: the asks were read; the segment prints, with no link
                 address, note = None, None
             if address:
-                out.data = {"page": page.path(), "link": address}
+                out.data = dict(out.data, page=page.path(), link=address)
                 out.message = page.link(out.message, address)
             if note:                                      # a page that could not be written anew: said, never kept
                 out.message += " · " + note
-        if mapped and t0 is not None and not args.plain and not note:
+        if told:
+            out.message += (" · " if out.message else "") + told
+        if mapped and t0 is not None and not args.plain and not note and (not told or told_until) and there is not None:
             try:
-                until = render.segment_until(st, now, cfg)
+                until = render.segment_until(st, now, cfg, other=other, hurt=bool(says))
+                if until is not None and told_until:
+                    until = min(until, int(told_until))
                 if until is not None and name_due is not None:
                     until = min(until, name_due)          # a rename waiting for its minute is noted when it is due
-                _keep_segment(t0, inp, sid, key, out.message, until, plain)
+                _keep_segment(t0, inp, sid, key, out.message, until, plain,
+                              told_files + ([store.log_path(other[0])] if other else [])      # P299: there or not
+                              + [store.seen_path(k) for k, d in hurt.items() if d])           # P354: marked, or no more
             except Exception:  # noqa: BLE001 - the segment still prints; the next redraw runs Pit Board again
                 pass
     except store.Unread as e:                             # P66: an error is never shown as nothing
-        _unread(out, f"{e.what}: {e.why}")
+        _unread(out, f"{e.what}: {e.why}", e.path)
     except Exception as e:  # noqa: BLE001
-        _unread(out, type(e).__name__)
+        _unread(out, type(e).__name__, getattr(e, "filename", None))
     finally:
         try:
             store.clear_leftovers()                       # P62: what a run cut at a write left, once it is old
@@ -1264,7 +1590,7 @@ def _home_unread(h, theirs, unread, named, setup_mod):
     """P283: setup's stop where the read of its home could not read a folder there. That folder is never said to be
     not Pit Board's and nothing is to be moved out of it; the one next step fits the cause, and a path this system
     cannot hold gets W-SEGMENT's words, which name the character."""
-    from . import leave
+    from . import leave, winline
     first, e = unread[0]
     where = h if first == "." else os.path.join(h, *first.split("/"))
     odd = setup_mod.windows_odd(h) if sys.platform == "win32" else None
@@ -1276,6 +1602,13 @@ def _home_unread(h, theirs, unread, named, setup_mod):
                 else "Rename that file, so that setup can make its folder there")
     elif isinstance(e, PermissionError):
         cause, step = setup_mod.why(e), "Make that folder readable by this user"
+        if winline.on_windows():                              # P330: the step by its command, alone on its line
+            raise Fail(6, f"pitboard: setup: stopped: Pit Board's home is {winline.CLOSED}.\n"
+                          f"  could not read: {leave.unread_text(h, unread)}\n"
+                          f"  home: {leave._short(h)}\nNothing changed.",
+                       tell=[f"Pit Board's setup changed nothing: its home, {leave.path_in(h)}, is {winline.CLOSED}. In a "
+                             'Command Prompt opened with "Run as administrator", run the command below, '
+                             f"{setup_mod.NEXT}\n{leave.kept(winline.open_step(h))}"])
     else:
         cause, step = setup_mod.why(e), "Put that right"
     if theirs:
@@ -1291,6 +1624,8 @@ def cmd_setup(args):
     """G18.1: a numbered plan; nothing changes without --apply. Milestone 1 has --minimal only. On Windows the status
     line wrapper is statusline.py, run by one line both of Windows' shells read alike (W-SEGMENT; P180's stop lifted)."""
     from . import leave, setup as setup_mod
+    if args.folder and args.no_auto_update:                   # P349: that road never touches the account's settings
+        raise Fail(2, "pitboard: --no-auto-update goes with setup --minimal: setup for one folder never changes that switch")
     if not (args.folder and args.undo):                       # P40: a home for Pit Board alone, before any write
         h = store.home()
         named = (bool(os.environ.get("PITBOARD_HOME"))        # P132: the next step fits the home that was refused,
@@ -1338,8 +1673,9 @@ def cmd_setup(args):
     if not args.minimal:
         raise Fail(2, "pitboard: this release has setup --minimal only (config, stable launcher, "
                       "status line); the full setup comes in 0.2.0")
+    switch = not args.no_auto_update                          # P349
     try:
-        items = setup_mod.plan_minimal()
+        items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
         setup_mod.ask_first(items)                            # P65: what will refuse is asked before the first write
     except ValueError as e:
         raise Fail(6, f"pitboard: setup: {e}", tell=getattr(e, "tell", None))
@@ -1354,12 +1690,15 @@ def cmd_setup(args):
     tell = setup_mod.must_hear(items, store.home())           # P28
     went_on = args.apply and _own_eyes(args, setup_mod.describe(items).split("\n")[:-1], tell)
     if args.apply:
+        late = setup_mod.moved(items)                         # P381: the person's Enter can come long after the plan
+        if late:
+            raise Fail(6, "pitboard: setup: " + late[0], tell=late[1])
         fresh, made = not os.path.lexists(store.home()), False
         try:
             _make_home(setup_mod)
             made = True
             if any(i.action == setup_mod.SPEAKER_LATER for i in items):   # P217: named now that the home is made
-                items = setup_mod.plan_minimal()
+                items = setup_mod.plan_minimal(switch=switch) + setup_mod.alarm_item()
             applied = setup_mod.apply(items)
         except setup_mod.Stopped as e:                        # P65: what it left on disk and the one next step
             text, tell = setup_mod.stopped_text(e, store.home(), fresh)
@@ -1382,9 +1721,91 @@ def cmd_setup(args):
                              + (f"{leave._again_said([store.home()])} uninstall shows how to take them back."
                                 if os.name == "nt" else              # P200 (P184): the home's own copy, in words
                                 "`pitboard uninstall` shows how to take them back.")])
+        _commands_run(setup_mod, setup_mod.describe(items, applied).rsplit("\n", 1)[0])    # P63 (c): the last act
     out = Out(setup_mod.describe(items, applied), data={"items": [i.as_dict() for i in items], "applied": args.apply})
     out.tell = tell if applied and not went_on else []        # P28: with no terminal, the last thing printed
     return out
+
+
+ALARM_TOOL = "pit-board"                                      # P340: Pit Board's name in the alarm's list of tools
+
+
+def alarm_waits(cfg=None):
+    """P340 (a), (i): what the alarm asks Pit Board for: every lane's open urgent and blocking asks, each a mark, a time
+    asked and a deadline; how many lanes could not be read; and how to see them. No title, lane or name leaves here, but
+    under `once` (P354): each lane whose log could not be read whole and is not marked as seen, with a mark that changes
+    with the damage; its `detail`, for a terminal only, names the lane, the file and the step.
+    Read as the list of every lane reads: no lock, no write in a lane."""
+    import hashlib
+    from . import page
+    _, asks, unread, damaged = page.collect(cfg or store.config())
+    home = store.home()
+    if os.path.realpath(home) != os.path.realpath(os.path.join(os.path.expanduser("~"), ".pitboard")):
+        see = "type /board in a Claude Code session"          # its path is the person's own: it can hold a name
+    else:
+        see = r"%USERPROFILE%\.pitboard\views\asks.html" if os.name == "nt" else "~/.pitboard/bin/pitboard list --all-lanes"
+    return {"waits": [{"id": hashlib.sha256(f"{a.get('lane')} {a.get('uid')}".encode()).hexdigest()[:16],
+                       "since": a.get("asked_at"), "deadline": a.get("deadline")}
+                      for a in asks if a.get("severity") in ("urgent", "blocking")],
+            "unread": len(unread), "one": "ask waits on you", "many": "asks wait on you", "see": see,
+            "once": [_once(key, d, see) for key, d in damaged.items() if not d["seen"]]}
+
+
+def _once(key, damage, see):
+    import hashlib
+    detail = [f"{render.log_said(key, damage)}: {lane._short(store.log_path(key))}"]
+    if os.name != "nt":                                       # there `see` is the page, which holds the step (P200)
+        detail += [render.SEEN_ASK, f"pitboard list --lane {key} --seen"]
+    which = json.dumps([key, store.which(store.peek_state(key))])
+    return {"id": hashlib.sha256(which.encode()).hexdigest()[:16], "one": "lane's log could not be read whole",
+            "many": "lanes' logs could not be read whole", "see": see, "detail": detail}
+
+
+def alarm_join():
+    """P340 (g): only from a setup the person agreed to."""
+    from . import alarm
+    env = {"PITBOARD_HOME": store.home()}
+    if os.environ.get("CLAUDE_CONFIG_DIR"):
+        env["CLAUDE_CONFIG_DIR"] = os.environ["CLAUDE_CONFIG_DIR"]
+    program = os.path.join(store.home(), "pitboard", "launch.py")
+    return alarm.join(ALARM_TOOL, __version__, [sys.executable, "-I", program, "alarm", "--waits"], env,
+                      folder=store.home(), files=[program, os.path.join(store.home(), "bin", "pitboard")])
+
+
+def cmd_alarm(argv, stdout, stderr):
+    """P340: `pitboard alarm ...` is the alarm's own command line, run by the copy that is installed (the highest any
+    tool brought). --waits is Pit Board's answer to it; it also writes the page anew where hold files show on it."""
+    import subprocess
+    from . import alarm, page
+    if argv == ["--waits"]:
+        stdout.write(json.dumps(alarm_waits()) + "\n")
+        try:
+            if page.holds_shown() or alarm.others() != ([], []):
+                page.rebuild_quietly()
+        except Exception:  # noqa: BLE001 - the answer is out; the page is written anew at the next ask
+            pass
+        return 0
+    there = alarm.here("alarm.py")
+    if not os.path.isfile(there):
+        stdout.write("Windstorm's alarm is not set up here. Setup makes it: its plan names it first.\n")
+        return 0 if not argv else 1
+    r = subprocess.run([sys.executable, "-I", there] + argv, stdin=subprocess.DEVNULL, capture_output=True)
+    stdout.write(r.stdout.decode("utf-8", "replace").replace("\r\n", "\n"))
+    stderr.write(r.stderr.decode("utf-8", "replace").replace("\r\n", "\n"))
+    return r.returncode
+
+
+def _commands_run(setup_mod, said):
+    """P63 (c): setup's last act is the check the commands themselves make; "Done" and exit 0 only where it passes.
+    The steps above were applied either way, as in P99 (b)."""
+    state, unread = setup_mod.commands_run(store.home())
+    if state == "found":
+        return
+    why = (f"whether its commands will run could not be read ({unread}). Put that right, then run setup again."
+           if state == "unread" else "its commands will not run yet: Claude Code has no installed copy of Pit Board. "
+           "Install it with the two lines above, then run setup again.")
+    raise Fail(6, said + "\nThe steps above were applied.\n" + setup_mod.not_running_text(state, unread),
+               tell=[f"Pit Board's setup applied its steps, but {why}"])
 
 
 def _own_eyes(args, shown, tell):
@@ -1425,6 +1846,7 @@ def _setup_folder(args):
                 tell = []
             _make_home(setup_mod)
             lines = folder_mod.apply(args.folder, plugin=plugin)
+            _commands_run(setup_mod, "\n".join(lines))         # P63 (c): for one folder too
         else:
             lines = folder_mod.plan(args.folder, plugin=plugin) + ["Nothing changed. Run again with --apply to do it."]
     except folder_mod.Refused as e:
@@ -1445,6 +1867,7 @@ def cmd_hook(args, stdin=None):
         raw = (sys.stdin if stdin is None else stdin).read()
         obj = hooks.handle(args.event, raw)
         if obj is not None:
+            out.data = {"told": obj.pop(hooks.TOLD, None)}                           # P338: for main, never printed
             out.message = json.dumps(contract.shown_all(obj), ensure_ascii=False)    # P123: what a session reads
     except Exception:  # noqa: BLE001
         out.message = ""
@@ -1452,8 +1875,8 @@ def cmd_hook(args, stdin=None):
 
 
 def cmd_show(args):
+    ref = _ask_ref(args.id)                           # P337: bad usage (exit 2) is said before the lane is looked up
     ctx = _Ctx(args)
-    ref = _ask_ref(args.id)
     found = store.matching(store.all_asks(ctx.key).values(), ref)
     if not found:
         raise Fail(4, f"pitboard: {ref} not found in this lane")
@@ -1544,10 +1967,13 @@ def cmd_page(args):
     shut = render.wrap(f"{len(unread)} lane{'' if len(unread) == 1 else 's'} could not be read: "
                        f"{', '.join(names.get(k) or k for k in unread)}. {'Its' if len(unread) == 1 else 'Their'} "
                        "asks are not on the page.", width) if unread else []
+    damaged = seen.get("damaged", {}) if done else {}                                 # P354
+    shut += [ln for key, d in damaged.items() for ln in _damage_lines(key, d, width)]
     out = Out(contract.shown("\n".join(render.wrap(f"The page of every lane's open asks on this computer, {how}:", width)
                                         + ["  " + p, "Its address, for a browser on this computer:", "  " + address]
                                         + shut + page.stranger_lines(page.strangers(), width))),
-              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread))
+              data=dict(data, written=bool(done), unknown=[n for n, _ in page.strangers()], unread=unread,
+                        **_damaged(damaged)))
     out.raw = True
     return out
 
@@ -1716,8 +2142,19 @@ def cmd_version(args):
     except Exception:  # noqa: BLE001
         copy = None
     status = _status_line(store.home())
-    said = (_self_update_lines() + _config_lines(store.home()) + _unread_lines(store.home())
-            + _open_lines(store.home()) + _setting_lines(store.home()))
+    from . import newer, oldwrapper
+    try:                                                     # P276: nor does the catalog's line fail it
+        said = newer.version_lines(store.config())
+    except Exception:  # noqa: BLE001 - the settings' own line below says what is wrong with them
+        said = []
+    try:                                                     # P348: nor does the line on updates
+        from . import updates
+        data["updates"], more = updates.version_lines()
+    except Exception:  # noqa: BLE001
+        data["updates"], more = "could not be read", []
+    said = (said + more + _self_update_lines() + _config_lines(store.home())
+            + _unread_lines(store.home()) + _open_lines(store.home()) + _setting_lines(store.home())
+            + oldwrapper.version_lines(store.home()))                                    # P362
     return Out(f"{__version__} ({', '.join(parts)})" + "".join(f"\n{ln}" for ln in under)
                + (f"\n{copy}" if copy else "")
                + "".join(f"\n{ln}" for ln in said + _step_lines(store.home(), said))
@@ -1754,7 +2191,11 @@ def _step_lines(home, said):
             if it.name_only or it.action.startswith("keep") or it.name in mine:
                 continue
             what = it.action.split("\n", 1)[0]
-            if it.close is not None:
+            if it.name == setup_mod.OLD_BACKUPS:
+                what = f"closed to 600: {len(it.close)}"
+            elif it.name == setup_mod.UPDATES:
+                what = f"switched on for catalog {it.catalog}"
+            elif it.close is not None:
                 what = f"group and other write taken off: {len(it.close)}"
             elif it.json_obj is not None:                    # never the action's own words: too long for one line
                 what = "set to the wrapper" + (" (backup kept)" if os.path.exists(it.path) else "")
@@ -1781,15 +2222,32 @@ def _unread_lines(home):
             lines.append(str(e))
             keys = []
         n = sum(1 for k in keys if not store.can_read(store.log_path(k)))          # P313
+        bad = sum(1 for k in keys if store.can_read(store.log_path(k)) and _not_events(k))
+        if bad:                                                                     # P127
+            whose = "1 lane's log holds" if bad == 1 else f"{bad} lanes' logs hold"
+            lines.append(f"{whose} lines that are not events: pitboard board in {'that lane' if bad == 1 else 'each'} "
+                         "names the file")
         if n:
             lines.append(f"{n} lane{chr(39) + 's log' if n == 1 else 's' + chr(39) + ' logs'} could not be read: "
                          f"pitboard list --all-lanes names {'it' if n == 1 else 'them'}")
         st = os.path.join(home, "state")
-        if os.path.isdir(st) and not os.access(st, os.W_OK | os.X_OK):
+        made, left = store.try_state(st) if os.path.isdir(st) else (True, None)      # P274: tried, never os.access
+        if not made:
             lines.append(f"the state folder cannot be written: {leave._short(st)} (asks are read from the logs each time)")
+        if left:
+            lines.append(f"the state folder: {left[0]} could not be taken away ({left[1]})")
     except Exception:  # noqa: BLE001                  # never fails `version`
         pass
     return lines
+
+
+def _not_events(key):
+    """P127: how many lines of a lane's log are not events, read without a write (version changes nothing)."""
+    try:
+        st = store.peek_state(key)
+    except Exception:  # noqa: BLE001
+        return 0
+    return (contract.damage(st) or {"not_events": 0})["not_events"]
 
 
 def _config_lines(home):
@@ -1812,7 +2270,8 @@ def _setting_lines(home):
     from . import leave, setup as setup_mod
     try:
         spath, wpath = setup_mod.claude_settings_path(), setup_mod.wrapper_path(home)
-        if not os.path.exists(wpath):
+        win = sys.platform == "win32"
+        if not win and not os.path.exists(wpath):
             return []
         try:
             d = leave.read_object(spath) or {}
@@ -1823,6 +2282,16 @@ def _setting_lines(home):
         kind = leave.setting_kind(cmd, wpath)
         if kind == "unread":
             return [f"status line setting: statusLine.command in {leave._short(spath)} could not be read"]
+        # P371: the file this setting names. A path no Windows shell takes as one word has Python's line, and no .cmd.
+        py = win and isinstance(cmd, str) and leave.WRAPPER_CMD not in cmd.lower() and leave.WRAPPER_WIN in cmd.lower()
+        named = leave.WRAPPER_WIN if py else leave.WRAPPER_CMD
+        gone = win and not os.path.exists(os.path.join(home, named))
+        if not gone and not os.path.exists(wpath):
+            return []
+        if gone and kind in ("ours", "changed"):              # never silent about a setting that starts nothing
+            return ([f"status line setting: the {named} it names is not there, so nothing of it runs",
+                     "  to write it anew:"]
+                    + leave.indented(leave.home_steps(home, *STEP.split()), "    ").split("\n"))
         if kind == "changed":
             return ["status line setting: names the wrapper in a form setup did not write (yours, left as it is)"]
         if kind == "ours" and leave.reads_as(cmd, wpath) is not True:
@@ -1833,6 +2302,8 @@ def _setting_lines(home):
             copy = leave._shell(os.path.join(home, "bin", "pitboard"))
             return ["status line setting: written by an older setup, and not read as one path here",
                     f"  to write it as one word: {copy}{STEP}"]
+        if kind == "unsure":                                  # P371
+            return [f"status line setting: {leave.UNSURE.format('a statusline.cmd')}"]
         if kind == "other":
             rec = leave.read_object(os.path.join(home, leave.SETUP_RECORD)) or {}
             if any(isinstance(e, dict) and e.get("path") == spath for e in rec.get("files") or []):
@@ -1846,10 +2317,12 @@ def _open_lines(home):
     """P41: said again while it stays open: a folder on the way (with its command), Pit Board's own entries.
     P113: the own entries are counted by what was read: "other accounts" only where another account can write."""
     from . import setup as setup_mod
+    lv = leave_mod()
     try:
         lines = [ln for w, m, why, fix in setup_mod.way_open(home, setup_mod.claude_settings_path())
-                 for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([f"  to close it: {fix}"] if fix else [])]
+                 for ln in [f"open to other accounts: {w}" + (f" ({m:o})" if m else ""), f"  {why}"] + ([lv.kept(f"  to close it: {fix}")] if fix else [])]
         really, rest, unread = setup_mod.own_read(home)
+        lines += setup_mod.windows_lists(home, setup_mod.claude_settings_path()) or []                       # P267
     except Exception:  # noqa: BLE001                  # never fails `version`
         return []
     from . import leave                                      # P49 (rule 7): a line run exactly as printed works
@@ -1859,7 +2332,7 @@ def _open_lines(home):
         own += [f"{setup_mod.OWN_MODE}: {len(rest)}",
                 f"  who else is in their group could not be read: {len(unread)}" if unread else
                 "  read from their group's members and the folders above: only you and root can write them"]
-    return lines + own + ([f"  to close them: {copy}{STEP}"] if own else [])
+    return lines + own + ([lv.kept(f"  to close them: {copy}{STEP}")] if own else [])
 
 
 RUNS_CAP = 2        # P252: seconds the child below may take, then the third answer; under stablecopy.CHECK_SECONDS
@@ -1967,7 +2440,7 @@ def _copy_line(home, pin):
         return None
     listed, bad_why = _read3(os.path.join(home, "update", "bad-versions"))
     bad = set(listed or [])
-    good = [v for _, v in launch._installed(launch._claude_dir()) if launch._vkey(v) and v not in bad]
+    good = [v for _, v in launch._registry(launch._claude_dir()) or [] if launch._vkey(v) and v not in bad]
     newest = max(good, key=launch._vkey) if good else None
     if newest is None or launch._vkey(newest) < (0, 1, 2):      # no release before 0.1.2 refreshes a copy
         return None
@@ -1977,8 +2450,9 @@ def _copy_line(home, pin):
         return "launcher copy: no start refreshes it: {} could not be read ({})".format(*unread)
     if was is not None and launch._vkey(was) >= launch._vkey(newest):
         return None
+    stuck = stablecopy.held(home, newest)
     how = ("self_update is off, so no start refreshes it" if store.config().get("self_update") is False
-           else "the next session start refreshes it")
+           else f"no start can replace {stuck}" if stuck else "the next session start refreshes it")          # P317
     return f"launcher copy from {was or 'before-0.1.2'}; {how}"
 
 
@@ -2016,7 +2490,8 @@ def cmd_self_update(args):
     if ver in listed:
         raise Fail(2, f"pitboard: {ver} is in update/bad-versions, so it is not pinned. Nothing changed.")
     n = len(launch.UNREAD)
-    runs = launch._runnable(launch._cached(launch._claude_dir()).get(ver), [])
+    folder = launch._cached(launch._claude_dir(), ver).get(ver)      # P367: marked as left over too
+    runs = launch._runnable(folder, [])
     notes = launch.UNREAD[n:]
     del launch.UNREAD[n:]
     if not runs and notes:                                   # P23: a cache that could not be read is not "no runnable"
@@ -2025,7 +2500,12 @@ def cmd_self_update(args):
     if not runs:
         raise Fail(2, f"pitboard: no runnable {ver} in the plugin cache, so it is not pinned. Nothing changed.")
     _write_whole(pin_path, ver + "\n")
-    return cmd_version(args)
+    out = cmd_version(args)
+    if launch._orphaned(folder):
+        first, *rest = out.message.split("\n")
+        out.message = "\n".join([first, f"Claude Code has marked {ver}'s folder as left over and can take it away later.",
+                                 "Pit Board then goes on with the installed version."] + rest)
+    return out
 
 
 COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cmd_ok, "no": cmd_no,
@@ -2039,6 +2519,7 @@ COMMANDS = {"add": cmd_add, "update": cmd_update, "answer": cmd_answer, "ok": cm
 # in such a line is shown as a mark. Not here: `export` (data, as stored), `status` (no text of an ask), and `setup`,
 # `version` and `self-update`, whose lines hold paths and commands a person runs as printed. `board`, `show` and
 # `page` print whole (raw) and mark their own lines.
+WHOLE_COMMANDS = ("add", "update", "setup")      # P339, P153: every line they print is acted on: none is cut
 ASK_TEXT_COMMANDS = ("add", "update", "answer", "ok", "no", "done", "withdraw", "reopen", "list", "board", "show", "lane",
                      "lanes")
 
@@ -2074,7 +2555,8 @@ def _emit(out, as_json, code, stdout, stderr):
         return
     if not out.message:
         return
-    text = (out.message if getattr(out, "raw", False) else fit(out.message)) + block
+    text = (out.message if getattr(out, "raw", False)
+            else by_words(out.message) if getattr(out, "whole", False) else fit(out.message)) + block
     text = leave.ps_beside(text, store.home())                     # P298: PowerShell's line in place of `pitboard`
     if not getattr(out, "nonl", False) and not text.endswith("\n"):
         text += "\n"
@@ -2096,6 +2578,28 @@ def _utf8_streams():
                 pass
 
 
+def _left(stdout, text):
+    """P338: write a hook's words and say whether they reached a reader. The launcher's own stream (QuietStream, P206)
+    says no error for a reader that is gone and gives a run with no stdout the null device, so the stream under it is
+    asked here; asked from here, because an older launcher may start this version."""
+    raw = getattr(stdout, "_stream", stdout)
+    try:
+        raw.write(text)
+        raw.flush()
+    except (OSError, ValueError):
+        stdout.flush()                                  # the launcher's stream points itself away from the reader
+        return False
+    if getattr(raw, "name", None) == os.devnull:
+        return False
+    try:
+        st = os.fstat(raw.fileno())
+        if os.name == "nt":                             # NUL has no identity to compare there: a console is taken for
+            return not stat.S_ISCHR(st.st_mode)         # it too, and a line typed by hand at one is told once more
+        return not os.path.samestat(st, os.stat(os.devnull))
+    except (OSError, ValueError, AttributeError):       # a stream with no file under it took the words
+        return True
+
+
 def main(argv=None, stdout=None, stderr=None):
     _utf8_streams()
     _RUN.update(lane=None, recorded=[], after=[])
@@ -2110,6 +2614,8 @@ def main(argv=None, stdout=None, stderr=None):
     if argv[:1] == ["uninstall"]:                      # G18.3: the one way of leaving, also for a launcher copy
         from . import leave                            # from before 0.1.3, which calls cli.main() for every command
         return leave.main(argv[1:], stdout=stdout, stderr=stderr)
+    if argv[:1] == ["alarm"] and "--help" not in argv and "-h" not in argv:       # P340
+        return cmd_alarm(argv[1:], stdout, stderr)
     if argv[:1] == ["setup"] and "--undo" in argv:     # G18.3 point 1: the old spelling, kept (P163)
         try:
             a = parser().parse_args(argv)
@@ -2130,7 +2636,8 @@ def main(argv=None, stdout=None, stderr=None):
             args = parser().parse_args(argv)
             out = cmd_hook(args)
             if out.message:
-                stdout.write(out.message)
+                if _left(stdout, out.message) and out.data.get("told"):         # P338: marked as told only once the
+                    store.tell_mark(*out.data["told"])                         # words have left
         except BaseException:  # noqa: BLE001 - INV6: a hook never fails loudly
             pass
         return 0
@@ -2146,14 +2653,27 @@ def main(argv=None, stdout=None, stderr=None):
     except Fail as e:
         out, code = Out(str(e)), e.code
         out.tell = e.tell                                  # P20
+        out.whole = True                                   # P339: a stop is printed whole, by words
     except store.Unread as e:                              # P66: said in the command's own line, by what and where
         out, code = Out(f"pitboard: {e}"), 1
+        out.whole = True                                   # P339: its path is never cut
+        if e.what == "lane's log":                         # P126: one code for one fault; nothing was written yet
+            code, out = LOG_UNWRITTEN, _whole(f"pitboard: {e}")             # the file is never cut
+            if argv[:1] and argv[0] in WRITES:
+                out = _whole(f"pitboard: {e}, so nothing was recorded: give your user read and write on that file "
+                             "and the folder it is in, then run the same command again.")
     except Exception as e:  # noqa: BLE001 - G6.3 exit 1, one line, no traceback
         if _RUN["recorded"]:                           # P179: after the write; said with what was recorded
             _RUN["after"].append(f"the step after it failed: {type(e).__name__}")
             out, code = Out(""), 0
+        elif isinstance(e, OSError) and _a_lanes_log(e):  # P126: said with its file and step, never "unexpected"; the
+            out = _whole(_log_failed(e, writes=argv[:1] and argv[0] in WRITES))  # the hook keeps its own (P287)
+            code = LOG_UNWRITTEN
         else:
             out, code = Out(f"pitboard: unexpected error: {type(e).__name__}: {e}"), 1
+            out.whole = True                               # P339: the file it was about is never cut
+    if argv[:1] and argv[0] in WHOLE_COMMANDS:
+        out.whole = True                                   # P339, P153: what they say is acted on, never a view
     if argv[:1] and argv[0] in ASK_TEXT_COMMANDS + ("setup",) and not getattr(out, "raw", False):
         out.message = contract.shown(out.message)      # P123: an ask's text, the lane's name, the caller's own words,
                                                        # and the paths setup names of the person's (it prints no colour)

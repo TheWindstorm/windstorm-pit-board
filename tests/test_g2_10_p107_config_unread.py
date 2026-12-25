@@ -8,7 +8,8 @@ import os
 
 import pytest
 
-from conftest import IS_ROOT
+from claude_list import listed_for_the_account
+from conftest import IS_ROOT, native, shut
 
 from pitboard import cli
 
@@ -19,6 +20,7 @@ SAID = "could not be read"
 def made(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
     for k in ("PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_TZ", "CLAUDE_CODE_SESSION_ID", "NO_COLOR"):
@@ -39,6 +41,11 @@ def run(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
+def but_updates(out):
+    """`version` without its line on updates (P348): the made home here names no catalog, and that is said there."""
+    return "\n".join(ln for ln in out.splitlines() if not ln.startswith("updates "))
+
+
 def piped(monkeypatch, obj, *argv):
     """A run as Claude Code makes it: one JSON object on the standard input."""
     monkeypatch.setattr(cli.sys, "stdin", io.StringIO(json.dumps(obj)))
@@ -51,20 +58,21 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
     if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in out and "config" not in out          # a config that is read: no line
+    assert rc == 0 and SAID not in but_updates(out) and "config" not in out          # a config that is read: no line
+    opened = None
     if fault == "not JSON":
         cfg.write_text(cfg.read_text()[:25])
     elif fault == "not an object":
         cfg.write_text('["display_tz"]\n')
     else:
-        os.chmod(cfg, 0)
+        opened = shut(cfg)
     try:
         before = (os.stat(cfg).st_mode & 0o777, os.stat(cfg).st_size, os.stat(cfg).st_mtime_ns)
         rc, out, err = run("version")
         assert rc == 0, err
         lines = [ln for ln in out.splitlines() if ln.startswith("config file: ")]
         assert len(lines) == 1 and SAID in lines[0] and lines[0].endswith("the defaults are in use"), out
-        assert "~/.pitboard/config.json" in lines[0]
+        assert native("~/.pitboard/config.json") in lines[0]
         rc, plan, err = run("setup", "--minimal")
         assert rc == 0, err
         at = plan.splitlines().index(next(ln for ln in plan.splitlines() if "config file: " in ln))
@@ -88,7 +96,8 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
             assert (rc, err) == (0, "") and out.endswith(" 1 ask (word) · oldest under 1 min") and "\n" not in out, out
         assert (os.stat(cfg).st_mode & 0o777, os.stat(cfg).st_size, os.stat(cfg).st_mtime_ns) == before
     finally:
-        os.chmod(cfg, 0o600)
+        if opened:
+            opened()
     os.remove(cfg)                                                   # a config that is not there: the defaults, no line
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in out and "config file" not in out
+    assert rc == 0 and SAID not in but_updates(out) and "config file" not in out

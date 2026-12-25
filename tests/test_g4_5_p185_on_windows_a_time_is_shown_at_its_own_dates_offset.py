@@ -129,6 +129,7 @@ def test_G4_5_P185_a_zone_asked_for_by_name_that_windows_cannot_read_is_said_onc
     for k in ("PITBOARD_HOME", "PITBOARD_TZ", "CLAUDE_CODE_SESSION_ID", "NO_COLOR", "CLAUDE_CONFIG_DIR", "COLUMNS"):
         monkeypatch.delenv(k, raising=False)
     out, err = io.StringIO(), io.StringIO()
+    cli.main(["add", "--title", "Go?", "--suggested", "yes"], stdout=io.StringIO(), stderr=io.StringIO())   # P337: a lane
     cli.main(["board", "--plain"], stdout=out, stderr=err)
     said = out.getvalue() + err.getvalue()
     assert said.count("is not read on this Windows") == 1, said

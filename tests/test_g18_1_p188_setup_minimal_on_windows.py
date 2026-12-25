@@ -16,8 +16,9 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH
-from pitboard import cli, leave, setup as S
+from pitboard import cli, leave, setup as S, winacl
 
 
 @pytest.fixture
@@ -25,6 +26,7 @@ def windows(tmp_path, monkeypatch):
     home, pb = tmp_path / "home", tmp_path / "home" / ".pitboard"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     for p in (home, home / ".claude"):
         os.chmod(p, 0o777)                                # as Windows' Python reads every folder
     os.chmod(home / ".claude" / "settings.json", 0o666)  # and every file
@@ -40,6 +42,9 @@ def windows(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "pwd", None)
     monkeypatch.setitem(sys.modules, "grp", None)
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))   # W-SEGMENT: no Windows API here
+    monkeypatch.setattr(S, "py_runs", lambda: False)
+    monkeypatch.setattr(winacl, "me", lambda: "S-1-5-21-1")                    # P267: the lists, stood in: this
+    monkeypatch.setattr(winacl, "read", lambda path: ("S-1-5-21-1", []))       # account's own, open to nobody else
     yield home, pb
     os.chmod(home, 0o755)
 

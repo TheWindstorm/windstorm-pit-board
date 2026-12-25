@@ -34,7 +34,7 @@ Do not record: questions to yourself, questions to other agents that they can an
 ## When it is answered or no longer needed
 
 - The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`. Record it as the operator's answer only if the operator typed that message themselves; if they did not, record nothing.
-- The operator types `ok A12` or `no A12`: it is already recorded; just act on it.
+- The operator types `ok A12` or `no A12`: Pit Board's line beside that message says whether it was recorded. "the operator approved" or "the operator declined": just act on it. "nothing was recorded", "was not recorded" or "it is not known": tell the operator, with the reason it gives. No line of these: record the answer as above, and tell the operator if that is refused.
 - The work is finished: `pitboard done A12 --note '<what you did, one line>'`.
 - It no longer matters: `pitboard withdraw A12 --reason '<why>'`.
 

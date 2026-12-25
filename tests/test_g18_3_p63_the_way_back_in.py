@@ -24,6 +24,7 @@ import sys
 
 import pytest
 
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH, native
 from pitboard import cli, leave as L
 
@@ -91,7 +92,9 @@ def census_faults(label, out, want):
 def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after_it_does_and_setup_then_does_it(home):
     faults = []
     pb = home / ".pitboard"
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     code, out, err = run("add", "--title", "may I go on", "--suggested", "yes", "--stops-nothing", "--why", "a trial")
     assert code == 0 and out.startswith("A1 recorded in lane alpha"), (code, out, err)
     before = logs(pb)
@@ -105,8 +108,10 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     faults += census_faults("the leave", out, WITH_ASKS)
     assert logs(pb) == before and sorted(os.listdir(pb)) == ["lanes"]
 
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     code, out, err = run("setup", "--minimal", "--apply")         # and it is true: setup again, the same ask, open
     assert code == 0, (code, out, err)
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     assert logs(pb) == before, "setup after the leave changed a lane log"
     code, out, err = run("list")
     assert code == 0 and out.count("\n") == 1 and out.startswith("A1 ") and "may I go on" in out, (code, out, err)
@@ -118,7 +123,9 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     code, _ = leave("--apply")
     assert code == 0
     shutil.rmtree(pb)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     with open(pb / "logs" / "pitboard.log", "a", encoding="utf-8") as f:
         f.write("2026-11-26T12:00:00.000Z stop - a line of the log\n")
     code, out = leave("--apply")
@@ -127,7 +134,9 @@ def test_G18_3_P63_the_census_of_a_leave_that_keeps_asks_says_what_a_setup_after
     if "the same open asks" in out:
         faults.append(f"a leave that keeps no ask says 'the same open asks':\n{out[-500:]}")
     shutil.rmtree(pb)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
+    taken_off_by_claude_code(home / ".claude")        # P63 (c): then Claude Code's own uninstall took the plugin off
     code, out = leave("--apply")
     assert code == 0 and "kept: " not in out and not os.path.lexists(pb), out
     if BACK in out:
@@ -176,6 +185,29 @@ def kept_folder(home):
     return v / "pitboard" / "launch.py"
 
 
+def said_by_setup(home, label, launcher, found, first, second):
+    """Setup, each way, by a launcher that finds nothing to run: what is wrong in its words, [] for none."""
+    faults, before = [], tree(home)
+    for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply"), ("setup",)):
+        r, said = child(home, launcher, *argv), f"{label}: `pitboard {' '.join(argv)}`"
+        rows = r.stderr.split("\n")
+        if r.returncode != 1 or r.stdout:
+            faults.append(f"{said}: exit {r.returncode}, output {r.stdout[:80]!r}; wanted 1 and none")
+        if "removed by Claude Code" in r.stderr:
+            faults.append(f"{said}: says 'removed by Claude Code', which it did not see: {r.stderr!r}")
+        if not rows[0].startswith("pitboard: setup: ") or found not in rows[0] or "Nothing changed." not in rows[0]:
+            faults.append(f"{said}: its first line does not say, as setup, what it found ({found!r}) and "
+                          f"'Nothing changed.': {rows[0]!r}")
+        got = [w.strip() for w in rows]
+        if first not in got or second not in got or not got.index(first) < got.index(second):
+            faults.append(f"{said}: the README's two install lines are not there, whole and in order: {r.stderr!r}")
+        elif not any("pitboard setup --minimal" in w for w in got[got.index(second) + 1:]):
+            faults.append(f"{said}: no word of setup after the install lines: {r.stderr!r}")
+    if tree(home) != before:
+        faults.append(f"{label}: something in the home changed")
+    return faults
+
+
 def test_G18_3_P63_setup_where_nothing_is_installed_says_what_it_found_and_gives_the_install_lines(home):
     faults = []
     first, second = install_lines()
@@ -183,29 +215,17 @@ def test_G18_3_P63_setup_where_nothing_is_installed_says_what_it_found_and_gives
     worlds = []                                                   # (label, launcher, what it found)
     plugin_list(home, {"other-plugin@thewindstorm": [{"scope": "user", "installPath": "/nowhere", "version": "1"}]})
     worlds.append(("the folder Claude Code keeps after an uninstall", kept_folder(home), no_row))
+    # after a leave that kept the asks: the home holds the lanes and no copy of the launcher (seen 2026-12-22)
+    (home / ".pitboard" / "lanes").mkdir(parents=True)
+    (home / ".pitboard" / "lanes" / "alpha.jsonl").write_text("")
+    alone = said_by_setup(home, *worlds[0], first, second)
     worlds.append(("the home's launcher copy, a plugin list with no Pit Board", home_copy(home), no_row))
     worlds.append(("the home's launcher copy, no plugin list", worlds[1][1], no_list))
+    faults += alone
     for label, launcher, found in worlds:
         if found == no_list:
             os.remove(home / ".claude" / "plugins" / "installed_plugins.json")
-        before = tree(home)
-        for argv in (("setup", "--minimal"), ("setup", "--minimal", "--apply"), ("setup",)):
-            r, said = child(home, launcher, *argv), f"{label}: `pitboard {' '.join(argv)}`"
-            rows = r.stderr.split("\n")
-            if r.returncode != 1 or r.stdout:
-                faults.append(f"{said}: exit {r.returncode}, output {r.stdout[:80]!r}; wanted 1 and none")
-            if "removed by Claude Code" in r.stderr:
-                faults.append(f"{said}: says 'removed by Claude Code', which it did not see: {r.stderr!r}")
-            if not rows[0].startswith("pitboard: setup: ") or found not in rows[0] or "Nothing changed." not in rows[0]:
-                faults.append(f"{said}: its first line does not say, as setup, what it found ({found!r}) and "
-                              f"'Nothing changed.': {rows[0]!r}")
-            got = [w.strip() for w in rows]
-            if first not in got or second not in got or not got.index(first) < got.index(second):
-                faults.append(f"{said}: the README's two install lines are not there, whole and in order: {r.stderr!r}")
-            elif not any("pitboard setup --minimal" in w for w in got[got.index(second) + 1:]):
-                faults.append(f"{said}: no word of setup after the install lines: {r.stderr!r}")
-        if tree(home) != before:
-            faults.append(f"{label}: something in the home changed")
+        faults += said_by_setup(home, label, launcher, found, first, second)
 
     # controls: another command keeps the words it had; a version that is installed and can run is run
     r = child(home, worlds[1][1], "list")

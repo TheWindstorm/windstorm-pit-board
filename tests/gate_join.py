@@ -6,8 +6,8 @@ Each leg, after its tests, whatever they said:
     python -I tests/gate_join.py leg report.xml leg.json
 
 turns the test runner's own JUnit report into a leg report: the leg's system (sys.platform) and, for every test, its
-outcome there. A test run as several cases is failed if any case failed, passed if none failed and one passed, and
-skipped only when every case was skipped (P240). A leg with no readable report writes nothing; its upload then fails.
+outcome there. A test run as several cases is failed if any case failed, xfailed (red first, and marked so: P320) if
+none failed and one was, passed if one passed, and skipped only when every case was skipped (P240). A leg with no readable report writes nothing; its upload then fails.
 
 Then one job, after every leg, however each ended:
 
@@ -34,6 +34,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OWED = "owed, not a fault"                                      # P320: the heading of what is printed and never red
 FAILED_LINES = 40                                               # P209: what a failed case carries
 REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
 PLATFORMS = ("win32", "darwin", "linux")                     # sys.platform values: test_on's keys, systems' items
@@ -61,6 +62,16 @@ def _v(s):
     return tuple(int(x) for x in s.split("."))
 
 
+def gate_version(root):
+    """The version whose rows the gate asks for. P341: a tree that is not the release states X.Y.Z-dev; its gate asks for
+    the last release's rows, the one CHANGELOG.md's top dated heading names, and for X.Y.Z's from the release commit on."""
+    v = _load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"]
+    if v.endswith("-dev"):
+        with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
+            v = re.search(r"^## ([0-9]+\.[0-9]+\.[0-9]+) \([0-9]{4}-[0-9]{2}-[0-9]{2}\)\s*$", f.read(), re.M).group(1)
+    return _v(v)
+
+
 def asked(r, w):
     """The test the gate asks of row r on this leg, and why: the name test_on gives for w's platform (a sys.platform
     value), when the row gives one; else the row's 'test'. A test that can run on one system only is named there."""
@@ -79,9 +90,10 @@ def replaced_by(r, w):
 
 
 def junit_outcomes(report, names=None):
-    """{test name: ("passed",) | ("skipped", reason) | ("failed", its last lines)} from a JUnit report, for the names
-    given (every test when None). A test run as several cases ("name[case]") is failed if any case failed, passed if
-    none failed and one passed, and skipped only when every case was skipped (with the first case's reason).
+    """{test name: ("passed",) | ("skipped", reason) | ("xfailed", reason) | ("failed", its last lines)} from a JUnit
+    report, for the names given (every test when None). A test run as several cases ("name[case]") is failed if any case
+    failed, else xfailed if one failed as its xfail mark says (P320), else passed if one passed, and skipped only when
+    every case was skipped (with the first case's reason).
     Raises OSError or ET.ParseError when the report cannot be read."""
     cases = {}
     for case in ET.parse(report).getroot().iter("testcase"):
@@ -94,11 +106,12 @@ def junit_outcomes(report, names=None):
             said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
             cases.setdefault(base, []).append(("failed", "\n".join(said[-FAILED_LINES:])))
         elif skipped is not None:
-            cases.setdefault(base, []).append(("skipped", (skipped.get("message") or "").strip()))
+            kind = "xfailed" if skipped.get("type") == "pytest.xfail" else "skipped"
+            cases.setdefault(base, []).append((kind, (skipped.get("message") or "").strip()))
         else:
             cases.setdefault(base, []).append(("passed",))
-    return {name: (next((c for c in got if c[0] == "failed"), None) or next((c for c in got if c[0] == "passed"), None)
-                   or got[0]) for name, got in cases.items()}
+    order = ("failed", "xfailed", "passed", "skipped")
+    return {name: min(got, key=lambda c: order.index(c[0])) for name, got in cases.items()}
 
 
 def leg_report(junit, out, platform=None):
@@ -115,8 +128,19 @@ def _load(path):
         return json.load(f)
 
 
+def owed_block(n, lines):
+    """P320: what is owed, under its own heading with the count of its rows; nothing owed, nothing said."""
+    return [f"{OWED}: {n} row{'' if n == 1 else 's'}"] + lines if lines else []
+
+
 def _reports(n):
     return f"{n} leg report{'' if n == 1 else 's'}"
+
+
+def _red_first(r, w, legs):
+    """P320: due after this checkout's version, its test failed as its xfail mark says on a leg, and failed on none."""
+    got = {d["outcomes"].get(asked(r, d)[0]) for d in legs}
+    return _due_after(r, w["version"]) and "xfailed" in got and "failed" not in got
 
 
 def join(paths, expect, root=ROOT):
@@ -133,7 +157,7 @@ def join(paths, expect, root=ROOT):
     if len(paths) != expect or not paths:
         said.append(f"{_reports(len(paths))}, {expect} expected")
     w = {"doc": _load(os.path.join(root, "PROMISES.json")),
-         "version": _v(_load(os.path.join(root, ".claude-plugin", "plugin.json"))["version"])}
+         "version": gate_version(root)}
     asked_rows, passed, later, later_on = [], 0, [], []
     for r in w["doc"]["rows"]:
         bad = systems_problems(r)                        # P266
@@ -157,19 +181,23 @@ def join(paths, expect, root=ROOT):
                 passed += 1                              # P266: named every run, with its systems and version
                 later_on.append(f"{r['id']}: not yet due there, its test has not passed on {', '.join(missing)} "
                                 f"(due in {r['ship_in']})")
+            elif _red_first(r, w, legs):
+                later_on.append(f"{r['id']}: not yet due, its test is red first (due in {r['ship_in']})")
             else:
                 per = [p + " " + str(sum(d["platform"] == p for d in legs)) for p in sorted({d["platform"] for d in legs})]
                 said.append(f"{r['id']}: its test has not passed on {', '.join(missing)}, which its systems name "
                             f"(leg reports: {', '.join(per) or 'none'})")
         elif any(d["outcomes"].get(asked(r, d)[0]) == "passed" for d in legs):
             passed += 1
+        elif _red_first(r, w, legs):
+            later_on.append(f"{r['id']}: not yet due, its test is red first (due in {r['ship_in']})")
         else:
             said.append(f"{r['id']}: its test passed on none of the {_reports(len(legs))} "
                         f"({', '.join(d['platform'] for d in legs)})")
     notes = [f"not yet due (after {'.'.join(map(str, w['version']))}), no test yet: {', '.join(later)}"] if later else []
     said.append(f"{passed} of {len(asked_rows)} rows with a test passed on at least one of {_reports(len(legs))} "
                 f"({expect} expected)")
-    notes += later_on
+    notes = owed_block(len(later) + len(later_on), notes + later_on)                                      # P320
     return (1 if len(said) > 1 else 0), said[:-1] + notes + said[-1:]
 
 

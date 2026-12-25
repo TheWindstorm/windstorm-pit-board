@@ -324,6 +324,8 @@ def test_G18_1_P99_the_one_folder_road_writes_the_setting_as_one_word(world, tmp
     step to the home's own copy, quoted as one word (P231, G10.4): a cause it can name, never nothing and never the
     wrapper's general mark."""
     home, pb, lane = world
+    # P64's world: Claude Code's list names the folder's install at a folder that is not there
+    stand_in_claude(tmp_path / "bin", STAND_IN.replace(repr(ROOT), repr("/not-a-folder-of-pit-board")))
     (home / ".claude" / "settings.json").write_text('{"statusLine": {"type": "command", "command": "printf mine"}}')
     other = str(tmp_path / name)
     monkeypatch.setenv("PITBOARD_HOME", other)

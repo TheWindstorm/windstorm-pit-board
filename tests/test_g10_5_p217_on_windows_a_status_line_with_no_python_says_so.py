@@ -22,6 +22,7 @@ import time
 import pytest
 
 from capped import again_while_cut, cut_or_not
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from pitboard import __version__, lane as L, leave, setup as S, winline as W
 from test_g10_5_p191_the_status_line_on_windows import ROOT, SID, as_windows, run, sample, setting
 
@@ -37,6 +38,7 @@ def user(tmp_path, monkeypatch, name, said=("yes", "python on the PATH")):
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command",
                                                                                "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
@@ -44,6 +46,7 @@ def user(tmp_path, monkeypatch, name, said=("yes", "python on the PATH")):
               "PITBOARD_LAUNCH_NS", "PITBOARD_WRAPPER_SID", "PITBOARD_WRAPPER_NAME"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(S, "python_on_path", lambda: said)
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return home
 
 
@@ -108,6 +111,7 @@ def test_G10_5_P217_setup_names_the_cmd_by_a_bare_path_or_writes_the_python_line
         assert rc == 0, err
         rc, out, err = run("setup", "--minimal", "--apply")
         assert rc == 0, out + err
+        taken_off_by_claude_code(home / ".claude")    # P63 (c): then Claude Code's own uninstall took the plugin off
         cmd, w = pb / "statusline.cmd", pb / "statusline.py"
         if name == "pbplain":
             assert setting(home) == str(cmd).replace(os.sep, "/")

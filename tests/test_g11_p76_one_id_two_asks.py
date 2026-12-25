@@ -18,6 +18,7 @@ from pitboard import cli, contract as c, store as s
 SID = "00000000-0000-4000-8000-000000000076"
 KEY = "api-server"                  # the lane key of the session name "API Server"
 LINE = "A2 names 2 asks (an older copy gave the number twice): pitboard show A2 tells them apart"
+NAMED = f"Answer in lane {KEY}'s own session, not in another one."
 TO_THE_MODEL = ("A2 names 2 asks (an older copy gave the number twice): `pitboard show A2` tells them apart; "
                 "in a command, give the ask's uid in place of the ID.")
 _TICK = itertools.count(1)
@@ -49,6 +50,15 @@ def run(*argv, stdin=None):
 def ok(*argv):
     code, text = run(*argv, "--lane", KEY)
     assert code == 0, (argv, text)
+    return text
+
+
+def own_board(monkeypatch):
+    """The board as this lane's own session reads it: no --lane (P426: with one, it offers no `ok` to type)."""
+    with monkeypatch.context() as m:
+        m.setenv("PITBOARD_LANE", KEY)
+        code, text = run("board", "--plain")
+    assert code == 0, text
     return text
 
 
@@ -92,19 +102,23 @@ def state_of(mode):
 
 
 @pytest.mark.parametrize("mode", ("cache", "gone"))
-def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_reminder(home, mode):
+def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_reminder(home, mode, monkeypatch):
     uids = doubled_log()
     faults = []                                    # every view is read, so a red run names each one that fails
 
     def read(name, *argv):
         state_of(mode)
-        return (reminder(home) if name == "reminder" else ok(*argv)).splitlines()
+        return (reminder(home) if name == "reminder" else own_board(monkeypatch) if name == "board"
+                else ok(*argv)).splitlines()
 
-    board = read("board", "board", "--plain")
+    board = read("board")
     if [ln.split()[-1] for ln in board if ln.startswith("A2 ") and ln != LINE] != ["MFIRST", "MLATER"]:
         faults.append(f"board: not both asks under A2 are shown: {board}")
     if board[-2:] != [LINE, "Answer: ok A1 A3 · no A3 · or just reply · pb all = history"]:
         faults.append(f"board: its last two lines are {board[-2:]}")
+    named = read("board --lane", "board", "--plain")         # P426: read from anywhere, it says where an answer counts
+    if named[-2:] != [LINE, NAMED]:
+        faults.append(f"board --lane: its last two lines are {named[-2:]}")
     for name, argv in (("board all", ("board", "--all", "--plain")), ("list", ("list",)), ("list --all", ("list", "--all"))):
         lines = read(name, *argv)
         last = lines[-2] if name == "board all" else lines[-1]             # the history view ends with its own hint
@@ -119,7 +133,7 @@ def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_re
 
     # one of the two closed by its uid: the open views hold one A2 again and say nothing; the whole list still does
     ok("done", uids[2])
-    board = read("board", "board", "--plain")
+    board = read("board")
     if LINE in board or board[-1] != "Answer: ok A1 A2 A3 · no A3 · or just reply · pb all = history":
         faults.append(f"board, one A2 left open: {board[-2:]}")
     if LINE in read("list", "list") or any("names 2 asks" in ln for ln in read("reminder")):

@@ -17,6 +17,7 @@ import time
 import pytest
 
 import capped
+from claude_list import listed_for_the_account
 from conftest import SH_WRAPPER_ONLY
 from pitboard import __version__, cli, lane as L
 
@@ -52,6 +53,7 @@ def world(tmp_path, monkeypatch, request):
         monkeypatch.delenv(k, raising=False)
     old = os.umask(0)
     os.umask(old | 0o022)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))

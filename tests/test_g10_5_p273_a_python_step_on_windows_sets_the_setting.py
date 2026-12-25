@@ -42,6 +42,7 @@ NOT_A_WINDOWS_STEP = {
     ("setup.py", "python --version did not answer in "): "what setup's own probe ran, said; it runs no line",
     ("setup.py", "python --version ended with exit "): "what setup's own probe ran, said; it runs no line",
     ("setup.py", "cap() { python3 -I -c "): "the sh wrapper's cap, written for Linux and macOS (statusline.sh)",
+    ("alarm.py", "python3 -I ~/.windstorm/"): "how to see all of the alarm off Windows (see's last branch)",
     ("leave.py", "python3 -I "): "uninstall's step off Windows (next_step's else branch, os.name != 'nt')",
 }
 
@@ -74,6 +75,7 @@ def test_G10_5_P273_the_block_stays_one_block_of_seven_lines_at_most_with_the_lo
     with monkeypatch.context() as m:
         as_windows(m)
         m.setattr(S, "python_on_path", lambda: said)
+        m.setattr(S, "py_runs", lambda: False)
         code, out, err = run("setup", "--minimal", "--apply")
     assert code == 6 and out == "", (code, out, err)
     assert block_faults(err) == [], err                            # P20: one block, seven lines at most

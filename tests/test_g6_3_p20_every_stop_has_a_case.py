@@ -29,6 +29,23 @@ BUSY = "none: a lane or the page being written by another command; the same comm
 PASS = "none: passes on a code whose words were printed where it was made"
 
 CASES = {
+    # ---------------------------------------------------------------- alarm.py (P340: its own command line, said in one line)
+    "alarm.py __enter__ raise Stop 1": BUSY,
+    "alarm.py join raise Stop 1": "none: a fault of the tool that joins, never of the person's",
+    "alarm.py later raise Stop 1": ARGS,
+    "alarm.py later raise Stop 2": ARGS,
+    "alarm.py choose raise Stop 1": ARGS,
+    "alarm.py choose raise Stop 2": ARGS,
+    "alarm.py choose raise Stop 3": ARGS,
+    "alarm.py choose raise Stop 4": "none: the command or address was tried and failed; what it answered is said, and it is not kept",
+    "alarm.py main raise Stop 1": "agent: the setup of a tool that brings the alarm, as it says",
+    "alarm.py main return 1": "agent: on made no timer; its first line says why and what to do, as setup's own line does",
+    "alarm.py main return 2": "none: off could not take away what it names",
+    "alarm.py main return 3": "none: read by the tool that leaves (leave.py says what stays)",
+    "alarm.py main return 4": ARGS,
+    "alarm.py main return 5": PASS,
+    "alarm.py main return 6": "none: a file of the alarm's own that could not be read or written, named by its fault",
+    "alarm.py - sys.exit 1": PASS,
     # ---------------------------------------------------------------- cli.py
     "cli.py error raise Fail 1": ARGS,
     "cli.py parse_words raise Fail 1": "agent: the encoding line it prints, then the same command again (P295 (c))",
@@ -54,6 +71,9 @@ CASES = {
     "cli.py _ask_id raise Fail 1": ARGS,
     "cli.py _deadline raise Fail 1": ARGS,
     "cli.py __init__ raise Fail 1": "none: the lane is not known; the lane's own map says which (P103 is the hook's)",
+    "cli.py _known raise Fail 1": READ,
+    "cli.py _known raise Fail 2": "agent: the lane's own key, or its first `pitboard add`; the person's `pitboard lanes` "
+                                  "shows the keys (P337)",
     "cli.py _target raise Fail 1": ARGS,
     "cli.py _target raise Fail 2": ARGS,
     "cli.py _target raise Doubled 1": "agent: the same command again with the uid it names",
@@ -68,24 +88,31 @@ CASES = {
     "cli.py cmd_update raise Fail 4": ARGS,
     "cli.py cmd_update.build raise Fail 1": ARGS,
     "cli.py answer_line.build raise Unsuggested 1": ARGS,
+    "cli.py cmd_list raise Fail 1": ARGS,                                         # P354: --seen with --all-lanes
     "cli.py cmd_board raise Fail 1": ARGS,
     "cli.py _home_unread raise Fail 1": "none: on Windows, the words setup's plan says for a character this "
                                         "version cannot write in the status line setting, naming it (P283)",
-    "cli.py _home_unread raise Fail 2": "test_g18_1_p283_a_home_that_could_not_be_read_is_never_not_pit_boards.py::"
+    "cli.py _home_unread raise Fail 2": "test_g7_2_p330_a_home_closed_to_this_window_is_named_with_its_step.py::"
+                                        "test_G7_2_P330_setup_names_a_closed_home_and_its_step",
+    "cli.py _home_unread raise Fail 3": "test_g18_1_p283_a_home_that_could_not_be_read_is_never_not_pit_boards.py::"
                                         "test_G18_1_P283_a_home_closed_to_this_user_is_said_as_could_not_be_read_"
                                         "and_its_step_works",
-    "cli.py cmd_setup raise Fail 1": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 2": S + "a_record_setup_cannot_read_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 3": ARGS,
+    "cli.py cmd_setup raise Fail 1": ARGS,                                        # P349: --no-auto-update with --folder
+    "cli.py cmd_setup raise Fail 2": S + "a_home_that_is_not_pit_boards_alone_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 3": S + "a_record_setup_cannot_read_ends_with_one_block",
     "cli.py cmd_setup raise Fail 4": ARGS,
-    "cli.py cmd_setup raise Fail 5": BEFORE,
-    "cli.py cmd_setup raise Fail 6": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 7": AFTER,
-    "cli.py cmd_setup raise Fail 8": S + "a_home_that_cannot_be_made_ends_with_one_block",
-    "cli.py cmd_setup raise Fail 9": S + "a_setting_not_read_back_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 5": ARGS,
+    "cli.py cmd_setup raise Fail 6": BEFORE,
+    "cli.py cmd_setup raise Fail 7": S + "a_read_for_the_plan_that_fails_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 8": "test_g18_1_p381_what_another_program_wrote_since_the_plan_is_kept.py::"
+        "test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_the_step",
+    "cli.py cmd_setup raise Fail 9": AFTER,
+    "cli.py cmd_setup raise Fail 10": S + "a_home_that_cannot_be_made_ends_with_one_block",
+    "cli.py cmd_setup raise Fail 11": S + "a_setting_not_read_back_ends_with_one_block",
     "cli.py _own_eyes raise Fail 1": "none: the person's own no at their terminal; nothing changed",
     "cli.py _setup_folder raise Fail 1": FP + "setup_for_one_folder_in_the_home_folder_ends_with_one_block",
     "cli.py _setup_folder raise Fail 2": FP + "a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_with_one_block",
+    "cli.py _commands_run raise Fail 1": S + "a_setup_whose_commands_will_not_run_ends_with_one_block",
     "cli.py cmd_show raise Fail 1": ARGS,
     "cli.py cmd_page Out(code) 1": FP + "a_page_that_cannot_be_written_over_what_is_not_pit_boards_ends_with_one_block",
     "cli.py cmd_page Out(code) 2": "agent: the same asks read in this terminal, pitboard list --all-lanes",
@@ -135,10 +162,15 @@ CASES = {
     "hooks.py user_prompt_submit raise LaneBusy 2": BUSY,
     "lane.py read_map raise MapUnread 1": "none: out of P20's scope, the hook's text (P103, close call b)",
     "lane.py read_map raise MapUnread 2": "none: out of P20's scope, the hook's text (P103, close call b)",
-    "lane.py find raise NoLane 1": ARGS,
+    "lane.py find raise NoLane 1": READ,
     "lane.py find raise NoLane 2": ARGS,
-    "lane.py find raise NoLane 3": READ,
+    "lane.py _a_key raise NoLane 1": ARGS,
     "page.py __enter__ raise LaneBusy 1": BUSY,
+    "hooks.py _from_outside raise Unread 1": READ,
+    "hooks.py _from_outside raise Unread 2": READ,
+    "store.py told_to raise Unread 1": READ,
+    "store.py told_to raise Unread 2": READ,
+    "store.py at_a_line_end raise Unread 1": READ,
     "store.py __enter__ raise LaneBusy 1": BUSY,
     "store.py read_from raise Unread 1": READ,
     "store.py log_size raise Unread 1": READ,
@@ -189,6 +221,10 @@ CASES = {
     "leave.py lock_holder raise Unread 4": READ + " (P336: Windows' try of a lock byte said something other than held)",
     "leave.py _files_in.unread raise Unread 1": READ + " (as above)",
     "leave.py registry raise Unread 1": READ + " (as above)",
+    "leave.py neighbours raise Unread 1": READ + " (P349: the switch stays on, and its line says how to turn it off)",
+    "leave.py neighbours raise Unread 2": READ + " (P349: the switch stays on, and its line says how to turn it off)",
+    "leave.py copied_word raise Unread 1": "test_g18_1_p349_setup_switches_on_the_catalogs_automatic_update.py::"
+                                           "test_G18_1_P349_where_the_copy_could_not_be_read_no_word_is_left_and_that_is_said_with_the_step",
     "leave.py main return 1": ARGS,
     "leave.py main return 2": ("test_g18_3_p247_one_line_finishes_where_claude_code_orphans_its_folder.py::"
                                "test_G18_3_P247_a_claude_named_by_no_full_path_changes_nothing"),
@@ -220,7 +256,25 @@ CASES = {
     "setup.py plan_minimal raise Stop 5": BEFORE,
     "setup.py plan_minimal raise Stop 6": BEFORE,
     "setup.py plan_minimal raise Stop 7": S + "a_status_line_that_is_not_an_object_ends_with_one_block",
+    "setup.py plan_minimal.unsure raise Stop 1": (
+        "test_g10_5_p371_setup_never_takes_its_own_line_for_the_persons.py::"
+        "test_G10_5_P371_P20_a_statusline_cmd_in_a_folder_that_is_gone_ends_with_one_block"),
     "setup.py apply raise Stopped 1": AFTER,
+    "setup.py _switch_on raise Unread 1": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
+    "setup.py _switch_on raise Unread 2": READ + " (P349: the file changed since the plan; setup stops there, in apply's own block)",
+    "setup.py _switch_on raise Unread 3": READ + " (P381: the file is empty now; setup stops there, in apply's own block)",
+    # ---------------------------------------------------------------- updates.py (P348: the state is "could not be read"; P349: setup leaves the switch)
+    "updates.py _object raise Unread 1": READ,
+    "updates.py _part raise Unread 1": READ,
+    "updates.py _company raise Unread 1": READ,
+    "updates.py _company raise Unread 2": READ,
+    "updates.py _company raise Unread 3": READ,
+    "updates.py _set raise Unread 1": READ,
+    "updates.py source_of raise Unread 1": READ,
+    "updates.py state raise Unread 1": READ,
+    "updates.py _answer raise Unread 1": READ,
+    "updates.py _answer raise Unread 2": READ,
+    "updates.py _answer raise Unread 3": READ,
 }
 
 

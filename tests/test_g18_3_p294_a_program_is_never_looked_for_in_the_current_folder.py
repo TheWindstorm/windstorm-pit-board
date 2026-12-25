@@ -131,8 +131,8 @@ def test_G18_3_P294_no_shutil_which_and_no_program_by_a_bare_name_is_left_in_pit
                         or isinstance(f, ast.Name) and f.id in ("_asked",):
                     if "\\" not in word and "/" not in word:
                         bare.append((name, word))
-    # the one shutil.which left is on_path's own, off Windows, in each of its two copies
-    assert sorted(set(which)) == [("leave.py", "on_path"), ("winline.py", "on_path")], which
+    # the one shutil.which left is on_path's own, off Windows, in each of its copies; the alarm is one file of its own
+    assert sorted(set(which)) == [("alarm.py", "on_path"), ("leave.py", "on_path"), ("winline.py", "on_path")], which
     # ps and lsof: folder.py stops before either on Windows (P191), its first act there
     assert sorted(set(bare)) == [("folder.py", "lsof"), ("folder.py", "ps")], bare
 

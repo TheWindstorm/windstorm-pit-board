@@ -170,6 +170,17 @@ def _lives(pid):
     return True
 
 
+def _ended(pid):
+    """P365: whether a process whose folder was not given has ended: its id is gone, or it is held only until its
+    parent collects it (a zombie: signal 0 still finds it, and it has no folder any more). Never for one that lives."""
+    if not _lives(pid):
+        return True
+    if _proc():                            # only an ended or ending process has a line here and no folder
+        return os.path.isdir(f"/proc/{pid}")
+    r = _asked(["ps", "-o", "stat=", "-p", str(pid)], "ps")
+    return r.stdout.strip().startswith("Z")
+
+
 def _cwd_of(pid):
     """The folder process `pid` runs in; None when the process has ended since `ps` listed it. P60: Uncounted when
     it lives and its folder could not be read. On a Mac `lsof` says it; seen on macOS 13 and 27 (2026-11-25): exit 0
@@ -180,7 +191,7 @@ def _cwd_of(pid):
         try:
             return os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
         except OSError as e:
-            if not _lives(pid):
+            if not _lives(pid) or isinstance(e, (FileNotFoundError, ProcessLookupError)) and _ended(pid):
                 return None
             raise Uncounted(f"the folder of process {pid} could not be read ({type(e).__name__})")
     r = _asked(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"], "lsof")
@@ -188,7 +199,7 @@ def _cwd_of(pid):
         for line in r.stdout.split("\n"):    # P75: a folder's name can hold U+2028
             if line.startswith("n/"):
                 return os.path.realpath(line[1:])
-    if not _lives(pid):
+    if _ended(pid):
         return None
     raise Uncounted(f"lsof did not give the folder of process {pid} (exit {r.returncode})")
 
@@ -410,7 +421,7 @@ def plan(folder, home=None, plugin=PLUGIN, sessions=None, root=None):
         else:                                                # P109: what that install leaves outside the folder
             gi = leave._short(leave.git_ignore())
             exe = leave.claude_path()                        # P56: the claude it runs, named
-            lines += [f"   {leave._shell(exe)} plugin install --scope local" if exe else
+            lines += [leave.kept(f"   {leave._shell(exe)} plugin install --scope local") if exe else   # P157
                       f"   claude plugin install --scope local: {leave.NO_CLAUDE}, so --apply stops at this step",
                       f"   Claude Code's own install for one folder makes {gi}, or adds a line to it,",
                       "   so that git does not list .claude/settings.local.json. That is Claude Code's doing:",
@@ -460,6 +471,7 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
     _, text, d = check(folder, home, plugin, sessions)
     cd, ls, rec = _paths(folder)
     had = os.path.isdir(cd)
+    mode = None if text is None or os.name == "nt" else leave.mode_of(ls) & 0o777   # P347: for uninstall's words
     gi = leave.git_ignore()                                  # P109: whether it was there before, kept in the record
     try:
         gi_before = _there(gi)
@@ -467,7 +479,8 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
         gi_before = None
     os.makedirs(cd, exist_ok=True)
     _write_atomic(rec, json.dumps({"plugin": plugin, "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                   "settings_local_before": text, "claude_dir_existed": had, "home": home,
+                                   "settings_local_before": text, "settings_local_mode": mode,
+                                   "claude_dir_existed": had, "home": home,
                                    "git_ignore": {"path": gi, "was_there": gi_before},
                                    "installed_before": bool(here)}, indent=1) + "\n")   # setup's own undo leaves it
     out = []
@@ -504,9 +517,15 @@ def apply(folder, home=None, plugin=PLUGIN, sessions=None, root=None, run=None):
             setup_mod.apply(items)
             out.append(f"made the Pit Board home {home}; the user's own status line setting is not touched")
         try:
-            _, now = _load(ls)
+            then, now = _load(ls)
         except Unusable as e:                                # P23: a file that cannot be read is never written over
             raise RuntimeError("the folder's settings could not be read after the install\n" + str(e).split("\n", 1)[1])
+        lost = ("is not there any more" if then is None and text is not None else        # P381: another program's
+                "is empty now" if then is not None and not then.strip() and (text is None or text.strip()) else None)
+        if lost:                                             # write that is not at its end is never written over
+            raise RuntimeError(f"this folder's settings file {lost}; setup wrote nothing over it")
+        if "statusLine" in now:                              # P381: none was there when this setup began
+            raise RuntimeError("this folder got a statusLine of its own while setup ran; setup wrote nothing over it")
         now["statusLine"] = {"type": "command", "command": setup_mod.wrapper_word(home),   # P99: one shell word
                              "padding": 0, "refreshInterval": 5}
         if home != default_home():   # the home rides in the folder's settings, so any restart keeps it

@@ -5,14 +5,31 @@ block, printed last; each is made to happen once, its words are read, and its st
 """
 import os
 import shlex
+import sys
 
 import pytest
 
+import winform as W
 from pitboard import folder as F
 from test_g21_4_p23_the_folder_installers_reads import MINE, NOT_ROOT, ls_of, rec_of, run, world  # noqa: F401
+from test_g18_3_p122_stopped_in_the_middle import take
 from test_g6_3_p20_one_block import block_faults
 from told import step_line, told
-from conftest import make_link
+from conftest import closed_or_skip, given_back, make_link, typed_in_the_shell
+
+
+def words_typed(line):
+    """What the printed line hands Pit Board, as a shell reads it: the words after the program. On Windows the line is
+    Git Bash's of the step's forms, and its program is Python with -I and the home's launch.py."""
+    words = [os.path.expanduser(w) for w in shlex.split(typed_in_the_shell(line))]
+    return words[3:] if words[0] == sys.executable else words[1:]
+
+
+def faults_of_the_form(line):
+    """On Windows a line a person is handed is said in each shell's own form (P184, P216)."""
+    if os.name != "nt" or (line or "").startswith(W.PS_LABEL + "\n"):
+        return []
+    return [f"the step is not said in each shell's own form, so not for PowerShell: {line!r}"]
 
 
 def test_G6_3_P20_setup_for_one_folder_in_the_home_folder_ends_with_one_block(world):
@@ -48,13 +65,15 @@ def test_G6_3_P20_a_setup_for_one_folder_whose_undo_could_not_put_it_back_ends_w
     home, lane, close = world
     a = lane("a", MINE)
     monkeypatch.setenv("P23_STAND_IN", f"shut{ends}")
+    opened = given_back(ls_of(a), 0o600)
     code, said = run("setup", "--folder", str(a), "--apply")
+    closed_or_skip(ls_of(a))
     faults = ([f"exit {code}"] if code != 6 else []) + block_faults(said)
     line = step_line(said)
-    os.chmod(ls_of(a), 0o600)                                 # the step: what stops the file being read, put right
+    faults += faults_of_the_form(line)
+    opened()                                                  # the step: what stops the file being read, put right
     monkeypatch.delenv("P23_STAND_IN")
-    words = [os.path.expanduser(w) for w in shlex.split(line)] if line else []    # as a shell reads it
-    code, again = run(*words[1:]) if words else (None, "no line to type")      # then the line, as printed
+    code, again = run(*words_typed(line)) if line else (None, "no line to type")      # then the line, as printed
     if code != 0 or ls_of(a).read_text() != MINE or rec_of(a).exists():
         faults.append(f"the line taken as printed ({line!r}): exit {code}, the folder not put back\n{again}")
     assert not faults, "\n".join(faults) + "\n" + said
@@ -79,7 +98,10 @@ def test_G6_3_P20_a_page_that_cannot_be_written_over_what_is_not_pit_boards_ends
     faults = ([f"exit {code}"] if code != 1 else []) + block_faults(said)
     line = step_line(said)
     os.rename(str(mine), str(aside / ("moved-" + mine.name)))  # the step: move it somewhere else, then the line
-    words = [os.path.expanduser(w) for w in shlex.split(line)] if line else []    # as a shell reads it
-    code, again = run(*words[1:]) if words else (None, "no line to type")
+    faults += faults_of_the_form(line)
+    if line and os.name == "nt":                               # Windows' own form: by a real shell, as printed
+        code, again = take(line, home)
+    else:
+        code, again = run(*words_typed(line)) if line else (None, "no line to type")
     faults += [] if code == 0 else [f"the line taken as printed ({line!r}): exit {code}\n{again}"]
     assert not faults, "\n".join(faults) + "\n" + said

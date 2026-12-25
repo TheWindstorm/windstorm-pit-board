@@ -103,9 +103,13 @@ def test_G3_3_map_shape_and_atomic_lock(tmp_home):
             L.resolve(SID, "x", lock_timeout=0.1)
 
 
-def test_G3_4_first_sight_wins_rename_changes_name_only():
+def test_G3_4_first_sight_wins_once_the_session_recorded_a_rename_changes_name_only():
     first = L.resolve(SID, None)
     assert first["lane"] == "session-0f3a9c2e"
+    s.append(first["lane"], lambda v: c.make_event(          # P299: with nothing recorded, it takes its name's key
+        "asked", uid=c.new_id(), ask=v.next_ask_id(), lane=first["lane"], lane_name="x", machine="m", session_id=SID,
+        by="agent", data={"kind": "decision", "severity": "can-wait", "title": "Q?", "suggested": "yes",
+                          "source": "agent"}))
     again = L.resolve(SID, "Windstorm Pitboard")
     assert again["lane"] == "session-0f3a9c2e" and again["lane_name"] == "Windstorm Pitboard"
     later = L.resolve(SID, None)  # no name given: the stored name stays
@@ -122,11 +126,12 @@ def test_G3_6_lane_adopt_is_removed():
     assert not hasattr(L, "adopt")
 
 
-def test_G3_7_order_flag_env_session_then_error(monkeypatch):
+def test_G3_7_order_flag_session_env_then_error(monkeypatch):
     L.resolve(SID, "From Session")
     env = {"PITBOARD_LANE": "from-env", "CLAUDE_CODE_SESSION_ID": SID}
     assert L.find("from-flag", env) == "from-flag"
-    assert L.find(None, env) == "from-env"
+    assert L.find(None, env) == "from-session"                                # P299: the variable cannot follow a move
+    assert L.find(None, dict(env, CLAUDE_CODE_SESSION_ID="unknown")) == "from-env"
     assert L.find(None, {"CLAUDE_CODE_SESSION_ID": SID}) == "from-session"
     with pytest.raises(L.NoLane) as e:
         L.find(None, {"CLAUDE_CODE_SESSION_ID": "unknown"})

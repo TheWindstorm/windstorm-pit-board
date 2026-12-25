@@ -19,6 +19,7 @@ import time
 import pytest
 
 from capped import again_while_cut
+from claude_list import listed_for_the_account, taken_off_by_claude_code
 from conftest import NO_CLAUDE_PATH
 from pitboard import __version__, cli, lane as L, leave, setup as S, winline as W
 
@@ -45,6 +46,7 @@ def world(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text(json.dumps({"statusLine": {"type": "command", "command": "echo mine"}}))
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)
@@ -56,6 +58,7 @@ def world(tmp_path, monkeypatch):
     if " " in py:                                   # a runner's Python under a folder with a space: not this test's
         pytest.skip("this Python's path holds a space")
     monkeypatch.setattr(S, "python_on_path", lambda: ("no", "stood in: no python on the PATH"))
+    monkeypatch.setattr(S, "py_runs", lambda: False)
     return {"home": home, "pb": home / ".pitboard", "tmp": tmp_path, "py": py}
 
 
@@ -72,6 +75,7 @@ def test_G10_5_P191_setup_on_windows_writes_the_python_wrapper_and_the_one_line_
         assert "Nothing changed" in out and not pb.exists()
         rc, out, err = run("setup", "--minimal", "--apply")
         assert rc == 0, err
+        taken_off_by_claude_code(home / ".claude")    # P63 (c): then Claude Code's own uninstall took the plugin off
         w = pb / "statusline.py"
         assert w.exists() and not (pb / "statusline.sh").exists()
         if S.CMD_RUNS:                                         # P217: where cmd.exe runs, the .cmd beside it
@@ -177,6 +181,7 @@ def _stops_then_settles(world, monkeypatch, said, exe=None):
     with monkeypatch.context() as m:
         as_windows(m)
         m.setattr(S, "python_on_path", lambda: said)
+        m.setattr(S, "py_runs", lambda: False)
         if exe:
             m.setattr(sys, "executable", exe)
             m.setattr(S, "short_path", lambda p: None)
@@ -547,8 +552,9 @@ def test_G10_5_P191_in_powershell_the_project_folder_in_braces_prints_as_claude_
 def test_G10_5_P191_P54_a_second_redraw_with_nothing_changed_starts_no_pit_board(installed):
     shell = SHELLS[0][1]
     assert run("add", "--lane", "api-server", "--title", "Pick the venue", "--suggested", "yes")[0] == 0
-    code, first, err = again_while_cut(lambda: redraw(installed, shell, sample()),   # P142: a run the cap cut
-                                       lambda got: "1 ask" in got[1])               # keeps no segment: again
+    for _ in range(2):                    # P86: the first of all keeps its compiled code in update, one of the inputs
+        code, first, err = again_while_cut(lambda: redraw(installed, shell, sample()),   # P142: a run the cap cut
+                                           lambda got: "1 ask" in got[1])               # keeps no segment: again
     assert code == 0 and first, err
     assert (installed["pb"] / "state" / f"{SID}.seg").exists(), (os.listdir(installed["pb"] / "state"), err)
     launch = installed["pb"] / "pitboard" / "launch.py"

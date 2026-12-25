@@ -14,7 +14,7 @@ import re
 import pytest
 
 from conftest import NO_CLAUDE_PATH, stand_in_claude, native
-from claude_list import LIST
+from claude_list import LIST, listed_for_the_account
 from pitboard import cli, folder as F, leave as L
 
 MINE = json.dumps({"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}, indent=4) + "\n"
@@ -219,6 +219,7 @@ def test_G18_1_P28_no_mark_leaves_pit_board_by_any_command(world, monkeypatch, m
     here all the same. No value here holds the mark's own character, so any found is a mark that leaked. Each form
     runs the roads in a world of its own, so a change one run makes is never missing from the other's."""
     home, tmp = world
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     monkeypatch.setenv("PITBOARD_LANE", "leak-lane")
     lane = lane_at(tmp, "g" * 110, "work", "my lane x")
     table = roads(home, lane)

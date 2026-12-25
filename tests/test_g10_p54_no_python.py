@@ -24,6 +24,7 @@ import sys
 from conftest import IS_ROOT, NOT_ON_WINDOWS_SH, SH_WRAPPER_ONLY
 
 import capped
+from claude_list import listed_for_the_account
 from capped import TRIES, again_while_cut, said
 from pitboard import __version__, cli, contract as c, lane as L, render as R, setup as S
 
@@ -60,6 +61,7 @@ def world(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     old = os.umask(0)                                 # P116: put back what was found, not 0
     os.umask(old | 0o022)
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     assert run("setup", "--minimal", "--apply")[0] == 0
     v = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / __version__
     shutil.copytree(os.path.join(ROOT, "pitboard"), v / "pitboard", ignore=shutil.ignore_patterns("__pycache__"))
@@ -208,6 +210,8 @@ def test_G10_5_P54_an_input_that_is_not_there_is_not_a_change_under_any_shell(wo
         shutil.rmtree(p)
     elif p.exists():
         p.unlink()
+    if missing == "update":
+        (world["pb"] / "config.json").unlink()            # P86: in a home that is set up, status itself makes it
     data = fixture("no-name.json")
     settle(world, data, shell)
     if missing == "lane log":

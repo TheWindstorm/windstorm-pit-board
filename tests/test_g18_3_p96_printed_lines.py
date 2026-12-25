@@ -18,6 +18,7 @@ import subprocess
 
 import pytest
 
+from claude_list import listed_for_the_account
 from conftest import NO_CLAUDE_PATH, stand_in_claude, claude_code_shell, with_python, make_link
 from pitboard import cli, launch, leave as L
 
@@ -42,6 +43,7 @@ def world(tmp_path, monkeypatch):
     home = tmp_path / "ho me's"                               # the home's own path needs quoting
     (home / ".claude").mkdir(parents=True)
     (home / ".claude" / "settings.json").write_text('{"model": "x"}\n')
+    listed_for_the_account(home / ".claude")          # P63 (c): Pit Board installed, as on the README's road
     bindir = tmp_path / "bin"
     bindir.mkdir()
     stand_in_claude(bindir, STAND_IN)

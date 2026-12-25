@@ -11,6 +11,7 @@ import io
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -147,3 +148,44 @@ def test_G18_1_P60_the_command_stops_and_says_so_with_a_real_ps_that_does_not_an
         assert max(len(ln) for ln in said.splitlines()) <= 100, said
         assert "again" not in said
         assert not (lane / ".claude").exists() and not (home / ".pitboard").exists()
+
+
+@pytest.fixture
+def ended_not_collected():
+    """A process that has ended and that its parent has not collected yet: its id is still held, and it has no folder."""
+    p = subprocess.Popen([sys.executable, "-c", "pass"], stdin=subprocess.DEVNULL)
+    if hasattr(os, "waitid"):
+        os.waitid(os.P_PID, p.pid, os.WEXITED | os.WNOWAIT)
+    else:                                                   # a Mac's Python before 3.13 has no waitid
+        for _ in range(600):
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(p.pid)], capture_output=True, text=True).stdout
+            if state.strip().startswith("Z"):
+                break
+            time.sleep(0.1)
+    yield p.pid
+    p.wait(timeout=60)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no ps: setup counts no sessions there (P60)")
+def test_G18_1_P365_a_session_that_ended_while_setup_counts_is_not_there_and_never_stops_it(
+        world, live, ended_not_collected):
+    """P365: `ps` listed it as `claude`, and it ended before its folder was read. Its id is held until its parent
+    collects it, so "is this id there" says yes, and setup stopped with "the folder of process N could not be read"."""
+    _, lane = world
+    lines = [f"{ended_not_collected} claude"]
+    assert F.sessions_in(str(lane), ps_lines=lines) == []
+    assert F._cwd_of(live[0]) == os.path.realpath(os.getcwd()), "a live process still has its folder read"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no ps: setup counts no sessions there (P60)")
+def test_G18_1_P365_a_live_session_whose_folder_cannot_be_read_still_stops_setup(world, live, monkeypatch):
+    """The other side: "could not be read" is still never "ended" for a process that lives."""
+    def refused(path, *a, **k):
+        raise PermissionError(13, "Permission denied", path)
+    if F._proc():
+        monkeypatch.setattr(F.os, "readlink", refused)
+    else:
+        real = subprocess.run
+        monkeypatch.setattr(F.subprocess, "run", lambda argv, **k: Answer(1) if argv[0] == "lsof" else real(argv, **k))
+    with pytest.raises(F.Uncounted):
+        F.sessions_in(str(world[1]), ps_lines=[f"{live[0]} claude"])

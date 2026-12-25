@@ -16,7 +16,7 @@ import sys
 import time
 sys.dont_write_bytecode = True    # P37, rule 23: no .pyc in the version folder, which is Claude Code's
 PLUGIN = "windstorm-pit-board"
-VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(-dev)?$")
 FLOOR = (3, 9)          # G21.15: the oldest Python Pit Board runs on; rule 4, the README and CI name the same
 
 # P56 (G21.4): the names of the environment Pit Board keeps; each with what reads it. The launcher's first act drops
@@ -26,7 +26,7 @@ NAMES = frozenset((
     # terminal give (tests/test_g2_settings.py finds each of these)
     "PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE", "PITBOARD_TZ",
     "PITBOARD_LAUNCH_HOME", "PITBOARD_LAUNCH_NS", "PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD",
-    "PITBOARD_WRAPPER_NAME", "PITBOARD_WRAPPER_SID", "PITBOARD_WORDS_WHOLE",
+    "PITBOARD_WRAPPER_NAME", "PITBOARD_WRAPPER_SID", "PITBOARD_WORDS_WHOLE", "WINDSTORM_HOME",
     "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR", "CLAUDE_ENV_FILE", "CLAUDE_PLUGIN_ROOT", "CLAUDE_CODE_GIT_BASH_PATH",
     "CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY", "COLUMNS", "KITTY_WINDOW_ID", "NO_COLOR", "TERM_PROGRAM", "TMUX_PANE", "TZ",
     "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_PID",   # P201: a session with no person in it
@@ -38,7 +38,7 @@ NAMES = frozenset((
     "TMUX",                             # tmux reaches the pane's server, on whatever socket, only through it
     "PYTHONTZPATH",                     # zoneinfo reads it when it is imported, -I or not (the time zone)
 ))
-HANDED = None   # P56: the environment as it was handed over, kept aside for `claude plugin` alone (leave.person_env)
+HANDED = None   # P56: the environment as it was handed over, handed to `claude plugin`, else only read (leave.person_env)
 
 
 def keep_named():
@@ -90,13 +90,9 @@ def _claude_dir():
     return os.path.join(os.path.expanduser("~"), ".claude")
 
 
+STOPPED_PART_WAY = 13   # P129 (G6.3): uninstall stopped part way, after it began; a second run is safe
 UNREAD = []             # P19 (plan 1.29): the reads the last choose() could not make, as (path, error name)
 REMOVED, GONE = "Pit Board was removed by Claude Code", "Pit Board's installed folder is gone"    # GONE: P231 (P64)
-
-
-
-def _lines(path):
-    return _read(path) or []
 
 
 def _read(path):
@@ -119,11 +115,10 @@ def _self_update(home):
     env = os.environ.get("PITBOARD_SELF_UPDATE")
     if env in ("0", "1"):
         return env == "1"
+    lines = _read(os.path.join(home, "config.json"))   # P326: could not be read: None, and noted in UNREAD
     try:
-        with open(os.path.join(home, "config.json"), encoding="utf-8") as f:
-            v = json.load(f).get("self_update", True)
-        return v is not False
-    except (OSError, ValueError, AttributeError):
+        return None if lines is None else json.loads("\n".join(lines or ["{}"])).get("self_update", True) is not False
+    except (ValueError, AttributeError):               # read, and not as setup writes it: P107 says so
         return True
 
 
@@ -147,12 +142,8 @@ def _runnable(root, unseen=None):
 
 
 def _vkey(v):
-    m = VERSION.match(v or "")
-    return tuple(int(x) for x in m.groups()) if m else None
-
-
-def _installed(claude_dir):
-    return _registry(claude_dir) or []
+    m = VERSION.match(v or "")                 # P341: X.Y.Z-dev sorts after every release before X.Y.Z, and before X.Y.Z
+    return None if not m else (int(m[1]), int(m[2]), int(m[3]) - 1, 1) if m[4] else tuple(map(int, m.groups()[:3]))
 
 
 def _registry(claude_dir, full=False):
@@ -199,15 +190,15 @@ def gone(rows):
     return top[1], f"run{where}:\n    claude plugin list"                   # the command alone on its own line
 
 
-def _cached(claude_dir):
-    """Version folders in the plugin cache: {version: folder}, skipping orphaned ones."""
+def _cached(claude_dir, pin=None):
+    """Version folders in the plugin cache: {version: folder}, skipping orphaned ones, but never the pinned one (P344)."""
     out = {}
     cache = os.path.join(claude_dir, "plugins", "cache")
     for m in _ls(cache):
         base = os.path.join(cache, m, PLUGIN)
         for v in _ls(base):
-            if _vkey(v) and not _orphaned(os.path.join(base, v)):
-                out.setdefault(v, os.path.join(base, v))
+            if _vkey(v) and (not _orphaned(os.path.join(base, v)) or v == pin and v not in out):
+                out[v] = out[v] if v in out and not _orphaned(out[v]) else os.path.join(base, v)
     return out
 
 
@@ -234,7 +225,7 @@ def choose(home=None, claude_dir=None, own_root=None, skip_pin=False):
 def _choose(home, claude_dir, own_root, skip_pin, unseen):
     """G21.4: (folder, step) for the version to run, or (None, 7).
 
-    A version in update/bad-versions is never picked (G21.10), except by step 2:
+    A version in update/bad-versions is never picked (G21.10), except by step 2 as the operator set it:
     with self_update off the operator's own install runs whatever its version (G21.12).
     skip_pin (for `self-update`, plan 1.18): start at step 2, so a pin to a version without
     self-update can still be released."""
@@ -243,28 +234,39 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     upd = os.path.join(home, "update")
     del UNREAD[:]
     good, bad, pins = (_read(os.path.join(upd, n)) for n in ("good-versions", "bad-versions", "pin"))
-    installed = _registry(claude_dir)
+    rows = _registry(claude_dir, True)
+    installed = [r[:2] for r in rows or []]
     if UNREAD:      # P19: could not be read is not "none": do not move to another version on this pass
         if _runnable(own_root) and not _orphaned(own_root):
             return own_root, 5
         return None, 7
     good, bad, pin = set(good), set(bad), (pins or [None])[0]
-    cached = _cached(claude_dir)
+    cached = _cached(claude_dir, None if skip_pin else pin)
     for path, _ in installed:                          # P108: the folder the list names, there and not read
         _ls(path)
 
     if pin and not skip_pin and pin not in bad and _runnable(cached.get(pin), unseen):      # 1
         return cached[pin], 1
-    if not _self_update(home):                                                      # 2
-        for path, _ in installed:
-            if _runnable(path, unseen):
-                return path, 2
+    moves = _self_update(home)      # P326: None, config.json could not be read: the own folder, else the one the list
+    if moves is None and _runnable(own_root) and not _orphaned(own_root):   # names (P107: no ask is lost); no other
+        return own_root, 5
+    for path, v in installed if not moves else []:                                  # 2
+        if _runnable(path, unseen) and (moves is False or v not in bad):
+            return path, 2
+    if moves is None:
+        return None, 7
     for path, v in installed:                                                       # 3
         if v in good and v not in bad and _runnable(path, unseen):
             return path, 3
     for v in sorted(cached, key=_vkey, reverse=True):                               # 4
         if v in good and v not in bad and _runnable(cached[v], unseen):
             return cached[v], 4
+    def at(p):                      # P344: Claude Code's list says it, not the mark: own folder, the account's, a project's
+        return [os.path.normcase(x) for x in (os.path.realpath(os.path.dirname(p)), os.path.basename(p))]
+    here = at(own_root) if own_root else [None, None]
+    for r in sorted(rows, key=lambda r: (at(r[0]) != here, r[2] != "user", [-n for n in _vkey(r[1]) or (-1,)])):
+        if at(r[0])[0] == here[0] and not bad & {r[1], os.path.basename(r[0])} and _runnable(r[0], unseen):
+            return (own_root, 5) if at(r[0]) == here else (r[0], 6)
     if _runnable(own_root) and os.path.basename(own_root) not in bad and not _orphaned(own_root):   # 5
         return own_root, 5
     for path, v in sorted(installed, key=lambda r: _vkey(r[1]) or (-1,), reverse=True):  # 6
@@ -273,10 +275,10 @@ def _choose(home, claude_dir, own_root, skip_pin, unseen):
     return None, 7
 
 
-def _leave_path():
-    """leave.py beside this file, or the home's when this folder is orphaned (G18.3 point 9)."""
+def _leave_path(beside=False):
+    """leave.py beside this file, or the home's when this folder is orphaned (G18.3 point 9); P63: beside, for setup."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(_home(), "pitboard", "leave.py") if _orphaned(os.path.dirname(here)) else \
+    return os.path.join(_home(), "pitboard", "leave.py") if not beside and _orphaned(os.path.dirname(here)) else \
         os.path.join(here, "leave.py")
 
 
@@ -288,15 +290,49 @@ def _leave(argv, name="main"):
             code = compile(f.read(), path, "exec")
     except OSError:                                    # P247: not there, or not read: _nowhere says which, never
         return None                                    # a traceback
+    except (SyntaxError, ValueError):                  # P129: damaged, so nothing of it ran: as not there
+        return None
     ns = {"__name__": "pitboard_leave", "__file__": path}
-    exec(code, ns)
-    return ns["main"](list(argv[1:])) if name == "main" else ns[name](*argv)    # P200: another, with argv as its arguments
+    try:                                               # P129: its top level defines and changes nothing: one that
+        exec(code, ns)                                 # fails there, or has no such function, is as not there
+        run = ns[name]
+    except Exception:  # noqa: BLE001 - a damaged copy, before it began
+        return None
+    try:
+        return run(list(argv[1:])) if name == "main" else run(*argv)    # P200: another, with argv as its arguments
+    except Exception as e:  # noqa: BLE001 - P129: after it began, one line and the step, never a second leave
+        sys.stderr.write("pitboard: uninstall stopped part way: Pit Board's copy of its uninstall failed as it ran: "
+                         "{} ({})\n{}\n".format(_tilde(path), type(e).__name__, _own_uninstall(argv)))
+        return STOPPED_PART_WAY
 
+
+def _tilde(path):
+    p, u = os.path.abspath(path), os.path.expanduser("~")
+    return "~" + p[len(u):] if p.startswith(u + os.sep) else p
+
+
+def _own_uninstall(argv):
+    """P129: the installed version's own uninstall by its full path, from Claude Code's plugin list (three answers);
+    never a guessed path, never the copy that failed. Words as sh reads them back (shlex's rule; no import, G21.4)."""
+    del UNREAD[:]
+    rows, nt = _registry(_claude_dir()), os.name == "nt"
+    if rows is None:
+        where, why = (UNREAD or [(os.path.join(_claude_dir(), "plugins", "installed_plugins.json"), "?")])[-1]
+        return ("Claude Code's plugin list could not be read: {} ({}), so the installed version's own uninstall cannot "
+                "be named. Put that right, then run the installed version's own uninstall.".format(_tilde(where), why))
+    for folder, _ in rows:
+        run = [sys.executable, "-I", os.path.join(folder, "pitboard", "launch.py")] if nt else \
+            [os.path.join(folder, "bin", "pitboard")]
+        if os.path.isfile(run[-1]):
+            return "A second run is safe: run the installed version's own uninstall:\n  " + " ".join(
+                ('"{}"'.format(a) if " " in a else a) if nt else a if re.match(r"^[\w@%+=:,./-]+$", a) else
+                "'" + a.replace("'", "'\"'\"'") + "'" for a in run + list(argv))
+    return "Claude Code's plugin list names no installed copy of Pit Board: install it as its README says, then uninstall."
 
 def _nowhere(argv, unread, is_hook):
     """P232: no folder runs. Each cause's words are in leave.py, loaded only on rare roads; where it cannot be loaded,
     one fixed line with the true step for its place, the home's copy or a plugin folder: never a crash, never nothing."""
-    path = _leave_path()
+    path = _leave_path(argv[:1] == ["setup"])
     try:
         with open(path, encoding="utf-8") as f:
             code = compile(f.read(), path, "exec")
@@ -366,11 +402,17 @@ LOCK = re.compile(r"[a-z0-9][a-z0-9-]*\.lock")      # lanes/ of these alone, or 
 PAGE_MARK = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="Windstorm Pit Board">'
 
 
+def _link(path):
+    """P326: as leave.py's link_entry: a symbolic link, or on Windows a name surrogate (a junction); OSError: not read."""
+    st = os.lstat(path)
+    return st.st_mode & 0o170000 == 0o120000 or bool(getattr(st, "st_reparse_tag", 0) & 0x20000000)
+
+
 def _all_own(path, rel):
     """P247: every entry of this folder of the home is one Pit Board writes, read one by one (OSError: not read)."""
     for n in sorted(os.listdir(path)):
         q, r = os.path.join(path, n), rel + "/" + n
-        if rel not in OWN_IN or not OWN_IN[rel].fullmatch(n) or os.path.islink(q):
+        if rel not in OWN_IN or not OWN_IN[rel].fullmatch(n) or _link(q):
             return False
         if os.path.isdir(q):
             if r not in OWN_IN or not _all_own(q, r):
@@ -387,10 +429,10 @@ def _not_own(home):
     out = []
     for n in sorted(os.listdir(home)):
         p, q = os.path.join(home, n), (lambda e: os.path.join(home, n, e))
-        if n in ("lanes", "logs") and os.path.isdir(p) and not os.path.islink(p) and all(n == "lanes" and LOCK.fullmatch(
-                e) and os.path.isfile(q(e)) and not os.path.islink(q(e)) for e in os.listdir(p)):   # as leave.py: P43, P46, P110
+        if n in ("lanes", "logs") and os.path.isdir(p) and not _link(p) and all(n == "lanes" and LOCK.fullmatch(
+                e) and os.path.isfile(q(e)) and not _link(q(e)) for e in os.listdir(p)):   # as leave.py: P43, P46, P110
             continue
-        if not OWN_TOP.fullmatch(n) or os.path.islink(p) or (os.path.isdir(p) and not _all_own(p, n)):
+        if not OWN_TOP.fullmatch(n) or _link(p) or (os.path.isdir(p) and not _all_own(p, n)):
             out.append(n)
     return out
 
@@ -404,7 +446,7 @@ def _noted(home):
     with open(p, encoding="utf-8") as f:
         rec = json.load(f)
     out = [e["path"] for e in rec.get("files") or []] + list(rec.get("folders") or [])
-    if os.path.islink(p) or not all(isinstance(x, str) for x in out):
+    if _link(p) or not all(isinstance(x, str) for x in out):
         raise ValueError("not as setup writes it")
     return out
 
@@ -660,3 +702,4 @@ if __name__ == "__main__":
     keep_named()            # P56: the launcher's first act as a program; main() called from code changes nothing here
     quiet_streams()         # P206: then a line into a reader that stopped still ends with its own code
     sys.exit(end_with(main()))
+# P129: the last line of launch.py. The home's launcher runs this file only when it ends with this line and compiles.

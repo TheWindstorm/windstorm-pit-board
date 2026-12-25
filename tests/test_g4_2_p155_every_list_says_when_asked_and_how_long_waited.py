@@ -153,7 +153,7 @@ def test_G4_2_P155_the_date_and_the_wait_in_their_one_form():
 
 
 def test_G4_2_P155_the_page_gives_the_same_two_facts(monkeypatch):
-    monkeypatch.setattr(page, "collect", lambda cfg: ({"api": "API Server"}, list(ASKS), []))
+    monkeypatch.setattr(page, "collect", lambda cfg: ({"api": "API Server"}, list(ASKS), [], {}))
     html = page.build(now=NOW, cfg=dict(store.DEFAULTS, machine="studio-1", display_tz="America/New_York"))
     for a in ASKS:
         section = html[html.index(f'<span class="id">{a["ask"]}</span>'):]

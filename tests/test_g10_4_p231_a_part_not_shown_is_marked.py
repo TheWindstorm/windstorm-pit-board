@@ -22,7 +22,7 @@ from test_g10_p54_no_python import SHELLS, fixture, redraw, run, segfile, world 
 MARK = S.NOT_READ.encode("ascii")
 PARTS = {                                               # a planted Pit Board part, as the launcher the wrapper starts
     "a segment": "printf 'SEG'",
-    "nothing open": "exit 0",                           # read, and found nothing open: prints nothing, ends 0
+    "nothing open": "exit 0\nexec \"$P\" \"$@\"",           # read, nothing open: prints nothing, ends 0, whole to its end (P360)
     "past the cap": "sleep 30",
     "a failed run": "printf 'HALF'; exit 1",
 }

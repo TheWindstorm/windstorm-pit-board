@@ -299,7 +299,7 @@ def test_G21_P200_on_windows_setups_word_after_a_setting_it_could_not_read_back_
     """cli.py:1119: setup applied its steps but could not read the status line setting back; the sentence for the
     person named a bare `pitboard uninstall`. Inside a sentence the home's own copy is said in words (P184)."""
     from pitboard import setup as S
-    for name, value in (("plan_minimal", lambda: []), ("ask_first", lambda items: None), ("must_hear", lambda i, h: []),
+    for name, value in (("plan_minimal", lambda **k: []), ("ask_first", lambda items: None), ("must_hear", lambda i, h: []),
                         ("apply", lambda items: []), ("read_back", lambda s, w: None), ("describe", lambda *a: "a\nb"),
                         ("record_fault", lambda h: None)):
         monkeypatch.setattr(S, name, value)
@@ -307,7 +307,7 @@ def test_G21_P200_on_windows_setups_word_after_a_setting_it_could_not_read_back_
     monkeypatch.setattr(cli, "_own_eyes", lambda *a: False)
     monkeypatch.setattr(L, "foreign", lambda h: [])
     monkeypatch.setattr(L, "home_read", lambda h: ([], []))         # P283: setup reads its home here
-    args = types.SimpleNamespace(folder=None, undo=False, minimal=True, apply=True)
+    args = types.SimpleNamespace(folder=None, undo=False, minimal=True, apply=True, no_auto_update=False)
     with _nt(monkeypatch):
         with pytest.raises(cli.Fail) as e:
             cli.cmd_setup(args)

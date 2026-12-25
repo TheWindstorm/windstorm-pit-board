@@ -23,12 +23,14 @@ ROWS = [  # made row ids: no text names them
     {"id": "PE", "codon": "G1.1", "ship_in": "0.1.0", "test": ""},                  # no test: nothing to join
 ]
 PLANTED = {"id": "PX", "codon": "G1.1", "ship_in": "0.1.0", "test": "test_G1_1_passes_on_no_leg"}
+SPLIT = {"id": "PF", "codon": "G1.1", "ship_in": "0.1.0", "test": "test_G1_1_passes_then_fails"}
 
 LEGS = {  # leg: (sys.platform value, {test name: [(outcome, words)] one per case})
     "linux": ("linux", {"test_G1_1_runs_everywhere": [("passed", "")],
                         "test_G1_1_stood_in": [("passed", "")],
                         "test_G1_1_on_linux_only": [("passed", ""), ("skipped", "nothing to check in this case")],
-                        "test_G1_1_passes_on_no_leg": [("failed", "assert False")]}),
+                        "test_G1_1_passes_on_no_leg": [("failed", "assert False")],
+                        "test_G1_1_passes_then_fails": [("passed", ""), ("failed", "assert False")]}),
     "windows": ("win32", {"test_G1_1_runs_everywhere": [("passed", "")],
                           "test_G1_1_stood_in": [("passed", "")],
                           "test_G1_1_on_windows_itself": [("passed", "")],
@@ -79,6 +81,19 @@ def test_G21_14_P242_a_join_after_every_leg_needs_each_built_row_passed_on_one_l
                                              "(2 expected)"])
     # PB passed by the name test_on gives on win32 and by its own test elsewhere; PC by one case of two on linux;
     # PD is replaced by a row asked for its own test, so PD's is not asked (it is on no leg); PE names no test.
+
+
+def test_G21_14_P240_one_failed_case_fails_the_test_on_its_leg_whatever_passed_before_it(tmp_path):
+    """P240: a test run as several cases is a pass on a leg only when none of its cases failed there. Its first case
+    passed and its second failed, so a reader that takes the first case, or a passed one before a failed one, would
+    count it built."""
+    gj = _gate_join()
+    root, reports = _world(tmp_path, ROWS + [SPLIT])
+    with open(reports[0], encoding="utf-8") as f:                                 # the linux leg (legs in name order)
+        leg = json.load(f)
+    assert leg["platform"] == "linux" and leg["outcomes"]["test_G1_1_passes_then_fails"] == "failed", leg
+    code, said = gj.join(reports, 2, root)
+    assert code == 1 and said[:-1] == ["PF: its test passed on none of the 2 leg reports (linux, win32)"], said
 
 
 def test_G21_14_P242_a_leg_report_that_is_missing_or_cannot_be_read_fails_the_join(tmp_path):

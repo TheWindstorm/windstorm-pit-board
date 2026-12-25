@@ -74,7 +74,8 @@ def test_G21_14_P266_a_row_not_yet_built_and_due_later_is_named_as_not_yet_due(t
     gj, root, legs = _world(tmp_path, [{"id": "PA", "test": "test_G1_1_runs_everywhere"},
                                        {"id": "PG", "test": "", "ship_in": "0.1.1"},
                                        {"id": "PH", "test": "", "ship_in": "0.2.0"}])
-    assert gj.join(legs, 2, root) == (0, ["not yet due (after 0.1.0), no test yet: PG, PH",
+    assert gj.join(legs, 2, root) == (0, ["owed, not a fault: 2 rows",                                 # P320: its heading
+                                          "not yet due (after 0.1.0), no test yet: PG, PH",
                                           "1 of 1 rows with a test passed on at least one of 2 leg reports "
                                           "(2 expected)"])
 
@@ -87,7 +88,8 @@ def test_G21_14_P266_a_row_due_later_is_named_where_it_has_not_passed_and_is_a_f
     row = {"id": "PJ", "test": "test_G1_1_on_linux_only", "promise": "On Windows and on Linux, planted.",
            "systems": ["win32", "linux"], "ship_in": "0.1.1"}
     gj, root, legs = _world(tmp_path / "later", [row])
-    assert gj.join(legs, 2, root) == (0, ["PJ: not yet due there, its test has not passed on win32 (due in 0.1.1)",
+    assert gj.join(legs, 2, root) == (0, ["owed, not a fault: 1 row",
+                                          "PJ: not yet due there, its test has not passed on win32 (due in 0.1.1)",
                                           "1 of 1 rows with a test passed on at least one of 2 leg reports "
                                           "(2 expected)"])
     gj, root, legs = _world(tmp_path / "due", [dict(row, ship_in="0.1.0")])

@@ -1,5 +1,5 @@
-"""P261 (G21.4): on Windows, Pit Board's hooks and `pitboard` start Python as python3 or python on the PATH, never as
-py. python.org's installer, by its Install Now with its defaults, leaves "Add python.exe to PATH" unticked and puts only
+"""P261 (G21.4): on Windows, Pit Board's hooks and `pitboard` start Python as python3 or python on the PATH (to 0.1.6
+never as py; from 0.1.7 as py -3 too, P262). python.org's installer, by its Install Now with its defaults, leaves "Add python.exe to PATH" unticked and puts only
 py on the PATH; python and python3 are then the Microsoft Store's stand-in. Seen in a Windows 11 Pro desktop logon,
 2026-12-12, python.org 3.14.11: the stand-in answered "Python was not found" (9009), a hook line as hooks.json writes it
 and bin/pitboard, run by Git Bash, exited 49 with that line, while the README said Pit Board needs Python "and nothing
@@ -8,7 +8,7 @@ else". The same installer run again showed Modify Setup > Modify > Optional Feat
 exited 0.
 
 These tests read the README: the install paragraph says the hooks and `pitboard` need python3 or python on the PATH
-and never try py, names the installer's box and that Install Now leaves it off, quotes the stand-in's words, and gives
+(from 0.1.7 or py -3), names the installer's box and that Install Now leaves it off, quotes the stand-in's words, and gives
 the installer's Modify road in the words its screens show; the lines for a terminal of the person's own say how to find
 the real python.exe's full path with py -0p, and every py -0p in the README sets PYTHON_MANAGER_AUTOMATIC_INSTALL to 0
 in the same line, in PowerShell's form.
@@ -32,9 +32,9 @@ def paragraph(text, start):
 
 def test_G21_4_P261_the_install_paragraph_says_python_must_answer_as_python_on_windows_and_names_the_box():
     p = paragraph(readme(), "It needs Python 3.9 or newer")
-    m = re.search(r"On Windows, Pit Board's hooks and `pitboard` start Python as `python3` or `python` on your PATH, "
-                  r"never as `py`\.", p)
-    assert m, f"no sentence saying the hooks and pitboard need python3 or python on the PATH, never py, in: {p!r}"
+    m = re.search(r"On Windows, Pit Board's hooks and `pitboard` start Python as `python3`, `python` or `py` on your "
+                  r"PATH, the first of the three that runs \(`py` is asked for a Python 3\)\.", p)
+    assert m, f"no sentence saying which Pythons the hooks and pitboard try on the PATH, in: {p!r}"      # P262: py too
     assert '"Add python.exe to PATH"' in p, p
     assert "Install Now leaves it off" in p, p
     assert '"Python was not found"' in p, "the README does not quote what the Store's stand-in says"

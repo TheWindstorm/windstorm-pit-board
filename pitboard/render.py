@@ -234,13 +234,31 @@ def every_lane_way(width=DEFAULT_WIDTH):
     return "\n".join(ln for part in EVERY_LANE_WAY for ln in wrap(part, width))
 
 
+def session_lines(also, shared, width):
+    """P299: what a session's own board says of its name: the other lane its name now gives, with that lane's open
+    count and its board's command; and, once, that other running sessions share this lane."""
+    out = []
+    if also:
+        other, n = also
+        held = "its open asks could not be read" if n is None else f"{n} open"
+        out += wrap(contract.shown(f"This session recorded in this lane and keeps it. Its name now gives another lane, "
+                                   f"{other}: {held}."), width) + wrap(f"Its board: pitboard board --lane {other}",
+                                                                       width)
+    if shared:
+        out += wrap(f"This session took its name's lane, and shares it with {shared} other running "
+                    f"session{'' if shared == 1 else 's'}: one name, one lane.", width)
+    return out
+
+
 def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, cfg=None, every_lane=False,
-               lane=None, elsewhere=None):
+               lane=None, elsewhere=None, also=None, shared=0, whole=True):
     """G11.1, G11.2, G11.4: the open view. `every_lane` (P88): with the line that names the two commands for every
     lane's open asks, as the board command and the reminder show it. `lane`: the key of a lane named by --lane, so
-    that a cut line's way and the line for the asks not shown name it too."""
+    that a cut line's way and the line for the asks not shown name it too. `also`, `shared`: session_lines. `whole` (P354): false for a lane whose log
+    could not be read whole: then never "nothing waits"."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
+    own = session_lines(also, shared, width)
     clock = timefmt.asked(contract.ts_of(now_dt), tz)                # P155: the header's time with its date
     open_asks = [a for a in asks if a.get("status") == "open"]
     if not open_asks and elsewhere:                           # P297: never "nothing waits" for a lane its name is not
@@ -249,10 +267,11 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
         return "\n".join(wrap(contract.shown(
             f"PIT BOARD · {lane_name} · not this name's lane: this session's lane holds nothing, and the lane its "
             f"name gives, {other}, has {held} · {clock}"), width) + wrap(f"Its board: pitboard board --lane {other}",
-                                                                         width))
+                                                                         width) + own)
     if not open_asks:                                         # P88: the way to every lane's asks, here too
-        return cut(contract.shown(f"PIT BOARD · {lane_name} · nothing waits on you · {clock}"), width) + (
-            "\n" + every_lane_way(width) if every_lane else "")
+        nothing = "nothing waits on you" if whole else "no open ask in what could be read"
+        return cut(contract.shown(f"PIT BOARD · {lane_name} · {nothing} · {clock}"), width) + (
+            "\n" + every_lane_way(width) if every_lane else "") + "".join("\n" + ln for ln in own)
     ordered = flags.sort_asks(open_asks, "stopped", now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
                               urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))      # P94: by what is stopped
     word, hands = two_lists(ordered)                          # P92: never mixed in one list
@@ -285,9 +304,13 @@ def board_open(asks, lane_name, tz, now=None, width=DEFAULT_WIDTH, plain=False, 
             rows.append(_Row(f"(+{len(every) - len(part)} more: pitboard list" + (f" --lane {lane})" if lane else ")")))
     if every_lane:                                            # P88: whole within the width, above the answer line
         rows += [_Row(ln) for part in EVERY_LANE_WAY for ln in wrap(part, width)]
+    rows += [_Row(ln) for ln in own]                          # P299
     if shared_line(open_asks):                                # P76: said for every open ask, shown or not
         rows.append(_Row(shared_line(open_asks)))
-    rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
+    if lane:                                                  # P426: `ok A1` counts for the session it is typed in
+        rows += [_Row(ln) for ln in wrap(f"Answer in lane {lane}'s own session, not in another one.", width)]
+    else:
+        rows.append(_Row(_answer_hint([a for a in shown if a["ask"] not in contract.doubled_ids(open_asks)])))
     return "\n".join(r.out(width, plain) for r in rows)
 
 
@@ -401,16 +424,56 @@ def every_lane(asks, names, tz, now=None, width=DEFAULT_WIDTH, plain=False, orde
     return ordered, "\n".join(r.out(width, plain) for r in rows)
 
 
-def status_segment(state, now=None, plain=False, cfg=None):
+def log_said(key, damage):
+    """P354: `damage` (contract.damage) of a lane's log in a few words, with the lane's key."""
+    n, lost = damage["not_events"], len(damage["lost"])
+    gone = f"{lost} ask{' is' if lost == 1 else 's are'} gone from "
+    if not n:
+        return f"{gone}lane {key}'s log"
+    return f"{n} line{'' if n == 1 else 's'} of lane {key}'s log could not be read" + (f" and {gone}it" if lost else "")
+
+
+SEEN_ASK = "Once you have looked, this keeps the status line and the alarm quiet about it:"
+
+
+def _open(state):
+    return [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
+
+
+def _worst(asks, now_dt, cfg):
+    return flags.worst(asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
+                       urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
+
+
+def _in_lane(other, own, now_dt, plain, cfg):
+    """P299: what the segment says of `other`, the lane the session's name gives (lane.of_its_name): '' where nothing
+    is open there; else its count in the colour of its own worst ask, never in that of the session's own count."""
+    if not other:
+        return ""
+    key, state = other
+    if state is None:                                         # P66: never as nothing
+        return f"lane {key} could not be read" if own else f"Pit Board could not read lane {key}"
+    asks = _open(state)
+    if not asks:
+        return ""
+    worst, n = _worst(asks, now_dt, cfg), len(asks)
+    word = f"{flags.word(worst)} " if plain else ""
+    return flags.paint(f"{word}{n} more in lane {key}" if own else
+                       f"{flags.SYMBOL[worst]} {word}{n} ask{'s wait' if n != 1 else ' waits'} in lane {key}",
+                       worst, plain)
+
+
+def status_segment(state, now=None, plain=False, cfg=None, other=None, hurt="", its=""):
     """G10.2: '' when nothing is open; else '<symbol> <n> ask(s) (<w> word, <h> hands) · oldest <age>', coloured
-    with the worst flag (a blinking-red ask makes the whole segment blink)."""
+    with the worst flag (a blinking-red ask makes the whole segment blink). `other` (P299): _in_lane, after it.
+    `hurt`, `its` (P354): the words for this lane's damaged log and for the other lane's, each after its count."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    open_asks = [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
+    open_asks = _open(state)
+    there = _in_lane(other, bool(open_asks), now_dt, plain, cfg)
     if not open_asks:
-        return ""
-    worst = flags.worst(open_asks, now_dt, escalate_after_hours=cfg.get("escalate_after_hours", 24),
-                        urgent_deadline_hours=cfg.get("urgent_deadline_hours", 24))
+        return " · ".join(x for x in (hurt, there, its) if x)
+    worst = _worst(open_asks, now_dt, cfg)
     n = len(open_asks)
     for_word, for_hands = two_lists(open_asks)                # P92: the board's two lists, both numbers when both hold
     apart = (f"{len(for_word)} word, {len(for_hands)} hands" if for_word and for_hands        # an ask; else which one
@@ -419,38 +482,43 @@ def status_segment(state, now=None, plain=False, cfg=None):
     word = f"{flags.word(worst)} " if plain else ""
     text = (f"{flags.SYMBOL[worst]} {word}{n} ask{'s' if n != 1 else ''} ({apart}) · oldest "
             f"{timefmt.age(oldest, now_dt)}")
-    return flags.paint(text, worst, plain)
+    return " · ".join(x for x in (flags.paint(text, worst, plain), hurt, there, its) if x)
 
 
 SEGMENT_NEVER = 9999999999   # P54: the time a segment of no open ask stays true until (seconds, year 2286)
 
 
-def segment_until(state, now=None, cfg=None):
+def segment_until(state, now=None, cfg=None, other=None, hurt=False):
     """P54: the time (whole seconds since 1970, rounded down) before which status_segment(state, t) is the same text as
     at now: the next change of the oldest ask's age (once a minute under an hour, once an hour under two days, then
     once a day) or of an ask's flag (a deadline coming within urgent_deadline_hours, a can-wait ask reaching
-    escalate_after_hours). SEGMENT_NEVER when nothing is open; None when that cannot be worked out."""
+    escalate_after_hours). SEGMENT_NEVER when nothing is open; None when that cannot be worked out. `other` (P299):
+    the flags of its asks count, for they colour its words; no age of theirs is shown. P354: with
+    words of a damaged log (`hurt`) a minute, for a copy put back in its place can keep an old file time, which ends no
+    kept segment; and a half line at a log's end is looked at again when it is too old to be a write going on."""
     cfg = cfg or {}
     now_dt = now or datetime.now(timezone.utc)
-    open_asks = [a for a in (state or {}).get("asks", []) if a.get("status") == "open"]
-    if not open_asks:
-        return SEGMENT_NEVER
+    open_asks, there = _open(state), _open(other[1]) if other else []
     try:
-        oldest = contract.parse_ts(min(a["asked_at"] for a in open_asks))
-        secs = max(0.0, (now_dt - oldest).total_seconds())
-        step = 60 if secs < 3600 else 3600 if secs < 48 * 3600 else 86400
-        marks = [oldest + timedelta(seconds=(int(secs // step) + 1) * step)]
+        marks = [now_dt + timedelta(seconds=60)] if hurt else []
+        marks += [datetime.fromtimestamp(s["torn"], timezone.utc) for s in (state, other[1] if other else None)
+                  if s and s.get("torn")]
+        if open_asks:
+            oldest = contract.parse_ts(min(a["asked_at"] for a in open_asks))
+            secs = max(0.0, (now_dt - oldest).total_seconds())
+            step = 60 if secs < 3600 else 3600 if secs < 48 * 3600 else 86400
+            marks.append(oldest + timedelta(seconds=(int(secs // step) + 1) * step))
         urgent = float(cfg.get("urgent_deadline_hours", flags.DEFAULT_URGENT_DEADLINE_HOURS))
         escalate = float(cfg.get("escalate_after_hours", flags.DEFAULT_ESCALATE_HOURS))
-        for a in open_asks:
+        for a in open_asks + there:
             if a.get("deadline"):
                 marks.append(contract.parse_ts(a["deadline"]) - timedelta(hours=urgent))
             if a.get("severity") == "can-wait":
                 marks.append(contract.parse_ts(a["asked_at"]) + timedelta(hours=escalate))
-        until = min(m for m in marks if m > now_dt)
+        until = min((m for m in marks if m > now_dt), default=None)
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
-    return min(SEGMENT_NEVER, math.floor(until.timestamp()))
+    return SEGMENT_NEVER if until is None else min(SEGMENT_NEVER, math.floor(until.timestamp()))
 
 
 REMINDER_MAX_CHARS = 3000

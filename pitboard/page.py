@@ -5,14 +5,11 @@ outside address; it shows, and answers nothing. Every value an agent or another 
 why, a lane's name) goes onto it only as text, and the page's own path goes into the link only encoded.
 Standard library only.
 """
-import html
 import os
 import re
 import socket
 import time
 from datetime import datetime, timezone
-from pathlib import PureWindowsPath
-from urllib.parse import quote
 
 from . import contract, flags, leave, render, store, timefmt
 
@@ -21,6 +18,7 @@ LOCK_WAIT = 0.5                  # a writer waits this long for another writer o
 ROUNDS = 3                       # the lanes are read once more after the page is written, at most this often
 NAMES = 5                        # a write tries this many names of its own before it gives up
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_PLAIN = re.compile(r"(?:[A-Za-z]:)?[A-Za-z0-9_.~/\\-]+")        # a path in which a link has nothing to encode
 _HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 
 STYLE = """
@@ -59,7 +57,7 @@ def ours():
     """True when the page there is one Pit Board wrote: its folder is a folder, not a link, and the file is a plain
     file that begins with the page's own first line."""
     p = path()
-    return not os.path.islink(os.path.dirname(p)) and leave.page_file(p)
+    return not leave._linked(os.path.dirname(p)) and leave.page_file(p)       # P326: a junction too
 
 
 class _Turn:
@@ -174,7 +172,7 @@ def strangers():
     it says whose it is). Never removed here; the doors name it. A file with a write's name younger than a minute
     may be a writer's at work, and is not named yet."""
     folder = os.path.dirname(path())
-    if os.path.islink(folder) or not os.path.isdir(folder):
+    if leave._linked(folder) or not os.path.isdir(folder):                       # P326
         return []
     try:
         names = sorted(os.listdir(folder))
@@ -215,14 +213,22 @@ def url(p=None):
     Windows the address is the system's own form, file:///C:/<the path, encoded, with "/">, and carries no name:
     there a name before the path names another computer's share."""
     p = os.path.abspath(p or path())
+    plain = _PLAIN.fullmatch(p)                           # P86: nothing to encode: what encodes is not loaded
     if store.IS_WINDOWS:
+        if plain and p[1:2] == ":":
+            return "file:///" + p.replace("\\", "/")
+        from pathlib import PureWindowsPath
         return PureWindowsPath(p).as_uri()
     host = socket.gethostname() or ""
-    return "file://" + (host if _HOST.fullmatch(host) else "") + quote(os.fsencode(p), safe="/")
+    if not plain or not p.startswith("/") or "\\" in p:
+        from urllib.parse import quote
+        p = quote(os.fsencode(p), safe="/")
+    return "file://" + (host if _HOST.fullmatch(host) else "") + p
 
 
 def text(value):
     """A value somebody else wrote, as text for the page: escaped, and a control character shown as a mark."""
+    import html                                           # P86: here, for a redraw writes no page
     return html.escape(_CONTROL.sub("�", str(value)), quote=True)
 
 
@@ -231,18 +237,43 @@ def _stamp(dt):
 
 
 def collect(cfg):
-    """({lane key: name}, every lane's open asks, the keys of the lanes that could not be read). Each lane is read
-    without its lock and without a write, as the list of every lane reads it."""
+    """({lane key: name}, every lane's open asks, the keys of the lanes that could not be read, {lane key:
+    store.damage} of those whose log could not be read whole (P354)). Each lane is read without its lock and without
+    a write, as the list of every lane reads it."""
     from . import cli                                   # the one place that names the lanes; cli imports this module
-    names, asks, unread = cli.lane_names(), [], []
+    names, asks, unread, damaged = cli.lane_names(), [], [], {}
     for key in names:
         try:
             if not store.can_read(store.log_path(key)):                # P313: by opening it, never os.access
                 raise OSError("no read permission")
-            asks += [a for a in store.peek_state(key, cfg)["asks"] if a["status"] == "open"]
+            st = store.peek_state(key, cfg)
+            asks += [a for a in st["asks"] if a["status"] == "open"]
+            if store.damage(key, st):
+                damaged[key] = store.damage(key, st)
         except Exception:  # noqa: BLE001 - named on the page, never left out in silence
             unread.append(key)
-    return names, asks, unread
+    return names, asks, unread, damaged
+
+
+def _log_said(key, damage):
+    """P354: the page's words for a lane whose log could not be read whole: the count, the lane, the file; and, until
+    the person has seen it, the step that says so."""
+    said = f"{render.log_said(key, damage)}: {leave._short(store.log_path(key))}"
+    if damage["seen"]:
+        return said
+    step = ("list", "--lane", key, "--seen")                  # P200: on Windows the home's own step, whole
+    return f"{said}\n{render.SEEN_ASK}\n" + (leave.home_steps(store.home(), *step) if os.name == "nt" else
+                                            " ".join(("pitboard",) + step))
+
+
+def says(words):
+    """P354: whether the page that stands now holds these words of a damaged log. A log is damaged, and a half line
+    grows old, with no write of Pit Board's, so the page is then behind though no file is newer."""
+    try:
+        with open(path(), encoding="utf-8", errors="replace") as f:
+            return text(words) in f.read()
+    except OSError:
+        return False
 
 
 def _to_answer(a, shared):
@@ -293,13 +324,13 @@ def _ask(a, names, tz, now, cfg, shared):
 
 def build(now=None, cfg=None, seen=None):
     """The page's whole text, read from every lane now. Nothing is written. `seen`, a dict: given the lanes' names and
-    the keys of the lanes that could not be read, from this same read."""
+    the keys of the lanes that could not be read, and of those not read whole, from this same read."""
     cfg = cfg or store.config()
     now = now or datetime.now(timezone.utc)
     tz = timefmt.zone(cfg["display_tz"])
-    names, asks, unread = collect(cfg)
+    names, asks, unread, damaged = collect(cfg)
     if seen is not None:
-        seen.update(names=names, unread=unread)
+        seen.update(names=names, unread=unread, damaged=damaged)
     ordered, _ = render.every_lane(asks, names, tz, now=now, cfg=cfg)      # P84's order: one view, built once
     word, hands = render.two_lists(ordered)                                 # P92: two lists, never mixed
     shared = {}
@@ -307,8 +338,9 @@ def build(now=None, cfg=None, seen=None):
         shared.setdefault(a.get("lane"), []).append(a)
     shared = {k: set(contract.doubled_ids(v)) for k, v in shared.items()}
     n, lanes = len(ordered), len(names)
-    read = lanes - len(unread)                              # P23: "0 open" and "nothing waits" are said of these alone
+    read = lanes - len(unread) - len(damaged)               # P23, P354: "0 open" and "nothing waits" are said of these alone
     not_read = f" · {len(unread)} lane{'' if len(unread) == 1 else 's'} not read" if unread else ""
+    not_read += f" · {len(damaged)} lane{'' if len(damaged) == 1 else 's'} not read whole" if damaged else ""      # P354
     out = [leave.PAGE_MARK + "\n"                           # the page's own first line: how a copy knows a page
            '<meta http-equiv="refresh" content="60">\n<meta name="referrer" content="no-referrer">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
@@ -325,19 +357,45 @@ def build(now=None, cfg=None, seen=None):
         out.append(f'<p class="warn">{len(unread)} lane{"" if one else "s"} could not be read: '
                    f'{text(", ".join(names.get(k) or k for k in unread))}. {"Its" if one else "Their"} asks are not '
                    "shown here.</p>\n")
-    if not ordered and not unread:
+    out += [f'<p class="warn" style="white-space: pre-wrap">{text(_log_said(k, d))}</p>\n' for k, d in damaged.items()]
+    if not ordered and not unread and not damaged:
         out.append(f"<p>Nothing waits on you in {lanes} lane{'' if lanes == 1 else 's'}.</p>\n")
     elif not ordered:
         if read:
             out.append(f"<p>Nothing waits on you in the {read} lane{'' if read == 1 else 's'} "
-                       "that could be read.</p>\n")
+                       f"that could be read{' whole' if damaged else ''}.</p>\n")
     else:
         for heading, part in ((f"{render.YOUR_WORD} · {len(word)} · the lane goes to work the moment you answer", word),
                               (f"{render.YOUR_HANDS} · {len(hands)} · only you can do these", hands)):
             out.append(f"<h2>{text(heading)}</h2>\n")
             out += [_ask(a, names, tz, now, cfg, shared.get(a.get("lane"), ())) for a in part]
+    out += _holds(now)
     out.append("</body>\n</html>\n")
     return "".join(out)
+
+
+HOLDS = '<h2 id="holds">'
+
+
+def holds_shown():
+    """Whether the page that stands now shows hold files: then it is written anew when they end."""
+    try:
+        with open(path(), encoding="utf-8", errors="replace") as f:
+            return HOLDS in f.read()
+    except OSError:
+        return False
+
+
+def _holds(now):
+    """P340 (b): what other tools of the family wait for on this computer, until it ends; nothing where nothing waits."""
+    from . import alarm
+    rows, unread = alarm.others(now.timestamp())
+    if not rows and not unread:
+        return []
+    out = [f"{HOLDS}ALSO WAITING ON YOU · other tools on this computer</h2>\n"]
+    for line, more in rows:
+        out.append(f"<p>{text(line)}</p>\n" + "".join(f"<p>{text(d)}</p>\n" for d in more))
+    return out + [f'<p class="warn">Could not be read: {text(u)}</p>\n' for u in unread]
 
 
 def _lanes_now():
@@ -370,7 +428,7 @@ def rebuild(wait=LOCK_WAIT, seen=None):
     the read of the page that was written last."""
     p = path()
     folder = os.path.dirname(p)
-    if os.path.lexists(folder) and (os.path.islink(folder) or not os.path.isdir(folder)):
+    if os.path.lexists(folder) and (leave._linked(folder) or not os.path.isdir(folder)):     # P326
         raise NotOurs(f"{leave.VIEWS} in Pit Board's home is {leave.entry_word(folder)}, not a folder Pit Board made",
                       folder)
     store.own_dir(folder)
@@ -435,11 +493,14 @@ def age_text(now=None):
     return timefmt.age(_stamp(datetime.fromtimestamp(at, timezone.utc)), now)
 
 
-def door():
+def door(write=True):
     """For the status line: (the page's address, or None when there is no page; a few words when the page is behind
-    the lanes and could not be written anew, else None). A page that is behind is written anew here first."""
-    note = None
-    if behind() and not rebuild_quietly():
+    the lanes and could not be written anew, else None). A page that is behind is written anew here first; with
+    `write` false (P346: a session not recorded yet writes nothing) it gets no link and no words."""
+    note, late = None, behind()
+    if late and not write:
+        return None, None
+    if late and not rebuild_quietly():
         old = age_text()
         note = (f"asks page not written anew, {old} old" if old else
                 _page_step("asks page could not be looked at") if seen()[1] else
