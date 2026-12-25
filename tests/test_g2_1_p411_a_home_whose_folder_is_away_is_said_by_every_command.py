@@ -6,6 +6,7 @@ are on record here", `lanes` "no lane yet", `add` ended "unexpected error: FileN
 took Pit Board off and said "Pit Board holds no ask of yours here"."""
 import json
 import os
+import re
 
 import pytest
 
@@ -48,9 +49,11 @@ def set_up(w, monkeypatch, which="the home itself", junction=False):  # noqa: F8
     return str(link), os.path.realpath(to), lambda: os.rename(away, drive)
 
 
-def named(said, link, to):
+def named(said, link, to, cut=False):
+    """`cut`: `version` ends a path that is longer than its line with an ellipsis (GitHub's Windows has such a one)."""
     link, to = leave._short(link), leave._short(to)
-    return f"{link} is a link, and the folder it leads to, {to}, is not there." in flat(said)
+    m = re.search(re.escape(f"{link} is a link, and the folder it leads to, ") + "(.+?) ?, is not there[.]", flat(said))
+    return bool(m) and (m[1] == to or cut and len(m[1]) > 60 and m[1][-1] == "\u2026" and to.startswith(m[1][:-1]))
 
 
 @pytest.mark.parametrize("which", ["the home itself", "a folder above it"])
@@ -139,7 +142,7 @@ def test_G2_1_P411_the_session_start_and_a_typed_ok_name_the_link_and_other_prom
 def test_G2_1_P411_version_names_the_link_and_the_status_line_is_never_empty(w, monkeypatch):  # noqa: F811
     link, to, _ = set_up(w, monkeypatch)
     code, said = run("version")
-    assert code == 0 and named(said, link, to), said
+    assert code == 0 and named(said, link, to, cut=True), said
     out = cli.cmd_status(cli._status_parser().parse_args(["status", "--lane", "walk-one"]))
     assert "could not read its asks" in out.message and "is a link" in out.message, out.message
 
