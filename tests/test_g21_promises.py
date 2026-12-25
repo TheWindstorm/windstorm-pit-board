@@ -123,6 +123,7 @@ ON_THE_MACHINE = {
         "this disk makes no short names",
     ("test_g18_1_p389", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
     ("test_g18_1_p402", "r.returncode != 0"): "this account may not give a file to another owner",
+    ("test_g18_3_p319", "try passed"): "this account deletes past a deny",
     ("test_g18_3_p383", "L.claude_place()[0] is None"): "a stand-in is no program this system starts by its place",
     ("test_g18_3_uninstall", "fcntl is None"): "this system's Python has no fcntl",
     ("test_g21_4_p181", "not _git()"): "git is not found, or this is no checkout",

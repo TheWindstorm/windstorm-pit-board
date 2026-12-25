@@ -42,9 +42,10 @@ def _deny_holds_or_skip(folder):
         os.remove(folder / "probe")
     except PermissionError:
         return
+    else:
+        pytest.skip(f"{NOT_CLOSED}: a file under it is deleted")
     finally:
         subprocess.run(["icacls", str(folder), "/remove:d", EVERYONE], check=True, capture_output=True)
-    pytest.skip(f"{NOT_CLOSED}: a file under it is deleted")
 
 
 def _stopped_by_a_deny(monkeypatch, home):
