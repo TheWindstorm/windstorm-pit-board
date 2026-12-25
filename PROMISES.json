@@ -5832,6 +5832,18 @@
    "test": "test_G3_4_P442_the_session_takes_its_names_lane_and_its_asks_come_along",
    "proven": "",
    "issue": 599
+  },
+  {
+   "id": "P443",
+   "codon": "G10.2",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.10",
+   "ship_in": "0.1.10",
+   "seen": "Seen 2026-12-25 on a Linux computer of ours (Ubuntu 24.04), with 0.1.8's code before its release; 0.1.5 to 0.1.7 keep the page in the same place, read in code. The Firefox that comes with Ubuntu is a snap, and a snap may not read a hidden folder at the top of the home. The page of asks lies in ~/.pitboard: opened there, Firefox said \"Access to the file was denied\", and the system log named the page. The address `pitboard page` prints is the same place. The same page copied into a folder that is not hidden opened whole. `pb`, `pitboard list` and the count itself work. Kind: FALSE.",
+   "promise": "On a stock Ubuntu desktop, a click on the count and the address `pitboard page` prints open the page of asks in the Firefox that comes with it. The page stays readable by its owner only. On every other system the page stays where it is, and an address a person kept still opens it. Uninstall takes the new place away too. Proof: a stock Ubuntu desktop guest, a real click, no step by hand; seen red first. Ubuntu's own Chromium is tried in the same guest: with the same fault it gets the same cure and the known line names both, and without it that is said.",
+   "test": "",
+   "proven": "",
+   "issue": 601
   }
  ],
  "declined": [
