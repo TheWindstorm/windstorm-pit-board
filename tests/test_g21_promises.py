@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import warnings
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -28,11 +29,10 @@ from test_g21_versions import RELEASE_WORD, release_tags_at_head, tags_unread
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
-# The nested run's limit. 2 x 113.8 s x after/before gives 551 s: 113.8 s is a whole run on a slow Mac with 55 names
-# (the run before it was stopped at the old limit, 120 s), and after/before, 2.42, is the largest of three pairs,
-# 55 names then 115: 46.7/113.0, 62.0/110.0 and 55.0/108.0 s. Those pairs were timed on one Linux desktop; CI's
-# hosted machines, the Macs most of all, have not run 115 names yet, so the limit is 900 s, not 600.
-RUN_SECONDS = 900
+# The limit of the rows' run. Measured 2026-12-25 on a busy Linux workstation, one process: 1,599 cases of 386 names in
+# 1,069 s, over the limit of 900 s set for 115 names. Now two processes share the files, 553 and 474 s of those; the
+# limit is about twice the longer half, for a slow Mac and for a machine that runs two suites at a time.
+RUN_SECONDS = 1200
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
 PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: sys.platform values only
@@ -386,9 +386,17 @@ sys.exit(pytest.main(sys.argv[1:]))
 """
 
 
-def _nested_cmd(root, report, base, names):
+def _nested_cmd(root, report, base, names, files=None):
     return [sys.executable, "-c", WATCHED, "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
-            f"--junitxml={report}", f"--basetemp={base}", "-k", " or ".join(sorted(names)), os.path.join(root, "tests")]
+            f"--junitxml={report}", f"--basetemp={base}", "-k", " or ".join(sorted(names)),
+            *(files or [os.path.join(root, "tests")])]
+
+
+def _halves(root):
+    """The test files under root/tests, as pytest looks for them, every second one to each half (one file: one run)."""
+    files = sorted(os.path.join(d, f) for d, _, fs in os.walk(os.path.join(root, "tests")) for f in fs
+                   if f.endswith(".py") and (f.startswith("test_") or f.endswith("_test.py")))
+    return [h for h in (files[::2], files[1::2]) if h]
 
 
 def runner_outcomes(root, names, seconds=RUN_SECONDS):
@@ -400,27 +408,38 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     P240: a test run as several cases is failed if any case failed, passed if none failed and one passed, and skipped
     only when every case was skipped (with the first case's reason).
     P170: the answer's `cases` has every case by itself, each skipped one with whether that was on the machine.
-    Runs only those tests (never the gate), in its own process group with a time limit, and leaves
-    nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
+    Runs only those tests (never the gate), in two processes side by side, each with half the files, in its own process
+    group, with one time limit, and leaves nothing behind: their reports and temporary folders are in one folder removed
+    whatever happens."""
     if not names:
         return {}
     if os.environ.get(INNER) and os.path.realpath(root) == os.path.realpath(ROOT):
         raise RuntimeError("the promise gate does not run itself again")
     out = {}
     with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
-        report = os.path.join(tmp, "report.xml")
-        cmd = _nested_cmd(root, report, os.path.join(tmp, "base"), names)
-        p = subprocess.Popen(cmd, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             env=dict(os.environ, **{INNER: "1"}), start_new_session=True)
+        report, whole, runs = os.path.join(tmp, "report.xml"), ET.Element("testsuites"), []
+        until = time.monotonic() + seconds
         try:
-            text = p.communicate(timeout=seconds)[0].decode("utf-8", "replace")
+            for i, files in enumerate(_halves(root)):
+                its, log = os.path.join(tmp, f"{i}.xml"), open(os.path.join(tmp, f"{i}.log"), "wb")
+                runs.append((its, log, subprocess.Popen(
+                    _nested_cmd(root, its, os.path.join(tmp, f"b{i}"), names, files), cwd=root, stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, **{INNER: "1"}), start_new_session=True)))
+            for _, _, p in runs:
+                p.wait(timeout=max(0, until - time.monotonic()))
         except subprocess.TimeoutExpired:
             raise AssertionError(f"the rows' run was cut at {seconds} s: no row's test counts as passed") from None
         finally:
-            if p.returncode is None:
-                _stop(p)
-        if not os.path.exists(report):
-            raise AssertionError("the test runner wrote no report:\n" + text[-2000:])
+            for _, log, p in runs:
+                if p.returncode is None:
+                    _stop(p)
+                log.close()
+        for its, log, _ in runs:
+            if not os.path.exists(its):
+                with open(log.name, "rb") as f:
+                    raise AssertionError("the test runner wrote no report:\n" + f.read()[-2000:].decode("utf-8", "replace"))
+            whole.extend(ET.parse(its).getroot())
+        ET.ElementTree(whole).write(report, encoding="utf-8")
         out = Outcomes(junit_outcomes(report, names))         # P242: the join reads each leg with the same rules
         out.cases = _judged(junit_cases(report, names), os.path.join(root, "tests"))
     return out
@@ -1125,6 +1144,40 @@ def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, mo
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
     assert [n for n in set(os.listdir(where)) - before if n.startswith("pitboard-gate-")] == []
+
+
+def test_G21_14_the_rows_run_in_two_halves_reads_every_file_once_and_a_cut_ends_both(tmp_path, monkeypatch):
+    """Two runs side by side, half the files each: together what one run of the whole folder collects, one answer from
+    both reports (a red in either half is a red), and at the time limit neither half goes on."""
+    d = tmp_path / "tests"
+    (d / "more").mkdir(parents=True)
+    ok, bad = "def test_G1_1_%s():\n    assert True\n", "def test_G1_1_%s():\n    assert False, 'its own words'\n"
+    for name, body in (("test_a.py", ok % "a"), ("test_b.py", ok % "b"), ("test_c.py", ok % "both"),
+                       ("test_d.py", bad % "both"), ("more/test_e.py", ok % "e"), ("f_test.py", ok % "f"), ("no.py", ok % "no")):
+        (d / name).write_text(body)
+    halves = _halves(str(tmp_path))
+    assert len(halves) == 2 and sorted(os.path.basename(f) for h in halves for f in h) == [
+        "f_test.py", "test_a.py", "test_b.py", "test_c.py", "test_d.py", "test_e.py"]
+    everything = {"test_G1_1_" + n for n in ("a", "b", "both", "e", "f", "no")}
+    got = runner_outcomes(str(tmp_path), everything)
+    assert {n: o[0] for n, o in got.items()} == {
+        "test_G1_1_a": "passed", "test_G1_1_b": "passed", "test_G1_1_both": "failed", "test_G1_1_e": "passed",
+        "test_G1_1_f": "passed"}
+    assert "its own words" in got["test_G1_1_both"][1] and len(got.cases["test_G1_1_both"]) == 2
+    hang = "import os, time\n\n\ndef test_G1_1_%s():\n    open(os.environ['PB_GATE_PIDS'] + '%s', 'w').write(str(os.getpid()))\n    time.sleep(60)\n"
+    for name in ("a", "b"):
+        (d / f"test_{name}.py").write_text(hang % (name, name))
+    monkeypatch.setenv("PB_GATE_PIDS", str(tmp_path / "pid"))
+    with pytest.raises(AssertionError, match="the rows' run was cut at 8 s"):
+        runner_outcomes(str(tmp_path), {"test_G1_1_a", "test_G1_1_b"}, seconds=8)
+    pids = [int((tmp_path / f"pid{n}").read_text()) for n in ("a", "b")]
+    assert pids[0] != pids[1]
+    for pid in pids:
+        if os.name == "nt":
+            assert _pid_on_windows(pid) == "gone", pid
+        else:
+            with pytest.raises(ProcessLookupError):
+                os.kill(pid, 0)
 
 
 def test_G21_14_the_rows_run_goes_once_also_when_it_was_cut(monkeypatch):
