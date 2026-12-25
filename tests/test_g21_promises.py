@@ -32,7 +32,7 @@ WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
 # The limit of the rows' run. Measured 2026-12-25 on a busy Linux workstation, one process: 1,599 cases of 386 names in
 # 1,069 s, over the limit of 900 s set for 115 names. Now two processes share the files, 553 and 474 s of those; the
 # limit is about twice the longer half, for a slow Mac and for a machine that runs two suites at a time.
-RUN_SECONDS = 1200
+RUN_SECONDS = 1200 if os.name != "nt" else 3000
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
 PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: sys.platform values only

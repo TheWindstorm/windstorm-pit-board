@@ -32,6 +32,8 @@ with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as _f:
 EVENTS = ["session-start", "user-prompt-submit", "pre-tool-use", "stop", "cwd-changed", "session-end"]
 SH = shutil.which("sh") or winline.git_bash()
 SHELLS = ["sh"] + (["powershell"] if WINDOWS else [])
+OF_WINDOWS = ("LOCALAPPDATA", "PSMODULEPATH", "PSMODULEANALYSISCACHEPATH", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA",
+              "COMMONPROGRAMFILES", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP")
 
 # What a hook line starts in place of Pit Board's launcher: it writes down how it was started and answers.
 LAUNCH = """import json, os, sys
@@ -96,8 +98,9 @@ def run(shell, line, env, said=SAID):
     """The line as Claude Code hands it over: to `sh -c`, or to powershell.exe -Command where there is no Git Bash."""
     argv = ([SH, "-c", line] if shell == "sh" else
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", line])
-    if shell == "powershell" and "LOCALAPPDATA" in os.environ:        # every real session hands it on
-        env = {"LOCALAPPDATA": os.environ["LOCALAPPDATA"], **env}
+    if shell == "powershell":        # every real session hands these on; without them PowerShell on GitHub's Windows
+        own = {k.upper() for k in env}                                                    # took 27 s a start, not 0.5
+        env = {**{k: v for k, v in os.environ.items() if k.upper() in OF_WINDOWS and k.upper() not in own}, **env}
     return subprocess.run(argv, input=said.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           timeout=120)
 
