@@ -128,8 +128,9 @@ def test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not
         assert code == 12 and "damaged" in err, (version, len(cut), code, out, err)
 
 
-WAY_BACK = "0.1.6"                    # the release one pins to go back from this version; its own code, as it was tagged
-CODE = {"0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
+WAY_BACK = "0.1.7"                    # the release one pins to go back from this version; its own code, as it was tagged
+CODE = {"0.1.7": "d5ca17673ef4912277c0bbf8f4cc303d454536b5a6aef9268654c12ada7a2284",
+        "0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
 
 
 def test_G21_4_P363_this_versions_launcher_runs_the_code_of_the_release_before_whole(tmp_path):
