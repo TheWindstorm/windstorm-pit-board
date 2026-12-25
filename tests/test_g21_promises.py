@@ -381,15 +381,21 @@ def _watch_windows(parent):
     _say(f"taskkill ended {r.returncode}: {r.stdout}{r.stderr}".rstrip())
     os._exit(1)
 threading.Thread(target=_watch_windows if os.name == "nt" else _watch, args=(os.getppid(),), daemon=True).start()
-import pytest
-sys.exit(pytest.main(sys.argv[1:]))
+import json, pytest
+with open(sys.argv[1], encoding="utf-8") as f:
+    given = json.load(f)
+sys.exit(pytest.main(given))
 """
 
 
 def _nested_cmd(root, report, base, names, files=None):
-    return [sys.executable, "-c", WATCHED, "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
-            f"--junitxml={report}", f"--basetemp={base}", "-k", " or ".join(sorted(names)),
-            *(files or [os.path.join(root, "tests")])]
+    """The nested run's words lie in a file beside its report: with every row's test and half the test files they are
+    about 54,000 characters, and Windows starts no program with a command line over 32,767."""
+    words = ["-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2", f"--junitxml={report}", f"--basetemp={base}",
+             "-k", " or ".join(sorted(names)), *(files or [os.path.join(root, "tests")])]
+    with open(report + ".words", "w", encoding="utf-8") as f:
+        json.dump(words, f)
+    return [sys.executable, "-c", WATCHED, report + ".words"]
 
 
 def _halves(root):
@@ -1178,6 +1184,17 @@ def test_G21_14_the_rows_run_in_two_halves_reads_every_file_once_and_a_cut_ends_
         else:
             with pytest.raises(ProcessLookupError):
                 os.kill(pid, 0)
+
+
+def test_G21_14_the_rows_run_starts_on_windows_however_many_rows_there_are(tmp_path):
+    """Seen 2026-12-25 on GitHub's Windows, all three Pythons: the rows' tests and half the test files stood in the
+    nested run's command line, about 54,000 characters; Windows starts nothing over 32,767, so no row's test ran there
+    and seven tests of this file were red for it, with words of a file held open."""
+    doc = json.loads(_read("PROMISES.json"))
+    names = {asked(r, {"platform": "win32"})[0] for r in doc["rows"] if asked(r, {"platform": "win32"})[0]}
+    for i, files in enumerate(_halves(ROOT)):
+        cmd = _nested_cmd(ROOT, str(tmp_path / f"{i}.xml"), str(tmp_path / "b"), names, files)
+        assert len(subprocess.list2cmdline(cmd)) < 8000
 
 
 def test_G21_14_the_rows_run_goes_once_also_when_it_was_cut(monkeypatch):

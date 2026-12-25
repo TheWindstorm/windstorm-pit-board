@@ -168,7 +168,7 @@ def test_G2_5_P354_a_damaged_lane_with_asks_open_says_both(home, monkeypatch):  
     two = "2 lines of lane web-shop's log could not be read"
     assert line() == f"🔴 RED 2 asks (word) · oldest under 1 min · type pb · {two}{SHOW}"
     out = run("list", "--all-lanes", "--sort", "stopped").splitlines()
-    out = [ln for ln in out if not (ON_WINDOWS and ln.startswith("On Windows `pitboard` runs in Git Bash."))]  # P298
+    out = [ln for ln in out if not (ON_WINDOWS and ln.startswith(("On Windows `pitboard` runs in Git Bash.", "& '")))]
     assert "Go 0?" in out[0] and "Go 1?" in out[1] and flat(" ".join(out[2:])) == told(two), out
     raw, body = the_page()
     assert "2 open asks · 1 lane not read whole</title>" in raw and told(two, where="page") in body
