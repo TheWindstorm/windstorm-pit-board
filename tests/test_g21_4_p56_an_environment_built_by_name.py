@@ -52,7 +52,8 @@ def main():
     with open(os.path.join(here, "seen", "code.json"), "w") as f:
         json.dump(sorted(os.environ), f)
     realcli._tmux("%1", "#{session_name}")
-    folder._asked(["ps", "-o", "pid="], "ps")
+    if os.name != "nt":                # as folder._ps_lines: Windows has no ps, and _asked raises where there is none
+        folder._asked(["ps", "-o", "pid="], "ps")
     leave.claude(["plugin", "list", "leave"], here)
     folder._claude(["plugin", "list", "folder"], here)
     return 0
