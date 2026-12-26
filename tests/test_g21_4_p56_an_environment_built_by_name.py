@@ -142,9 +142,12 @@ def wrapper_place(root, env):
             p = root / "seen" / (name + ".json")
             if p.exists():
                 p.unlink()
-        return subprocess.run(argv, input='{"session_id": "s"}', env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(argv, input=said, env=env, capture_output=True, text=True, timeout=60)
+    said = '{"session_id": "s"}'
     if os.name == "nt":       # three Pythons one after the other do not end within the cap there; the read that was cut
-        r, end = redraw(), time.monotonic() + winline.READ_LIMIT_SECONDS + 5       # goes on to its own limit (P351)
+        said = '{"session_id":"s"}'          # goes on to its own limit (P351), where the wrapper can tell the session
+        (root / "state").mkdir()             # (as Claude Code writes it, no space) and the home has its state folder
+        r, end = redraw(), time.monotonic() + winline.READ_LIMIT_SECONDS + 5
         while not all(whole(root, n) for n in SEEN) and time.monotonic() < end:
             time.sleep(0.1)
         return r
