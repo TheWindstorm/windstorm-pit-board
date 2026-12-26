@@ -106,8 +106,9 @@ def test_G6_1_P303_on_windows_words_on_standard_input_go_through(copy, shell):
     r = typed(shell, copy, "'title: say \"hi\"' | pitboard add --words -",
               before="$OutputEncoding = [System.Text.UTF8Encoding]::new($false)")
     words, given = json.loads(r.stdout)
-    given = given.removeprefix("\u00ef\u00bb\u00bf")     # where the console's code page is UTF-8, PowerShell 5.1 sends
-    # a byte order mark first: `add --words -` drops it (cli.parse_words, P295 (c)), this stand-in shows it
+    given = given.removeprefix("\u00ef\u00bb\u00bf").removeprefix("\ufeff")     # where the console's code page is UTF-8,
+    # PowerShell 5.1 sends a byte order mark first: `add --words -` drops it (cli.parse_words, P295 (c)), this stand-in
+    # shows it: three letters where Python reads in the Windows code page, one where it reads UTF-8 (Python 3.15)
     assert words == ["add", "--words", "-"] and given.strip() == 'title: say "hi"', (r.stdout, r.stderr)
 
 
