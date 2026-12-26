@@ -1,6 +1,9 @@
 """G18.3 `pitboard uninstall` (plan 1.28, P17): one way of leaving; what is the person's stays and is counted."""
 import ast
-import fcntl
+try:
+    import fcntl
+except ImportError:             # Windows: no flock (its lock is msvcrt's); the tests that hold one say so
+    fcntl = None
 import hashlib
 import io
 import json
@@ -21,7 +24,7 @@ from pitboard import cli, leave as L
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MINE = {"statusLine": {"type": "command", "command": "echo mine", "padding": 1}, "model": "x"}
 MINE_TEXT = json.dumps(MINE, indent=4) + "\n"          # the person's own layout: byte for byte means this
-NOT_ROOT = pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file with mode 000")
+NOT_ROOT = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads a file with mode 000")
 
 
 class Tty(io.StringIO):
@@ -301,6 +304,9 @@ def test_G18_3_delete_keeps_them_when_the_count_changed_since_it_was_typed(world
 # ---------------------------------------------------------------- a held lock is a wait
 
 def _hold(path):
+    if fcntl is None:
+        pytest.skip("Windows: this test holds a lane lock with fcntl.flock, which Windows does not have; uninstall's "
+                    "lock wait on Windows is not built yet")
     fd = os.open(str(path), os.O_RDWR | os.O_CREAT)
     fcntl.flock(fd, fcntl.LOCK_EX)
     return fd
