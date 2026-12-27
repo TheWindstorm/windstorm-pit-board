@@ -5921,6 +5921,18 @@
    "issue": 606,
    "test": "",
    "proven": ""
+  },
+  {
+   "id": "P462",
+   "codon": "G18.1",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.10",
+   "ship_in": "0.1.10",
+   "seen": "Seen 2026-12-27 on a Linux computer of ours, Claude Code 2.1.358 in a container with no network, an empty home and a stand-in for the model, with the code of 0.1.7 and with 0.1.8's and 0.1.9's before their releases. The agent's `pitboard add` is a shell command. In Manual mode Claude Code asked \"Do you want to proceed?\" before it; for 45 seconds nobody answered, and all that time `pitboard list --all-lanes` said \"no open ask in 0 lanes\" and the status line had no count. After \"Yes\" the ask was recorded, after \"No\" it was not. Accept edits mode asked too; don't ask mode refused the command. With `Bash(pitboard add *)` allowed in the user settings, five forms of `pitboard add` ran without the question; `pitboard answer`, `pitboard uninstall`, another command behind `pitboard add` and a command hidden in its words were still asked about; `~/.pitboard/bin/pitboard add` needs a permission of its own. `allowed-tools` in the skill's file did nothing while the skill was not loaded, and with it Claude Code asked before it loaded the skill. By Claude Code's documentation a session in a terminal starts in auto mode since 2.1.283, where its own check looks at the command: not seen by us with the real check. Our own sessions run in bypass permissions mode, which never asks. Not seen on Windows or on a Mac. Kind: MISS.",
+   "promise": "The first ask of a person who is away stands on the board also where Claude Code asks before each command. Setup's plan says whether Claude Code may ask before `pitboard add`, and offers one permission for exactly that command, in each form Pit Board's note gives it to the agent, saying in one sentence what it allows. It is written only on the person's yes, never by a plain `--apply`; a permission the person already has is left as it is; uninstall takes back what setup wrote and nothing else. `pitboard answer`, `pitboard uninstall` and every other command are still asked about. Proof: the real Claude Code in Manual mode, nobody at the keyboard, the first ask on the board; seen red first.",
+   "test": "",
+   "proven": "",
+   "issue": 612
   }
  ],
  "declined": [

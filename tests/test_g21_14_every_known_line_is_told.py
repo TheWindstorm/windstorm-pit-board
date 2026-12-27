@@ -43,6 +43,7 @@ KNOWN = [  # the issue, its kind, how its line begins
     (571, "LOSES", 'If an ask you answered with `ok A1` is still in the count'),
     (216, "MISS", 'Pit Board takes `ok A1` as your answer'),
     (578, "MISS", 'A long message that names a path with a space in it can break inside that p'),
+    (612, "MISS", 'Where Claude Code asks before each command'),
     (582, "FALSE", 'If your `.claude` folder is closed to your own account'),
     (583, "FALSE", 'In a session, `pitboard list --lane OTHER`'),
 ]
