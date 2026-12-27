@@ -5853,12 +5853,13 @@
    "codon": "G10.2",
    "owner": "maintainer",
    "first_ship_in": "0.1.10",
-   "ship_in": "0.1.10",
+   "ship_in": "0.2.0",
    "seen": "Seen 2026-12-25 on a Linux computer of ours (Ubuntu 24.04), with 0.1.8's code before its release; 0.1.5 to 0.1.7 keep the page in the same place, read in code. The Firefox that comes with Ubuntu is a snap, and a snap may not read a hidden folder at the top of the home. The page of asks lies in ~/.pitboard: opened there, Firefox said \"Access to the file was denied\", and the system log named the page. The address `pitboard page` prints is the same place. The same page copied into a folder that is not hidden opened whole. `pb`, `pitboard list` and the count itself work. Kind: FALSE.",
    "promise": "On a stock Ubuntu desktop, a click on the count and the address `pitboard page` prints open the page of asks in the Firefox that comes with it. The page stays readable by its owner only. On every other system the page stays where it is, and an address a person kept still opens it. Uninstall takes the new place away too. Proof: a stock Ubuntu desktop guest, a real click, no step by hand; seen red first. Ubuntu's own Chromium is tried in the same guest: with the same fault it gets the same cure and the known line names both, and without it that is said.",
    "test": "",
    "proven": "",
-   "issue": 601
+   "issue": 601,
+   "moved_why": "Moved from 0.1.10 to 0.2.0 on 2026-12-27 by the maintainer: there is no 0.1.10. In 0.2.0 the list of all asks is served at an address on this computer, not opened as a file; that Ubuntu's Firefox opens it is to be tried there."
   },
   {
    "id": "P444",
@@ -5926,10 +5927,10 @@
    "id": "P462",
    "codon": "G18.1",
    "owner": "maintainer",
-   "first_ship_in": "0.1.10",
-   "ship_in": "0.1.10",
+   "first_ship_in": "0.2.0",
+   "ship_in": "0.2.0",
    "seen": "Seen 2026-12-27 on a Linux computer of ours, Claude Code 2.1.358 in a container with no network, an empty home and a stand-in for the model, with the code of 0.1.7 and with 0.1.8's and 0.1.9's before their releases. The agent's `pitboard add` is a shell command. In Manual mode Claude Code asked \"Do you want to proceed?\" before it; for 45 seconds nobody answered, and all that time `pitboard list --all-lanes` said \"no open ask in 0 lanes\" and the status line had no count. After \"Yes\" the ask was recorded, after \"No\" it was not. Accept edits mode asked too; don't ask mode refused the command. With `Bash(pitboard add *)` allowed in the user settings, five forms of `pitboard add` ran without the question; `pitboard answer`, `pitboard uninstall`, another command behind `pitboard add` and a command hidden in its words were still asked about; `~/.pitboard/bin/pitboard add` needs a permission of its own. `allowed-tools` in the skill's file did nothing while the skill was not loaded, and with it Claude Code asked before it loaded the skill. By Claude Code's documentation a session in a terminal starts in auto mode since 2.1.283, where its own check looks at the command: not seen by us with the real check. Our own sessions run in bypass permissions mode, which never asks. Not seen on Windows or on a Mac. Kind: MISS.",
-   "promise": "The first ask of a person who is away stands on the board also where Claude Code asks before each command. Setup's plan says whether Claude Code may ask before `pitboard add`, and offers one permission for exactly that command, in each form Pit Board's note gives it to the agent, saying in one sentence what it allows. It is written only on the person's yes, never by a plain `--apply`; a permission the person already has is left as it is; uninstall takes back what setup wrote and nothing else. `pitboard answer`, `pitboard uninstall` and every other command are still asked about. Proof: the real Claude Code in Manual mode, nobody at the keyboard, the first ask on the board; seen red first.",
+   "promise": "The first ask of a person who is away stands on the board also where Claude Code asks before each command. Setup's plan says whether Claude Code may ask before `pitboard add`, and offers one permission for exactly that command, in each form Pit Board's note gives it to the agent, saying in one sentence what it allows. The offer reads first what stands in the settings, and prints the exact line it would write. It is written only on the person's yes, never by a plain `--apply`; a permission the person already has is left as it is; uninstall takes back what setup wrote and nothing else. `pitboard answer`, `pitboard uninstall` and every other command are still asked about. Proof: the real Claude Code in Manual mode, nobody at the keyboard, the first ask on the board, seen red first; and the offer where ~/.claude/settings.json is read-only.",
    "test": "",
    "proven": "",
    "issue": 612
