@@ -3980,6 +3980,19 @@
    "promise_changed": "Part (c), and the step for every home, changed on 2026-12-15 by the maintainer's ruling, when the first build was withdrawn: the step names every home the run still has, not only the one the window's PITBOARD_HOME names, and the words never say Pit Board is off this computer while a home is left."
   },
   {
+   "id": "P307",
+   "codon": "G5.3",
+   "owner": "maintainer",
+   "first_ship_in": "0.1.7",
+   "ship_in": "0.1.9",
+   "moved_why": "Promised in public for 0.1.7 in issue 462 and given no row then, so no gate saw it and the releases since went out without it. Found 2026-12-30, when it was seen again. Due 0.1.9 by the maintainer's ruling of 2026-12-30.",
+   "systems": ["win32"],
+   "seen": "Seen 2026-12-15 on a Windows 10 Pro 22H2 test machine of ours (build 19045), at release 0.1.6's branch head c496fdf: in the classic console window (Command Prompt, a real terminal with nothing captured), `pitboard board` printed its colour codes as text (A1 ←[31m RED←[0m) and drew the flag's dot as a box. Windows 10's classic console reads such codes only after the program turns on virtual terminal processing for its output (SetConsoleMode), which Pit Board never does. Seen again 2026-12-30 on a throwaway Windows 11 guest of ours (build 26100), at commit a87ccd7, in Command Prompt and in Windows PowerShell in the classic console: the colour codes showed as text where a line carried them (log, sha256: 188420e929c72674). Not looked at yet: Windows Terminal. P301 covers output that is not a terminal; this is a terminal that cannot read the codes. Kind: REPORT (the words stay true; the codes and the box are no part of them).",
+   "promise": "On Windows, Pit Board prints a colour code only after it has turned on the console's virtual terminal processing for its own output and read it back as on. Where that cannot be done, it prints G5.3's plain form, with no dot. The console's mode is put back as it was at the end. Tests: with the console call refused (a stand-in), board, list and show carry no escape character and no dot; with it granted, colour as before; on the Windows leg, the real call is made and read back; seen red first. Proof before the tag: the classic console of a Windows 10 and of a Windows 11 computer, and one look in Windows Terminal.",
+   "test": "",
+   "issue": 462
+  },
+  {
    "id": "P309",
    "codon": "G21.1",
    "owner": "maintainer",

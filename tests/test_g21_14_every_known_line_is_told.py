@@ -16,6 +16,7 @@ KNOWN = [  # the issue, its kind, how its line begins
     (216, "MISS", 'Pit Board takes `ok A1` as your answer'),
     (612, "MISS", 'Where Claude Code asks before each command'),
     (615, "MISS", 'On a Mac without Apple\'s developer tools'),
+    (462, "REPORT", 'On Windows, in the classic console window'),
 ]
 
 
