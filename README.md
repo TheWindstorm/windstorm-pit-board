@@ -4,7 +4,7 @@
 
 In racing, the pit board is the sign the crew holds out over the pit wall as the car flashes past at full speed: big, short, readable in one second. You are the driver. Your coding agents are the crew. Pit Board is the sign.
 
-> **Status: 0.1.8, released 2026-12-30.** Seen on Linux, macOS, Windows 10 and Windows 11, with Claude Code; on Windows it needs Python and Git for Windows. Counted in real use on our own computers: 42 of 44 asks recorded on Linux and 5 of 5 on macOS; Windows not measured in real use. It works on one computer: every Claude Code session there has its own board, and one list holds them all. What it does not do yet has its own list further down. What is still to be built is in the [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md).
+> **Status: 0.1.8, released 2026-12-31.** Seen on Linux, macOS, Windows 10 and Windows 11, with Claude Code; on Windows it needs Python and Git for Windows. Counted in real use on our own computers, in the seven days to 2026-12-30: 213 of 223 asks recorded on Linux and 35 of 37 on macOS; Windows not measured in real use. It works on one computer: every Claude Code session there has its own board, and one list holds them all. What it does not do yet has its own list further down. What is still to be built is in the [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md).
 >
 > More plugins by The Windstorm: https://thewindstorm.ai/plugins/
 
