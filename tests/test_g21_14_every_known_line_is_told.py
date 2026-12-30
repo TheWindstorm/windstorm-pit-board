@@ -17,6 +17,7 @@ KNOWN = [  # the issue, its kind, how its line begins
     (612, "MISS", 'Where Claude Code asks before each command'),
     (615, "MISS", 'On a Mac without Apple\'s developer tools'),
     (462, "REPORT", 'On Windows, in the classic console window'),
+    (616, "REPORT", 'On Windows, ending a session with `/exit`'),
 ]
 
 

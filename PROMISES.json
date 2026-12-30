@@ -5960,6 +5960,18 @@
    "test": "",
    "proven": "",
    "issue": 615
+  },
+  {
+   "id": "P466",
+   "codon": "G7.0",
+   "owner": "maintainer",
+   "first_ship_in": "0.2.0",
+   "ship_in": "0.2.0",
+   "systems": ["win32"],
+   "seen": "Seen 2026-12-25 on a slow throwaway Windows 11 virtual machine of ours, Claude Code 2.1.356, with Pit Board at commit 038f778, in sessions in a terminal ended with /exit: below the line that names how to resume, the screen printed Pit Board's whole session-end hook command and `failed: Hook cancelled`. It is in each of the 7 screens kept from that run. Seen again 2026-12-30 on such a machine under `claude -p`. A computer that is not slow was not looked at.",
+   "promise": "On Windows, ending a session shows no line about a cancelled or failed hook from Pit Board, also on a slow computer, and what the hook tidies is still tidied.",
+   "test": "",
+   "issue": 616
   }
  ],
  "declined": [
