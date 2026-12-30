@@ -22,16 +22,20 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
 import capped
 import test_g2_settings as settings
-from pitboard import launch, setup
+from conftest import as_agent, claude_code_shell, stand_in_claude, with_python
+from pitboard import launch, setup, winline
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MADE = "PB_TEST_MADE_NAME"
 EXTRA = {"__CF_USER_TEXT_ENCODING"} if sys.platform == "darwin" else set()   # macOS's own, set in every process
+if os.name == "nt":       # P294: set by the launcher itself, so that no program is looked for in the current folder
+    EXTRA = {"NODEFAULTCURRENTDIRECTORYINEXEPATH"}
 # The list as ruled: the names the code reads, and the names read with no name in the code (each reader in launch.py).
 # A change to launch.NAMES is a change here too.
 RULED = settings.HOST | settings.OWN | {"PITBOARD_HOME", "PITBOARD_LANE", "PITBOARD_MACHINE", "PITBOARD_SELF_UPDATE",
@@ -48,16 +52,19 @@ def main():
     with open(os.path.join(here, "seen", "code.json"), "w") as f:
         json.dump(sorted(os.environ), f)
     realcli._tmux("%1", "#{session_name}")
-    folder._asked(["ps", "-o", "pid="], "ps")
+    if os.name != "nt":                # as folder._ps_lines: Windows has no ps, and _asked raises where there is none
+        folder._asked(["ps", "-o", "pid="], "ps")
     leave.claude(["plugin", "list", "leave"], here)
     folder._claude(["plugin", "list", "folder"], here)
     return 0
+# P417: the last line of cli.py.
 '''
 
 STAND_IN_PROGRAM = '''#!{python} -I
 import json, os, sys
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-name = os.path.basename(sys.argv[0]) + ("-" + sys.argv[-1] if sys.argv[0].endswith("claude") else "")
+name = os.path.basename(sys.argv[0]).replace("_stand_in.py", "")
+name += "-" + sys.argv[-1] if name == "claude" else ""
 with open(os.path.join(here, "seen", name + ".json"), "w") as f:
     json.dump(sorted(os.environ), f)
 '''
@@ -72,10 +79,13 @@ def root(tmp_path):
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(os.path.join(ROOT, "bin"), r / "bin")
     os.rename(r / "pitboard" / "cli.py", r / "pitboard" / "realcli.py")
+    with open(r / "pitboard" / "realcli.py", "a", encoding="utf-8") as f:
+        f.write("# P417: the last line of realcli.py.\n")
     (r / "pitboard" / "cli.py").write_text(STAND_IN_CLI)
     (r / "seen").mkdir()
     (r / "fake").mkdir()
-    for name in ("tmux", "ps", "claude"):
+    stand_in_claude(r / "fake", STAND_IN_PROGRAM.format(python=sys.executable))
+    for name in ("tmux", "ps"):
         p = r / "fake" / name
         p.write_text(STAND_IN_PROGRAM.format(python=sys.executable))
         p.chmod(0o755)
@@ -87,6 +97,8 @@ def parent(root, **more):
     env = {"HOME": str(root.parent / "home"), "PATH": str(root / "fake") + os.pathsep + os.environ.get("PATH", ""),
            "LANG": "C.UTF-8", "TMUX": "/tmp/made-socket,1,0", "TMUX_PANE": "%1", "PITBOARD_HOME": str(root),
            "CLAUDE_PLUGIN_ROOT": str(root), "NO_COLOR": "", MADE: "made value"}
+    if os.name == "nt":       # Claude Code hands it on there, and Python 3.9 does not start without it
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
     env.update(more)
     return env
 
@@ -94,16 +106,20 @@ def parent(root, **more):
 def hook_place(root, env):
     with open(os.path.join(ROOT, "hooks", "hooks.json")) as f:
         line = json.load(f)["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    return subprocess.run(["/bin/sh", "-c", line], input='{"session_id": "s"}', env=env, capture_output=True,
-                          text=True, timeout=60)
+    # Claude Code's shell:
+    return subprocess.run([claude_code_shell("/bin/sh"), "-c", line], input='{"session_id": "s"}',
+                          env=with_python(env), capture_output=True, text=True, timeout=60)        # Git Bash on Windows
 
 
 def bin_place(root, env):
-    return subprocess.run([str(root / "bin" / "pitboard"), "add"], env=env, capture_output=True, text=True,
-                          timeout=60, stdin=subprocess.DEVNULL)
+    # an agent's way in: Git Bash on Windows
+    argv, env = as_agent([root / "bin" / "pitboard", "add"], env)
+    return subprocess.run(argv, env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
 
 
-SEEN = ("code", "tmux", "ps", "claude-leave", "claude-folder")
+# Windows has no tmux and no ps, and starts no script by its bare name: there Pit Board starts neither
+OURS = ("code", "tmux", "ps") if os.name != "nt" else ("code",)
+SEEN = (*OURS, "claude-leave", "claude-folder")
 
 
 def wrapper_place(root, env):
@@ -111,17 +127,39 @@ def wrapper_place(root, env):
     some or none of the names files and keeps no segment; under load that is the cap at work, not this row's fault. So
     each redraw starts with no names files, and it is made again only while it was cut (P142's capped helper), which
     fails after its tries with words that say every try was cut at the cap, and each try's time."""
-    w = root / "statusline.sh"
-    w.write_text(setup.wrapper_text(None, str(root)))
+    if os.name == "nt":       # P191, P217: the setting names statusline.cmd, which runs statusline.py beside it
+        with open(root / "statusline.py", "w", encoding="utf-8") as f:
+            f.write(setup.wrapper_text(None, str(root)))
+        with open(root / "statusline.cmd", "w", newline="") as f:
+            f.write(setup.speaker_text(f'"{sys.executable}"'))
+        argv = [str(root / "statusline.cmd")]
+    else:
+        w = root / "statusline.sh"
+        w.write_text(setup.wrapper_text(None, str(root)))
+        argv = ["/bin/sh", str(w)]
 
     def redraw():
         for name in SEEN:
             p = root / "seen" / (name + ".json")
             if p.exists():
                 p.unlink()
-        return subprocess.run(["/bin/sh", str(w)], input='{"session_id": "s"}', env=env, capture_output=True,
-                              text=True, timeout=60)
+        return subprocess.run(argv, input=said, env=env, capture_output=True, text=True, timeout=60)
+    said = '{"session_id": "s"}'
+    if os.name == "nt":       # three Pythons one after the other do not end within the cap there; the read that was cut
+        said = '{"session_id":"s"}'          # goes on to its own limit (P351), where the wrapper can tell the session
+        (root / "state").mkdir()             # (as Claude Code writes it, no space) and the home has its state folder
+        r, end = redraw(), time.monotonic() + winline.READ_LIMIT_SECONDS + 5
+        while not all(whole(root, n) for n in SEEN) and time.monotonic() < end:
+            time.sleep(0.1)
+        return r
     return capped.again_while_cut(redraw, lambda r: all((root / "seen" / (n + ".json")).exists() for n in SEEN))
+
+
+def whole(root, name):
+    try:
+        return bool(seen(root, name))
+    except (OSError, ValueError):                             # not there yet, or half written
+        return False
 
 
 def seen(root, name):
@@ -135,7 +173,7 @@ def test_G21_4_P56_every_program_pit_board_starts_gets_the_named_set_and_claude_
     r = place(root, env)
     assert r.returncode == 0, (r.stdout, r.stderr)
     faults, named = [], getattr(launch, "NAMES", frozenset())
-    for name in ("code", "tmux", "ps"):
+    for name in OURS:
         got = seen(root, name)
         if MADE in got:
             faults.append(f"{name} was handed the made name")

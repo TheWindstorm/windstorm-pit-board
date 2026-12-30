@@ -4,8 +4,8 @@ Read 2026-12-03 in the code, and run here: on Windows, uninstall, the plan and -
 Code's settings file through os.geteuid, which Python has on Unix only. On any account with a ~/.claude/settings.json
 it stopped there with "Stopped by an error uninstall does not know ... AttributeError: module 'os' has no attribute
 'geteuid'" and exit 11, before it removed anything, and said nothing of Pit Board's that runs was left while the
-plugin was still installed. Windows has no POSIX owner to compare: the check of another account's file is taken only
-off Windows, and the write's own answer stands there.
+plugin was still installed. Windows has no POSIX owner to compare: there the owner is read by its SID (P402), and where
+Windows gives none, as here, the write's own answer stands.
 
 These tests run on every system: sys.platform is "win32", os.name is "nt" and os.geteuid is gone, around the command
 only. Python's own shutil.which takes its Windows road by sys.platform, which needs Windows itself; it runs its own

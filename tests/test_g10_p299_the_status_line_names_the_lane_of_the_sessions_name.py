@@ -34,7 +34,7 @@ FIRST = {"branched": "Branched session (Branch)",
 TEMP = {"branched": "branched-session-branch",
         "automated": "automated-board-asks-not-a-person-1-new-board-line-s-name-web-sh"}
 WAS = "2026-12-14T11:21:48Z"
-OWN = "🔴 RED {} (word) · oldest under 1 min"
+OWN = "🔴 RED {} (word) · oldest under 1 min · type pb"
 NOW = datetime(2026, 12, 22, 7, 0, 0, tzinfo=timezone.utc)
 both = pytest.mark.parametrize("first", list(FIRST))
 
@@ -119,7 +119,7 @@ def test_G10_2_P299_the_status_line_says_what_waits_in_the_lane_of_the_sessions_
 
 @both
 @pytest.mark.parametrize("wrote", [False, True], ids=["recorded nothing", "recorded there"])
-def test_G10_2_P299_until_its_next_hook_moves_it_or_for_good_where_it_recorded(home, first, wrote):
+def test_G10_2_P299_until_its_next_hook_moves_it(home, first, wrote):
     """From the first sight on, as Claude Code makes it: the first name's key, the person's name, then the hook."""
     hooks.session_start({"session_id": SID, "source": "startup", "session_title": FIRST[first]}, store.config())
     assert L.read_map()[SID]["lane"] == TEMP[first]
@@ -130,10 +130,8 @@ def test_G10_2_P299_until_its_next_hook_moves_it_or_for_good_where_it_recorded(h
     assert "in lane web-shop" in before and before.startswith("🔴 RED 1 ask (word)" if wrote else "🔴 RED 3 asks wait")
     assert L.read_map()[SID]["lane"] == TEMP[first], "the status line moves no session"
     hooks.user_prompt_submit({"session_id": SID, "prompt": "hello", "session_title": NAME}, store.config())
-    if wrote:
-        assert L.read_map()[SID]["lane"] == TEMP[first] and line() == before
-    else:
-        assert L.read_map()[SID]["lane"] == KEY and line() == OWN.format("3 asks")
+    assert L.read_map()[SID]["lane"] == KEY                                  # P442: also where it recorded: its ask came along
+    assert line() == OWN.format("4 asks" if wrote else "3 asks")
 
 
 def test_G10_2_P299_the_name_is_the_inputs_else_the_rows(home):
@@ -157,7 +155,7 @@ def test_G10_2_P299_the_words_have_the_colour_of_the_worst_ask_in_that_lane(home
     monkeypatch.setattr("pitboard.page.door", lambda write=True: (None, None))
     blue, urgent = flags.ANSI[flags.BLUE], flags.ANSI[flags.BLINK_RED]
     if mine:
-        assert line() == (f"{blue}🔵 2 asks (hands) · oldest under 1 min{flags.RESET} · "
+        assert line() == (f"{blue}🔵 2 asks (hands) · oldest under 1 min · type pb{flags.RESET} · "
                           f"{urgent}2 more in lane web-shop{flags.RESET}")
         assert line("--plain") == "🔵 BLUE 2 asks (hands) · oldest under 1 min · BLINK-RED 2 more in lane web-shop"
     else:

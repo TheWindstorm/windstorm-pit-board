@@ -10,9 +10,11 @@ wrote its output: twice may happen, never may not. The line says no more than th
 import io
 import json
 import os
+import re
 
 import pytest
 
+from conftest import A_TIME
 from pitboard import cli, lane, store
 from test_g6_3_p206_closed_reader import world  # noqa: F401 - a home of its own, its lane, one open ask
 
@@ -91,7 +93,7 @@ def test_G7_2_P338_an_answer_recorded_outside_is_told_once_at_the_lanes_next_pro
     command(monkeypatch, sid, *argv)
     told = said(hook(event))
     assert len(told) == 1 and "A1" in told[0] and "Merge 1?" in told[0], told
-    assert what in told[0] and words in told[0] and " ET" in told[0], told
+    assert what in told[0] and words in told[0] and re.search(A_TIME, told[0]), told
     assert (NONE if sid is None else ELSE) in told[0] and (ELSE if sid is None else NONE) not in told[0], told
     assert "does not show whether a person typed it" in told[0], told
     assert ("not take it as the operator's word" in told[0]) == (sid is not None), told

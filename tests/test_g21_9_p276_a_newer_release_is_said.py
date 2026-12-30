@@ -15,6 +15,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import IS_ROOT, unreadable
+from conftest import A_TIME, IS_ROOT, unreadable
 from scratch import scratch_env
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,7 +45,8 @@ class World:
         d = self.claude / "plugins" / "cache" / cat / PB / ver
         for n in ("pitboard", "bin", "hooks"):
             shutil.copytree(os.path.join(ROOT, n), d / n, ignore=shutil.ignore_patterns("__pycache__"))
-        (d / "pitboard" / "__init__.py").write_text(f'"""Windstorm Pit Board."""\n__version__ = "{ver}"\n')
+        (d / "pitboard" / "__init__.py").write_text(
+            f'"""Windstorm Pit Board."""\n__version__ = "{ver}"\n# P417: the last line of __init__.py.\n')
         self.rows.setdefault(f"{PB}@{cat}", []).append(dict({"scope": "user", "installPath": str(d), "version": ver}, **more))
         (self.claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": self.rows}))
         return d
@@ -186,7 +188,8 @@ def test_G21_9_P276_version_names_the_catalogs_version_and_its_day(w):
     d = w.install()
     w.catalog("v0.9.0", days=3)
     said = w.version(d)
-    assert len(said) == 1 and said[0].startswith(f"catalog {CAT} names 0.9.0; refreshed ") and said[0].endswith(" ET"), said
+    assert len(said) == 1 and said[0].startswith(f"catalog {CAT} names 0.9.0; refreshed "), said
+    assert re.search(A_TIME + "$", said[0]), said
     w.catalog("main")
     assert w.version(d)[0].startswith(f"catalog {CAT} names no release of Pit Board; refreshed ")
     w.known[CAT].pop("lastUpdated")
@@ -270,6 +273,7 @@ def test_G21_9_P276_the_step_is_the_one_that_moves_this_install(w, tmp_path):
     w.install("0.9.1")                                       # Claude Code moved it, and the launcher follows (P344)
     w.rows[f"{PB}@{CAT}"].pop(0)
     (w.claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": w.rows}))
+    assert w.start(d).startswith("Pit Board was updated from 0.9.0 to 0.9.1. ")             # P409's line, once
     assert silent(w, d) and w.run(d, "version").startswith("0.9.1 (")
     (w.pb / "update" / "good-versions").write_text("0.9.0\n")                    # this home holds the older one
     assert w.run(d, "version").startswith("0.9.0 (")
@@ -280,7 +284,8 @@ def test_G21_9_P276_an_install_of_one_project_is_moved_in_its_folder(w):
     p = str(w.home / "a project")
     d = w.install(scope="local", projectPath=p)
     w.catalog()
-    assert " ".join(w.board(d)).split() == f"Pit Board 0.9.1 is out, 0.9.0 runs here: in {p}, run: {MOVE} --scope local".split()
+    want = f"Pit Board 0.9.1 is out, 0.9.0 runs here: in {p}, run: {MOVE} --scope local"
+    assert "".join("".join(w.board(d)).split()) == "".join(want.split())          # a long folder is cut over two lines
     assert w.board(d)[-1].strip().endswith(MOVE + " --scope local")               # the command stands whole on a line
 
 

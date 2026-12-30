@@ -4,25 +4,20 @@ says is worked out here from its bytes, so that part is the same on every system
 
 The folders above are not asked: by default Windows lets every user pass a folder that is closed to them on the way to
 a file it names (the bypass traverse checking privilege), so the file's own list decides."""
-import functools
 import os
 import struct
 
 from . import leave
 
-EVERYONE, OWNER_RIGHTS = "S-1-1-0", "S-1-3-4"
-# SYSTEM, the Administrators group and Windows' own installer: as root on Linux and macOS, never "another account"
-MACHINE = {"S-1-5-18", "S-1-5-32-544", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"}
+EVERYONE, OWNER_RIGHTS = leave.EVERYONE, "S-1-3-4"
+MACHINE = leave.MACHINE
+# P402: leave.py reads an owner too, and it runs alone, with nothing else of Pit Board: what reads one is kept there
+sid_text, _api, _sid_at, me = leave.sid_text, leave.win_security, leave.sid_at, leave.win_me
 APPS = "S-1-15-"                    # an app's own entry: it narrows what an app of an account may do, never an account
 # write or add a file, append or add a folder, delete a child, delete, change the list, take the ownership, and
 # GENERIC_WRITE, GENERIC_ALL
 WRITES = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x40000000 | 0x10000000
 INHERIT_ONLY = 0x08                 # for what is made in the folder, not for the folder
-
-
-def sid_text(b):
-    return "-".join(["S", str(b[0]), str(int.from_bytes(b[2:8], "big"))]
-                    + [str(n) for n in struct.unpack_from(f"<{b[1]}I", b, 8)])
 
 
 def entries(raw):
@@ -59,28 +54,6 @@ def who(owner, listed, mine):
     return sorted(found)
 
 
-@functools.lru_cache(maxsize=1)
-def _api():
-    import ctypes
-    from ctypes import wintypes as w
-    a, k = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
-    p = ctypes.POINTER(ctypes.c_void_p)
-    a.GetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, w.DWORD, p, p, p, p, p]
-    a.GetNamedSecurityInfoW.restype = w.DWORD
-    a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
-    a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
-    a.LookupAccountSidW.argtypes = [w.LPCWSTR, ctypes.c_char_p, w.LPWSTR, ctypes.POINTER(w.DWORD), w.LPWSTR,
-                                    ctypes.POINTER(w.DWORD), ctypes.POINTER(ctypes.c_int)]
-    k.GetCurrentProcess.restype = w.HANDLE
-    k.CloseHandle.argtypes = [w.HANDLE]
-    k.LocalFree.argtypes, k.LocalFree.restype = [ctypes.c_void_p], ctypes.c_void_p
-    return ctypes, w, a, k
-
-
-def _sid_at(ctypes, at):
-    return sid_text(ctypes.string_at(at, 8 + 4 * ctypes.string_at(at, 2)[1]))
-
-
 def read(path):
     """(the owner's SID, the list's entries or None where there is no list) as Windows keeps them; OSError when it
     does not give them."""
@@ -99,20 +72,9 @@ def read(path):
         k.LocalFree(whole)
 
 
-def me():
-    """This account's SID, from the process's own token."""
-    if os.name != "nt":
-        raise OSError(0, "no Windows here")
-    ctypes, w, a, k = _api()
-    token, buf, n = w.HANDLE(), ctypes.create_string_buffer(256), w.DWORD()
-    if not a.OpenProcessToken(k.GetCurrentProcess(), 8, ctypes.byref(token)):                     # TOKEN_QUERY
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        if not a.GetTokenInformation(token, 1, buf, len(buf), ctypes.byref(n)):                   # TokenUser
-            raise ctypes.WinError(ctypes.get_last_error())
-        return _sid_at(ctypes, ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0])
-    finally:
-        k.CloseHandle(token)
+def may_write(path):
+    """P374: leave.py's own question (P424: the home's copy of it stands alone), under the name setup knows."""
+    return leave.may_write(path)
 
 
 def name(sid):
@@ -165,9 +127,36 @@ def others(top):
     return found, sorted(sids), unread
 
 
+def not_mine(paths):
+    """P268: ([(path, its owner's SID)] of these paths and every folder above each, where the owner is neither this
+    account nor the machine's own (SYSTEM, the administrators, Windows' installer), the paths whose owner could not be
+    read). An owner may always change the list, whatever it says. Each path is asked once; one that is gone is
+    neither."""
+    found, unread, seen, mine = [], [], set(), None
+    for path in paths:
+        chain, p = [], os.path.abspath(path)
+        while p not in seen:
+            seen.add(p)
+            chain.append(p)
+            p = os.path.dirname(p)
+        for p in chain:
+            try:
+                mine = mine or me()
+                owner = read(p)[0]
+            except FileNotFoundError:
+                continue
+            except OSError:
+                unread.append(p)
+                continue
+            if leave.anothers(owner, mine):
+                found.append((p, owner))
+    return found, unread
+
+
 def closing(top, sids):
     """The one command that takes those accounts off and keeps this one: the inherited entries become the folder's
     own, this account is given full rights by name, and the others' rights are removed."""
     tree = os.path.isdir(top)
     return (f'icacls "{os.path.normpath(top)}" /inheritance:d /grant "*{me()}:{"(OI)(CI)" if tree else ""}F" /remove:g '
             + " ".join(f'"*{s}"' for s in sids) + (" /t" if tree else "") + " /c")
+# P417: the last line of winacl.py.

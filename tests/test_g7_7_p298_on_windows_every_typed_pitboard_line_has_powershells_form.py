@@ -24,8 +24,8 @@ ON_WINDOWS = sys.platform == "win32"
 PS51 = "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 KEY = "api"
 LINE = "& 'C:\\Program Files\\Python313\\python.exe' -I 'C:\\Users\\you\\.pitboard\\pitboard\\launch.py'"
-SAID = ("On Windows `pitboard` runs only in Git Bash. In PowerShell it records nothing: there, in place of `pitboard`, "
-        "type " + LINE)
+SAID = ("On Windows `pitboard` runs in Git Bash. In PowerShell, in place of `pitboard`, type:\n"
+        + LINE)                                             # P304: the sentence on its own line, the line alone
 
 
 @pytest.fixture
@@ -84,13 +84,18 @@ def test_G7_7_P298_on_windows_the_tests_cut_at_the_first_powershell_line_and_nev
     for none in (head, head.rstrip("\n"), ""):
         with pytest.raises(AssertionError):
             before_windows_lines(none)
+    monkeypatch.setattr(leave, "PS_IN_PLACE", "On Windows `pitboard` runs only in Git Bash. In PowerShell it records "
+                        "nothing: there, in place of `pitboard`, type {}")   # up to 0.1.7: its line inside
+    assert before_windows_lines(head + leave.PS_IN_PLACE.format(LINE) + "\n") == head
+    with pytest.raises(AssertionError):
+        before_windows_lines(head)
 
 
 def test_G7_7_P298_on_windows_add_ends_with_powershells_line_once(pb, monkeypatch):
     windows(monkeypatch)
     code, out, _ = add_without_stops()
     assert code == 0 and 'pitboard update A1 --lane api --yours WHY --stops "WORDS"' in out
-    assert out.split("\n").count(SAID) == 1                                        # once, as its own line
+    assert out.count("\n" + SAID + "\n") == 1 and out.split("\n").count(LINE) == 1        # once, the line on its own
     form = leave.ps_words(LINE, ["update", "A1", "--lane", KEY], [("yours", "WHY"), ("stops", "WORDS")])   # P295 (c)
     tail = out.split(SAID + "\n" + leave.WORDS_SAY + "\n", 1)[-1]                  # after the line, each form
     assert form in tail and out.count(form) == 1 and out.rstrip("\n").endswith(" --words -")
@@ -99,14 +104,14 @@ def test_G7_7_P298_on_windows_add_ends_with_powershells_line_once(pb, monkeypatc
 def test_G7_7_P298_on_windows_the_json_message_carries_it_too(pb, monkeypatch):
     windows(monkeypatch)
     code, out, _ = run("add", "--lane", KEY, "--kind", "hand", "--title", "Log in", "--step", "/login", as_json=True)
-    assert code == 0 and SAID in json.loads(out)["message"].split("\n")
+    assert code == 0 and ("\n" + SAID + "\n") in json.loads(out)["message"]
 
 
 def test_G7_7_P298_on_windows_a_refusals_way_on_carries_it(pb, monkeypatch):
     windows(monkeypatch)
     code, out, err = run("add", "--title", "No lane", "--suggested", "yes")
     assert code != 0 and "`pitboard lanes`" in err
-    assert err.rstrip("\n").split("\n")[-1] == SAID
+    assert err.rstrip("\n").endswith("\n" + SAID)
 
 
 def test_G7_7_P298_on_windows_show_and_the_board_carry_it_when_they_name_pitboard(pb, monkeypatch):
@@ -115,7 +120,7 @@ def test_G7_7_P298_on_windows_show_and_the_board_carry_it_when_they_name_pitboar
     for words in (("board", "--lane", KEY, "--plain"), ("show", "A1", "--lane", KEY), ("list", "--lane", KEY)):
         code, out, _ = run(*words)
         assert code == 0, words
-        assert (out.rstrip("\n").split("\n")[-1] == SAID) == bool(leave.TYPED.search(out.replace(SAID, ""))), words
+        assert out.rstrip("\n").endswith("\n" + SAID) == bool(leave.TYPED.search(out.replace(SAID, ""))), words
         assert out.count(LINE) <= 1, words
 
 
@@ -172,7 +177,7 @@ def test_G7_7_P298_on_windows_each_typed_line_runs_in_powershell_as_on_linux(pb,
     code, out = ps(leave.ps_words(line, ["add", "--lane", "api", "--kind", "hand"],      # P295 (c): words on stdin
                                   [("title", "Log in"), ("step", "/login")]))
     assert code == 0 and out.startswith("A1 recorded"), out
-    assert ("type " + line + "\n" + leave.WORDS_SAY + "\n") in out, out
+    assert ("type:\n" + line + "\n" + leave.WORDS_SAY + "\n") in out, out                # P304: the line on its own
     forms = (out.rstrip("\n") + "\n").split(leave.WORDS_SAY + "\n", 1)[1].split(" --words -\n")         # each form PowerShell is handed
     forms = [f + " --words -" for f in forms if f.strip()]
     assert forms and all(f.startswith(leave.PS_ENCODING + "\n@'\n") for f in forms), out

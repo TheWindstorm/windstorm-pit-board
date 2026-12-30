@@ -139,9 +139,9 @@ def test_G21_4_P344_a_folder_that_goes_between_the_look_and_the_start_stops_no_h
     kept = {n: m for n, m in sys.modules.items() if n == "pitboard" or n.startswith("pitboard.")}
     monkeypatch.setattr(L, "choose", lambda **how: choose(**where))
 
-    def load(root):
+    def load(root, *hook):
         shutil.rmtree(root)
-        return real(root)
+        return real(root, *hook)
     monkeypatch.setattr(L, "load", load)
     try:
         assert L.main(["hook", "stop"]) == 0

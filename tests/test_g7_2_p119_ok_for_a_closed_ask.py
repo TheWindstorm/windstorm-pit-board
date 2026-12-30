@@ -90,7 +90,8 @@ def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_r
     typed("ok A1, A3", f'{WHERE}: nothing was recorded for the operator\'s "ok A1, A3": A3 is done. '
           f"Nothing was written, for A1 neither. {TELL}", "refused A3:done")
 
-    assert hook("user-prompt-submit", prompt="ok A1").startswith(f'{WHERE}: the operator approved A1: "merge now".')
+    assert hook("user-prompt-submit", prompt="ok A1").startswith(
+        f'{WHERE}: the operator approved A1: "merge now" (asked: "Merge now?").')
     change = ('To change it: pitboard reopen A1, then pitboard answer A1 --by operator --answer "<the operator\'s '
               'words>".')
     typed("no A1", f'{WHERE}: nothing was recorded for the operator\'s "no A1": A1 already holds the operator\'s '
@@ -101,8 +102,8 @@ def test_G7_2_P119_an_ok_or_no_for_an_ask_that_cannot_take_it_is_said_with_the_r
     add("Fifth?", "go")                                         # A5
     said = hook("user-prompt-submit", prompt="ok all")          # A5 approved; A4 is left, and named
     said = before_windows_lines(said)                           # it names `pitboard done`: test_G7_7_P298_the_hooks_lines_carry_it_and_the_note_has_it_once
-    if said != (f'{WHERE}: the operator approved A5: "go". Carry them out now. When each is finished, run: pitboard '
-                "done <ID>.\n"
+    if said != (f'{WHERE}: the operator approved A5: "go" (asked: "Fifth?"). Carry them out now. When each is finished, run: '
+                "pitboard done <ID>. Say in your reply which question was answered.\n"
                 f'{WHERE}: "ok all" left A4 open: it has no suggested answer to approve. Tell the operator it still '
                 "waits."):
         faults.append(f"ok all:\n{said}")

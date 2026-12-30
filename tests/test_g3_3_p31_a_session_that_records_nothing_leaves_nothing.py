@@ -163,8 +163,8 @@ def test_G3_3_P31_a_session_that_records_nothing_leaves_nothing_of_its_own(home,
     for words in ("Each session with a person in it has a row in `lanes.json` in Pit Board's home; a lane with no asks also has "
                   "a lock file and two small state files.", "A session that ends in a lane with no asks takes its row with it "
                   "at its end, and those files too unless another session has the same lane.", "the row then goes the next time a new session starts, and the lane's log "
-                  "and files stay.", "it shows what Pit Board kept for that session in its home's `state` folder (one "
-                  "small file per session,", "a file goes at the session's end, after a week or when a new version runs"):
+                  "and files stay.", "it shows what Pit Board kept for that session in its home's `state` folder (two "
+                  "small files per session,", "a file goes at the session's end, after a week or when a new version runs"):
         if words not in text:
             faults.append(f"the README does not say: {words}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
@@ -364,7 +364,7 @@ def test_G3_3_P31_the_hook_is_wired_for_the_sessions_end(home):
     assert "SessionEnd" in h, sorted(h)
     (entry,) = h["SessionEnd"]
     (cmd,) = entry["hooks"]
-    assert "matcher" not in entry and cmd["type"] == "command" and cmd["timeout"] == 5
+    assert "matcher" not in entry and cmd["type"] == "command" and cmd["timeout"] == 30
     assert cmd["command"] == h["Stop"][0]["hooks"][0]["command"].replace("hook stop;", "hook session-end;")
     with open(os.path.join(ROOT, "hooks", "generation.json"), encoding="utf-8") as f:
         assert json.load(f) >= 2                          # a new event: sessions that run are told to reload (G21.6)

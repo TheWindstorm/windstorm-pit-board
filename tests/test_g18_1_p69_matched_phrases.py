@@ -68,7 +68,7 @@ def places_in_code(root=ROOT):
                         ch.value.id == "os" and ch.attr.startswith(OS_RUNS)):
                     found.add(f"{path}: {fn}")
             if isinstance(ch, ast.Constant) and isinstance(ch.value, str) and re.search(
-                    r"subprocess\.(%s)\(|os\.system\(" % "|".join(sorted(RUNS)), ch.value):
+                    r"subprocess\.(%s)\(|os\.(system|(posix_)?spawn\w*|exec\w*)\(" % "|".join(sorted(RUNS)), ch.value):
                 found.add(f"{path}: {fn}")
             if isinstance(ch, ast.ImportFrom) and ch.module == "subprocess":
                 found.add(f"{path}: {fn} (from subprocess import ...: write subprocess.NAME so it can be found)")
@@ -161,7 +161,8 @@ def envs_of_the_calls(tmp_path):
     got = []
 
     def run(argv, **kw):
-        assert os.path.basename(argv[0]) == "claude", argv           # P56: by the full path it found
+        name = os.path.basename(argv[0])                             # P56: by the full path it found
+        assert name.lower() == "claude.cmd" if os.name == "nt" else name == "claude", argv    # and there by its ending
         got.append(kw.get("env"))
         return Failed()
 

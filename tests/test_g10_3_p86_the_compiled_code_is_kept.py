@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, with_python
+from conftest import NO_CLAUDE_PATH, junction, with_python
 from pitboard import compiled as C, launch, leave, page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -213,14 +213,14 @@ def test_G10_3_P86_a_home_that_is_not_set_up_gets_nothing(tmp_path):
     assert not t.kept.exists()
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a link is made by rights an account on Windows may not have")
 @pytest.mark.parametrize("place", ["update", "update/generation-shown"])
 def test_G10_3_P86_nothing_is_written_through_a_link(tree, place):
+    """On Windows the link is a junction, which every account may make."""
     away = tree.tmp / "away"
     away.mkdir()
     at = tree.pb / place
     at.parent.mkdir(exist_ok=True)
-    at.symlink_to(away)
+    junction(away, at)
     tree.run("status")
     assert list(away.iterdir()) == []
 

@@ -3,19 +3,19 @@ whole account and for one folder, before anything is written, with no step, as a
 uninstall leaves it as it is, named in its plan.
 
 Read in the code of the build for 0.1.5: only a link's file was asked whose it is; a plain file of another account
-went to the write. Stand-in: another account's file cannot be made in a test, so the owner read (leave._owner)
-answers another account for that one file."""
+went to the write. Stand-in: another account's file cannot be made in a test, so the owner read (leave._owner: the
+account's number, on Windows its SID, P402) answers another account for that one file."""
 import json
 import os
 
 from test_g18_1_p144_a_settings_file_that_is_a_link import LOCAL, MINE, run, world  # noqa: F401  the same homes
-from pitboard import leave as L
+from pitboard import leave as L, setup as S
 
 
 def theirs(monkeypatch, p):
-    real = os.path.realpath(str(p))
-    monkeypatch.setattr(L, "_owner", lambda path: os.geteuid() + 1 if os.path.realpath(path) == real
-                        else os.stat(path).st_uid)
+    real, owner = os.path.realpath(str(p)), L._owner
+    them = "S-1-5-21-1-1-1-1002" if os.name == "nt" else os.geteuid() + 1
+    monkeypatch.setattr(L, "_owner", lambda path: them if os.path.realpath(path) == real else owner(path))
 
 
 def names(root):
@@ -70,5 +70,10 @@ def test_G18_1_a_plain_settings_file_of_ones_own_goes_on_as_before(world):
     settings = world / ".claude" / "settings.json"
     settings.write_text(MINE)
     code, said = run("setup", "--minimal", "--apply")
-    assert code == 0 and "another account" not in said, said
+    rest = said
+    if os.name == "nt":       # the designed note is there once, word for word; no other line names another account
+        flat, note = " ".join(said.split()), " ".join(S.NOT_READ_ON_WINDOWS.split())
+        assert flat.count(note) == 1, said
+        rest = flat.replace(note, "")
+    assert code == 0 and "another account" not in rest, said
     assert json.loads(settings.read_text())["model"] == "x"

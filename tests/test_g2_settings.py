@@ -23,7 +23,8 @@ OWN = {"PITBOARD_LAUNCH_STEP", "PITBOARD_LAUNCH_UNREAD", "PITBOARD_LAUNCH_NS",  
 HANDED = {"MSYSTEM",               # P369: Git Bash's own, read only in what the launcher was handed
           "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}   # P348: Claude Code's own, read only in what the launcher was
 #                                 handed (leave.person_env) and in a settings file; never kept in launch.NAMES
-TAKEN_OUT = {"PITBOARD_BOOT"}   # P129: the sh launcher's code, to its own Python, which takes it out before launch.py runs;
+TAKEN_OUT = {"PITBOARD_POWERSHELL_WORDS",   # P303: the words typed in PowerShell, taken out by from_powershell.py
+             "PITBOARD_BOOT"}   # P129: the sh launcher's code, to its own Python, which takes it out before launch.py runs;
 #                                 never kept (launch.NAMES), so no inherited one reaches a child
 READ = re.compile(r"""(?:environ(?:\.get)?|env\.get|getenv)\s*[\[(]\s*["']([A-Z][A-Z0-9_]*)["']""")
 TOKEN = re.compile(r"""["']((?:PITBOARD|CLAUDE)_[A-Z0-9_]+)["']""")      # quoted: a name, not a constant

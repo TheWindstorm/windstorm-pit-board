@@ -10,6 +10,7 @@ import os
 
 import pytest
 
+from conftest import c0_cases
 from pitboard import cli, page
 
 SID = "00000000-0000-4000-8000-000000000123"
@@ -64,7 +65,7 @@ def test_G11_2_P123_pitboard_lanes_shows_a_control_character_in_a_lane_name_as_a
     assert not _bare(c, said) and f"Api{MARK}Server" in said, (cls, said)
 
 
-@pytest.mark.parametrize("cls", list(CHARS))
+@pytest.mark.parametrize("cls", c0_cases(CHARS))
 def test_G11_2_P123_pitboard_page_shows_a_control_character_in_a_name_beside_the_page_as_a_mark(home, cls):
     c = CHARS[cls]
     home()
@@ -78,7 +79,7 @@ def test_G11_2_P123_pitboard_page_shows_a_control_character_in_a_name_beside_the
     assert not _bare(c, said) and f"mine{MARK}.txt" in said, (cls, said)
 
 
-@pytest.mark.parametrize("cls", list(CHARS))
+@pytest.mark.parametrize("cls", c0_cases(CHARS))
 def test_G11_2_P123_pitboard_page_and_the_boards_home_line_show_a_control_character_in_the_homes_path_as_a_mark(
         home, cls, monkeypatch):
     c = CHARS[cls]

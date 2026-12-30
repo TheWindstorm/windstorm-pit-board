@@ -14,7 +14,7 @@ import tempfile
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH, SHORT_TMP, claude_code_shell, with_python
+from conftest import NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE, SHORT_TMP, claude_code_shell, with_python
 from pitboard import __version__
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,6 +77,7 @@ def the_step_and_what_it_names(home):
     return steps[0], named, v
 
 
+@NOT_ON_WINDOWS_MODE                                       # `version` prints that step for a mode alone (P188)
 def test_G18_1_P114_the_step_version_prints_changes_only_what_its_lines_name(home):
     faults = []
     assert sh(home, "pitboard setup --minimal --apply").returncode == 0

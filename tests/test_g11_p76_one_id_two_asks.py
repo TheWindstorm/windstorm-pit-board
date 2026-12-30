@@ -13,7 +13,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pitboard import cli, contract as c, store as s
+from conftest import before_windows_lines, display_zone
+from pitboard import cli, contract as c, leave, store as s
 
 SID = "00000000-0000-4000-8000-000000000076"
 KEY = "api-server"                  # the lane key of the session name "API Server"
@@ -29,7 +30,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv("PITBOARD_HOME", raising=False)       # the default home: no view names a home (P39)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PITBOARD_MACHINE", "studio-1")
-    monkeypatch.setenv("PITBOARD_TZ", "America/New_York")
+    display_zone(monkeypatch)                                # P185: named only where it is read
     monkeypatch.setenv("CLAUDE_ENV_FILE", str(tmp_path / "env.sh"))
     for k in ("PITBOARD_LANE", "CLAUDE_CODE_SESSION_ID", "TMUX_PANE", "NO_COLOR", "COLUMNS", "PITBOARD_HUB_URL"):
         monkeypatch.delenv(k, raising=False)
@@ -103,13 +104,17 @@ def state_of(mode):
 
 @pytest.mark.parametrize("mode", ("cache", "gone"))
 def test_G11_P76_two_asks_under_one_id_are_said_on_the_board_the_list_and_the_reminder(home, mode, monkeypatch):
+    monkeypatch.setenv("PITBOARD_LANE", KEY)       # P425: the reader's own lane; of another, each command names it
     uids = doubled_log()
     faults = []                                    # every view is read, so a red run names each one that fails
 
     def read(name, *argv):
         state_of(mode)
-        return (reminder(home) if name == "reminder" else own_board(monkeypatch) if name == "board"
-                else ok(*argv)).splitlines()
+        if name == "reminder":
+            return reminder(home).splitlines()
+        text = own_board(monkeypatch) if name == "board" else ok(*argv)
+        # P298: on Windows a view that names `pitboard` ends with PowerShell's lines
+        return (before_windows_lines(text) if leave.TYPED.search(text) else text).splitlines()
 
     board = read("board")
     if [ln.split()[-1] for ln in board if ln.startswith("A2 ") and ln != LINE] != ["MFIRST", "MLATER"]:

@@ -34,6 +34,7 @@ SUMS = {                                              # a release's launcher nev
     "0.1.5": "7ce17d20fd1a1da3dab3bfc0a77fe6e69ee17e007128c06c7b74506012751e29",
     "0.1.6": "260135e058b41d7f2cfd0be581dedb53677526906f7e7cf2c512d3c4295e5952",
     "0.1.7": "2967db821ec9df9203d5c9dc2d3ad665ce30b8fa7f364f953006febc18a74ae3",
+    "0.1.8": "5c2cb857975c9880f105a78ec3313a501f6f8a2b792753cbf8fc8453b9c4c7ac",
 }
 SID = "0a1b2c3d-0000-4000-8000-000000000363"
 PLACES = {"the copy in Pit Board's home": (".pitboard",),
@@ -128,8 +129,9 @@ def test_G21_4_P368_this_versions_starter_runs_an_earlier_whole_launcher_and_not
         assert code == 12 and "damaged" in err, (version, len(cut), code, out, err)
 
 
-WAY_BACK = "0.1.6"                    # the release one pins to go back from this version; its own code, as it was tagged
-CODE = {"0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
+WAY_BACK = "0.1.7"                    # the release one pins to go back from this version; its own code, as it was tagged
+CODE = {"0.1.7": "d5ca17673ef4912277c0bbf8f4cc303d454536b5a6aef9268654c12ada7a2284",
+        "0.1.6": "19e2727469d32e8e351149dbb5abd47e62c83836ff15d9ce96f3cca42bd20c22"}
 
 
 def test_G21_4_P363_this_versions_launcher_runs_the_code_of_the_release_before_whole(tmp_path):

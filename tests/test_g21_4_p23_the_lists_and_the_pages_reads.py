@@ -20,16 +20,16 @@ import time
 
 import pytest
 
-from conftest import IS_ROOT
+from conftest import IS_ROOT, shut
 
-from pitboard import cli, lane
+from pitboard import cli, lane, leave
 
 NOT_ROOT = pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 000 and lists any folder")
 A = ("00000000-0000-4000-8000-000000000231", "Alpha")
 B = ("00000000-0000-4000-8000-000000000232", "Beta")
 C = ("00000000-0000-4000-8000-000000000233", "Gamma")
 LINK = re.compile("\x1b\\]8;;([^\x07\x1b]*)\x07(.*?)\x1b\\]8;;\x07", re.S)
-SHUT = []                                       # (path, the mode it had): every one is put back after each test
+SHUT = []                                       # what opens each path again: every one is opened after each test
 
 
 @pytest.fixture(autouse=True)
@@ -50,14 +50,26 @@ def home(tmp_path, monkeypatch):
 
 
 def close(home, path, mode=0):
-    SHUT.append((str(path), os.stat(path).st_mode & 0o7777))
-    os.chmod(path, mode)
+    SHUT.append(shut(path, mode))
 
 
 def reopen(home):
     while SHUT:
-        path, mode = SHUT.pop()
-        os.chmod(path, mode)
+        SHUT.pop()()
+
+
+def typed(home, *words):
+    """The lines of a step that names this home's own command. On Windows a terminal has no bare `pitboard`: there the
+    step is the builder's own (P200)."""
+    if os.name != "nt":
+        return ["  pitboard " + " ".join(words)]
+    return leave.indented(leave.home_steps(str(home), *words), "  ").split("\n")
+
+
+def door_note(head):
+    """The status line's note with the page's step. On Windows the words alone: the step there names the home's own copy
+    (P96, P200), and no setup ran in this home, so it has none."""
+    return head if os.name == "nt" else head + ": pitboard page"
 
 
 def run(*argv, stdin=""):
@@ -217,12 +229,13 @@ def test_G21_4_P23_a_page_that_could_not_be_looked_at_is_never_no_page(home, mon
         want = ["Whether a page is there could not be seen (PermissionError):", "  " + target]
         if not any(rows[i:i + 2] == want for i in range(len(rows))):
             faults.append(f"{label}: the third answer is not said: {rows!r}")
-        if rows[-2:] != ["Next step: read the same asks in this terminal with", "  pitboard list --all-lanes"]:
-            faults.append(f"{label}: the next step is not the last thing said: {rows[-2:]!r}")
+        step = ["Next step: read the same asks in this terminal with"] + typed(home, "list", "--all-lanes")
+        if rows[-len(step):] != step:
+            faults.append(f"{label}: the next step is not the last thing said: {rows[-len(step):]!r}")
         seg = run("status", "--lane", a, stdin="{}")[1]
-        if "asks page not written: pitboard page" in seg:
+        if door_note("asks page not written") in seg:
             faults.append(f"{label}: the status line says the page is not written; it is there")
-        if "asks page could not be looked at: pitboard page" not in seg or LINK.search(seg):
+        if door_note("asks page could not be looked at") not in seg or LINK.search(seg):
             faults.append(f"{label}: the status line's third answer is not said (or a link is made): {seg!r}")
     reopen(home)
     close(home, home / "views", 0o500)                                  # a control: seen, and cannot be written anew
@@ -238,7 +251,7 @@ def test_G21_4_P23_a_page_that_could_not_be_looked_at_is_never_no_page(home, mon
     monkeypatch.setattr(page, "build", broken)
     code, out, err = run("page")
     assert code == 1 and "There is no page." in err.split("\n"), err
-    assert "asks page not written: pitboard page" in run("status", "--lane", a, stdin="{}")[1]
+    assert door_note("asks page not written") in run("status", "--lane", a, stdin="{}")[1]
     assert not faults, "\n".join(faults)
 
 

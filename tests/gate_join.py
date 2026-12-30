@@ -36,6 +36,7 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWED = "owed, not a fault"                                      # P320: the heading of what is printed and never red
 FAILED_LINES = 40                                               # P209: what a failed case carries
+PLACE = re.compile(r"(?:.*[\\/])?([^\\/:]+\.py):([0-9]+): ")       # P170: "folder/test_x.py:12: the reason"
 REPLACED = re.compile(r"Replaced in ([0-9]+\.[0-9]+\.[0-9]+) by (P[0-9]+)\b")
 PLATFORMS = ("win32", "darwin", "linux")                     # sys.platform values: test_on's keys, systems' items
 NAMES_A_SYSTEM = re.compile(r"\b(Windows|macOS|Macs?|Linux)\b")   # P266: a promise that names one needs systems
@@ -89,29 +90,39 @@ def replaced_by(r, w):
     return (_v(m.group(1)), by) if m and by is not None else None
 
 
+def junit_cases(report, names=None):
+    """{test name: [(its case, ("passed",) | ("skipped", reason) | ..., where it was skipped)]} from a JUnit report, for
+    the names given (every test when None): each case by itself (P170), its name what stands in the brackets. Where: the
+    file's name and the line, as the runner wrote them before the reason; ("", 0) where it wrote none.
+    Raises OSError or ET.ParseError when the report cannot be read."""
+    cases = {}
+    for case in ET.parse(report).getroot().iter("testcase"):
+        base, _, its = case.get("name", "").partition("[")
+        if names is not None and base not in names:
+            continue
+        skipped, where = case.find("skipped"), None
+        bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
+        if bad:
+            said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
+            got = ("failed", "\n".join(said[-FAILED_LINES:]))
+        elif skipped is not None:
+            kind = "xfailed" if skipped.get("type") == "pytest.xfail" else "skipped"
+            got, where = (kind, (skipped.get("message") or "").strip()), PLACE.match(skipped.text or "")
+        else:
+            got = ("passed",)
+        cases.setdefault(base, []).append((its[:-1], got, (where.group(1), int(where.group(2))) if where else ("", 0)))
+    return cases
+
+
 def junit_outcomes(report, names=None):
     """{test name: ("passed",) | ("skipped", reason) | ("xfailed", reason) | ("failed", its last lines)} from a JUnit
     report, for the names given (every test when None). A test run as several cases ("name[case]") is failed if any case
     failed, else xfailed if one failed as its xfail mark says (P320), else passed if one passed, and skipped only when
     every case was skipped (with the first case's reason).
     Raises OSError or ET.ParseError when the report cannot be read."""
-    cases = {}
-    for case in ET.parse(report).getroot().iter("testcase"):
-        base = case.get("name", "").split("[")[0]
-        if names is not None and base not in names:
-            continue
-        skipped = case.find("skipped")
-        bad = [e for e in (case.find("failure"), case.find("error")) if e is not None]
-        if bad:
-            said = "\n".join(x for e in bad for x in (e.get("message") or "", e.text or "") if x).splitlines()
-            cases.setdefault(base, []).append(("failed", "\n".join(said[-FAILED_LINES:])))
-        elif skipped is not None:
-            kind = "xfailed" if skipped.get("type") == "pytest.xfail" else "skipped"
-            cases.setdefault(base, []).append((kind, (skipped.get("message") or "").strip()))
-        else:
-            cases.setdefault(base, []).append(("passed",))
     order = ("failed", "xfailed", "passed", "skipped")
-    return {name: min(got, key=lambda c: order.index(c[0])) for name, got in cases.items()}
+    return {name: min((got for _, got, _ in cases), key=lambda c: order.index(c[0]))
+            for name, cases in junit_cases(report, names).items()}
 
 
 def leg_report(junit, out, platform=None):

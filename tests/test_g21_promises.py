@@ -7,7 +7,6 @@ real file, and also that a planted bad copy is refused, so the gate itself canno
 import ast
 import collections
 import copy
-import functools
 import json
 import os
 import re
@@ -17,22 +16,23 @@ import sys
 import tempfile
 import time
 import warnings
+import xml.etree.ElementTree as ET
 
 import pytest
 
+import conftest
 from conftest import OWED_SAID, SHORT_TMP, make_link
 # P242: the join after every leg reads with these same rules, from one place
-from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_outcomes,  # noqa: F401
-                       owed_block, replaced_by, systems_problems)
+from gate_join import (FAILED_LINES, REPLACED, _due_after, _v, asked, gate_version, junit_cases,  # noqa: F401
+                       junit_outcomes, owed_block, replaced_by, systems_problems)
 from test_g21_versions import RELEASE_WORD, release_tags_at_head, tags_unread
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHOLE = ("id", "seen", "promise", "codon", "owner", "first_ship_in", "ship_in")
-# The nested run's limit. 2 x 113.8 s x after/before gives 551 s: 113.8 s is a whole run on a slow Mac with 55 names
-# (the run before it was stopped at the old limit, 120 s), and after/before, 2.42, is the largest of three pairs,
-# 55 names then 115: 46.7/113.0, 62.0/110.0 and 55.0/108.0 s. Those pairs were timed on one Linux desktop; CI's
-# hosted machines, the Macs most of all, have not run 115 names yet, so the limit is 900 s, not 600.
-RUN_SECONDS = 900
+# The limit of the rows' run. Measured 2026-12-25 on a busy Linux workstation, one process: 1,599 cases of 386 names in
+# 1,069 s, over the limit of 900 s set for 115 names. Now two processes share the files, 553 and 474 s of those; the
+# limit is about twice the longer half, for a slow Mac and for a machine that runs two suites at a time.
+RUN_SECONDS = 1200 if os.name != "nt" else 3000
 NO_REASON = ("", "unconditional skip")                       # what pytest writes for a skip given no reason
 INNER = "PITBOARD_PROMISES_GATE_INNER"
 PLATFORMS = ("win32", "darwin", "linux")                     # test_on's keys: sys.platform values only
@@ -104,6 +104,156 @@ def always_skipped(tests_dir):
                     if always or any(_skips_always(x) for x in d.decorator_list) or _skips_in_body(d.body):
                         out.add(d.name)
     return out
+
+
+# P170: a skip is on the machine when its condition reads one of these: the system, its account, programs or Python.
+MACHINE = re.compile(r"(os\.(name|gete?uid|environ)|sys\.(platform|version_info)|platform\.\w+|shutil\.which)$"
+                     r"|(has|get)attr\(os, ")
+# The other conditions on the machine, each with what it reads of it. A condition not seen here is one on the data.
+ON_THE_MACHINE = {
+    ("conftest.py", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
+    ("conftest.py", "getattr(e, 'winerror', None) == 448"): "Windows follows no link this account made here",
+    ("conftest.py", "not ZONE_LIST"): "this machine's Python has no list of time zones",
+    ("test_g10_2_p88", "except (TypeError, OSError)"): "this system gives a file no such name",
+    ("test_g10_5_p191", "' ' in py"): "where this machine's Python stands",
+    ("test_g10_5_p217_on", "not leave._WIN_PY.fullmatch(os.path.dirname(py).replace('\\\\', '/'))"):
+        "where this machine's Python stands",
+    ("test_g10_5_p371", "'~' not in line"): "this disk makes no short names",
+    ("test_g10_5_p371", "ntpath.basename(line).lower() != 'statusline.cmd' or '~' not in line"):
+        "this disk makes no short names",
+    ("test_g18_1_p389", "getattr(e, 'winerror', None) == 1314"): "Windows lets this account make no link",
+    ("test_g18_1_p402", "r.returncode != 0"): "this account may not give a file to another owner",
+    ("test_g18_3_p319", "try passed"): "this account deletes past a deny",
+    ("test_g18_3_p383", "L.claude_place()[0] is None"): "a stand-in is no program this system starts by its place",
+    ("test_g18_3_uninstall", "fcntl is None"): "this system's Python has no fcntl",
+    ("test_g21_4_p181", "not _git()"): "git is not found, or this is no checkout",
+    ("test_g21_9_p348", 'any(os.path.isdir(d) for d in ("/etc/claude-code", "/Library/Application Support/ClaudeCode", '
+                        'r"C:\\Program Files\\ClaudeCode"))'): "Claude Code is managed on this machine",
+    ("test_g21_promises", "try passed"): "this account reads a folder closed to it",
+    ("test_g2_1_p267", "except OSError"): "this account may not change the list",
+    ("test_g2_1_p268", "owner in winacl.MACHINE"): "this account is an administrator",
+    ("test_g4_5_p185", "except ZoneInfoNotFoundError"): "this machine has no list of time zones",
+    ("test_g4_5_p230", "except ZoneInfoNotFoundError"): "this machine has no list of time zones",
+    ("test_g4_5_p380", "timefmt._zoneinfo('America/New_York') is None"): "this machine has no list of time zones",
+    ("test_g7_7_p305", "not (ON_WINDOWS and os.path.isfile(PS51))"): "Windows' own PowerShell is not found",
+    ("test_g7_p201", "argv and not PROC_ARGS"): "this system shows no process's arguments as a file",
+}
+
+
+def _values(name, tests_dir, read):
+    """{name: [the expressions given to it]} at the top of a test file, with what it takes from another file there."""
+    if name in read:
+        return read[name][1]
+    with open(os.path.join(tests_dir, name), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    out, todo = {}, list(tree.body)
+    read[name] = (tree, out)
+    while todo:
+        st = todo.pop()
+        if isinstance(st, ast.ImportFrom) and os.path.isfile(os.path.join(tests_dir, f"{st.module}.py")):
+            theirs = _values(f"{st.module}.py", tests_dir, read)
+            for a in st.names:
+                out.setdefault(a.asname or a.name, []).extend(theirs.get(a.name, []))
+        elif not isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            _given(st, out)
+            todo += [x for x in ast.iter_child_nodes(st) if isinstance(x, (ast.stmt, ast.ExceptHandler))]
+    return out
+
+
+def _given(st, out):
+    for t in st.targets if isinstance(st, ast.Assign) else ():
+        if isinstance(t, ast.Name):
+            out.setdefault(t.id, []).append(st.value)
+
+
+def _on_machine(e, names, seen=()):
+    """The condition holds by something of the machine: of an `or` every part, of an `and` one. A name is read where
+    the test or its file gives it its value."""
+    if isinstance(e, ast.BoolOp):
+        return (any if isinstance(e.op, ast.And) else all)(_on_machine(v, names, seen) for v in e.values)
+    if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.Not) and isinstance(e.operand, ast.BoolOp):
+        parts = [ast.UnaryOp(ast.Not(), v) for v in e.operand.values]              # not (a or b): not a and not b
+        return _on_machine(ast.BoolOp(ast.Or() if isinstance(e.operand.op, ast.And) else ast.And(), parts), names, seen)
+    return any(MACHINE.match(ast.unparse(n)) for n in ast.walk(e) if isinstance(n, (ast.Attribute, ast.Call))) or any(
+        _on_machine(v, names, seen + (n.id,)) for n in ast.walk(e) if isinstance(n, ast.Name) and n.id not in seen
+        for v in names.get(n.id, ()))
+
+
+def _words(e, names):
+    """What a reason written as `e` reads as: a pattern, each part that is not known here any words."""
+    if isinstance(e, ast.Constant):
+        return re.escape(str(e.value))
+    if isinstance(e, ast.JoinedStr):
+        return "".join(_words(v, names) for v in e.values)
+    if isinstance(e, ast.BinOp) and isinstance(e.op, ast.Add):
+        return _words(e.left, names) + _words(e.right, names)
+    given = names.get(e.id, []) if isinstance(e, ast.Name) else []
+    return _words(given[0], {}) if len(given) == 1 else ".*"
+
+
+def skips(tests_dir):
+    """P170: [(file, first line, last line, the reason's pattern, the condition, on the machine)] of every skip under a
+    condition in the test files: a skipif mark, and a pytest.skip() by the ifs and excepts it stands under."""
+    out, read = [], {}
+    known = [(f, c if c.startswith(("except ", "try ")) else ast.unparse(ast.parse(c, mode="eval").body))
+             for f, c in ON_THE_MACHINE]                               # written as this Python writes a condition
+    for name in sorted(x for x in os.listdir(tests_dir) if x.endswith(".py")):
+        with open(os.path.join(tests_dir, name), encoding="utf-8") as f:
+            if "skip" not in f.read():
+                continue
+        top, tree = _values(name, tests_dir, read), read[name][0]
+        above = {k: n for n in ast.walk(tree) for k in ast.iter_child_nodes(n)}
+        for n in ast.walk(tree):
+            its = n.func.attr if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) else None
+            mark = its == "skipif" and n.args
+            if not mark and not (its == "skip" and ast.unparse(n.func) == "pytest.skip"):
+                continue
+            names, under, at = dict(top), [n.args[0]] if mark else [], n
+            while not mark and at in above:
+                child, at = at, above[at]
+                if isinstance(at, ast.If):
+                    under.append(at.test if child in at.body else ast.UnaryOp(ast.Not(), at.test))
+                elif isinstance(at, ast.ExceptHandler):
+                    under.append(f"except {ast.unparse(at.type) if at.type else ''}")
+                elif isinstance(at, ast.Try) and child in at.orelse:
+                    under.append("try passed")
+                elif isinstance(at, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    own = {}
+                    for st in ast.walk(at):
+                        _given(st, own)
+                    names.update(own)
+                    break
+            why = next((k.value for k in n.keywords if k.arg == "reason"), None if mark or not n.args else n.args[0])
+            said = [u if isinstance(u, str) else ast.unparse(u) for u in under]
+            out.append((name, n.lineno, n.end_lineno, _words(why, names) if why else "", " and ".join(said),
+                        any(not isinstance(u, str) and _on_machine(u, names) for u in under)
+                        or any(name.startswith(f) and c in said for f, c in known)))
+    return out
+
+
+class Outcomes(dict):
+    """P170: what runner_outcomes gives, and in `cases` each test's cases: [(case, its outcome, on the machine)]."""
+    cases = {}
+
+
+def _judged(cases, tests_dir):
+    """Each case with whether its skip is on the machine: by the line that skipped it, else by the marks of its reason.
+    One that no condition in the test files explains (a list of cases that came out empty) is not."""
+    found = skips(tests_dir)
+
+    def machine(got, where):
+        here = [s[5] for s in found if s[0] == where[0] and s[1] <= where[1] <= s[2]]
+        here = here or [s[5] for s in found if s[3].replace(".*", "") and re.fullmatch(s[3], got[1], re.S)]
+        return bool(here) and all(here)
+    return {t: [(c, got, got[0] == "skipped" and machine(got, where)) for c, got, where in its]
+            for t, its in cases.items()}
+
+
+def on_data(t, w):
+    """P170: ["[case] (reason)"] of each case of test t that was skipped here on something other than the machine."""
+    its = getattr(w["runner"], "cases", {}).get(t, ())
+    return [f"[{c}] ({got[1]})" if c else f"({got[1]})" for c, got, machine in its
+            if got[0] == "skipped" and not machine]
 
 
 _SYSTEM_NAMES = {("os", "name"), ("sys", "platform")}
@@ -231,14 +381,28 @@ def _watch_windows(parent):
     _say(f"taskkill ended {r.returncode}: {r.stdout}{r.stderr}".rstrip())
     os._exit(1)
 threading.Thread(target=_watch_windows if os.name == "nt" else _watch, args=(os.getppid(),), daemon=True).start()
-import pytest
-sys.exit(pytest.main(sys.argv[1:]))
+import json, pytest
+with open(sys.argv[1], encoding="utf-8") as f:
+    given = json.load(f)
+sys.exit(pytest.main(given))
 """
 
 
-def _nested_cmd(root, report, base, names):
-    return [sys.executable, "-c", WATCHED, "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
-            f"--junitxml={report}", f"--basetemp={base}", "-k", " or ".join(sorted(names)), os.path.join(root, "tests")]
+def _nested_cmd(root, report, base, names, files=None):
+    """The nested run's words lie in a file beside its report: with every row's test and half the test files they are
+    about 54,000 characters, and Windows starts no program with a command line over 32,767."""
+    words = ["-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2", f"--junitxml={report}", f"--basetemp={base}",
+             "-k", " or ".join(sorted(names)), *(files or [os.path.join(root, "tests")])]
+    with open(report + ".words", "w", encoding="utf-8") as f:
+        json.dump(words, f)
+    return [sys.executable, "-c", WATCHED, report + ".words"]
+
+
+def _halves(root):
+    """The test files under root/tests, as pytest looks for them, every second one to each half (one file: one run)."""
+    files = sorted(os.path.join(d, f) for d, _, fs in os.walk(os.path.join(root, "tests")) for f in fs
+                   if f.endswith(".py") and (f.startswith("test_") or f.endswith("_test.py")))
+    return [h for h in (files[::2], files[1::2]) if h]
 
 
 def runner_outcomes(root, names, seconds=RUN_SECONDS):
@@ -249,32 +413,64 @@ def runner_outcomes(root, names, seconds=RUN_SECONDS):
     only in this inner run says its own cause, never the bare word "fails".
     P240: a test run as several cases is failed if any case failed, passed if none failed and one passed, and skipped
     only when every case was skipped (with the first case's reason).
-    Runs only those tests (never the gate), in its own process group with a time limit, and leaves
-    nothing behind: its report and its temporary folders are in one folder removed whatever happens."""
+    P170: the answer's `cases` has every case by itself, each skipped one with whether that was on the machine.
+    Runs only those tests (never the gate), in two processes side by side, each with half the files, in its own process
+    group, with one time limit, and leaves nothing behind: their reports and temporary folders are in one folder removed
+    whatever happens."""
     if not names:
         return {}
     if os.environ.get(INNER) and os.path.realpath(root) == os.path.realpath(ROOT):
         raise RuntimeError("the promise gate does not run itself again")
     out = {}
     with tempfile.TemporaryDirectory(prefix="pitboard-gate-", dir=GATE_TMP) as tmp:
-        report = os.path.join(tmp, "report.xml")
-        cmd = _nested_cmd(root, report, os.path.join(tmp, "base"), names)
-        p = subprocess.Popen(cmd, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             env=dict(os.environ, **{INNER: "1"}), start_new_session=True)
+        report, whole, runs = os.path.join(tmp, "report.xml"), ET.Element("testsuites"), []
+        until = time.monotonic() + seconds
         try:
-            text = p.communicate(timeout=seconds)[0].decode("utf-8", "replace")
+            for i, files in enumerate(_halves(root)):
+                its, log = os.path.join(tmp, f"{i}.xml"), open(os.path.join(tmp, f"{i}.log"), "wb")
+                runs.append((its, log, subprocess.Popen(
+                    _nested_cmd(root, its, os.path.join(tmp, f"b{i}"), names, files), cwd=root, stdin=subprocess.DEVNULL,
+                    stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, **{INNER: "1"}), start_new_session=True)))
+            for _, _, p in runs:
+                p.wait(timeout=max(0, until - time.monotonic()))
         except subprocess.TimeoutExpired:
-            raise AssertionError(f"the promise tests did not finish in {seconds} s") from None
+            raise AssertionError(f"the rows' run was cut at {seconds} s: no row's test counts as passed") from None
         finally:
-            if p.returncode is None:
-                _stop(p)
-        if not os.path.exists(report):
-            raise AssertionError("the test runner wrote no report:\n" + text[-2000:])
-        out = junit_outcomes(report, names)                   # P242: the join reads each leg with the same rules
+            for _, log, p in runs:
+                if p.returncode is None:
+                    _stop(p)
+                log.close()
+        for its, log, _ in runs:
+            if not os.path.exists(its):
+                with open(log.name, "rb") as f:
+                    raise AssertionError("the test runner wrote no report:\n" + f.read()[-2000:].decode("utf-8", "replace"))
+            whole.extend(ET.parse(its).getroot())
+        ET.ElementTree(whole).write(report, encoding="utf-8")
+        out = Outcomes(junit_outcomes(report, names))         # P242: the join reads each leg with the same rules
+        out.cases = _judged(junit_cases(report, names), os.path.join(root, "tests"))
     return out
 
 
-@functools.lru_cache(maxsize=1)
+class Once:
+    """What `run` gave the first time, for every later call. A failure too: a run that was cut would be cut again, and
+    each test of this file started one more. It is said at once (conftest): the runner's own words come at the end."""
+    def __init__(self, run):
+        self.run, self.out, self.failed = run, None, None
+
+    def __call__(self):
+        if self.run:
+            run, self.run = self.run, None
+            try:
+                self.out = run()
+            except Exception as e:
+                self.failed = str(e)
+                conftest.SAY_NOW.append(self.failed)
+        if self.failed is not None:
+            raise AssertionError(self.failed)
+        return self.out
+
+
+@Once
 def _real_runner():
     doc = json.loads(_read("PROMISES.json"))
     here = {"platform": sys.platform}
@@ -287,7 +483,7 @@ def _world():
         "doc": json.loads(_read("PROMISES.json")),
         "version": gate_version(ROOT),
         "plan": _read("DNA-STRAND-MASTER-PLAN.md"),
-        "runner": dict(_real_runner()),
+        "runner": copy.deepcopy(_real_runner()),
         "platform": sys.platform,
         "twice": twice_defined(os.path.join(ROOT, "tests")),
         "always_skipped": always_skipped(os.path.join(ROOT, "tests")),
@@ -421,7 +617,8 @@ def gate_lines(w):
     this leg, so a release head needs it passed, by name, on a leg where it runs. P333: a row whose systems field does
     not name this leg's system, its test skipped here for a written reason, is not this leg's to build and is no
     problem here (not_run_here lists it); the join needs it passed on a leg of each system it names. P320: a test that
-    fails as its xfail mark says is owed while its row is due later, and a fault from the row's own version on."""
+    fails as its xfail mark says is owed while its row is due later, and a fault from the row's own version on. P170: a
+    test with no passed case here, a case of which was skipped on something other than the machine, is a fault."""
     out, red = [], red_first_problems(w)
 
     def say(line, kind=FAULT):
@@ -463,6 +660,9 @@ def gate_lines(w):
             say(f"{r['id']}: its test {t} is skipped with no reason")
         elif got[0] == "skipped" and t in w["always_skipped"]:
             say(f"{r['id']}: its test {t} is skipped unconditionally ({got[1]}), so it runs on no machine")
+        elif got[0] == "skipped" and on_data(t, w):                   # P170: no other machine would run it either
+            say(f"{r['id']}: its test {t} has no passed case here, and was skipped on a condition of its data, not of "
+                f"this machine: {', '.join(on_data(t, w))}", OWED if _due_after(r, w["version"]) else FAULT)
         elif got[0] == "skipped" and held_elsewhere(r, w):
             say(f"{r['id']}: its test {t} was not run here ({got[1]})", HELD)     # P333: not this system's to build
         elif got[0] == "skipped":                       # P240: every case skipped here, by a mark or in its body
@@ -551,6 +751,20 @@ def not_run_here(w):
             for r, t in ((r, asked(r, w)[0]) for r in w["doc"]["rows"])
             if t and w["runner"].get(t, ("",))[0] == "skipped"
             and w["runner"][t][1] not in NO_REASON and t not in w["always_skipped"]]
+
+
+def some_skipped(w):
+    """P170: a row's test that passed here with some of its cases skipped, told case by case: how many passed, and each
+    skipped one with its reason. It stands, and is never told as not run."""
+    out = []
+    for r in w["doc"]["rows"]:
+        t = asked(r, w)[0]
+        its = getattr(w["runner"], "cases", {}).get(t, ()) if w["runner"].get(t, ("",))[0] == "passed" else ()
+        held = [f"[{c}] ({got[1]})" for c, got, _ in its if got[0] == "skipped"]
+        if held:
+            out.append(f"{r['id']}: its test {t}: {len(its) - len(held)} of {len(its)} cases passed here, skipped: "
+                       + ", ".join(held))
+    return out
 
 
 def unproven_problems(w):
@@ -680,8 +894,8 @@ def test_G21_14_no_version_ships_while_a_promise_due_in_it_is_not_built():
         warnings.warn(line)                                                      # which name was asked here, and why
     warnings.warn(f"P266: {len(w['by_hand'])} tests set the system's name by hand, so a pass of theirs says nothing "
                   "of another system; none of them may be a row's test_on name")          # the count, at each run
-    for line in not_run_here(w):
-        warnings.warn(line)                                                      # listed, and not a pass
+    for line in not_run_here(w) + some_skipped(w):
+        warnings.warn(line)                                 # listed, and not a pass; or passed, and which cases did not
     assert len(unbuilt(_planted(w, test=""))) == 1                                # due now, no test
     assert len(unbuilt(_planted(w, test="test_G10_5_does_not_exist"))) == 1
     assert len(unbuilt(_planted(w, test="test_INV2_cache_can_be_deleted_without_loss"))) == 1            # wrong codon
@@ -927,7 +1141,7 @@ def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, mo
     monkeypatch.setenv("PB_GATE_PIDS", str(pids))
     where = GATE_TMP or tempfile.gettempdir()
     before = set(os.listdir(where))
-    with pytest.raises(AssertionError, match="did not finish in 5 s"):
+    with pytest.raises(AssertionError, match="the rows' run was cut at 5 s"):
         runner_outcomes(str(root), {"test_G1_1_hangs"}, seconds=5)
     pid = int(pids.read_text().split()[0])     # the test that hung: it runs inside the child itself (pytest, one process)
     if os.name == "nt":                     # os.kill(pid, 0) would end it there: Windows' own list is read instead
@@ -936,6 +1150,78 @@ def test_G21_14_the_gate_has_a_time_limit_and_leaves_nothing_behind(tmp_path, mo
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
     assert [n for n in set(os.listdir(where)) - before if n.startswith("pitboard-gate-")] == []
+
+
+def test_G21_14_the_rows_run_in_two_halves_reads_every_file_once_and_a_cut_ends_both(tmp_path, monkeypatch):
+    """Two runs side by side, half the files each: together what one run of the whole folder collects, one answer from
+    both reports (a red in either half is a red), and at the time limit neither half goes on."""
+    d = tmp_path / "tests"
+    (d / "more").mkdir(parents=True)
+    ok, bad = "def test_G1_1_%s():\n    assert True\n", "def test_G1_1_%s():\n    assert False, 'its own words'\n"
+    for name, body in (("test_a.py", ok % "a"), ("test_b.py", ok % "b"), ("test_c.py", ok % "both"),
+                       ("test_d.py", bad % "both"), ("more/test_e.py", ok % "e"), ("f_test.py", ok % "f"), ("no.py", ok % "no")):
+        (d / name).write_text(body)
+    halves = _halves(str(tmp_path))
+    assert len(halves) == 2 and sorted(os.path.basename(f) for h in halves for f in h) == [
+        "f_test.py", "test_a.py", "test_b.py", "test_c.py", "test_d.py", "test_e.py"]
+    everything = {"test_G1_1_" + n for n in ("a", "b", "both", "e", "f", "no")}
+    got = runner_outcomes(str(tmp_path), everything)
+    assert {n: o[0] for n, o in got.items()} == {
+        "test_G1_1_a": "passed", "test_G1_1_b": "passed", "test_G1_1_both": "failed", "test_G1_1_e": "passed",
+        "test_G1_1_f": "passed"}
+    assert "its own words" in got["test_G1_1_both"][1] and len(got.cases["test_G1_1_both"]) == 2
+    hang = "import os, time\n\n\ndef test_G1_1_%s():\n    open(os.environ['PB_GATE_PIDS'] + '%s', 'w').write(str(os.getpid()))\n    time.sleep(60)\n"
+    for name in ("a", "b"):
+        (d / f"test_{name}.py").write_text(hang % (name, name))
+    monkeypatch.setenv("PB_GATE_PIDS", str(tmp_path / "pid"))
+    with pytest.raises(AssertionError, match="the rows' run was cut at 8 s"):
+        runner_outcomes(str(tmp_path), {"test_G1_1_a", "test_G1_1_b"}, seconds=8)
+    pids = [int((tmp_path / f"pid{n}").read_text()) for n in ("a", "b")]
+    assert pids[0] != pids[1]
+    for pid in pids:
+        if os.name == "nt":
+            assert _pid_on_windows(pid) == "gone", pid
+        else:
+            with pytest.raises(ProcessLookupError):
+                os.kill(pid, 0)
+
+
+def test_G21_14_the_rows_run_starts_on_windows_however_many_rows_there_are(tmp_path):
+    """Seen 2026-12-25 on GitHub's Windows, all three Pythons: the rows' tests and half the test files stood in the
+    nested run's command line, about 54,000 characters; Windows starts nothing over 32,767, so no row's test ran there
+    and seven tests of this file were red for it, with words of a file held open."""
+    doc = json.loads(_read("PROMISES.json"))
+    names = {asked(r, {"platform": "win32"})[0] for r in doc["rows"] if asked(r, {"platform": "win32"})[0]}
+    for i, files in enumerate(_halves(ROOT)):
+        cmd = _nested_cmd(ROOT, str(tmp_path / f"{i}.xml"), str(tmp_path / "b"), names, files)
+        assert len(subprocess.list2cmdline(cmd)) < 8000
+
+
+def test_G21_14_the_rows_run_goes_once_also_when_it_was_cut(monkeypatch):
+    """A cut run was started again by each test of this file: a suite of 40 minutes was over an hour in it and never
+    came to its end. Now the first outcome is kept, a failure too, and it is said at once, not at the suite's end."""
+    runs, said = [], []
+
+    def cut():
+        runs.append(1)
+        raise AssertionError("the rows' run was cut at 5 s")
+    monkeypatch.setattr(conftest, "SAY_NOW", said)
+    one = Once(cut)
+    for _ in range(3):
+        with pytest.raises(AssertionError, match="the rows' run was cut at 5 s"):
+            one()
+    assert runs == [1] and said == ["the rows' run was cut at 5 s"]
+    two = Once(lambda: runs.append(2) or {"a": 1})
+    assert two() is two() and runs == [1, 2] and len(said) == 1
+
+
+def test_G21_14_a_line_to_say_now_is_printed_with_the_next_report(monkeypatch):
+    lines = []
+    monkeypatch.setattr(conftest, "SAY_NOW", ["one", "two"])
+    monkeypatch.setattr(conftest, "_terminal", [type("T", (), {"write_line": staticmethod(lines.append)})()])
+    conftest.pytest_runtest_logreport(None)
+    conftest.pytest_runtest_logreport(None)
+    assert lines == ["", "one", "two"]
 
 
 def test_G21_14_the_time_limit_never_stops_the_suites_own_group(monkeypatch, tmp_path):
@@ -989,13 +1275,14 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             return True
         return False
 
-    pid = None
+    pid = held = None
     try:
         end = time.monotonic() + 60
         while not (pids.exists() and pids.read_text().strip()) and time.monotonic() < end and suite.poll() is None:
             time.sleep(0.2)
         assert pids.exists() and pids.read_text().strip(), "the nested run never reached its test"
         pid = int(pids.read_text().split()[0])
+        held = os.pidfd_open(pid) if hasattr(os, "pidfd_open") else None     # it cannot come to mean another process
         suite.kill()
         suite.wait()
         end = time.monotonic() + 20
@@ -1012,8 +1299,12 @@ def test_G21_14_a_nested_run_whose_suite_is_gone_ends_itself(tmp_path, monkeypat
             if os.name == "nt":
                 subprocess.run([_system32("taskkill.exe"), "/F", "/T", "/PID", str(pid)], stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=60)
-            elif os.getpgid(pid) == pid:                                   # only the group the nested run leads
+            elif held is not None:                                         # the nested run itself, by the hold on it
+                signal.pidfd_send_signal(held, signal.SIGKILL)
+            elif os.getpgid(pid) == pid:                                   # no such hold here: only a group it leads
                 os.killpg(pid, signal.SIGKILL)
+        if held is not None:
+            os.close(held)
     ok = subprocess.run(_nested_cmd(str(root), str(tmp_path / "ok.xml"), str(tmp_path / "base2"), {"test_G1_1_real"}),
                         cwd=str(root), stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     assert ok.returncode == 0, ok.stdout.decode("utf-8", "replace")[-2000:]

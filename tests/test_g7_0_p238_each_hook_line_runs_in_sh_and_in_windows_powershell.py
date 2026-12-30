@@ -32,6 +32,8 @@ with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as _f:
 EVENTS = ["session-start", "user-prompt-submit", "pre-tool-use", "stop", "cwd-changed", "session-end"]
 SH = shutil.which("sh") or winline.git_bash()
 SHELLS = ["sh"] + (["powershell"] if WINDOWS else [])
+OF_WINDOWS = ("LOCALAPPDATA", "PSMODULEPATH", "PSMODULEANALYSISCACHEPATH", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA",
+              "COMMONPROGRAMFILES", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP")
 
 # What a hook line starts in place of Pit Board's launcher: it writes down how it was started and answers.
 LAUNCH = """import json, os, sys
@@ -69,13 +71,14 @@ def path_with(tmp_path, pythons):
             py = sys.executable.replace("\\", "/")
             shift = 'shift; ' if name == "py" else ""
             program(folder, name, f'#!/bin/sh\n[ "{name}" != py ] || [ "$1" = -3 ] || exit 77\n{shift}exec "{py}" "$@"\n',
-                    f'@echo off\n"{sys.executable}" {"%2 %3 %4 %5 %6" if name == "py" else "%*"}\n@exit /b %ERRORLEVEL%\n')
+                    f'@echo off\n"{sys.executable}" {"%2 %3 %4 %5 %6 %7" if name == "py" else "%*"}\n@exit /b %ERRORLEVEL%\n')
         else:
             program(folder, name, f"#!/bin/sh\necho 'a stand-in: no Python' >&2\nexit {kind % 256}\n",
                     f"@echo a stand-in: no Python 1>&2\n@exit /b {kind}\n")
     if WINDOWS:
         root = os.environ["SystemRoot"]
-        return os.pathsep.join([str(folder), root + "\\System32", root, root + "\\System32\\WindowsPowerShell\\v1.0"])
+        # Not the Windows folder itself: python.org's launcher for all accounts puts a real py.exe there (CI's runner).
+        return os.pathsep.join([str(folder), root + "\\System32", root + "\\System32\\WindowsPowerShell\\v1.0"])
     os.symlink(SH, folder / "sh")
     return str(folder)
 
@@ -83,7 +86,7 @@ def path_with(tmp_path, pythons):
 def world(tmp_path, pythons, launch=LAUNCH, folder="plug in \u00e9"):
     plugin = tmp_path / folder
     (plugin / "pitboard").mkdir(parents=True)
-    (plugin / "pitboard" / "launch.py").write_text(launch, encoding="utf-8")
+    (plugin / "pitboard" / "launch.py").write_text("ENDED = True\n" + launch, encoding="utf-8")    # P417
     env = {k: v for k, v in os.environ.items() if k.upper() not in ("PATH", "PYTHON_MANAGER_AUTOMATIC_INSTALL")
            and not k.startswith("PITBOARD_")}
     env.update(PATH=path_with(tmp_path, pythons), CLAUDE_PLUGIN_ROOT=str(plugin), SEEN=str(tmp_path / "seen.jsonl"),
@@ -95,6 +98,9 @@ def run(shell, line, env, said=SAID):
     """The line as Claude Code hands it over: to `sh -c`, or to powershell.exe -Command where there is no Git Bash."""
     argv = ([SH, "-c", line] if shell == "sh" else
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", line])
+    if shell == "powershell":        # every real session hands these on; without them PowerShell on GitHub's Windows
+        own = {k.upper() for k in env}                                                    # took 27 s a start, not 0.5
+        env = {**{k: v for k, v in os.environ.items() if k.upper() in OF_WINDOWS and k.upper() not in own}, **env}
     return subprocess.run(argv, input=said.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           timeout=120)
 
@@ -122,13 +128,14 @@ def test_G7_0_P238_windows_powershell_reads_each_line_with_no_error(event, tmp_p
 @pytest.mark.parametrize("shell", SHELLS)
 @pytest.mark.parametrize("event", EVENTS)
 def test_G7_0_P238_each_line_does_its_work_in_each_shell(event, shell, tmp_path):
-    """Its event, the input whole, the answer byte for byte, nothing on stderr, and Python's own exit handed on."""
+    """Its event, the input whole, the answer byte for byte, nothing on stderr, and Python's own exit handed on
+    (but for a 2: P416)."""
     env = world(tmp_path, {"python3": 9009, "python": "real"})
     r = run(shell, LINES[event], env)
     assert (r.returncode, r.stdout.replace(b"\r\n", b"\n")) == (0, "answer \u00b7 \u00e9 \U0001f534\n".encode()), r
     assert r.stderr == b"", r.stderr
     assert seen(env) == [{"argv": ["hook", event], "stdin": SAID, "auto": "0", "isolated": 1}], seen(env)
-    assert run(shell, LINES[event], dict(env, ENDS="2")).returncode == 2
+    assert run(shell, LINES[event], dict(env, ENDS="3")).returncode == 3       # a 2 is not: P416
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows PowerShell 5.1 is on Windows only")
@@ -139,6 +146,24 @@ def test_G7_0_P238_the_first_statement_after_the_comment_is_run(event, tmp_path)
     env = world(tmp_path, {"python": "real"})
     r = run("powershell", line.replace(AFTER, AFTER + " [Console]::Error.Write('FIRST');"), env)
     assert (r.returncode, r.stderr) == (0, b"FIRST"), r
+
+
+@pytest.mark.skipif(not WINDOWS, reason="Windows PowerShell 5.1 is on Windows only")
+@pytest.mark.parametrize("event", EVENTS)
+def test_G7_0_P238_a_name_that_is_not_there_sends_powershell_through_no_module(event, tmp_path):
+    """python3 is absent (a python.org install) and a module of the person's has a command of that name: PowerShell's
+    search would load it. It took 1.7 s of a hook's 5 on a quiet laptop. No module is loaded, the work is done."""
+    env = world(tmp_path, {"python": "real"})
+    folder = tmp_path / "modules" / "finds"
+    folder.mkdir(parents=True)
+    (folder / "finds.psm1").write_text("[IO.File]::WriteAllText($env:LOADED, 'loaded')\nfunction python3 { exit 0 }\n"
+                                       "Export-ModuleMember -Function python3\n", encoding="ascii")
+    own = os.environ["SystemRoot"] + "\\System32\\WindowsPowerShell\\v1.0\\Modules"
+    env.update(PSModulePath=str(tmp_path / "modules") + os.pathsep + own, LOADED=str(tmp_path / "loaded"))
+    r = run("powershell", LINES[event], env)
+    assert (r.returncode, r.stderr) == (0, b""), r
+    assert not (tmp_path / "loaded").exists(), "PowerShell looked for python3 in its modules"
+    assert [x["argv"] for x in seen(env)] == [["hook", event]], seen(env)
 
 
 @pytest.mark.parametrize("shell", SHELLS)

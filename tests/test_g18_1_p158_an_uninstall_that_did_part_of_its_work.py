@@ -13,10 +13,13 @@ import pytest
 
 from pitboard import leave as L
 import winform as W
-from conftest import NO_CLAUDE_PATH, claude_code_shell, with_python
-from test_g18_1_folder import PLUGIN, ls_of, run, world  # noqa: F401 (the fixture)
+from conftest import NO_CLAUDE_PATH, stand_in_claude
+from test_g18_1_folder import PLUGIN, STAND_IN, ls_of, run, world  # noqa: F401 (the fixture)
 
 KEEPS = "import sys; print('done'); sys.exit(0)"           # a claude that ends 0 and changes nothing
+
+
+STARTS = "claude.cmd" if os.name == "nt" else "claude"     # the stand-in's file that a shell starts (stand_in_claude)
 
 
 def folder_step(lane, road=None):
@@ -24,6 +27,13 @@ def folder_step(lane, road=None):
     rule written on its own in winform.py); on Linux and macOS cd DIR && claude ... as before. P169: where Claude Code
     is pointed at another config folder, each shell runs it without CLAUDE_CONFIG_DIR and the window keeps its own."""
     cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"]]
+    return W.said_without(cmds, "CLAUDE_CONFIG_DIR") if road == "another config folder" else W.said(cmds)
+
+
+def whole_step(lane, pb, road=None):
+    """On Windows the whole uninstall's step: the folder's, then the home's own uninstall, in the same one line."""
+    cmds = [["pushd", str(lane)], ["claude", "plugin", "uninstall", PLUGIN, "--scope", "local"],
+            W.own_argv(pb, "uninstall", "--apply")]
     return W.said_without(cmds, "CLAUDE_CONFIG_DIR") if road == "another config folder" else W.said(cmds)
 
 
@@ -41,14 +51,15 @@ def refuses(world, monkeypatch, tmp_path):
 
 
 def keeps_its_row(world, monkeypatch, tmp_path):           # P105
-    (tmp_path / "bin" / "claude").write_text("#!/usr/bin/env python3\n" + KEEPS + "\n")
+    stand_in_claude(tmp_path / "bin", "#!/usr/bin/env python3\n" + KEEPS + "\n")
 
 
 def not_on_the_path(world, monkeypatch, tmp_path):         # P58, at an install place of its own
-    exe = world[0] / ".local" / "bin" / "claude"
+    exe = world[0] / ".local" / "bin" / STARTS
     exe.parent.mkdir(parents=True)
-    (tmp_path / "bin" / "claude").rename(exe)
-    keep = [d for d in os.environ["PATH"].split(os.pathsep) if not os.path.exists(os.path.join(d, "claude"))]
+    (tmp_path / "bin" / STARTS).rename(exe)
+    keep = [d for d in os.environ["PATH"].split(os.pathsep)
+            if not any(os.path.exists(os.path.join(d, n)) for n in ("claude", "claude.exe", "claude.cmd"))]
     monkeypatch.setenv("PATH", os.pathsep.join(keep))
 
 
@@ -101,9 +112,13 @@ def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_inst
     said = flat(out + err)
     assert rc == L.INCOMPLETE and f"Pit Board is off in {lane}." not in said, said
     assert "tell the person 1 of 1: Pit Board's uninstall for" in said and said.count("One next step") == 1, said
-    step = (out + err).rstrip().splitlines()[-1]
-    assert step.endswith(" uninstall --apply --claude ~/.local/bin/claude") and "&&" not in step, step
-    assert not step.strip().startswith("cd ") and step.count("uninstall --apply") == 1, step
+    if os.name == "nt":                                      # P184: every path whole; P216: each shell's own line
+        step = W.said([W.own_argv(pb, "uninstall", "--apply", "--claude", home / ".local" / "bin" / STARTS)])
+        assert W.ends_with_step(out + err, step) and "&&" not in step, said
+    else:
+        step = (out + err).rstrip().splitlines()[-1]
+        assert step.endswith(" uninstall --apply --claude ~/.local/bin/claude") and "&&" not in step, step
+        assert not step.strip().startswith("cd ") and step.count("uninstall --apply") == 1, step
     (tmp_path / "calls.log").write_text("")
     monkeypatch.setenv("PATH", NO_CLAUDE_PATH)               # a person's terminal: the system's tools, no claude on it
     r = typed(step, home, tmp_path)
@@ -113,11 +128,19 @@ def test_G18_1_P158_the_whole_uninstall_says_the_same_where_claude_is_at_an_inst
 
 
 def typed(step, home, tmp_path):
-    """The line as a person types it, by /bin/sh, with the stand-in claude on the PATH."""
-    return subprocess.run([claude_code_shell("/bin/sh"), "-c", step.strip()], capture_output=True, text=True, timeout=60,
-                          cwd=str(home), env=with_python({
-                              "HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
-                              "STAND_IN_LOG": str(tmp_path / "calls.log")}))
+    """The line as a person types it, by /bin/sh, with the stand-in claude on the PATH. On Windows the step's line for
+    Command Prompt, by Command Prompt: the stand-in there is a claude.cmd, which Git Bash does not find as `claude`."""
+    env = {"HOME": str(home), "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+           "STAND_IN_LOG": str(tmp_path / "calls.log")}
+    if os.name == "nt":
+        lines = step.split("\n")
+        at = [i for i, ln in enumerate(lines) if ln in (W.BOTH_LABEL, W.CMD_LABEL)]
+        assert len(at) == 1, step
+        env = {**{k: v for k, v in os.environ.items() if k not in ("STAND_IN_FAIL", "CLAUDE_CODE_SESSION_ID")}, **env}
+        return subprocess.run(f'"{os.environ["COMSPEC"]}" /d /s /c "{lines[at[0] + 1]}"', capture_output=True,
+                              text=True, errors="replace", timeout=60, cwd=str(home), env=env)
+    return subprocess.run(["/bin/sh", "-c", step.strip()], capture_output=True, text=True, timeout=60, cwd=str(home),
+                          env=env)
 
 
 @pytest.mark.parametrize("road", ["refuses", "another config folder", "keeps its row"])
@@ -125,13 +148,17 @@ def test_G18_1_P158_the_whole_uninstalls_line_ends_with_the_uninstall_again_and_
         world, monkeypatch, tmp_path, road):
     home, pb, lane = world
     set_up(lane)
-    real = (tmp_path / "bin" / "claude").read_text()
     ROADS[road][0](world, monkeypatch, tmp_path)
     rc, out, err = run("uninstall", "--apply")
     assert rc == L.INCOMPLETE and (pb / "bin" / "pitboard").exists(), out
-    step = (out + err).rstrip().splitlines()[-1]
-    assert step.startswith("    cd ") and step.endswith(f" && {L._short(str(pb))}/bin/pitboard uninstall --apply"), step
-    (tmp_path / "bin" / "claude").write_text(real)
+    if os.name == "nt":
+        step = whole_step(lane, pb, road)
+        assert W.ends_with_step(out + err, step), out + err
+    else:
+        step = (out + err).rstrip().splitlines()[-1]
+        again = f" && {L._short(str(pb))}/bin/pitboard uninstall --apply"
+        assert step.startswith("    cd ") and step.endswith(again), step
+    stand_in_claude(tmp_path / "bin", STAND_IN)
     (tmp_path / "calls.log").write_text("")
     r = typed(step, home, tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -143,9 +170,13 @@ def test_G18_1_P158_the_second_half_of_the_whole_uninstalls_line_waits_for_the_f
     home, pb, lane = world
     set_up(lane)
     refuses(world, monkeypatch, tmp_path)
-    step = "".join(run("uninstall", "--apply")[1:]).rstrip().splitlines()[-1]
-    (tmp_path / "bin" / "claude").write_text("#!/bin/sh\nexit 1\n")
-    assert typed(step, home, tmp_path).returncode != 0 and (pb / "bin" / "pitboard").exists()
+    text = "".join(run("uninstall", "--apply")[1:])
+    step = whole_step(lane, pb) if os.name == "nt" else text.rstrip().splitlines()[-1]
+    assert os.name != "nt" or W.ends_with_step(text, step), text
+    stand_in_claude(tmp_path / "bin", "#!/usr/bin/env python3\nprint('it ran'); raise SystemExit(1)\n")
+    r = typed(step, home, tmp_path)
+    assert r.returncode != 0 and "it ran" in r.stdout and (pb / "bin" / "pitboard").exists(), (r.stdout, r.stderr)
+    assert "census:" not in r.stdout, "the second half ran though the first had failed: " + r.stdout
 
 
 def test_G18_1_P158_with_no_copy_left_that_runs_the_uninstall_once_more_is_said_in_words(world, monkeypatch, tmp_path):
@@ -180,7 +211,7 @@ def test_G18_1_P158_where_claude_may_still_be_here_the_block_carries_the_kept_ro
     home, pb, lane = world
     set_up(lane)
     not_on_the_path(world, monkeypatch, tmp_path)
-    exe = home / ".local" / "bin" / "claude"
+    exe = home / ".local" / "bin" / STARTS
     if why == "a place could not be looked at":
         monkeypatch.setattr(L, "claude_place", lambda: (None, "a place could not be looked at"))
     else:                                        # claude did not run, and its folder is on the PATH
@@ -191,7 +222,10 @@ def test_G18_1_P158_where_claude_may_still_be_here_the_block_carries_the_kept_ro
     assert rc == L.INCOMPLETE and "The claude command was not found on the PATH" in said, said
     assert "We know no step of ours" not in said, said
     assert "One next step, if Claude Code is still on this account: put its claude command on the PATH, then run:" in said, said
-    assert (out + err).rstrip().splitlines()[-1].strip() == f"{L._short(str(pb))}/bin/pitboard uninstall --apply"
+    if os.name == "nt":
+        assert W.ends_with_step(out + err, W.said([W.own_argv(pb, "uninstall", "--apply")])), said
+    else:
+        assert (out + err).rstrip().splitlines()[-1].strip() == f"{L._short(str(pb))}/bin/pitboard uninstall --apply"
 
 
 def test_G18_1_P158_with_two_folders_left_next_is_the_last_line_printed(world, monkeypatch, tmp_path):
@@ -203,8 +237,9 @@ def test_G18_1_P158_with_two_folders_left_next_is_the_last_line_printed(world, m
     refuses(world, monkeypatch, tmp_path)
     rc, out, _ = run("uninstall", "--apply", "--json")
     got = json.loads(out)["data"]
-    lefts = [t for t in got["tell"] if "did part of its work" in json.dumps(t)]
-    assert len(lefts) == 2 and got["next"] in json.dumps(lefts[1]) and got["next"] not in json.dumps(lefts[0]), got
+    lefts = [t for t in got["tell"] if "did part of its work" in t]            # each item is one text (P28)
+    # the step is the last item's own: its text ends with it, read as text, not as JSON (which doubles a backslash)
+    assert len(lefts) == 2 and lefts[1].endswith("\n" + got["next"]) and got["next"] not in lefts[0], got
 
 
 def test_G18_1_P158_the_line_is_in_the_json_as_next(world, monkeypatch, tmp_path):

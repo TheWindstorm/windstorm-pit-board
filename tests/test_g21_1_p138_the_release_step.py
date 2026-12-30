@@ -153,10 +153,11 @@ def test_G21_1_P138_a_commit_the_origin_does_not_hold_pushes_no_tag(tmp_path):
 
 
 @GIT
-def test_G21_1_P138_a_version_label_that_is_no_version_pushes_no_tag(tmp_path):
-    m = Made(tmp_path, GREEN, version="9.9")
+@pytest.mark.parametrize("label", ["9.9", "9.9.9.1"])         # every launcher since 0.1.4 passes over a fourth number
+def test_G21_1_P138_a_version_label_that_is_no_version_pushes_no_tag(tmp_path, label):
+    m = Made(tmp_path, GREEN, version=label)
     rc, said = m.step("--push")
-    assert rc == 1 and "REFUSED" in said and m.tags_at_origin() == [] and "passed" not in said, said
+    assert rc == 1 and "REFUSED" in said and "three numbers" in " ".join(said.split()) and m.tags_at_origin() == [] and "passed" not in said, said
     assert not os.listdir(tmp_path / "t")
 
 

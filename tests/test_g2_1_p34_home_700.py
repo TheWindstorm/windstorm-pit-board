@@ -7,6 +7,7 @@ import stat
 
 import pytest
 
+from conftest import NOT_ON_WINDOWS_MODE
 from pitboard import cli, launch as L
 
 SID = "00000000-0000-4000-8000-000000000034"
@@ -60,6 +61,7 @@ FIRST = {
 }
 
 
+@NOT_ON_WINDOWS_MODE
 @pytest.mark.parametrize("first", sorted(FIRST))
 def test_G2_1_P34_a_home_pit_board_makes_is_700_whichever_command_or_hook_writes_first(world, first):
     """Seen 2026-11-25 on the 0.1.3 release head: `pitboard self-update --pin` as the very first Pit Board command made
@@ -83,6 +85,7 @@ def test_G2_1_P34_a_home_pit_board_makes_is_700_whichever_command_or_hook_writes
                 assert stat.S_IMODE((pb / sub).stat().st_mode) == 0o700, (sub, oct((pb / sub).stat().st_mode))
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G2_1_P34_a_home_that_is_there_with_another_mode_is_named_in_the_plan_and_left_so(world):
     """A home made by something else at mode 755: setup's plan names the home and its mode, and after --apply the
     mode is still 755. A home of mode 700 gets no such line."""

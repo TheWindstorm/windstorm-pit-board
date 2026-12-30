@@ -15,6 +15,8 @@ from test_g21_launch import pick, world  # noqa: F401  (the fixture)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+FOLDER_AS_FILE = "PermissionError" if os.name == "nt" else "IsADirectoryError"    # a folder read as a file: the word
+#                                                                                  each system's own open gives for it
 READS = ["good-versions", "bad-versions", "pin", "registry"]
 
 
@@ -66,7 +68,7 @@ def test_G21_4_an_unreadable_bad_versions_never_runs_the_bad_version(two):
     assert pick(w, own=str(w.pb)) == (None, 7)                # marked bad: never
     path = _break(w, "bad-versions")
     assert pick(w, own=str(w.pb)) == (None, 7)                # unreadable: never either (it read as empty before P19)
-    assert L.UNREAD == [(path, "IsADirectoryError")]
+    assert L.UNREAD == [(path, FOLDER_AS_FILE)]
 
 
 def test_G21_4_missing_is_no_not_could_not_be_read(world):
@@ -90,7 +92,8 @@ def test_G21_4_what_each_entry_point_says_when_a_read_fails(world, which, capsys
     assert L.main(["hook", "session-start"]) == 0
     assert capsys.readouterr() == ("", "")
     log = (world.pb / "logs" / "pitboard.log").read_text()
-    assert f"session-start - launcher could not read {path} (IsADirectoryError" in log and log.endswith("; nothing run\n")
+    assert f"session-start - launcher could not read {path} ({FOLDER_AS_FILE}" in log, log
+    assert log.endswith("; nothing run\n"), log
     assert L.main(["status"]) == 0 and capsys.readouterr() == ("Pit Board cannot read its files", "")
     assert L.main(["version"]) == 1
     assert capsys.readouterr().err.startswith(f"pitboard: could not read {path} (")

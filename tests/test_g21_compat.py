@@ -89,6 +89,7 @@ def _make_home():
     do("withdraw", *a, "A5", "--reason", "moot")
     do("done", *a, "A4")
     do("reopen", *a, "A4", "--reason", "staging broke")
+    do("note", *a, "Merged #12, staging is next")
     b = ("--lane", "second-lane")
     do("add", *b, "--title", "Plug in the phone", "--kind", "hand", "--step", "Plug it in", "--yours", "device")
     do("answer", *b, "A1", "--answer", "done it", "--by", "agent")
@@ -151,11 +152,9 @@ def _subset_diff(old, new, path=""):
 
 if __name__ != "__main__":
 
-    @pytest.fixture(params=versions() or [None])
+    @pytest.fixture(params=versions())
     def release(request, tmp_path, monkeypatch):
         v = request.param
-        if v is None:
-            pytest.skip("no released version saved yet")
         shutil.copytree(os.path.join(RELEASES, v, "home"), tmp_path / "home")
         monkeypatch.setenv("PITBOARD_HOME", str(tmp_path / "home"))
         for k, val in ENV.items():

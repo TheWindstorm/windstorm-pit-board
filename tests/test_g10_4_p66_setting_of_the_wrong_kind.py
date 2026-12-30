@@ -14,11 +14,12 @@ import json
 
 import pytest
 
+from conftest import NEEDS_ZONE_LIST
 from pitboard import cli, lane as L, store as s
 
 SID = "00000000-0000-4000-8000-000000000211"
 KEY = "api-server"
-ASKS = "🔴 RED 2 asks (word) · oldest under 1 min"
+ASKS = "🔴 RED 2 asks (word) · oldest under 1 min · type pb"
 NUMBER, WHOLE, YESNO, TEXT = "a number", "a whole number", "true or false", "text"
 KINDS = {"machine": TEXT, "operator_name": TEXT, "display_tz": TEXT, "hub_url": TEXT, "wake": TEXT,
          "escalate_after_hours": NUMBER, "urgent_deadline_hours": NUMBER, "update_check_hours": NUMBER,
@@ -137,6 +138,17 @@ def test_G10_4_P66_the_two_values_seen_show_the_ask(home, monkeypatch):
         monkeypatch.setenv("PITBOARD_LANE", KEY)
         code, out, err = run("board", "--plain")
         monkeypatch.delenv("PITBOARD_LANE")
-        if code != 0 or "· 1 open ·" not in out or "CE" not in out.splitlines()[0]:
+        if code != 0 or "· 1 open ·" not in out:
             faults.append(f"{value!r}: the board: exit {code}, {out[:70]!r}, {err[:100]!r}")
     assert not faults, f"{len(faults)} fault(s): " + "; ".join(faults)
+
+
+@NEEDS_ZONE_LIST
+def test_G10_4_P66_the_two_values_seen_show_the_ask_zone(home, monkeypatch):
+    """The zone half of the test above: display_tz, the setting of the right kind beside them, is in use."""
+    L.resolve(SID, "API Server")
+    monkeypatch.setenv("PITBOARD_LANE", KEY)
+    for value in ("abc", None):
+        config(home, escalate_after_hours=value, display_tz="Europe/Berlin")
+        code, out, err = run("board", "--plain")
+        assert code == 0 and "CE" in out.splitlines()[0], (value, out[:70], err[:100])

@@ -5,6 +5,7 @@ Read 2026-12-17: each start staged the new copy, started it, was refused, and wr
 import json
 import os
 import stat
+import sys
 import time
 
 import pytest
@@ -114,3 +115,15 @@ def test_G21_4_P317_what_is_remembered_is_a_name_every_release_takes_as_its_own(
     assert names and all(leave.OWN_NAMES["update/generation-shown"].fullmatch(n)
                          and launch.OWN_IN["update/generation-shown"].fullmatch(n) for n in names), names
     assert [n for n in leave.foreign(str(start.pb)) if "generation-shown" in n] == []
+
+
+@pytest.mark.parametrize("system", ["win32", "linux"])
+def test_G21_4_P317_a_refusal_whose_cause_is_not_seen_names_no_cause_as_the_fact(monkeypatch, system):
+    """P288: Windows refuses with one error where a program holds the file and where a permission is missing. So the step
+    names both there, as P372's does, and elsewhere, where an open file refuses nothing, never a program."""
+    monkeypatch.setattr(sys, "platform", system)
+    said = SC._words(os.path.join("x", "launch.py"), "0.1.8", "0.1.6", "stays", "PermissionError", True)
+    step = said.split("with the step that ends it: ", 1)[1]
+    assert "the program that has it open" not in said and "as the system still refuses it (PermissionError)." in said, said
+    assert step.startswith("close any program that has that file open, or restart" if system == "win32" else "restart"), said
+    assert "restart the computer, or give your account permission to replace that file, then start a new session." in step

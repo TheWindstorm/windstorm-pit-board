@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from conftest import as_agent
 from pitboard import __version__, stablecopy as SC
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -157,20 +158,73 @@ def test_G21_4_a_broken_launcher_never_replaces_a_working_one(world, monkeypatch
     assert not (pb / "pitboard" / "copied-from").exists() and not (pb / "pitboard" / "launch.py.prev").exists()
 
 
-def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world):
-    """Twelve real session-start hooks of one home at the same moment, as after a reboot."""
+def three_of(folder):
+    return [SC._read(str(folder / rel)) for rel, _ in SC.FILES]
+
+
+def one_whole_copy(w, limit, hooks):
+    """Which copy `hooks` session starts at once left: "new" or "old", and every file of it is that version's. The old
+    one stays whole only where the log says of each start that its check ran past the limit, or that the lane map was
+    busy (P220), so that start came to no copy at all."""
+    home, pb, ver = w
+    log, there = (pb / "logs" / "pitboard.log").read_text(encoding="utf-8"), three_of(pb)
+    marker, before = pb / "pitboard" / "copied-from", pb / "pitboard" / "launch.py.prev"
+    assert leftovers(pb) == [], leftovers(pb)
+    if f"stable launcher before-0.1.2 -> {V}, backup kept" in log:
+        assert there == three_of(ver), "a file of the copy is not the new version's"
+        assert marker.read_text() == V + "\n" and before.read_bytes() == OLD_LAUNCH
+        return "new"
+    assert there == [OLD_BIN, None, OLD_LAUNCH], "no start says it replaced the copy, and a file of it is not the old one's"
+    assert not marker.exists() and not before.exists()
+    slow = log.count(f"left the copy as it was (it read before-0.1.2 when it started): the {V} launcher did not answer in {limit} s")
+    assert slow >= 1 and slow + log.count("session-start - map-busy") == hooks, log
+    return "old"
+
+
+@pytest.mark.parametrize("limit", [SC.CHECK_SECONDS, 0.001])
+def test_G21_4_many_hooks_at_once_leave_one_whole_copy(world, limit):
+    """Twelve real session-start hooks of one home at the same moment, as after a reboot: one whole copy, never a mix.
+    Which one hangs on the machine's speed: a hook that runs past its check leaves the copy as it was, and on a slow
+    machine all twelve may (seen 2026-12-26 on GitHub's Ubuntu, and on one processor core of ours). Then the old copy
+    still answers and the next start brings the new one. `limit`: the program's own, and one no check can hold."""
     home, pb, ver = world
+    code = ver / "pitboard" / "stablecopy.py"
+    text = code.read_text(encoding="utf-8")
+    assert text.count("\nCHECK_SECONDS = 3\n") == 1
+    code.write_bytes(text.replace("\nCHECK_SECONDS = 3\n", f"\nCHECK_SECONDS = {limit}\n").encode())
     env = dict(os.environ, HOME=str(home), PITBOARD_HOME=str(pb))
     env.pop("CLAUDE_ENV_FILE", None)
-    procs = [subprocess.Popen([str(ver / "bin" / "pitboard"), "hook", "session-start"], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) for _ in range(12)]
-    outs = [p.communicate(json.dumps({"session_id": f"s{i}", "source": "resume", "cwd": str(home / f"lane{i}")}).encode(),
-                          timeout=120) for i, p in enumerate(procs)]
+    argv, env = as_agent([ver / "bin" / "pitboard", "hook", "session-start"], env)        # on Windows by Git Bash
+    procs = [subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+             for _ in range(12)]
+    for i, p in enumerate(procs):       # each has its input at once, as Claude Code gives it: a hook waits 3 s for it (P353)
+        with p.stdin:
+            p.stdin.write(json.dumps({"session_id": f"s{i}", "source": "resume", "cwd": str(home / f"lane{i}")}).encode())
+        p.stdin = None
+    outs = [p.communicate(timeout=120) for p in procs]
     assert [p.returncode for p in procs] == [0] * 12 and all(e == b"" for _, e in outs)
     assert all(json.loads(o)["hookSpecificOutput"]["hookEventName"] == "SessionStart" for o, _ in outs)
-    assert copy_of(pb) == new_of(ver) and (pb / "pitboard" / "copied-from").read_text() == V + "\n"
-    assert (pb / "pitboard" / "launch.py.prev").read_bytes() == OLD_LAUNCH and leftovers(pb) == []
-    log = (pb / "logs" / "pitboard.log").read_text()
-    assert log.count(f"stable launcher before-0.1.2 -> {V}, backup kept") >= 1   # a hook slowed past its check keeps the copy
-    r = subprocess.run([str(pb / "bin" / "pitboard"), "version"], capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
-    assert r.returncode == 0 and r.stdout.startswith(f"{V} (installed {V}")
+    left = one_whole_copy(world, limit, 12)
+    assert left == "old" or limit == 3, "no check can end in 0.001 s"
+    argv, _ = as_agent([pb / "bin" / "pitboard", "version"], env)
+    for _ in ("the copy they left", "the copy after one more start"):
+        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)
+        assert r.returncode == 0 and r.stdout.startswith(f"{V} (installed {V}"), (left, r.stdout, r.stderr)
+        if left == "old":               # the next start's own refresh, with the test's limit for its check
+            assert go(world) == f"stable launcher before-0.1.2 -> {V}, backup kept"
+        assert three_of(pb) == three_of(ver) and (pb / "pitboard" / "launch.py.prev").read_bytes() == OLD_LAUNCH
+        left = "new"
+
+
+@pytest.mark.parametrize("said", [f"stable launcher before-0.1.2 -> {V}, backup kept\n",
+                                  "did not answer in 3 s\n", "session-start - map-busy\n"])
+@pytest.mark.parametrize("mixed", [("leave.py",), ("launch.py",)])
+def test_G21_4_a_mixed_copy_is_never_taken_for_a_whole_one(world, said, mixed):
+    """The check of the test above, tried on what it must catch: one file of the copy new, one old, whatever the log says."""
+    home, pb, ver = world
+    (pb / "logs").mkdir()
+    (pb / "logs" / "pitboard.log").write_text(said * 12, encoding="utf-8")
+    for name in mixed:
+        (pb / "pitboard" / name).write_bytes((ver / "pitboard" / name).read_bytes())
+    with pytest.raises(AssertionError, match="a file of (the copy|it) is not"):
+        one_whole_copy(world, 3, 12)

@@ -56,6 +56,9 @@ class Pipe:
         self.text += s
 
 
+PYTHON = "python" if os.name == "nt" else "python3"                # the name a person types: Windows' own has no 3
+
+
 def _run(main, argv, capsys):
     code = main(argv)
     got = capsys.readouterr()
@@ -73,7 +76,7 @@ def test_G21_15_below_the_floor_nothing_is_made_and_one_true_line_is_said(old, m
         code, out, err = _run(main, argv, capsys)
         assert (code, out) == (10, ""), argv
         assert err.splitlines() == ["Pit Board needs Python 3.9 or newer; found 3.8.20 at {}".format(sys.executable),
-                                    "pitboard: install Python 3.9 or newer, or put one first on PATH as python3"]
+                                    "pitboard: install Python 3.9 or newer, or put one first on PATH as " + PYTHON]
     assert os.listdir(old) == []                                              # no home, no log, no lock, no copy
 
 

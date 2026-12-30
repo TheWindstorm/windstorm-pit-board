@@ -16,20 +16,32 @@ import glob
 import os
 import re
 
+from conftest import NOT_ON_WINDOWS_MODE
 from test_g21_1_p138_the_release_step import Made
 
 OWN_FOLDER = '''import os
-import stat
 
 
 def test_made():
     t = os.environ["TMPDIR"]
     outer = os.environ["PB_OUTER_TMP"]
-    assert os.path.realpath(t) != os.path.realpath(outer) and not t.startswith(outer + os.sep), t
-    assert stat.S_IMODE(os.stat(t).st_mode) == 0o700, oct(os.stat(t).st_mode)
+    assert os.path.realpath(t) != os.path.realpath(outer), t
     assert os.getcwd().startswith(os.path.realpath(t) + os.sep), (os.getcwd(), t)
+    if os.name == "nt":                            # Windows has no /var/tmp: the folder is made in the temp folder
+        assert os.path.dirname(t) == outer and len(os.path.basename(t)) <= 10, t
+        return
+    assert not t.startswith(outer + os.sep), t
     if os.path.isdir("/var/tmp") and os.access("/var/tmp", os.W_OK | os.X_OK):
         assert os.path.dirname(t) == "/var/tmp" and len(t) <= 19, t
+'''
+
+OWN_MODE = '''import os
+import stat
+
+
+def test_made():
+    t = os.environ["TMPDIR"]
+    assert stat.S_IMODE(os.stat(t).st_mode) == 0o700, oct(os.stat(t).st_mode)
 '''
 
 SETS = '''import os
@@ -92,6 +104,13 @@ def test_G21_1_P154_the_suite_runs_in_a_temp_folder_of_the_steps_own_named_first
     assert folder and not os.path.exists(folder), (first, folder)
     assert not m.faults(rc, said, 0, pushed=False), (m.faults(rc, said, 0, pushed=False), said)
     assert "tests.yml's test step sets no environment value here" in said, said
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G21_1_P154_the_suite_runs_in_a_temp_folder_of_the_steps_own_named_first_and_removed_mode(tmp_path):
+    """The mode half of the test above: the step's own temp folder is 700 while the suite runs in it."""
+    rc, said = Made(tmp_path, OWN_MODE).step()
+    assert rc == 0 and "1 passed" in said and "REFUSED" not in said, said
 
 
 def test_G21_1_P154_the_suite_runs_with_what_the_workflows_test_step_sets(tmp_path):

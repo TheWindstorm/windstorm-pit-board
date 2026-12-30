@@ -16,6 +16,7 @@ import sys
 
 import pytest
 
+from conftest import closed_or_skip
 from pitboard import setup as S, store, winline as W
 from test_g18_1_p188_setup_minimal_on_windows import run, windows  # noqa: F401
 
@@ -221,6 +222,7 @@ def test_G7_2_P330_on_windows_a_session_start_on_a_closed_home_with_no_lane_map_
                            "*S-1-5-32-544", "*S-1-3-4", account()], capture_output=True, text=True)
     assert said.returncode == 0, said.stdout + said.stderr
     try:
+        closed_or_skip(pb)                                                     # CI's elevated account goes past a list
         with pytest.raises(PermissionError):
             os.listdir(pb)
         for text in (heard("session-start"), heard("user-prompt-submit", "ok A1")):

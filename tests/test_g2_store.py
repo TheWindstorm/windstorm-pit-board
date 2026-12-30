@@ -8,6 +8,7 @@ from datetime import timedelta
 import pytest
 
 from children import run_children
+from conftest import NOT_ON_WINDOWS_MODE
 from pitboard import contract as c
 from pitboard import store as s
 
@@ -31,6 +32,7 @@ def asked_builder(title="Merge now?", severity="blocking", lane="api", lane_name
     return build
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G2_1_home_from_env_mode_700(tmp_home):
     assert s.home() == str(tmp_home)
     s.ensure_home()
@@ -59,9 +61,15 @@ def test_G2_3_lock_waits_then_lane_busy():
 
 
 def test_G2_4_append_writes_lines_mode_600():
+    """The lines, byte for byte. Their file's mode: the sibling below."""
     written, _ = s.append("api", asked_builder())
     raw = open(s.log_path("api"), "rb").read()
     assert raw == c.serialize(written[0])
+
+
+@NOT_ON_WINDOWS_MODE
+def test_G2_4_append_writes_lines_mode_600_mode():
+    s.append("api", asked_builder())
     assert stat.S_IMODE(os.stat(s.log_path("api")).st_mode) == 0o600
 
 

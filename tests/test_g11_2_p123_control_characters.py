@@ -252,9 +252,9 @@ def test_G11_2_P123_a_tab_and_a_line_feed_are_shown_as_every_view_showed_them_be
     holds("show A1", run("show", "A1")[1], "title: one\ttwo\n", "suggested: four\n  five\tsix\n",   # P89: a next line
           "detail: d1\n  d2\td3\n", "why: w1\n  w2\tw3\n")                                    # is two spaces in
     holds("the reminder", said(hook("session-start", home, source="resume", session_title="api")),
-          "] one\ttwo Suggested: four\nfive\tsix.\n")
+          "] one\ttwo. Suggested: four\nfive\tsix.\n")
     holds("the line that repeats a typed ok", said(hook("user-prompt-submit", home, prompt="ok A1")),
-          'approved A1: "four\nfive\tsix".')
+          'approved A1: "four\nfive\tsix" (asked: "one two").')
     assert run("answer", "A2", "--answer", "a1\na2\ta3")[0] == 0
     holds("board --all", run("board", "--all", "--plain")[1], "one\ttwo → four\nfive\tsix (ok)\n",
           "YOUR HAND: pay → a1\na2\ta3 (text)\n")

@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from children import run_children
+from pitboard import folder
 
 OK = [sys.executable, "-c", "pass"]
 SEVEN = [sys.executable, "-c", "import sys\nfor n in range(1, 9): sys.stderr.write('line %d\\n' % n)\nsys.exit(7)"]
@@ -21,5 +22,9 @@ def test_G20_P102_a_child_that_fails_or_does_not_end_is_named_with_how_it_ended_
     assert run_children([OK, SEVEN, slow], timeout=3) == [
         "child 2 of 3 ended with exit code 7; its last error lines: line 4 | line 5 | line 6 | line 7 | line 8",
         "child 3 of 3 did not end in 3 s and was stopped; its last error lines: none"]
-    with pytest.raises(ProcessLookupError):                                  # the child that did not end is gone
-        os.kill(int(pidfile.read_text()), 0)
+    pid = int(pidfile.read_text())                                           # the child that did not end is gone
+    if os.name == "nt":                                                      # os.kill there sends, whatever the signal
+        assert not folder._lives_on_windows(pid)
+        return
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)

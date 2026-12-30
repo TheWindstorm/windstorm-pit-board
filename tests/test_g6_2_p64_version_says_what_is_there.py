@@ -26,7 +26,7 @@ import sys
 
 import pytest
 
-from conftest import IS_ROOT, code_unreadable, unreadable
+from conftest import IS_ROOT, code_unreadable, native, shut, unreadable
 from scratch import scratch_env
 
 import winform as W
@@ -264,7 +264,7 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
     lines = out.splitlines()
     faults = []
     want = f"{V} (installed not known: the plugin list could not be read{gen_part(first(out))}"
-    under = cli.fit(f"  not read ({why}): ~/.claude/plugins/installed_plugins.json")
+    under = cli.fit(native(f"  not read ({why}): ~/.claude/plugins/installed_plugins.json"))
     if code != 0 or err:
         faults.append(f"exit {code}, error stream {err!r}")
     if first(out) != want:
@@ -282,17 +282,17 @@ def test_G6_2_P64_a_list_that_could_not_be_read_is_said_in_the_first_line_never_
 @pytest.mark.skipif(IS_ROOT, reason="root opens a file of mode 0")
 def test_P64_a_list_that_cannot_be_opened_is_said_in_the_first_line_never_as_none(world):
     home, pb, ver, reg = world
-    os.chmod(reg, 0)
+    opened = shut(reg)
     try:
         code, out, _ = by_code("version")
     finally:
-        os.chmod(reg, 0o600)
+        opened()
     lines = out.splitlines()
     faults = []
     want = f"{V} (installed not known: the plugin list could not be read{gen_part(first(out))}"
     if first(out) != want:
         faults.append(f"the first line is {first(out)!r}, wanted {want!r}")
-    if lines[1:2] != ["  not read (PermissionError): ~/.claude/plugins/installed_plugins.json"]:
+    if lines[1:2] != [native("  not read (PermissionError): ~/.claude/plugins/installed_plugins.json")]:
         faults.append(f"the line under it is {lines[1:2]!r}")
     if "installed none" in out:
         faults.append('"installed none" is said of a list that cannot be opened')
@@ -354,8 +354,9 @@ def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never
     """P234: the version folder and its files can be looked at, but its code cannot be read: every file of it
     (conftest.code_unreadable), or one file while its cli.py reads (its __init__.py, or a module cli loads with it).
     Seen 2026-12-07 on Linux: `version` said "installed 0.1.6", and the launcher's board and status line ran into a
-    traceback. Windows reaches it whenever the backup privilege is on (an elevated PowerShell, an ssh login as an
-    administrator, CI's runner): a look at a folder passes every deny entry, opening a file to read does not.
+    traceback. Windows reaches it by a deny on the files alone, and, whenever the backup privilege is on (an elevated
+    PowerShell, an ssh login as an administrator, CI's runner), by one on the folder too: there a look at a folder
+    passes every deny entry, opening a file to read does not.
     A read that was refused gets the third answer, as a folder that could not be read does (P108's state); the
     launcher catches the refusal where it happens, at the version's import (the skill's owner, 2026-12-07)."""
     home, pb, ver, reg = world
@@ -390,14 +391,17 @@ def test_G6_2_P234_code_that_cannot_be_read_is_never_said_as_installed_and_never
 def test_G6_2_P234_a_refusal_in_a_folder_beside_the_version_is_not_said_as_its_code(world, sub):
     """P234 (the reviewer's nit, 2026-12-07): the launcher says "could not read Pit Board X" only for a refusal of a
     file inside X's own folder. A folder whose name starts with X's (X + "0" beside X) is another folder: a refusal
-    there at the version's import is raised as any other error is, never said as X's code."""
+    there at the version's import is said as P253 says it, by that file's name, never as X's code, and with no word of
+    taking X's folder away: a new one would meet the same refusal."""
     home, pb, ver, reg = world
     beside = os.path.join(str(ver) + "0", "pitboard", "cli.py")
     with open(ver / "pitboard" / "__init__.py", "a", encoding="utf-8") as f:
         f.write(f"\nraise PermissionError(13, 'planted refusal', {beside!r})\n")
     r = by_copy(home, sub, stdin="{}")
     assert "could not read Pit Board" not in r.stderr and "could not read Pit Board" not in r.stdout, r.stderr[-400:]
-    assert r.returncode != 0 and "PermissionError: [Errno 13] planted refusal" in r.stderr, r.stderr[-400:]
+    assert (r.returncode, r.stdout, r.stderr) == (1, "", (
+        f"pitboard: the code of {V} stops at its import (PermissionError); nothing run\n"
+        f"  the system refused {beside}; put that right, then run the command again\n")), r.stderr[-400:]
 
 
 BY_HAND = [u for u in UNREADABLE if u[2] == NO_FOLDER]

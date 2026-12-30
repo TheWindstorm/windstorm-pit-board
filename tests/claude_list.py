@@ -2,6 +2,10 @@
 the stand-ins of `claude` that tests write: setup for one folder reads the list after the install and goes on only
 when it names the install.
 
+It refuses as Claude Code's own does (2.1.356, seen 2026-12-23 on Linux, P401 and P403): an uninstall for a folder whose
+.claude is a link to nothing, or a link it would have to write through; and one in a folder that the list names by a
+path that is a link now, for it compares the list's path with the real path of the folder it runs in.
+
 LIST is Python source a stand-in script carries; it calls as_claude_code_does() where the real command would have
 done its work. The row of that scope (for a folder: of that folder) is put in by an install and taken out by an
 uninstall; an uninstall of a row the list does not hold is refused with exit 1, as Claude Code's own (P160). A list that cannot be read is left as it is, as a test that made it so wants.
@@ -30,8 +34,31 @@ def as_claude_code_does():
         return
     here = os.path.realpath(os.getcwd())
     held = len(rows)
+
+    def linked(at):                               # a link of this account's own, not the system's (macOS: /var, /tmp)
+        while at != os.path.dirname(at):
+            if os.path.islink(at) and (os.name == "nt" or os.lstat(at).st_uid == os.getuid()):
+                return True
+            at = os.path.dirname(at)
+        return False
+
+    def named(at):
+        return at == here or os.path.realpath(at) == here and not linked(at)
+    cd = os.path.join(here, ".claude")
+    ls = os.path.join(cd, "settings.local.json")
+    if a[1] == "uninstall" and scope == "local" and os.path.islink(cd):
+        try:
+            with open(ls) as f:
+                on = (json.load(f).get("enabledPlugins") or {}).get(a[2])
+        except (OSError, ValueError):
+            on = None
+        if on or not os.path.exists(cd):
+            sys.stderr.write(ls + (" is still switched on, and the settings change failed (SymlinkWriteRefusedError: "
+                             "Refusing to write into symlinked directory: " + cd + ")\n" if on else
+                             " is there and could not be read, so it may still switch the plugin on\n"))
+            sys.exit(1)
     rows = [e for e in rows if not (isinstance(e, dict) and (e.get("scope") or "user") == scope and (
-        scope == "user" or os.path.realpath(str(e.get("projectPath", ""))) == here))]
+        scope == "user" or named(str(e.get("projectPath", "")))))]
     if a[1] == "uninstall" and len(rows) == held:     # P160: an install the list does not hold is refused, exit 1
         sys.stderr.write("stand-in: that plugin is not in the list for this scope here\n")
         sys.exit(1)

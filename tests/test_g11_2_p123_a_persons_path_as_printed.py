@@ -14,7 +14,8 @@ import re
 
 import pytest
 
-from conftest import native, stand_in_claude
+from claude_list import CLAUDE
+from conftest import c0_cases, native, stand_in_claude
 
 from pitboard import cli, contract
 from pitboard import folder as F
@@ -55,7 +56,10 @@ def world(tmp_path, monkeypatch, c, odd):
     (home / ".claude" / "plugins").mkdir(parents=True)
     lane.mkdir(parents=True)
     bindir.mkdir()
-    stand_in_claude(bindir, "#!/usr/bin/env python3\n")              # a claude that does nothing and ends 0
+    if odd == "path" and os.name == "nt":            # P290: a .cmd in a folder with such a sign is never started there,
+        (bindir / CLAUDE).write_text("only to be found: nothing here starts it\n")    # so the program is an .exe
+    else:
+        stand_in_claude(bindir, "#!/usr/bin/env python3\n")          # a claude that does nothing and ends 0
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("COLUMNS", "250")
@@ -93,7 +97,7 @@ def user_scope(home):
         {"version": 2, "plugins": {PLUGIN: [{"scope": "user", "version": "0.1.5", "installPath": "/x"}]}}))
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_another_config_folder_named_by_the_person_is_shown_with_the_mark(tmp_path, monkeypatch, name):
     c = ONE_OF_EACH[name]
     home, lane, _ = world(tmp_path, monkeypatch, c, "config")
@@ -102,17 +106,17 @@ def test_G11_2_P123_another_config_folder_named_by_the_person_is_shown_with_the_
                  ["setup", "--folder", str(lane), "--json"]):
         code, words = run(*argv)
         assert code != 0 and "CLAUDE_CONFIG_DIR" in words, words
-        faults += faults_in(" ".join(argv[:2] + argv[3:]), words, f"~/other{MARK}claude")
+        faults += faults_in(" ".join(argv[:2] + argv[3:]), words, native(f"~/other{MARK}claude"))
     assert not (lane / ".claude").exists() and not (home / ".pitboard").exists()       # the refusal changed nothing
     user_scope(home)
     for argv in (["uninstall"], ["uninstall", "--json"], ["uninstall", "--apply"]):
         code, words = run(*argv)
         assert "CLAUDE_CONFIG_DIR" in words, words
-        faults += faults_in(" ".join(argv), words, f"~/other{MARK}claude")
+        faults += faults_in(" ".join(argv), words, native(f"~/other{MARK}claude"))
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_the_claude_found_on_the_persons_path_is_shown_with_the_mark_and_run_as_found(tmp_path, monkeypatch,
                                                                                                   name):
     c = ONE_OF_EACH[name]
@@ -142,7 +146,7 @@ def test_G11_2_P123_the_rule_leave_py_writes_for_itself_is_contract_shown_for_ev
     assert leave._shown(every).count(MARK) == 63 + 1 and leave._shown(None) is None    # 63 turned, and the mark itself
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_the_persons_own_folder_is_shown_with_the_mark_by_setup_and_uninstall_for_it(tmp_path, monkeypatch,
                                                                                                  name):
     c = ONE_OF_EACH[name]
@@ -165,7 +169,7 @@ def test_G11_2_P123_the_persons_own_folder_is_shown_with_the_mark_by_setup_and_u
     assert not faults, f"{name}: {len(faults)} fault(s):\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("name", list(ONE_OF_EACH))
+@pytest.mark.parametrize("name", c0_cases(ONE_OF_EACH))
 def test_G11_2_P123_what_the_person_reads_at_their_own_terminal_before_a_change_shows_the_mark(tmp_path, monkeypatch,
                                                                                                 name):
     """P28's own eyes: setup and uninstall for the folder, at a terminal, print what they will do and wait for Enter."""
@@ -202,5 +206,7 @@ def test_G11_2_P123_the_two_ways_a_path_is_said_to_the_person_show_the_mark(tmp_
     under, apart = str(home / f"a{c}b" / "f"), str(tmp_path / f"x{c}y")
     assert leave._short(under) == native(f"~/a{MARK}b/f") and leave._short(apart) == apart.replace(c, MARK)
     assert leave._shell(under) == f"'{under.replace(c, MARK)}'" and leave._shell(apart) == f"'{apart.replace(c, MARK)}'"
-    assert leave._short(str(home / "plain")) == leave._shell(str(home / "plain")) == native("~/plain")   # nothing else turned
+    plain = str(home / "plain")                                                                # nothing else turned
+    assert leave._short(plain) == native("~/plain")
+    assert leave._shell(plain) == (f"'{plain}'" if os.name == "nt" else "~/plain")      # no shell there takes ~\plain
     assert leave._shell(str(tmp_path / "a b")) == f"'{tmp_path / 'a b'}'"

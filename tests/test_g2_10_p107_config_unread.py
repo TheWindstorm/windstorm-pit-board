@@ -41,9 +41,10 @@ def run(*argv):
     return cli.main(list(argv), stdout=out, stderr=err), out.getvalue(), err.getvalue()
 
 
-def but_updates(out):
-    """`version` without its line on updates (P348): the made home here names no catalog, and that is said there."""
-    return "\n".join(ln for ln in out.splitlines() if not ln.startswith("updates "))
+def of_config(out):
+    """`version`'s lines on config.json itself. A zone this Python has no list for, and a folder above that another
+    account owns (CI's Windows has both), are said on lines of their own, in some of the same words."""
+    return [ln for ln in out.splitlines() if ln.startswith("config file")]
 
 
 def piped(monkeypatch, obj, *argv):
@@ -58,7 +59,7 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
     if fault == "no read permission" and IS_ROOT:
         pytest.skip("root reads a file with mode 000")
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in but_updates(out) and "config" not in out          # a config that is read: no line
+    assert rc == 0 and of_config(out) == [], out                                     # a config that is read: no line
     opened = None
     if fault == "not JSON":
         cfg.write_text(cfg.read_text()[:25])
@@ -100,4 +101,4 @@ def test_G2_10_P107_a_config_that_cannot_be_read_is_said_and_never_written_over(
             opened()
     os.remove(cfg)                                                   # a config that is not there: the defaults, no line
     rc, out, _ = run("version")
-    assert rc == 0 and SAID not in but_updates(out) and "config file" not in out
+    assert rc == 0 and of_config(out) == [], out

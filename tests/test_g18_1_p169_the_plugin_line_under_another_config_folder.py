@@ -18,7 +18,7 @@ import sys
 
 import pytest
 
-from conftest import stand_in_claude
+from conftest import PWSH, stand_in_claude
 from pitboard import folder as F
 from pitboard import leave
 
@@ -39,7 +39,9 @@ name, scope = a[2], a[a.index("--scope") + 1]
 conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
 reg = os.path.join(conf, "plugins", "installed_plugins.json")
 d = json.load(open(reg)) if os.path.isfile(reg) else {"version": 2, "plugins": {}}
-kept = [e for e in d["plugins"].get(name, []) if e.get("scope") != scope]
+here = os.path.realpath(os.getcwd())          # an install for one folder is taken off only from that folder
+kept = [e for e in d["plugins"].get(name, []) if e.get("scope") != scope or
+        scope == "local" and os.path.realpath(e.get("projectPath") or "") != here]
 if len(kept) == len(d["plugins"].get(name, [])):
     print("Plugin %s not found in installed plugins" % name, file=sys.stderr)
     sys.exit(1)
@@ -117,7 +119,36 @@ def _folder_step(world, monkeypatch):
     return _step(census, f"plugin {PLUGIN} in ")
 
 
-ROADS = {"the whole account": (_account_step, "user"), "one folder": (_folder_step, "local")}
+def _own_install_step(world, monkeypatch):
+    """The whole account's uninstall, where the person ran Claude Code's own install for one folder: setup has no
+    record of that folder, and the line is typed elsewhere, so it goes to that folder itself."""
+    home, other, lane = world
+    _registry(home / ".claude", {"scope": "local", "projectPath": str(lane), "version": "0.1.5", "installPath": "/x"})
+    monkeypatch.setenv(NAME, str(other))
+    getattr(leave, "_FOUND", {}).clear()
+    _, _, census, _ = leave.uninstall(apply=True, run=lambda *a, **k: pytest.fail("claude was run"))
+    return _step(census, f"plugin {PLUGIN} (local scope)")
+
+
+def _staying_step(world, monkeypatch, scope, what):
+    """The line of a row that names an install which stays: a repository's own, and the plugin cache's of any."""
+    home, other, lane = world
+    ver = home / ".claude" / "plugins" / "cache" / "thewindstorm" / "windstorm-pit-board" / "0.1.5"
+    ver.mkdir(parents=True)
+    _registry(home / ".claude", {"scope": scope, "projectPath": str(lane), "version": "0.1.5", "installPath": str(ver)})
+    monkeypatch.setenv(NAME, str(other))
+    getattr(leave, "_FOUND", {}).clear()
+    _, _, census, _ = leave.uninstall(apply=True, run=lambda *a, **k: pytest.fail("claude was run"))
+    rows = [y for st, w, y in census.rows if st == "kept" and what in w]
+    assert len(rows) == 1 and ":\n" in rows[0], census.rows
+    return rows[0].split(":\n", 1)[1]
+
+
+ROADS = {"the whole account": (_account_step, "user"), "one folder": (_folder_step, "local"),
+         "a folder's own install": (_own_install_step, "local"),
+         "a repository's own install": (lambda *a: _staying_step(*a, "project", "(project scope)"), "project"),
+         "the plugin cache, for a repository": (lambda *a: _staying_step(*a, "project", "cache"), "project"),
+         "the plugin cache, for a folder": (lambda *a: _staying_step(*a, "local", "cache"), "local")}
 
 
 def _typed(lines, shell, exe, env, cwd, after):
@@ -198,7 +229,7 @@ def _form(step, shell):
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: every other system "
                     "types the line above")
 @pytest.mark.parametrize("ends", ["well", "with an error"])
-@pytest.mark.parametrize("shell", ["powershell", "pwsh", "cmd", "bash"])
+@pytest.mark.parametrize("shell", ["powershell", PWSH, "cmd", "bash"])
 @pytest.mark.parametrize("road", sorted(ROADS))
 def test_G18_1_P169_on_windows_each_shell_types_its_line_and_takes_the_plugin_off_homes_list(
         world, monkeypatch, tmp_path, road, shell, ends):

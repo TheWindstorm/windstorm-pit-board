@@ -44,7 +44,8 @@ class World:
         self.d = self.home / ".claude" / "plugins" / "cache" / CAT / PB / "0.9.0"
         for n in ("pitboard", "bin", "hooks"):
             shutil.copytree(os.path.join(ROOT, n), self.d / n, ignore=shutil.ignore_patterns("__pycache__"))
-        (self.d / "pitboard" / "__init__.py").write_text('"""Windstorm Pit Board."""\n__version__ = "0.9.0"\n')
+        (self.d / "pitboard" / "__init__.py").write_text(
+            '"""Windstorm Pit Board."""\n__version__ = "0.9.0"\n# P417: the last line of __init__.py.\n')
         (self.home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
             f"{PB}@{CAT}": [{"scope": "user", "installPath": str(self.d), "version": "0.9.0"}]}}))
         if own:

@@ -18,7 +18,7 @@ import sys
 import pytest
 
 from pitboard import leave as L
-from conftest import make_link
+from conftest import junction, make_link
 
 PLACES = [".refresh-x", "state", "update/generation-shown", "pitboard/__pycache__", "lanes", ".refresh-y/inner"]
 # what Pit Board writes in each place, so that every name in the target fits it: the walk's widest reach
@@ -31,15 +31,22 @@ NAMES = {".refresh-x": ["notes.txt", "Report 2026.docx", "photo.jpg"], "state": 
 def plant(link, target, monkeypatch):
     """A junction at `link` leading to `target`, or its stand-in off Windows."""
     if sys.platform == "win32":
-        import _winapi
-        _winapi.CreateJunction(str(target), str(link))
+        junction(target, link)                              # or a skip by name, where Windows follows none of ours
         assert not os.path.islink(str(link)) and os.path.isdir(str(link))      # the face the walk read on Windows
         return
     make_link(str(target), str(link), target_is_directory=True)
     blind = os.path.abspath(str(link))
-    real_islink, real_walk = os.path.islink, os.walk
-    monkeypatch.setattr(os.path, "islink", lambda p: False if os.path.abspath(os.fspath(p)) == blind
-                        else real_islink(p))
+    real_islink, real_walk, real_path = os.path.islink, os.walk, os.path.realpath
+
+    def islink(p):
+        return False if os.path.abspath(os.fspath(p)) == blind else real_islink(p)
+
+    def realpath(*a, **k):                                  # Windows' realpath follows a junction; an older Python's
+        with monkeypatch.context() as m:                    # here (3.9.6, a Mac's own) asks islink whether to
+            m.setattr(os.path, "islink", real_islink)
+            return real_path(*a, **k)
+    monkeypatch.setattr(os.path, "islink", islink)
+    monkeypatch.setattr(os.path, "realpath", realpath)
     monkeypatch.setattr(os, "walk", lambda top, topdown=True, onerror=None, followlinks=False:
                         real_walk(top, topdown, onerror, followlinks=True))
 

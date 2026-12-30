@@ -99,8 +99,8 @@ class World:
         while getattr(self, "shut", None):
             self.shut.pop()()
 
-    def go(self):
-        return SC.refresh(str(self.pb), {"self_update": True}, root=str(self.ver), claude_dir=str(self.claude))
+    def go(self, tell=None):
+        return SC.refresh(str(self.pb), {"self_update": True}, root=str(self.ver), claude_dir=str(self.claude), tell=tell)
 
     def snap(self, top=None):
         """Every name under the home and each file's bytes (every mode put back first)."""

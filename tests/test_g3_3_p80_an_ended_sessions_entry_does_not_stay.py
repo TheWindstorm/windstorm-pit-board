@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import IS_ROOT, make_link
+from conftest import IS_ROOT, make_link, shut
 
 import modes
 from pitboard import cli, contract, lane as L, store as s
@@ -459,11 +459,11 @@ def test_G3_3_P80_a_lane_log_that_could_not_be_read_keeps_the_entry():
     hook("session-start", a, source="startup", session_title="Release Desk")
     ask("release-desk", close=True)
     hook("session-end", a, reason="other")
-    os.chmod(s.log_path("release-desk"), 0)
+    opened = shut(s.log_path("release-desk"))
     try:
         first_sight()
     finally:
-        os.chmod(s.log_path("release-desk"), 0o600)
+        opened()
     assert a in keys()
 
 

@@ -70,12 +70,11 @@ BUILDERS = {
 }
 
 
-@pytest.mark.parametrize("where", ["on windows", "here"])
-@pytest.mark.parametrize("builder", sorted(BUILDERS))
+# copy_line is the line off Windows only (P162), so no case is made of it there; on Windows the builder is home_steps
+@pytest.mark.parametrize("builder, where", [(b, w) for w in ("on windows", "here") for b in sorted(BUILDERS)
+                                            if (b, w) != ("copy_line", "on windows")])
 def test_G21_P254_every_builders_line_is_printed_whole_however_long_its_paths(long_home, monkeypatch, builder, where):
     if where == "on windows":
-        if builder == "copy_line":
-            pytest.skip("copy_line is the line off Windows only (P162); on Windows the builder is home_steps")
         with _nt(monkeypatch):
             step = BUILDERS[builder](long_home)
     else:

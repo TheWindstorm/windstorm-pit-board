@@ -2,6 +2,8 @@
 import os
 import re
 
+import pytest
+
 from beside import an_unreadable_entry_beside
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -200,6 +202,8 @@ CAUGHT = ("test_reads_the_real_pit_board_home", "test_reads_the_real_plugin_regi
           "test_a_childs_path_reaches_this_machines_own_programs", "test_runs_this_machines_own_program")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the planted tests are Linux's and macOS's: the home by the system's account "
+                                            "list, /usr/bin's own programs")
 def test_G20_P51_the_suites_guard_catches_each_kind_and_nothing_without_it(tmp_path):
     """P51 (the family's rule 17, THE GUARD HAS FIVE PARTS): tests/conftest.py gives the run its own home, puts loud
     stand-ins for claude, tmux, crontab, systemctl, loginctl and launchctl first on PATH, and its hook fails, in the
@@ -243,7 +247,8 @@ def test_G20_P51_the_guard_has_no_switch():
     """P51 (the family's rule 17, THE GUARD HAS NO SWITCH): tests/conftest.py reads no setting that could take the guard
     out of the suite's own run or send the run to the real home. Its hook and its own home are set at the top of the
     file, under no condition; the only setting it reads from the environment it was started with is PATH (to put the
-    stand-ins first) and the user base (so a child finds the same pytest). The gate test above takes the hook out only
+    stand-ins first), the user base (so a child finds the same pytest), and CI and ProgramFiles, which say only whether
+    the cases for PowerShell 7 run on a Windows that has none: no guard hangs on them. The gate test above takes the hook out only
     by editing its own planted copy of the file."""
     import ast
     src = open(os.path.join(ROOT, "tests", "conftest.py"), encoding="utf-8").read()
@@ -263,8 +268,8 @@ def test_G20_P51_the_guard_has_no_switch():
         if isinstance(n, ast.Compare) and any(ast.unparse(c) == "os.environ" for c in n.comparators):
             read.append(("in os.environ", ast.unparse(n.left)))
     reads = sorted({(f, k) for f, k in read if f != "os.environ.pop"})   # pop only takes the shell's settings away
-    assert reads == [("os.environ.get", "PATH"), ("os.environ.setdefault", "PYTHONUSERBASE"), ("os.environ[]", "'HOME'"),
-                     ("os.environ[]", "'TMUX_TMPDIR'")], reads
+    assert reads == [("os.environ.get", "CI"), ("os.environ.get", "PATH"), ("os.environ.get", "ProgramFiles"), ("os.environ.setdefault", "PYTHONUSERBASE"),
+                     ("os.environ[]", "'HOME'"), ("os.environ[]", "'TMUX_TMPDIR'")], reads
 
 
 def test_G20_6_P67_a_run_that_ends_early_fails_the_job(tmp_path):

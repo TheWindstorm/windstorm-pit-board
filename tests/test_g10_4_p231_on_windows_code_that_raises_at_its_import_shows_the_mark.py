@@ -22,7 +22,8 @@ def test_G10_4_P231_the_windows_wrapper_shows_the_mark_when_the_code_raises_at_i
     code, out, err = again_while_cut(lambda: redraw(installed, shell, sample(), OWN_BASH),
                                      lambda got: "1 ask" in got[1])
     assert code == 0 and "1 ask" in out and out.endswith(" · mine") and MARK not in out, (out, err)   # the control
-    (installed["pb"] / "state" / f"{SID}.seg").unlink()    # the control's kept segment: P54's, not this test's
+    (installed["pb"] / "state" / f"{SID}.seg").unlink()    # the control's kept segment: P54's, not this test's,
+    (installed["pb"] / "state" / f"{SID}-last.seg").unlink()       # and its last count: P351's, for a slow run
     plant_import_error(installed["home"])
     for n in (1, 2):
         code, out, err = redraw(installed, shell, sample(), OWN_BASH)

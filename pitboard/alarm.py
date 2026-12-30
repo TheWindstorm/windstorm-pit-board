@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-VERSION = 1                      # a whole number: the higher one runs. A change to this file raises it.
+VERSION = 2                      # a whole number: the higher one runs. A change to this file raises it.
 EVERY = 1200                     # the timer: every 20 minutes
 DAY = 86400
 AGAIN = 900                      # a stamp is old when it was late at one read and is late at one 15 minutes later
@@ -141,8 +141,8 @@ def save(path, data, mode=0o600):
             try:
                 os.replace(tmp, path)
                 return
-            except PermissionError:
-                if not WINDOWS or n == 4:
+            except PermissionError as e:       # 5 and 32: what Windows says of a file held or not to be written, as Pit
+                if not WINDOWS or getattr(e, "winerror", 0) not in (5, 32) or n == 4:    # Board's leave.move_refused
                     raise
                 time.sleep(0.2)
     finally:

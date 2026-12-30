@@ -37,6 +37,7 @@ SUMS = {                                              # a release's kept copy ne
     "0.1.5": "f7caa37a64e9b49b27eaa90197c79a7060efc88a328213e9fd0886e5c005b6cd",
     "0.1.6": "2bb9bd58524dd57c504394418c82561b7dbc56ce5bb4395726d89f9015c8aa45",   # saved again from the final head
     "0.1.7": "1a190e8cbd1fef0d4cb9a91462f41ba23963f8463c64411d423032476bea17ce",
+    "0.1.8": "4064f6ad642d450c556c8bf393e3f38db53b21a83ae75c1fa08b5d48cfacb593",
 }
 # The current table of Pit Board's own names, by its sum. A change to the table is a new name in a home: the test
 # below fails until EVERY holds an example of it, and then every kept copy is asked about that example.
@@ -270,12 +271,15 @@ def test_G18_3_P120_an_earlier_copy_takes_no_name_of_a_later_home_for_the_person
     assert not stale, f"ruled for the {version} copy, and that copy does not take it for the person's: {stale}"
 
 
-@pytest.mark.parametrize("version", KEPT)
+# P170: a copy that nothing is ruled for has no way back to try, so no case is made for it: the test above holds what
+# is so there, that it takes no name of the later home for the person's.
+WITH_RULED = [v for v in KEPT if any(ruled(n, v) for n in RULED)]
+
+
+@pytest.mark.parametrize("version", WITH_RULED)
 def test_G18_3_P120_the_readmes_way_back_lines_say_what_the_earlier_copy_does_and_the_one_step_clears_it(
         tmp_path, monkeypatch, version):
     names = [n for n in RULED if ruled(n, version)]
-    if not names:
-        pytest.skip(f"nothing is ruled for the {version} copy: it knows every name")
     home, pb = later_home(tmp_path, monkeypatch)
     log = (pb / "lanes" / "api.jsonl").read_bytes()
     copy = kept_copy(version)
@@ -314,11 +318,9 @@ def test_G18_3_P120_the_readmes_way_back_lines_say_what_the_earlier_copy_does_an
     assert not faults, f"{len(faults)} faults\n" + "\n".join(faults)
 
 
-@pytest.mark.parametrize("version", KEPT)
+@pytest.mark.parametrize("version", WITH_RULED)
 def test_G18_3_P120_the_step_first_and_the_earlier_copy_then_knows_the_whole_home(tmp_path, monkeypatch, version):
     names = [n for n in RULED if ruled(n, version)]
-    if not names:
-        pytest.skip(f"nothing is ruled for the {version} copy")
     home, pb = later_home(tmp_path, monkeypatch)
     copy = kept_copy(version)
     for name in names:

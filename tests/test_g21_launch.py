@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from conftest import NO_CLAUDE_PATH
+from conftest import NO_CLAUDE_PATH, as_agent
 from pitboard import launch as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -338,7 +338,7 @@ def test_G21_4_the_launcher_writes_no_bytecode_beside_the_code(tmp_path):
     (tmp_path / "home").mkdir()
     for argv, stdin in [(["version"], ""), (["hook", "session-start"], '{"session_id":"s1","source":"startup"}'),
                         (["status"], '{"session_id":"s1"}')]:
-        subprocess.run(["sh", str(plug / "bin" / "pitboard")] + argv, input=stdin, env=env, capture_output=True,
-                       text=True, encoding="utf-8", timeout=60)
+        line, with_env = as_agent([plug / "bin" / "pitboard"] + argv, env)            # on Windows by Git Bash
+        subprocess.run(line, input=stdin, env=with_env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert (tmp_path / "pb" / "lanes.json").exists()                 # the hook ran, so its imports happened
     assert [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("__pycache__")] == []

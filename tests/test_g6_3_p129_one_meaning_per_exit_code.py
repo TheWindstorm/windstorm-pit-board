@@ -49,11 +49,12 @@ def test_G6_3_P129_each_exit_code_has_one_meaning_in_the_plan_and_in_cli_py():
     assert not faults, "\n".join(faults)
 
 
-def test_G6_3_P129_the_code_that_ends_with_a_code_names_it_with_the_plans_number():
+def test_G6_3_P129_the_code_that_ends_with_a_code_names_it_with_the_plans_number(monkeypatch):
     assert leave.INCOMPLETE == 11 and leave.BUSY == 7 and leave.USAGE == 2
     assert launch.STOPPED_PART_WAY == 13 and cli.LOG_UNWRITTEN == 14
     assert re.search(r"^DAMAGED = 12$", _read("bin", "pitboard"), re.M), "bin/pitboard's damaged code is not 12"
-    assert launch.floor_refusal.__code__.co_consts.count(10) >= 1        # G21.15's code, made in one place
+    monkeypatch.setattr(launch, "_found", lambda: (3, 8, 18))
+    assert launch.floor_refusal(["add"])[0] == 10                         # G21.15's code, made in one place
     # a literal 9, or 11 to 16, where a run ends would be a second meaning, or a number the plan does not hold
     ends = re.compile(r"(?:\breturn\s+|\bexit\(\s*|^\s*exit\s+|\bFail\(\s*)(9|1[1-6])\b")  # 15, 16: held
     faults = []

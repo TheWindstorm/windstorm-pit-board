@@ -12,8 +12,8 @@ import stat
 import pytest
 
 from claude_list import listed_for_the_account
-from conftest import NO_CLAUDE_PATH
-from pitboard import cli
+from conftest import NO_CLAUDE_PATH, NOT_ON_WINDOWS_MODE
+from pitboard import cli, leave
 
 MINE = {"statusLine": {"type": "command", "command": "echo mine"}, "model": "x"}
 
@@ -49,24 +49,42 @@ def _another_key(st):
     os.chmod(st, m)
 
 
-@pytest.mark.parametrize("before", [0o664, 0o644, 0o640, 0o600])
-def test_G18_1_P26_setup_keeps_the_mode_a_settings_file_had(world, before):
-    """Seen 2026-11-23 on a shared workstation and a cloud server: the person's settings file went from 664 to 600.
-    Setup's plan says that the file keeps its mode, setup changes the setting and the mode stays; the backup is
-    600 (P347); and a leave that takes only Pit Board's entry out leaves the mode as it was."""
-    home, st = world
+def _setup_and_a_leave(home, st, before):
+    """The plan, setup, a change of the person's own to another key, and uninstall: what each says and what the settings
+    file holds, on every system. Returns the modes: (the file's after setup, its backups', the file's at the end)."""
     os.chmod(st, before)
+    was = st.read_bytes()
     code, out, _ = run("setup", "--minimal")
     assert code == 0 and "written private" not in out, out
-    if before != 0o600:
-        assert f"the file keeps its mode ({before:o})" in out, out
+    # the mode is named where there is one to keep; Windows has none, and setup names none there (P188)
+    named = f"the file keeps its mode ({before:o})" if os.name != "nt" else "keeps its mode"
+    assert (named in out) == (before != 0o600 and os.name != "nt"), out
     assert run("setup", "--minimal", "--apply")[0] == 0
-    assert mode(st) == before and "statusline.sh" in st.read_text()
-    assert [mode(b) for b in (home / ".claude").glob("settings.json.bak-*")] == [0o600]
+    ours = json.loads(st.read_text())
+    assert leave.setting_kind(ours["statusLine"]["command"], str(home / ".pitboard" / leave.wrapper_name())) == "ours"
+    backups = list((home / ".claude").glob("settings.json.bak-*"))
+    assert [b.read_bytes() for b in backups] == [was]
+    modes = mode(st), [mode(b) for b in backups]
     _another_key(st)
     code, out, err = run("uninstall", "--apply")
     assert code == 0, (out, err)
-    assert mode(st) == before and json.loads(st.read_text()) == dict(MINE, model="y")
+    assert json.loads(st.read_text()) == dict(MINE, model="y")
+    return modes + (mode(st),)
+
+
+@pytest.mark.parametrize("before", [0o664, 0o644, 0o640, 0o600])
+def test_G18_1_P26_setup_keeps_the_mode_a_settings_file_had(world, before):
+    """Seen 2026-11-23 on a shared workstation and a cloud server: the person's settings file went from 664 to 600.
+    Setup's plan says that the file keeps its mode, setup changes the setting and keeps a backup of the file as it was,
+    and a leave takes only Pit Board's entry out. The modes themselves: the sibling below."""
+    _setup_and_a_leave(*world, before)
+
+
+@NOT_ON_WINDOWS_MODE
+@pytest.mark.parametrize("before", [0o664, 0o644, 0o640, 0o600])
+def test_G18_1_P26_setup_keeps_the_mode_a_settings_file_had_mode(world, before):
+    """The mode half of the test above: the file's mode stays at setup and at the leave; the backup is 600 (P347)."""
+    assert _setup_and_a_leave(*world, before) == (before, [0o600], before)
 
 
 def _made_private_by_an_earlier_setup(home, st, was, version="0.1.4"):
@@ -77,7 +95,7 @@ def _made_private_by_an_earlier_setup(home, st, was, version="0.1.4"):
     rp = home / ".pitboard" / "setup-record.json"
     rec = json.loads(rp.read_text())
     entry, = [e for e in rec["files"] if e.get("path") == str(st)]
-    assert entry["before_mode"] == was
+    assert entry["before_mode"] == was or os.name == "nt"      # Windows keeps no such mode (P188)
     rec["version"] = version
     rp.write_text(json.dumps(rec, indent=1) + "\n")
     os.chmod(st, 0o600)
@@ -96,6 +114,21 @@ def test_G18_1_P26_uninstall_leaves_a_file_an_earlier_setup_made_600_as_closed_a
     assert "its mode is back to" not in out and "\n      chmod 664 ~/.claude/settings.json\n" in out, out
 
 
+@pytest.mark.parametrize("was, since", [(0o664, None), (0o600, None), (0o664, 0o640)])
+def test_G18_1_P26_after_an_earlier_setup_uninstall_takes_pit_boards_entry_alone_out(world, was, since):
+    """What the three tests of the modes around this one do to the settings file's content, on every system: the
+    person's own status line is back, and the key they changed since setup stays."""
+    home, st = world
+    _made_private_by_an_earlier_setup(home, st, was)
+    _another_key(st)
+    if since:
+        os.chmod(st, since)
+    code, out, err = run("uninstall", "--apply")
+    assert code == 0, (out, err)
+    assert json.loads(st.read_text()) == dict(MINE, model="y")
+
+
+@NOT_ON_WINDOWS_MODE
 @pytest.mark.parametrize("version", ["0.1.3", "0.1.4"])
 def test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_600(world, version):
     home, st = world
@@ -111,6 +144,7 @@ def test_G18_1_P26_uninstall_puts_the_recorded_mode_back_when_the_file_is_still_
     assert "its mode is back to 400, as it was before setup" in " ".join(out.split()), out
 
 
+@NOT_ON_WINDOWS_MODE
 def test_G18_1_P26_a_mode_the_person_changed_since_is_left_and_the_census_says_so(world):
     home, st = world
     _made_private_by_an_earlier_setup(home, st, 0o664)

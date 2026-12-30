@@ -112,6 +112,19 @@ def _seg_id(w):
     return st.st_ino, st.st_mtime_ns
 
 
+def read_ended(w):
+    """P351: waits until no read that went on past the cap is left in this home: its turn is a lock it holds."""
+    import fcntl
+    with open(w["pb"] / "state" / "status-turn.json", "a") as f:
+        end = time.monotonic() + S.READ_LIMIT_SECONDS + 10
+        while True:
+            try:
+                return fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                assert time.monotonic() < end, "a read outlived its limit"
+                time.sleep(0.05)
+
+
 def kept(w, data, shell=("sh",), shown=None, **env):
     """A redraw that runs Pit Board, made again only while the wrapper cut that run at its cap (P52: a run cut at the
     cap keeps no segment, and the next redraw runs Pit Board again). Kept: this redraw wrote the segment file anew,
@@ -128,12 +141,15 @@ def kept(w, data, shell=("sh",), shown=None, **env):
         times.append(time.monotonic() - t)
         assert "python3" in starts, (len(times), starts)
         now = _seg_id(w)
-        if (now is not None and now != before) if shown is None else shown in out:
+        if not capped.shows_mark(out) and ((now is not None and now != before) if shown is None else shown in out):
             if len(times) > 1:
                 said("segment kept", times)
             return out, starts
         if times[-1] < S.STATUS_CAP_SECONDS:
             break                                        # not cut at the cap: nothing to try again
+        read_ended(w)                                    # P351: the read this try started goes on and keeps its answer;
+        if segfile(w).exists():                          # the next try is to run Pit Board itself, so that one goes
+            segfile(w).unlink()
     raise AssertionError(f"Pit Board's segment was not kept: {len(times)} tries; {capped.cut_or_not(times)}")
 
 
@@ -169,6 +185,8 @@ def until_quiet(w, data, shell=("sh",), tries=5, **env):
             return out
         times.append(time.monotonic() - t)
         assert "python3" in starts, starts
+        if times[-1] >= S.STATUS_CAP_SECONDS:
+            read_ended(w)                                # P351: the read this try started goes on, and keeps its answer
         if i:
             time.sleep(1.02 - time.time() % 1)
     raise AssertionError(f"never quiet: {starts}; {capped.cut_or_not(times)}")
@@ -447,7 +465,7 @@ def test_G10_5_P54_old_files_go_and_only_ours(world):
     os.chmod(unreadable, 0)
     kept(world, fixture("no-name.json"))
     left = sorted(p.name for p in state.iterdir() if p.name.endswith(".seg"))
-    assert left == sorted([not_ours.name, other_name.name, SID + ".seg"]
+    assert left == sorted([not_ours.name, other_name.name, SID + ".seg", SID + "-last.seg"]
                           + ([unreadable.name] if not IS_ROOT else []))
     os.chmod(unreadable, 0o600) if unreadable.exists() else None
 

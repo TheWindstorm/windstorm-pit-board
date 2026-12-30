@@ -398,7 +398,9 @@ def test_G18_3_P58_a_folder_of_the_path_is_the_same_folder_with_and_without_its_
     code, out = leave("--apply", run=run)
     said = flat(out)
     assert code == L.INCOMPLETE and exe.exists(), out
-    assert "it is at" not in said and "The claude command was not found on the PATH" in said, said
+    assert "it is at" not in said and "not found on the PATH" not in said, said                   # P400: it is there,
+    there = os.path.join("~", ".local", "bin", CLAUDE) + " is there and could not be started"     # and that is said;
+    assert os.path.normcase(there) in os.path.normcase(said), said    # Windows finds claude.exe as claude.EXE (PATHEXT)
 
 
 def test_G18_3_P58_the_systems_places_are_these_five():
@@ -435,7 +437,7 @@ def test_G18_3_P58_a_current_folder_that_is_gone_does_not_hide_the_place_claude_
     cwd.rmdir()
     code, out = leave("--apply")
     assert code == L.INCOMPLETE and f"it is at {str(exe).replace(str(home), '~')}" in flat(out), out
-    assert "take them off with this line" not in flat(out), out
+    assert "take them off with" not in flat(out), out
 
 
 @pytest.mark.skipif(not WINDOWS, reason="a fact of Windows: on Linux and macOS a folder that may not be entered hides the "

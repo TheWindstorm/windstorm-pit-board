@@ -33,6 +33,7 @@ import types
 import pytest
 
 import winform as W
+from conftest import PWSH
 from pitboard import cli, launch, leave as L, page, store
 from test_g21_launch import world  # noqa: F401  (the fixture)
 
@@ -269,12 +270,23 @@ def _page_not_written(w, monkeypatch):
     return str(out.message), [own_argv(w.home, "list", "--all-lanes")], "  "
 
 
+def _own_file_in_the_pages_place(w, monkeypatch):
+    def refuse(**_):
+        raise page.NotOurs("views/asks.html in Pit Board's home is a file that is not known as a page Pit Board wrote",
+                           str(w.home / "views" / "asks.html"))
+    monkeypatch.setattr(page, "rebuild", refuse)
+    monkeypatch.setattr(page, "behind", lambda: True)
+    monkeypatch.setattr(page, "_lanes_now", lambda: None)
+    return "\n".join(cli._page_late(100)), [own_argv(w.home, "page")], "  "
+
+
 ROADS = {
     "a status line setting an older setup wrote": _setting_written_by_an_older_setup,
     "claude found nowhere, the line for the day it comes back": _claude_found_nowhere,
     "the page's last line in setup's plan": _passing,
     "the page's line for an ask whose number was given twice": _to_answer,
     "the page could not be written": _page_not_written,
+    "the board, with a file of the person's in the page's place": _own_file_in_the_pages_place,
 }
 
 
@@ -405,7 +417,7 @@ def test_G21_P200_the_readmes_status_line_words_are_the_status_lines():
 # ------------------------------------------------------------------ the whole line, run (the Windows leg)
 @pytest.mark.skipif(sys.platform != "win32", reason="the shells of Windows run only on Windows: the form is read above "
                                                     "on every system")
-@pytest.mark.parametrize("shell", ["powershell.exe", "pwsh"])
+@pytest.mark.parametrize("shell", ["powershell.exe", PWSH])
 def test_G21_P200_on_windows_the_status_lines_whole_line_runs_in_powershell(stable, monkeypatch, capsys, shell):
     exe = shutil.which(shell)
     assert exe, f"{shell} is not on this Windows; the ruling names it, so the line was not run in it"

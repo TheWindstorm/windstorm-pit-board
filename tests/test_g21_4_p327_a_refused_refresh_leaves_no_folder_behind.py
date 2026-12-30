@@ -48,7 +48,7 @@ def test_G21_4_P327_on_windows_a_read_only_file_and_a_refused_refresh_leave_no_f
     pb = world.fresh(leave=OLD_LEAVE, marker=b"0.1.5\n")
     older(pb)
     world.close(pb / rel, stat.S_IREAD)
-    got = world.go()
+    got = world.go(tell=[])                       # a person is there: with nobody there it is not tried (P256)
     assert f"{rel} could not be replaced (PermissionError)" in got, got     # the control: it was refused
     assert left(pb) == [] and "could not be removed" not in got, (left(pb), got)
     world.go()
@@ -70,7 +70,7 @@ def test_G21_4_P327_a_read_only_file_and_a_refused_refresh_leave_no_folder(world
             return real(src, dst, *a, **k)
         monkeypatch.setattr(os, "replace", replace)
     try:
-        got = world.go()
+        got = world.go(tell=[])                                             # a person is there (P256)
         assert f"{rel} could not be replaced (PermissionError)" in got, got
         assert left(pb) == [] and "could not be removed" not in got, (left(pb), got)
     finally:

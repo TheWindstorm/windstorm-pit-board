@@ -13,8 +13,8 @@ COMMAND = "pitboard answer <ID> --by operator --answer \"<the operator's answer 
 SKILL_LINE = ("- The operator answers in chat: `pitboard answer A12 --by operator --answer '<their answer, a few words>'`. "
               "Record it as the operator's answer only if the operator typed that message themselves; if they did not, "
               "record nothing.")
-PLAN_LINE = ("4. **Mentions.** If the prompt contains one or more `A\\d+` IDs of open asks in this lane (whole word), add "
-             "context: `Pit Board: this message answers or mentions <IDs>. If it answers one, " + RULE + " To record it, "
+PLAN_LINE = ("4. **Mentions.** If the prompt contains one or more `A\\d+` IDs of open asks in this lane (whole word, "
+             "in capitals or small letters: P361), add context: `Pit Board: this message answers or mentions <IDs>. If it answers one, " + RULE + " To record it, "
              "run:` and, on a line of its own, `" + COMMAND + "`.")
 
 

@@ -12,6 +12,7 @@ a real terminal device, where the system has one (not on Windows). Uninstall the
 import io
 import json
 import os
+import re
 
 import pytest
 
@@ -138,8 +139,29 @@ def test_G18_1_P381_where_setup_cannot_decide_it_writes_nothing_there_and_names_
     assert "Setup wrote nothing to your settings file: " in err, err
     code, out, err = run("uninstall", "--apply")                 # the command it names takes the done steps back
     if case not in ("a file cut in the middle", "no object"):    # a file uninstall cannot read stops it, as before
-        assert code == 0 and not home.exists(), (code, out, err)
+        ours, said = home / leave.wrapper_name(), " ".join((out + err).split())
+        if case == "a link now":                                 # the settings still hold the person's own command
+            assert code == 0 and not home.exists(), (code, out, err)
+        else:                                                    # P411: they do not: the file that holds it stays
+            assert code == 0 and [p.name for p in home.iterdir()] == [ours.name], (code, out, err)
+            assert leave.wrapper_read(str(ours)) == ("command", "echo mine") and "echo mine" not in said, said
+            assert re.search(r"tell the person \d of \d: A status line command of your own, kept by", said), said
+            assert "put a statusLine entry with that command into" in said, said
+            ours.unlink()                                        # by hand, as the step says; setup's record is gone
+            code, out, err = run("uninstall", "--apply")
+            assert code == 0 and "Pit Board does not know who made it" in out and "before setup" not in out, out
     assert (world.read_text(encoding="utf-8") if os.path.lexists(world) else None) == newer
+
+
+def test_G18_1_P381_with_no_status_line_at_the_plan_the_uninstall_after_a_stop_leaves_nothing(world, monkeypatch):
+    put(world, text(model="opus"))
+    newer = STOPS["another status line"][0]
+    code, out, err = set_up(monkeypatch, LATER, lambda: put(world, newer))
+    home = world.parent.parent / "pb"
+    assert (code, out) == (6, "") and (home / leave.wrapper_name()).exists(), (code, out, err)
+    code, out, err = run("uninstall", "--apply")
+    assert code == 0 and not home.exists() and "status line command of your own" not in out + err, (code, out, err)
+    assert world.read_text(encoding="utf-8") == newer
 
 
 def test_G18_1_P381_a_link_made_since_that_the_system_does_not_follow_is_said_the_same_way(world, monkeypatch):
@@ -182,7 +204,7 @@ def test_G18_1_P381_a_settings_file_whose_link_is_not_followed_at_the_plan_is_a_
         raise OSError(22, "The path cannot be traversed because it contains an untrusted mount point")
     monkeypatch.setattr(leave, name, refused)
     if name == "through_link":                                  # and so ends opening it, as Windows does
-        monkeypatch.setattr(setup, "open", lambda p, *a, **k: refused(p) if str(p) == str(world) else open(p, *a, **k),
+        monkeypatch.setattr(leave, "open", lambda p, *a, **k: refused(p) if str(p) == str(world) else open(p, *a, **k),
                             raising=False)
     code, out, err = run("setup", "--minimal", "--apply")
     assert (code, out) == (6, "") and "the settings file could not be read" in err, (code, out, err)

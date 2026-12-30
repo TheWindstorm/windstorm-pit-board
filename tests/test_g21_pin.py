@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from conftest import as_person
 from pitboard import cli, launch as L
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,8 +97,9 @@ def test_G21_4_unpin_through_the_stable_copy_from_an_old_pin_prints_the_version_
     (pb / "update" / "pin").write_text("0.1.0\n")
     env = dict(os.environ, HOME=str(home), PITBOARD_HOME=str(pb))
     env.pop("PITBOARD_SELF_UPDATE", None)
-    sh = lambda *a: subprocess.run([str(pb / "bin" / "pitboard"), *a], capture_output=True, text=True, encoding="utf-8", env=env,
-                                   timeout=60)
+    def sh(*a):                                                       # a person's line; on Windows the README's
+        argv, e = as_person(pb, a, env)
+        return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", env=e, timeout=60)
     r = sh("version")
     assert r.stdout.startswith("0.1.0 has no")                                  # pinned: the status line runs 0.1.0
     r = sh("self-update", "--unpin")
