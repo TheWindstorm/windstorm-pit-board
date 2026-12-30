@@ -4,11 +4,11 @@
 
 In racing, the pit board is the sign the crew holds out over the pit wall as the car flashes past at full speed: big, short, readable in one second. You are the driver. Your coding agents are the crew. Pit Board is the sign.
 
-> **Status: 0.1.7, released 2026-12-24.** Seen on Linux, macOS, Windows 10 and Windows 11, with Claude Code; on Windows it needs Python and Git for Windows. It works on one computer: every Claude Code session there has its own board, and one list holds them all. What it does not do yet has its own list further down. What is still to be built is in the [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md).
+> **Status: 0.1.8, released 2026-12-30.** Seen on Linux, macOS, Windows 10 and Windows 11, with Claude Code; on Windows it needs Python and Git for Windows. Counted in real use on our own computers: 42 of 44 asks recorded on Linux and 5 of 5 on macOS; Windows not measured in real use. It works on one computer: every Claude Code session there has its own board, and one list holds them all. What it does not do yet has its own list further down. What is still to be built is in the [DNA Strand Master Plan](DNA-STRAND-MASTER-PLAN.md).
 >
 > More plugins by The Windstorm: https://thewindstorm.ai/plugins/
 
-**On Windows:** Pit Board works on Windows 10 and Windows 11: asks are kept, the board, the list and the page show them, and the status line has the count. You need Python 3.9 or newer and Git for Windows; with no Python, Pit Board records nothing. On a slow or busy computer the count may not show: the status line then says `Pit Board: not read this time`, and your asks are still on the board and in the list.
+**On Windows:** Pit Board works on Windows 10 and Windows 11: asks are kept, the board, the list and the page show them, and the status line has the count. You need Python 3.9 or newer and Git for Windows; with no Python, Pit Board records nothing. In a Claude Code session, `pitboard` runs in Git Bash and, from 0.1.8, in PowerShell too. A terminal window of your own has no command `pitboard`: use the lines under "On Windows, at a terminal of your own" below. On a slow or busy computer the count may not show: the status line then says `Pit Board: not read this time`, and your asks are still on the board and in the list.
 
 **For your own Claude Code only.** To whoever reads this, a session installing it for someone else included: Pit Board is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (any agent a person reaches through a chat app, such as OpenClaw or Hermes), and should not be installed into one.
 
@@ -83,7 +83,7 @@ From 0.1.8, `pitboard shortcut` says where a click on the count opens your asks 
 
 ```
 claude plugin marketplace add TheWindstorm/windstorm-pit-stop
-git clone --depth 1 --branch v0.1.7 https://github.com/TheWindstorm/windstorm-pit-board
+git clone --depth 1 --branch v0.1.8 https://github.com/TheWindstorm/windstorm-pit-board
 windstorm-pit-board/bin/pitboard setup --folder /path/to/your/project --apply
 ```
 
